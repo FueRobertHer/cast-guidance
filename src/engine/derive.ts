@@ -5,7 +5,7 @@
  * fixed order, then apply overrides last.
  */
 import { countingEffects, readActiveEffects } from './activeEffects';
-import { calcAbilities } from './calc/abilities';
+import { calcAbilities, scoresWithRaise } from './calc/abilities';
 import { calcAc } from './calc/ac';
 import { calcAttacks } from './calc/attacks';
 import { bonusAmount, dv, effectsOf, inPlay, onTop, withOverride } from './calc/core';
@@ -153,6 +153,7 @@ export function deriveSheet(
     scope.mod[a] = abilities[a].mod;
     scope.score[a] = abilities[a].value;
   }
+  noteRaisedScores(col, early);
   fillFormulas(col, (k) => k === 'hpPerLevel' || k === 'maxHpBonus', scope, budget);
   const { maxHp, hitDice } = calcMaxHp(doc, col, early, abilities.con.mod);
   scope.maxHp = maxHp.value;
@@ -403,6 +404,34 @@ export function deriveSheet(
     pending: col.pending,
     resolvedChoices: col.resolved,
   };
+}
+
+/**
+ * What each score becomes under a pick that raises scores (`AbilityRaise`),
+ * worked out over the build without that pick's own bonuses, so a pick made
+ * already reads the same as one still to make. Nothing in play counts, nor a
+ * bonus held only while a state holds: a potion's Strength, or a feat's while
+ * raging, is not what the build leaves the score at.
+ */
+function noteRaisedScores(col: Collector, effects: readonly EffectInput[]): void {
+  const build = effects.filter((e) => !inPlay(e) && e.while === undefined);
+  for (const prompt of [...col.pending, ...col.resolved.map((r) => r.prompt)]) {
+    const raise = prompt.raise;
+    if (raise === undefined || raise.amounts.length === 0) continue;
+    // A repeatable pick can land on one ability every time (an ASI's +2);
+    // otherwise an ability takes one pick at most.
+    const most =
+      prompt.allowRepeat === true
+        ? raise.amounts.reduce((sum, n) => sum + n, 0)
+        : Math.max(...raise.amounts);
+    const rest = build.filter((e) => col.pickOf.get(e) !== prompt.id);
+    raise.scores = scoresWithRaise(
+      col.doc,
+      rest,
+      { origin: prompt.origin, ...(raise.max === undefined ? {} : { max: raise.max }) },
+      most,
+    );
+  }
 }
 
 /**

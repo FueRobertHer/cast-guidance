@@ -968,6 +968,25 @@ export interface ChoiceOption {
   entries?: unknown;
 }
 
+/**
+ * What a pick that raises ability scores adds, so its card can say what each
+ * score becomes before the pick is confirmed: an Ability Score Improvement, a
+ * species' or background's bonuses, a feat's +1.
+ */
+export interface AbilityRaise {
+  /** What each pick adds to the ability it names, by pick: [1, 1] for an ASI, [2, 1] for +2/+1. */
+  amounts: number[];
+  /** The cap this raise may take a score to, past 20 (an Epic Boon's 30). */
+  max?: number;
+  /**
+   * Each ability's score with this pick adding 0, 1, 2… to it, by index, and
+   * the rest of the build as it stands (caps, minimums and a score set by hand
+   * included, but nothing in play and no bonus held only `while` a state
+   * holds). Filled in by `deriveSheet`.
+   */
+  scores?: Record<Ability, number[]>;
+}
+
 export interface ChoicePrompt {
   /** Stable key into doc.choices, e.g. "race:half-elf|phb:skill:0". */
   id: string;
@@ -1001,6 +1020,8 @@ export interface ChoicePrompt {
   weights?: number[];
   /** Whether an option another prompt of this kind has picked is closed (see `markHeldPicks`). */
   distinct?: boolean;
+  /** Set when each pick raises the ability score it names (see `AbilityRaise`). */
+  raise?: AbilityRaise;
   options: ChoiceOption[];
   /**
    * What a `spell` prompt may offer, when that takes the spell files to work out.

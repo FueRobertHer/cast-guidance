@@ -5,6 +5,7 @@ import {
   type CharacterDoc,
   type DerivedAbility,
   type EffectInput,
+  type EffectOrigin,
 } from '../types';
 import { effectsOf, inPlay } from './core';
 
@@ -95,6 +96,41 @@ export function calcAbilities(
       parts,
       mod: abilityMod(final),
     };
+  }
+  return out;
+}
+
+/**
+ * Each ability's score with a pick that raises it adding 0, 1, 2… up to
+ * `most`, by index: worked out as the sheet does, over `rest` (the build
+ * without that pick), so a cap, a minimum or a score set by hand holds here as
+ * it will there. `raise` is the pick's own origin and cap.
+ */
+export function scoresWithRaise(
+  doc: CharacterDoc,
+  rest: readonly EffectInput[],
+  raise: { origin: EffectOrigin; max?: number },
+  most: number,
+): Record<Ability, number[]> {
+  const out = Object.fromEntries(ABILITIES.map((a) => [a, [] as number[]])) as Record<
+    Ability,
+    number[]
+  >;
+  const max = raise.max === undefined ? {} : { max: raise.max };
+  for (let k = 0; k <= most; k++) {
+    // Each score is worked out on its own, so one pass raises all six by k.
+    const bonuses: EffectInput[] =
+      k === 0
+        ? []
+        : ABILITIES.map((ability) => ({
+            kind: 'abilityBonus',
+            ability,
+            amount: k,
+            ...max,
+            origin: raise.origin,
+          }));
+    const scores = calcAbilities(doc, [...rest, ...bonuses]);
+    for (const a of ABILITIES) out[a].push(scores[a].value);
   }
   return out;
 }

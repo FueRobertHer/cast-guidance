@@ -541,6 +541,7 @@ function handleAsi(col: Collector, origin: EffectOrigin, classUid: string, level
             label: `Level ${level}: +1 to two abilities (pick the same twice for +2)`,
             count: 2,
             allowRepeat: true,
+            raise: { amounts: [1, 1] },
             options: ABILITIES.map((a) => ({ id: a, label: a.toUpperCase() })),
           },
           (picked) => {

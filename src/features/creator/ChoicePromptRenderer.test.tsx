@@ -416,3 +416,132 @@ describe('ChoicePromptRenderer group name', () => {
     expect(group.querySelector('legend')).toBeNull();
   });
 });
+
+// An ASI, a species' or a background's bonus said only "STR +1": what the
+// score becomes is what the choice turns on (an odd score's +1 lifts its mod).
+describe('a pick that raises ability scores', () => {
+  const asi: ChoicePrompt = {
+    id: 'class:warrior|tst:asi:4:abilities',
+    origin: { label: 'Warrior', uid: 'class|warrior', type: 'class' },
+    kind: 'ability',
+    label: 'Level 4: +1 to two abilities',
+    count: 2,
+    allowRepeat: true,
+    raise: {
+      amounts: [1, 1],
+      scores: {
+        str: [15, 16, 17],
+        dex: [14, 15, 16],
+        con: [19, 20, 20],
+        int: [10, 11, 12],
+        wis: [12, 13, 14],
+        cha: [8, 9, 10],
+      },
+    },
+    options: ['str', 'dex', 'con'].map((a) => ({ id: a, label: a.toUpperCase() })),
+  };
+
+  it('shows each score before a pick lands on it, and what the taps take it to', () => {
+    render(<ChoicePromptRenderer prompt={asi} value={undefined} onChange={vi.fn()} />);
+    expect(screen.getByText('15 (+2)')).toBeTruthy();
+    expect(screen.getByText('19 (+4)')).toBeTruthy();
+    const up = screen.getByRole('button', {
+      name: 'Increase STR',
+      description: 'Score 15, modifier +2',
+    });
+    fireEvent.click(up);
+    expect(up).toBe(
+      screen.getByRole('button', {
+        name: 'Increase STR',
+        description: 'Score 15 becomes 16, modifier +3',
+      }),
+    );
+    fireEvent.click(up);
+    expect(screen.getByText(/→ 17 \(\+3\)/)).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: 'Decrease STR',
+        description: 'Score 15 becomes 17, modifier +3',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('says when a pick would add nothing, rather than "20 → 20"', () => {
+    const scores = asi.raise?.scores;
+    if (scores === undefined) throw new Error('fixture');
+    const atCap: ChoicePrompt = {
+      ...asi,
+      raise: { amounts: [1, 1], scores: { ...scores, con: [20, 20, 20] } },
+    };
+    render(<ChoicePromptRenderer prompt={atCap} value={undefined} onChange={vi.fn()} />);
+    expect(screen.getByText('20 (+5)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Increase CON' }));
+    expect(screen.getByText('stays 20')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Increase CON', description: 'Score stays 20' }),
+    ).toBeTruthy();
+  });
+
+  it('counts only what the taps add: half a cap still shows', () => {
+    render(<ChoicePromptRenderer prompt={asi} value={['con', 'con']} onChange={vi.fn()} />);
+    expect(
+      screen.getByRole('button', {
+        name: 'Increase CON',
+        description: 'Score 19 becomes 20, modifier +5',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('keeps a chip named by its ability, with the score as its description', () => {
+    const weighted: ChoicePrompt = {
+      id: 'background:sage|xphb:w0',
+      origin: { label: 'Sage', uid: 'background|sage', type: 'background' },
+      kind: 'abilityWeighted',
+      label: 'Ability bonuses (+2, +1)',
+      count: 2,
+      weights: [2, 1],
+      raise: {
+        amounts: [2, 1],
+        scores: {
+          str: [8, 9, 10],
+          dex: [8, 9, 10],
+          con: [13, 14, 15],
+          int: [15, 16, 17],
+          wis: [12, 13, 14],
+          cha: [8, 9, 10],
+        },
+      },
+      options: ['con', 'int', 'wis'].map((a) => ({ id: a, label: a.toUpperCase() })),
+    };
+    render(<ChoicePromptRenderer prompt={weighted} value={undefined} onChange={vi.fn()} />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'INT', description: 'Score 15, modifier +2' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'WIS' }));
+    expect(
+      screen.getByRole('button', {
+        name: 'INT +2',
+        description: 'Score 15 becomes 17, modifier +3',
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: 'WIS +1',
+        description: 'Score 12 becomes 13, modifier +1',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('shows nothing extra for an ability pick that raises no score', () => {
+    const casting: ChoicePrompt = {
+      id: 'feat:x|tst:ability',
+      origin: { label: 'X', uid: 'feat|x', type: 'feat' },
+      kind: 'ability',
+      label: 'X: spellcasting ability',
+      count: 1,
+      options: ['int', 'wis'].map((a) => ({ id: a, label: a.toUpperCase() })),
+    };
+    render(<ChoicePromptRenderer prompt={casting} value={undefined} onChange={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'INT' }).textContent).toBe('INT');
+  });
+});

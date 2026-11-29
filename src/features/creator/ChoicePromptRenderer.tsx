@@ -2,6 +2,8 @@ import { Check, CircleCheck, TriangleAlert, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useId, useState } from 'react';
 import type { ChoiceOption, ChoicePrompt } from '@/engine/types';
+import { abilityMod } from '@/engine/types';
+import { signed } from '@/lib/signed';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { cardClass } from '@/ui/surfaces';
@@ -45,6 +47,41 @@ export interface StagedPick {
 
 /** The key a staged pick records for the value it was tapped over. */
 export const stagedBase = (value: unknown): string => JSON.stringify(value ?? null);
+
+/** A score a pick raises: where it stands without the pick, where the taps leave it, and by how much. */
+interface ScoreChange {
+  from: number;
+  to: number;
+  added: number;
+}
+
+/** A score change in words, for a screen reader: an arrow reads as "right arrow". */
+function scoreWords({ from, to, added }: ScoreChange): string {
+  if (added === 0) return `Score ${from}, modifier ${signed(abilityMod(from))}`;
+  if (to === from) return `Score stays ${from}`;
+  return `Score ${from} becomes ${to}, modifier ${signed(abilityMod(to))}`;
+}
+
+/**
+ * "15 (+2)" before a pick lands on the score, "15 → 16 (+3)" once one does,
+ * and "stays 20" when it would add nothing (a cap, or a score set by hand).
+ * `toned` colors the change as a stat change is colored elsewhere; a chip
+ * leaves it plain, since a picked chip is a filled `ink` pill.
+ */
+function ScoreText({ change, toned }: { change: ScoreChange; toned: boolean }) {
+  const { from, to, added } = change;
+  if (added === 0) return `${from} (${signed(abilityMod(from))})`;
+  if (to === from) return <span className={toned ? 'text-guide' : undefined}>stays {from}</span>;
+  return (
+    <>
+      <span className={toned ? 'text-ink-muted' : undefined}>{from}</span>
+      <span className={toned ? 'text-heal' : undefined}>
+        {' '}
+        → {to} ({signed(abilityMod(to))})
+      </span>
+    </>
+  );
+}
 
 /**
  * The +/− cells: two across, three from `sm`, but never a cell narrower than
@@ -262,6 +299,21 @@ export function ChoicePromptRenderer({
     const i = selected.indexOf(id);
     return i < 0 ? undefined : weights[i];
   };
+  // A pick that raises scores says what each becomes, so the choice is made
+  // with the numbers in sight (an odd score's +1 lifts its modifier).
+  const raise = prompt.raise;
+  const scoreChange = (id: string): ScoreChange | undefined => {
+    const scores = (raise?.scores as Partial<Record<string, number[]>> | undefined)?.[id];
+    const from = scores?.[0];
+    if (raise === undefined || scores === undefined || from === undefined) return undefined;
+    let added = 0;
+    selected.forEach((s, i) => {
+      if (s === id) added += raise.amounts[i] ?? 0;
+    });
+    return { from, to: scores[Math.min(added, scores.length - 1)] ?? from, added };
+  };
+  // The words a score change reads as, as a description: the option keeps its name.
+  const scoreId = (index: number) => `${ownId}-score-${index}`;
 
   return (
     // `min-w-0`: a fieldset is otherwise at least as wide as its content's
@@ -301,12 +353,15 @@ export function ChoicePromptRenderer({
       )}
       {stepper ? (
         <div className={STEPPERS}>
-          {options.map((o) => {
+          {options.map((o, index) => {
             const times = selected.filter((s) => s === o.id).length;
-            // Two 44px buttons either side of "STR+2" need about 9rem. A cell
-            // narrower than that (two columns inside a Build card at 320px)
-            // puts the name on its own line above them, so the buttons never
-            // overlap the next cell (A11Y-002). DOM order stays −, name, +.
+            const change = scoreChange(o.id);
+            const describedBy = change === undefined ? undefined : scoreId(index);
+            // Two 44px buttons either side of "STR +2" over "15 → 17 (+3)"
+            // need about 11rem. A cell narrower than that (two columns inside
+            // a Build card at 375px) puts the name on its own line above them,
+            // so the buttons never overlap the next cell (A11Y-002). DOM order
+            // stays −, name, +.
             return (
               // Picked at least once: the 2px `ink` edge of a selection (DS-001).
               <div
@@ -315,10 +370,11 @@ export function ChoicePromptRenderer({
                   times > 0 ? 'ring-strong ring-ink' : ''
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between @min-[9rem]:flex-nowrap">
+                <div className="flex flex-wrap items-center justify-between @min-[11rem]:flex-nowrap">
                   <button
                     type="button"
                     aria-label={`Decrease ${o.label}`}
+                    aria-describedby={describedBy}
                     onClick={() => removeOne(o.id)}
                     disabled={times === 0}
                     className="tap shrink-0 rounded-control text-sm unavailable:text-ink-faint"
@@ -327,13 +383,30 @@ export function ChoicePromptRenderer({
                       −
                     </span>
                   </button>
-                  <span className="order-first basis-full pt-1.5 text-center text-label @min-[9rem]:order-none @min-[9rem]:basis-auto @min-[9rem]:pt-0">
-                    {o.label}
-                    {times > 0 && <span className="ml-1 text-heal tabular-nums">+{times}</span>}
+                  <span className="order-first flex basis-full flex-col items-center pt-1.5 text-center @min-[11rem]:order-none @min-[11rem]:basis-auto @min-[11rem]:pt-0">
+                    <span className="text-label">
+                      {o.label}
+                      {times > 0 && (
+                        <span className="ml-1 text-heal tabular-nums">
+                          +{change?.added ?? times}
+                        </span>
+                      )}
+                    </span>
+                    {change !== undefined && (
+                      <>
+                        <span aria-hidden="true" className="text-caption tabular-nums">
+                          <ScoreText change={change} toned />
+                        </span>
+                        <span id={describedBy} hidden>
+                          {scoreWords(change)}
+                        </span>
+                      </>
+                    )}
                   </span>
                   <button
                     type="button"
                     aria-label={`Increase ${o.label}`}
+                    aria-describedby={describedBy}
                     onClick={() => addOne(o.id)}
                     disabled={selected.length >= prompt.count}
                     className="tap shrink-0 rounded-control text-sm unavailable:text-ink-faint"
@@ -412,9 +485,10 @@ export function ChoicePromptRenderer({
         // pulls in by that border to line up with the text. Picked is the
         // filled `ink` pill.
         <div className={`-mx-1.5 flex flex-wrap ${searchable ? 'max-h-48 overflow-y-auto' : ''}`}>
-          {options.map((o) => {
+          {options.map((o, index) => {
             const times = selected.filter((s) => s === o.id).length;
             const active = times > 0;
+            const change = scoreChange(o.id);
             return (
               <Chip
                 key={o.id}
@@ -423,11 +497,22 @@ export function ChoicePromptRenderer({
                 disabled={o.disabled !== undefined}
                 title={o.disabled?.reason}
                 onClick={() => toggle(o.id)}
+                aria-describedby={change === undefined ? undefined : scoreId(index)}
                 className={o.disabled !== undefined ? 'opacity-40' : undefined}
               >
                 {/* One text, so the name reads "WIS +2" as two words. */}
                 {bonusOf(o.id) === undefined ? o.label : `${o.label} +${bonusOf(o.id)}`}
                 {times > 1 && <span className="tabular-nums">×{times}</span>}
+                {change !== undefined && (
+                  <>
+                    <span aria-hidden="true" className="font-normal tabular-nums">
+                      <ScoreText change={change} toned={false} />
+                    </span>
+                    <span id={scoreId(index)} hidden>
+                      {scoreWords(change)}
+                    </span>
+                  </>
+                )}
               </Chip>
             );
           })}
