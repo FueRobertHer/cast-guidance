@@ -1534,9 +1534,6 @@ export function Component() {
               </div>
             )}
 
-            {/* The full numbers, abilities to skills, as the sheet will show them. */}
-            {sheet !== null && <ReviewStats sheet={sheet} />}
-
             {issues.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 {issues.map((issue) => (
@@ -1568,6 +1565,10 @@ export function Component() {
                 ))}
               </details>
             )}
+            {/* The full numbers, abilities to skills, as the sheet will show them.
+                Below the fixes, so a long list never pushes those out of view. */}
+            {sheet !== null && <ReviewStats sheet={sheet} />}
+
             <Button variant="brand" size="lg" onClick={() => void create()}>
               <Check size={18} aria-hidden />
               <span>

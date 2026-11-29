@@ -4,32 +4,37 @@ import { signed } from '@/lib/signed';
 import { ProfDot } from '@/ui/ProfDot';
 import { ABILITY_NAMES } from './abilityMethods';
 
-/** A tile on `bg` (DS-001), as the sheet's ability tiles are. */
-const TILE = 'cg-card rounded-card bg-surface shadow-card ring ring-line ring-inset';
+/** A tile on `bg` (DS-001), the sheet's ground: `surface`, a `line` hairline, `shadow-card`. */
+const TILE = 'bg-surface shadow-card ring ring-line ring-inset';
+
+/** A section heading inside a step, as the sheet's are. */
+const H2 = 'px-1 text-heading';
+
+/** A short ability name, the one part of a label in capitals. */
+const ABBR = 'font-semibold text-[0.75rem] uppercase leading-4 tracking-[0.04em]';
+
+/**
+ * The saves as the sheet lays them out: three across, never a tile narrower
+ * than 5.75rem, six across from `sm` once six fit. In rem against the
+ * section, so larger text drops it to two columns, then one, rather than
+ * spilling sideways.
+ */
+const SAVES =
+  'grid grid-cols-[repeat(auto-fit,minmax(max(5.75rem,(100%_-_1rem)/3),1fr))] gap-2 sm:@min-[37rem]:grid-cols-6';
 
 /**
  * The skills' card: no row dividers, since a hairline at the top of each row
  * would also draw one across the top of the second column.
  */
-const SKILLS_CARD =
-  'cg-card block overflow-hidden rounded-card bg-surface py-1 shadow-card ring ring-line ring-inset @min-[34rem]:columns-2 @min-[34rem]:gap-x-0';
-
-/** A section heading inside a step, as the sheet's are. */
-const H2 = 'px-1 text-heading';
+const SKILLS_CARD = `cg-card block overflow-hidden rounded-card py-1 ${TILE} @min-[34rem]:columns-2 @min-[34rem]:gap-x-0`;
 
 /**
- * The saves as the sheet lays them out: three across, never a tile narrower
- * than 5.75rem, six across once six fit. In rem against the section, so larger
- * text drops it to two columns, then one, rather than spilling sideways.
- */
-const SAVES =
-  'grid grid-cols-[repeat(auto-fit,minmax(max(5.75rem,(100%_-_1rem)/3),1fr))] gap-2 @min-[37rem]:grid-cols-6';
-
-/**
- * The finished numbers on Review, before Create: each ability's score and
- * modifier, the saves, and every skill with its bonus. They read as the sheet
- * will show them, in the same order and marks, but nothing here rolls: the
- * point is to check the build, so every number is plain text.
+ * The finished numbers on Review, before Create: each ability's check bonus
+ * over its score, the saves, and every skill with its bonus. The numbers and
+ * marks are the ones the sheet will show, but nothing here rolls: the point
+ * is to check the build, so every number is plain text. Only the short names
+ * are in capitals; the full names a screen reader hears are not, so they are
+ * not shouted.
  */
 export function ReviewStats({ sheet }: { sheet: DerivedSheet }) {
   const id = useId();
@@ -42,19 +47,31 @@ export function ReviewStats({ sheet }: { sheet: DerivedSheet }) {
         <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6">
           {ABILITIES.map((a) => {
             const ability = sheet.abilities[a];
+            const check = sheet.checks[a];
             return (
               <li
                 key={a}
-                className={`flex min-w-0 flex-col items-center gap-1 p-3 text-center ${TILE}`}
+                className={`cg-card flex min-w-0 flex-col items-center gap-1 rounded-card p-3 text-center ${TILE}`}
               >
-                <span className="text-ink-muted text-overline uppercase">
-                  <span aria-hidden="true">{a}</span>
+                {/* As on the sheet: half proficiency marks the name when it
+                    adds to every check of the ability. */}
+                <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 text-ink-muted">
+                  {check.halfProf && <ProfDot level="half" />}
+                  <span aria-hidden="true" className="text-overline uppercase">
+                    {a}
+                  </span>
                   <span className="sr-only">{ABILITY_NAMES[a]}</span>
                 </span>
-                <span className="text-stat tabular-nums">{signed(ability.mod)}</span>
+                <span className="text-stat tabular-nums">{signed(check.total.value)}</span>
                 <span className="h-5.5 min-w-8.5 rounded-pill bg-surface-raised px-2 text-ink-muted text-label leading-5.5 tabular-nums">
                   <span className="sr-only">score </span>
                   {ability.value}
+                  {ability.overridden ? (
+                    <>
+                      <span aria-hidden="true">•</span>
+                      <span className="sr-only"> (set manually)</span>
+                    </>
+                  ) : null}
                 </span>
               </li>
             );
@@ -77,7 +94,9 @@ export function ReviewStats({ sheet }: { sheet: DerivedSheet }) {
                 <span className="inline-flex items-center gap-2 text-label">
                   <ProfDot level={save.prof ? 1 : 0} />
                   <span className="text-ink-muted">
-                    <span aria-hidden="true">{a.toUpperCase()}</span>
+                    <span aria-hidden="true" className="uppercase">
+                      {a}
+                    </span>
                     <span className="sr-only">{ABILITY_NAMES[a]}</span>
                   </span>
                 </span>
@@ -103,9 +122,11 @@ export function ReviewStats({ sheet }: { sheet: DerivedSheet }) {
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
                 <ProfDot level={s.halfProf ? 'half' : s.prof} />
                 {name}
-                <span className="font-semibold text-[0.75rem] text-ink-muted uppercase leading-4 tracking-[0.04em]">
-                  <span aria-hidden="true">{s.ability}</span>
-                  <span className="sr-only">({ABILITY_NAMES[s.ability]})</span>
+                <span className="text-ink-muted">
+                  <span aria-hidden="true" className={ABBR}>
+                    {s.ability}
+                  </span>
+                  <span className="sr-only">{`(${ABILITY_NAMES[s.ability]})`}</span>
                 </span>
               </span>
               <span className="min-w-9 text-right font-bold tabular-nums">

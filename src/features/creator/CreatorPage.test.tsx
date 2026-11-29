@@ -9,7 +9,7 @@ import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CharacterDoc, newCharacterDoc } from '@/engine/types';
-import { namelessControls } from '../../../tests-fixtures/a11y';
+import { namelessControls, spokenText } from '../../../tests-fixtures/a11y';
 import { makeTestContext } from '../../../tests-fixtures/testWorld';
 
 const { registry, create, dialogs } = vi.hoisted(() => ({
@@ -752,6 +752,47 @@ describe('changes that take something away', () => {
 
   // Review item 3: picks the engine does not list still count, and the
   // Choices step says where the waiting ones are rather than "nothing left".
+  describe('Review', () => {
+    it('shows the finished scores, saves and skills, below the fixes', () => {
+      renderDraft('review', (d) => {
+        d.race = { name: 'Testfolk', source: 'TST' };
+        d.classes = [{ ref: { name: 'Warrior', source: 'TST' }, levels: 1, hp: ['avg'] }];
+        d.abilities.base = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
+      });
+      const items = (name: string) =>
+        within(screen.getByRole('region', { name })).getAllByRole('listitem').map(spokenText);
+      // Testfolk's +2 Dex and +1 Wis are in the scores.
+      expect(items('Abilities')).toEqual([
+        'Strength +2 score 15',
+        'Dexterity +3 score 16',
+        'Constitution +1 score 13',
+        'Intelligence +1 score 12',
+        'Wisdom +0 score 11',
+        'Charisma −1 score 8',
+      ]);
+      // The Warrior's saves take the proficiency bonus.
+      expect(items('Saving throws')).toEqual([
+        'proficient Strength +4',
+        'not proficient Dexterity +3',
+        'proficient Constitution +3',
+        'not proficient Intelligence +1',
+        'not proficient Wisdom +0',
+        'not proficient Charisma −1',
+      ]);
+      const skills = items('Skills');
+      expect(skills).toHaveLength(18);
+      // Perception from the species, every other skill on its modifier alone.
+      expect(skills).toContain('proficient Perception (Wisdom) +2');
+      expect(skills).toContain('not proficient Stealth (Dexterity) +3');
+      // The Warrior's skills are still to pick: that fix comes before the numbers.
+      const fix = screen.getByRole('button', { name: /still pending on Class/ });
+      const abilities = screen.getByRole('heading', { name: 'Abilities' });
+      expect(
+        fix.compareDocumentPosition(abilities) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+  });
+
   describe('what is still to choose', () => {
     it('has Choices name the steps with picks waiting, each a way there', () => {
       renderDraft('choices', (d) => {
@@ -773,47 +814,6 @@ describe('changes that take something away', () => {
       expect(screen.getByText(/^Mage: .*still to choose$/)).toBeTruthy();
       // Counted in the header's "to choose" too.
       expect(screen.getByRole('button', { name: /^\d+ to choose: go to the / })).toBeTruthy();
-    });
-
-    it('shows every ability score and modifier, the saves, and each skill on Review', () => {
-      renderDraft('review', (d) => {
-        d.race = { name: 'Testfolk', source: 'TST' };
-        d.classes = [{ ref: { name: 'Warrior', source: 'TST' }, levels: 1, hp: ['avg'] }];
-        d.abilities.base = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
-      });
-      const region = (name: string) => within(screen.getByRole('region', { name }));
-      // What each item reads out: the hidden abbreviations left out.
-      const items = (name: string) =>
-        region(name)
-          .getAllByRole('listitem')
-          .map((li) => {
-            const read = li.cloneNode(true) as HTMLElement;
-            for (const hidden of read.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
-            return read.textContent;
-          });
-      // Testfolk's +2 Dex and +1 Wis are in the scores.
-      expect(items('Abilities')).toEqual([
-        'Strength+2score 15',
-        'Dexterity+3score 16',
-        'Constitution+1score 13',
-        'Intelligence+1score 12',
-        'Wisdom+0score 11',
-        'Charisma−1score 8',
-      ]);
-      // The Warrior's saves take the proficiency bonus.
-      expect(items('Saving throws')).toEqual([
-        'proficientStrength+4',
-        'not proficientDexterity+3',
-        'proficientConstitution+3',
-        'not proficientIntelligence+1',
-        'not proficientWisdom+0',
-        'not proficientCharisma−1',
-      ]);
-      const skills = items('Skills');
-      expect(skills).toHaveLength(18);
-      // Perception from the species, every other skill on its modifier alone.
-      expect(skills).toContain('proficientPerception(Wisdom)+2');
-      expect(skills).toContain('not proficientStealth(Dexterity)+3');
     });
 
     it('says on Spells what is short, where the to choose count leads', () => {

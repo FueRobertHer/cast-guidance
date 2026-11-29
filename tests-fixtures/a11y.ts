@@ -50,3 +50,23 @@ export function namelessControls(root: Element = document.body): string[] {
   // Read after the titles are back, so a failure shows the tooltip too.
   return nameless.map((el) => el.outerHTML);
 }
+
+/**
+ * The text a screen reader reads out walking through `el`: every text node
+ * outside an `aria-hidden` subtree, in order, one space between pieces. For
+ * content that is read rather than named, such as a list item.
+ */
+export function spokenText(el: Element): string {
+  const pieces: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.textContent?.trim() ?? '';
+      if (text !== '') pieces.push(text);
+      return;
+    }
+    if (node instanceof Element && node.getAttribute('aria-hidden') === 'true') return;
+    for (const child of node.childNodes) walk(child);
+  };
+  walk(el);
+  return pieces.join(' ').replace(/\s+/g, ' ');
+}
