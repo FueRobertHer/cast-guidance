@@ -169,6 +169,36 @@ describe('the short rest sheet', () => {
     expect(saved.play.currentHp).toBe(12 + healed);
   });
 
+  it('heals once more as the rest ends with an ally’s song, once a die is spent', async () => {
+    const sheet = await renderSheet(sorcerer());
+    for (let i = 0; i < 3; i++) press('Damage 5 hit points');
+    press('Short rest');
+    await screen.findByRole('dialog', { name: 'Short rest' });
+    const box = within(restSheet());
+    const spent = () =>
+      box.getByRole('checkbox', { name: /^You spent a Hit Die/ }) as HTMLInputElement;
+    expect(spent().checked).toBe(false);
+    inSheet('Spend a d6 hit die, 5 left');
+    expect(spent().checked).toBe(true);
+    // A 2014 character may tick a bard's song, its die picked.
+    fireEvent.click(box.getByRole('checkbox', { name: /^A bard's Song of Rest/ }));
+    fireEvent.change(box.getByRole('combobox', { name: "A bard's Song of Rest: die" }), {
+      target: { value: '1d8' },
+    });
+
+    await (await dialog('Short rest')).press('Take the short rest');
+    const rolls = rollLogStore.getState().rolls;
+    const of = (label: string) => rolls.find((r) => r.label === label);
+    expect(of("A bard's Song of Rest")?.expr).toBe('1d8');
+    expect(of("A bard's Song of Rest")?.kind).toBe('heal');
+    const song = of("A bard's Song of Rest")?.total ?? 0;
+    const die = of('Hit die (d6)')?.total ?? 0;
+    expect(rolls).toHaveLength(2);
+    expect(hp().current).toBe(12 + die + song);
+    expect(notice()).toBe(`Short rest: A bard's Song of Rest healed ${String(song)}`);
+    expect((await sheet.saved()).play.currentHp).toBe(12 + die + song);
+  });
+
   it('says when no hit dice are left, and what the rest gives back', async () => {
     const doc = pactMonk();
     doc.play.hitDiceSpent = { d8: 5 };

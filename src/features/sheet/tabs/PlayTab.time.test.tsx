@@ -3,7 +3,7 @@
 // Ends checklist, New turn's list with Heroism and Haste's box, concentration
 // ending what it held, and Bless rolled into a death save.
 import 'fake-indexeddb/auto';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActiveEffect } from '@/engine/types';
 import { rollLogStore } from '@/stores/rollLog';
@@ -86,11 +86,16 @@ function warrior(effects: ActiveEffect[], over: { currentHp?: number } = {}) {
 }
 
 /** The rest sheet's rows: each effect's name, its line, and whether it is ticked. */
+/** The effects the rest lists to end, as its "Ends" list ticks them. */
 function restRows(): Array<{ name: string; ticked: boolean }> {
-  return screen.getAllByRole('checkbox').map((box) => ({
-    name: box.closest('label')?.textContent ?? '',
-    ticked: (box as HTMLInputElement).checked,
-  }));
+  const list = screen.queryByRole('group', { name: 'Ends, by what each one lasts' });
+  if (list === null) return [];
+  return within(list)
+    .getAllByRole('checkbox')
+    .map((box) => ({
+      name: box.closest('label')?.textContent ?? '',
+      ticked: (box as HTMLInputElement).checked,
+    }));
 }
 
 describe('a rest with effects in play', () => {
@@ -131,7 +136,7 @@ describe('a rest with effects in play', () => {
     press('Short rest');
     const ask = await dialog('Short rest');
     expect(restRows()).toEqual([{ name: 'BlessConcentration, 1 minute', ticked: true }]);
-    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Bless/ }));
     // The line follows the tick.
     expect(restRows()).toEqual([
       { name: 'BlessConcentration, 1 minute, so it stays', ticked: false },
@@ -143,7 +148,7 @@ describe('a rest with effects in play', () => {
     await renderSheet(warrior([]));
     press('Short rest');
     const empty = await dialog('Short rest');
-    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(restRows()).toEqual([]);
     expect(empty.text).not.toContain('Ends, by what each one lasts');
     await empty.press('Take the short rest');
     expect(notice()).toBe('Short rest: Nothing to restore');

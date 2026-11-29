@@ -119,6 +119,8 @@ describe('readMechanics', () => {
     { kind: 'tempHpEachTurn', amount: 5 },
     { kind: 'extraAction', label: 'Dash only' },
     { kind: 'critRange', min: 19 },
+    { kind: 'hitDieRoll', bonus: 1, shortRest: true },
+    { kind: 'restHeal', dice: '1d6', group: 'song of rest' },
     { kind: 'cue', text: 'Glows near orcs.' },
     {
       kind: 'resource',

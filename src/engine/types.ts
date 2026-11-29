@@ -551,6 +551,49 @@ export interface ActionRegain {
   amount: number;
 }
 
+/**
+ * What a feature does to each Hit Point Die the character rolls to regain hit
+ * points, on the HP card, in the short rest sheet, or as an action's price
+ * (Lifedrinker). The die counts its maximum (`max`), else is rolled again on
+ * `reroll` or lower, keeping the new roll, then counts as at least
+ * `dieAtLeast`. The Constitution modifier joins it where the heal adds it, the
+ * two count as at least `atLeast`, `bonus` is added, and `times` doubles it
+ * all. `shortRest`: only for dice spent at a short rest, which the HP card's
+ * and the rest sheet's are, never an action's.
+ */
+export interface HitDieRule {
+  /** The die counts its maximum, not rolled (Boon of Bountiful Health). */
+  max?: true;
+  /** A die of this or lower is rolled again, the new roll kept (Black Blood Healing: 2). */
+  reroll?: number;
+  /** The die counts as at least this (Bloodlust: a 1 or 2 counts as 3). */
+  dieAtLeast?: number;
+  /** The roll heals at least this, the Constitution modifier with it (2014 Durable). */
+  atLeast?: number;
+  /** Added to what the die heals (Quiet Contemplation's 1). */
+  bonus?: number;
+  /** What the die heals is doubled (Periapt of Wound Closure). */
+  times?: 2;
+  shortRest?: true;
+}
+
+/**
+ * Hit points a creature regains once as a short rest ends, when it spent at
+ * least one Hit Point Die in it: dice (Song of Rest's d6) or a number
+ * (Vigor of the Hill Giant's Constitution modifier plus proficiency bonus).
+ * Only the best of one `group` heals, so two bards' songs give one die.
+ * `when`: it holds only when the player says, ticked (unless `ticked` is
+ * false) in the rest sheet ("You ate the food").
+ */
+export interface RestHealRule {
+  dice?: string;
+  amount?: number;
+  /** What it counts as for stacking; absent, its own origin's name. */
+  group?: string;
+  when?: string;
+  ticked?: boolean;
+}
+
 /** What a walking speed bonus does not hold with (`speedBonus.unless`). */
 export type SpeedBonusUnless = 'heavyArmor' | 'armorOrShield';
 
@@ -758,6 +801,10 @@ export type EffectInput = {
   | { kind: 'extraAction'; label: string; note?: string }
   /** Attacks score a critical hit on this number or higher on the d20. */
   | { kind: 'critRange'; min: number }
+  /** What changes each of the character's own Hit Point Dice rolled to regain hit points (`HitDieRule`). */
+  | ({ kind: 'hitDieRoll' } & HitDieRule)
+  /** Hit points once as a short rest ends, when a Hit Point Die was spent in it (`RestHealRule`). */
+  | ({ kind: 'restHeal' } & RestHealRule)
   /**
    * A line the player should know, with nothing to work out: what helps, what
    * protects, what it costs, or plain information. What counts only against
@@ -1384,6 +1431,13 @@ export interface DerivedSheet {
    * start of a turn reads from play (`newTurn`, given this as `HpLimits`).
    */
   tempHpEachTurn?: { amount: number; origin: string };
+  /** What changes the character's Hit Point Dice heals, each named for its origin (`hitDieRoll`). */
+  hitDieRules: Array<HitDieRule & { origin: string }>;
+  /**
+   * What heals once as a short rest ends (`restHeal`), each named for its
+   * origin, its `group` filled in; the rest sheet keeps the best of each group.
+   */
+  restHeals: Array<RestHealRule & { group: string; origin: string }>;
   cues: Array<{ tone: 'help' | 'ward' | 'warn' | 'info'; text: string; origin: string }>;
   /**
    * What happens at moments the app sees (H9): the moments of the entries the

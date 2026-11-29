@@ -4,6 +4,7 @@
  * tiles, what a slot's level rolls, and what paying spends. The prompt is the one
  * a spell casts from ("Level at cast" A), so a smite picks its slot as Fireball does.
  */
+import type { RollResult } from '@/dice/types';
 import type { DerivedSheet, PlayState, SlotDice, SlotPrice } from '@/engine/types';
 import type { HeldCast } from '@/stores/heldRoll';
 import {
@@ -192,6 +193,8 @@ export interface HitDiePlan {
   conMod: number;
   /** Spends the die picked and what goes with it. */
   pay: (die: string) => void;
+  /** Rolls the die picked under the character's Hit Point Die rules; absent, its dice as written. */
+  roll?: (die: string) => RollResult;
 }
 
 /** The prompt's way to pay with a Hit Point Die, when there is more than one size: a tile a size. */
@@ -199,6 +202,7 @@ export function hitDiePlan(p: HitDiePlan): HeldCast {
   const sizes = hitDiceLeft(p.sheet, p.play);
   const ok = (id: string | null) => sizes.some((s) => s.die === id && s.left > 0);
   const start = sizes.find((s) => s.left > 0);
+  const rollDie = p.roll;
   return {
     id: p.id,
     spell: p.title,
@@ -220,7 +224,12 @@ export function hitDiePlan(p: HitDiePlan): HeldCast {
       id !== null && ok(id) ? `Spends a ${id} Hit Point Die.` : 'No Hit Point Die left.',
     dice: (id) =>
       id !== null && ok(id)
-        ? { expr: hitDieRoll(id, p.heals, p.conMod), label: p.title, kind: 'heal' }
+        ? {
+            expr: hitDieRoll(id, p.heals, p.conMod),
+            label: p.title,
+            kind: 'heal',
+            ...(rollDie === undefined ? {} : { make: () => rollDie(id) }),
+          }
         : undefined,
     line: () => undefined,
     cast: (id) => {

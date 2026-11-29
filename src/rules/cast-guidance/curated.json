@@ -460,6 +460,12 @@
             "f": "prof"
           },
           "reset": "long"
+        },
+        {
+          "kind": "restHeal",
+          "dice": "1d8",
+          "group": "chef",
+          "when": "You cooked the food and ate it"
         }
       ]
     },
@@ -475,6 +481,12 @@
             "f": "prof"
           },
           "reset": "long"
+        },
+        {
+          "kind": "restHeal",
+          "dice": "1d8",
+          "group": "chef",
+          "when": "You cooked the food and ate it"
         }
       ]
     },
@@ -4038,6 +4050,146 @@
         {
           "kind": "armorPenaltyLift",
           "penalty": "strength"
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["song of rest (d6)|bard|phb"],
+      "effects": [
+        {
+          "kind": "restHeal",
+          "dice": "1d6",
+          "group": "song of rest"
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["song of rest (d8)|bard|phb"],
+      "effects": [
+        {
+          "kind": "restHeal",
+          "dice": "1d8",
+          "group": "song of rest"
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["song of rest (d10)|bard|phb"],
+      "effects": [
+        {
+          "kind": "restHeal",
+          "dice": "1d10",
+          "group": "song of rest"
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["song of rest (d12)|bard|phb"],
+      "effects": [
+        {
+          "kind": "restHeal",
+          "dice": "1d12",
+          "group": "song of rest"
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["durable|phb"],
+      "effects": [
+        {
+          "kind": "hitDieRoll",
+          "atLeast": {
+            "f": "max(2, 2 * mod.con)"
+          }
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["boon of bountiful health|frhof"],
+      "scan": "keep",
+      "effects": [
+        {
+          "kind": "hitDieRoll",
+          "max": true
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["bloodlust|abh"],
+      "scan": "keep",
+      "effects": [
+        {
+          "kind": "hitDieRoll",
+          "dieAtLeast": 3
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["vigor of the hill giant|bgg"],
+      "scan": "keep",
+      "effects": [
+        {
+          "kind": "restHeal",
+          "amount": {
+            "f": "max(0, mod.con + prof)"
+          },
+          "when": "You ate food as part of the rest"
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["sanctuary vessel|the genie|tce"],
+      "scan": "keep",
+      "effects": [
+        {
+          "kind": "restHeal",
+          "amount": {
+            "f": "prof"
+          },
+          "when": "You rested inside your vessel",
+          "ticked": false
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["black blood healing|verdan|ai"],
+      "effects": [
+        {
+          "kind": "hitDieRoll",
+          "reroll": 2,
+          "shortRest": true
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["quiet contemplation|earthen|wow", "inner peace|pandaren|wow"],
+      "effects": [
+        {
+          "kind": "hitDieRoll",
+          "bonus": 1,
+          "shortRest": true
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["troll healing|troll|wow"],
+      "effects": [
+        {
+          "kind": "hitDieRoll",
+          "max": true,
+          "shortRest": true
         }
       ]
     }

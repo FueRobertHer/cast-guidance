@@ -496,7 +496,7 @@ describe('spendHitDie', () => {
 
   it('marks one die of the size spent and rolls it plus the Constitution modifier', () => {
     const p = play({ hitDiceSpent: { d8: 1 } });
-    const r = spendHitDie(p, { d8: 4, d10: 1 }, 'd8', 2, sixes);
+    const r = spendHitDie(p, { d8: 4, d10: 1 }, 'd8', 2, { rng: sixes });
     expect(p.hitDiceSpent).toEqual({ d8: 2 });
     expect(r?.expr).toBe('1d8+2');
     expect(r?.total).toBe(8);
@@ -505,15 +505,15 @@ describe('spendHitDie', () => {
   });
 
   it('keeps a negative modifier in the roll', () => {
-    const r = spendHitDie(play(), { d6: 2 }, 'd6', -1, sixes);
+    const r = spendHitDie(play(), { d6: 2 }, 'd6', -1, { rng: sixes });
     expect(r?.expr).toBe('1d6-1');
     expect(r?.total).toBe(5);
   });
 
   it('spends nothing when none of the size is left, or the size is not had', () => {
     const p = play({ hitDiceSpent: { d8: 4 } });
-    expect(spendHitDie(p, { d8: 4 }, 'd8', 0, sixes)).toBeUndefined();
-    expect(spendHitDie(p, { d8: 4 }, 'd12', 0, sixes)).toBeUndefined();
+    expect(spendHitDie(p, { d8: 4 }, 'd8', 0, { rng: sixes })).toBeUndefined();
+    expect(spendHitDie(p, { d8: 4 }, 'd12', 0, { rng: sixes })).toBeUndefined();
     expect(p.hitDiceSpent).toEqual({ d8: 4 });
   });
 });

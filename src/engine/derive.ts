@@ -367,6 +367,20 @@ export function deriveSheet(
           : best,
       undefined,
     ),
+    hitDieRules: effectsOf(effects, 'hitDieRoll').map(
+      ({ kind: _, origin, while: _w, formulas: _f, ...rule }) => ({
+        ...rule,
+        origin: origin.label,
+      }),
+    ),
+    restHeals: effectsOf(effects, 'restHeal').map(
+      ({ kind: _, origin, while: _w, formulas: _f, ...rule }) => ({
+        ...rule,
+        ...(rule.amount === undefined ? {} : { amount: Math.max(0, rule.amount) }),
+        group: (rule.group ?? origin.label).toLowerCase(),
+        origin: origin.label,
+      }),
+    ),
     cues: [
       ...effectsOf(effects, 'cue').map((e) => ({
         tone: e.tone,

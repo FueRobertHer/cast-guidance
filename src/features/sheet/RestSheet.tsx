@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { TableRuleChoices } from '@/engine/castGuidance';
 import { endsAtRest } from '@/engine/effectLife';
@@ -5,8 +6,10 @@ import { restTakes } from '@/engine/rules';
 import type { ActiveEffect } from '@/engine/types';
 import { Button } from '@/ui/Button';
 import { Sheet } from '@/ui/sheet';
+import { fieldClass } from '@/ui/TextField';
 import { ordinal } from './castResources';
 import { andList, restLasts } from './effectsInPlay';
+import type { PickedExtra, RestExtra } from './hitDieHeal';
 import { pickedLevels, type SlotPicks, type SlotRecovery } from './rest';
 
 type Rest = 'short' | 'long';
@@ -26,6 +29,11 @@ export interface ShortRestView {
   recoveries?: readonly SlotRecovery[];
   /** Each level with slots spent (`spentSlots`). */
   spentSlots?: ReadonlyArray<{ level: number; spent: number }>;
+  /**
+   * What heals once as the rest ends, when a Hit Point Die was spent in it: the
+   * character's own (`ownRestExtras`), then an ally's to tick (`allyRestExtras`).
+   */
+  extras?: readonly RestExtra[];
 }
 
 /** Slots picked to give back, by recovery pool key. */
@@ -60,7 +68,12 @@ export function RestSheet({
   /** A short rest's hit points, hit dice and what it gives back. */
   short?: ShortRestView;
   onOpenChange: (open: boolean) => void;
-  onRest: (rest: Rest, ends: ReadonlySet<string>, recover: RecoveryPicks) => void;
+  onRest: (
+    rest: Rest,
+    ends: ReadonlySet<string>,
+    recover: RecoveryPicks,
+    extras: readonly PickedExtra[],
+  ) => void;
 }) {
   // Each opening counted, so each one ticks afresh.
   const [openings, setOpenings] = useState(open ? 1 : 0);
@@ -106,7 +119,12 @@ function RestEnds({
   effects: readonly ActiveEffect[];
   detail?: string | undefined;
   short?: ShortRestView | undefined;
-  onRest: (rest: Rest, ends: ReadonlySet<string>, recover: RecoveryPicks) => void;
+  onRest: (
+    rest: Rest,
+    ends: ReadonlySet<string>,
+    recover: RecoveryPicks,
+    extras: readonly PickedExtra[],
+  ) => void;
 }) {
   // The list as it opened, so the rows a rest ends stay put while it slides
   // away; what comes back too, which the rest taken would otherwise empty.
@@ -116,6 +134,31 @@ function RestEnds({
   const [recoveries] = useState(short?.recoveries ?? []);
   const [spent] = useState(short?.spentSlots ?? []);
   const [picks, setPicks] = useState<RecoveryPicks>(new Map());
+  // The extras as it opened, each ticked as it says, and whether a Hit Point
+  // Die was spent: one spent here says so, until the player says otherwise.
+  const [extras] = useState(short?.extras ?? []);
+  const [ticks, setTicks] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(extras.map((x) => [x.id, x.ticked])),
+  );
+  const [dice, setDice] = useState<ReadonlyMap<string, string>>(new Map());
+  const left = (short?.hitDice ?? []).reduce((sum, d) => sum + d.left, 0);
+  const [leftAtOpen] = useState(left);
+  const spentHere = left < leftAtOpen;
+  const [spentDie, setSpentDie] = useState<boolean | undefined>(undefined);
+  const picked = (): PickedExtra[] =>
+    (spentDie ?? spentHere)
+      ? extras
+          .filter((x) => ticks.get(x.id) === true)
+          .map((x) => {
+            const rolled = dice.get(x.id) ?? x.dice;
+            return {
+              source: x.source,
+              group: x.group,
+              ...(rolled === undefined ? {} : { dice: rolled }),
+              ...(x.amount === undefined ? {} : { amount: x.amount }),
+            };
+          })
+      : [];
   const [ends, setEnds] = useState<ReadonlySet<string>>(
     () => new Set(listed.filter((e) => endsAtRest(e, rest, length)).map((e) => e.id)),
   );
@@ -139,6 +182,17 @@ function RestEnds({
           </p>
         )}
         {short !== undefined && <HitDiceSpend short={short} />}
+        {short !== undefined && extras.length > 0 && (
+          <RestExtras
+            extras={extras}
+            spent={spentDie ?? spentHere}
+            onSpent={setSpentDie}
+            ticks={ticks}
+            onTick={(id, on) => setTicks((was) => new Map(was).set(id, on))}
+            dice={dice}
+            onDice={(id, d) => setDice((was) => new Map(was).set(id, d))}
+          />
+        )}
         {recoveries.map((pool) => (
           <SlotRecoveryPick
             key={pool.key}
@@ -182,7 +236,7 @@ function RestEnds({
         size="lg"
         block
         className="mt-4 shrink-0"
-        onClick={() => onRest(rest, ends, picks)}
+        onClick={() => onRest(rest, ends, picks, rest === 'short' ? picked() : [])}
       >
         {rest === 'short' ? 'Take the short rest' : 'Take the long rest'}
       </Button>
@@ -234,6 +288,113 @@ function HitDiceSpend({ short }: { short: ShortRestView }) {
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+}
+
+/** What an extra heals, in words: "1d8", "5 hit points". */
+const heals = (x: Pick<RestExtra, 'dice' | 'amount'>, dice?: string) =>
+  dice ?? x.dice ?? `${String(x.amount ?? 0)} hit points`;
+
+/**
+ * What heals once as the short rest ends (Song of Rest, Chef), when a Hit
+ * Point Die was spent in it: a tick for that, then a tick an extra, the
+ * character's own first and an ally's under "From an ally", a bard's with
+ * the die picked. Only the best of one group heals, as the rest says.
+ */
+function RestExtras({
+  extras,
+  spent,
+  onSpent,
+  ticks,
+  onTick,
+  dice,
+  onDice,
+}: {
+  extras: readonly RestExtra[];
+  spent: boolean;
+  onSpent: (on: boolean) => void;
+  ticks: ReadonlyMap<string, boolean>;
+  onTick: (id: string, on: boolean) => void;
+  dice: ReadonlyMap<string, string>;
+  onDice: (id: string, dice: string) => void;
+}) {
+  const id = useId();
+  const allies = extras.filter((x) => x.id.startsWith('ally:'));
+  const own = extras.filter((x) => !allies.includes(x));
+  const row = (x: RestExtra) => {
+    const on = ticks.get(x.id) === true;
+    const picked = dice.get(x.id);
+    return (
+      <li key={x.id} className="flex min-h-tap items-center gap-3">
+        <label className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 hover:bg-surface-raised">
+          <input
+            type="checkbox"
+            checked={on}
+            onChange={(event) => onTick(x.id, event.target.checked)}
+            className="size-5 shrink-0 accent-ink"
+          />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-body-strong">{x.source}</span>
+            <span className="text-caption text-ink-muted">
+              {x.when === undefined ? '' : `${x.when} · `}heals {heals(x, picked)}
+            </span>
+          </span>
+        </label>
+        {x.ally !== undefined && x.ally.dice.length > 1 && (
+          <div className="relative w-24 shrink-0">
+            <select
+              aria-label={`${x.source}: die`}
+              value={picked ?? x.dice}
+              onChange={(event) => onDice(x.id, event.target.value)}
+              className={`${fieldClass} appearance-none pr-9`}
+            >
+              {x.ally.dice.map((d) => (
+                <option key={d} value={d} className="bg-surface-raised text-ink">
+                  {d}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
+            />
+          </div>
+        )}
+      </li>
+    );
+  };
+  return (
+    <section aria-labelledby={id} className="mb-4">
+      <h3 id={id} className="mb-1 text-heading">
+        As the rest ends
+      </h3>
+      <p className="text-ink-muted">Heals once, if you spent a Hit Die in this rest.</p>
+      <label className="-mx-2 flex min-h-tap items-center gap-3 rounded-control px-2 py-2 hover:bg-surface-raised">
+        <input
+          type="checkbox"
+          checked={spent}
+          onChange={(event) => onSpent(event.target.checked)}
+          className="size-5 shrink-0 accent-ink"
+        />
+        <span className="text-body">You spent a Hit Die in this rest</span>
+      </label>
+      {own.length > 0 && (
+        <ul className="flex flex-col" aria-label="Your own">
+          {own.map(row)}
+        </ul>
+      )}
+      {allies.length > 0 && (
+        <details className="mt-1">
+          <summary className="min-h-tap cursor-pointer py-2 text-body-strong">From an ally</summary>
+          <ul className="flex flex-col">{allies.map(row)}</ul>
+        </details>
+      )}
+      {own.some((x) => allies.some((a) => a.group === x.group)) && (
+        <p className="mt-1 text-caption text-ink-muted">
+          Two of one kind (your song and a bard's) heal only the better one.
+        </p>
       )}
     </section>
   );
