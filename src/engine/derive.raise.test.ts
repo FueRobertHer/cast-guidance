@@ -87,6 +87,22 @@ describe('deriveSheet: what an ability pick leaves each score at', () => {
     expect(prompt(sheet, `${ASI}:abilities`)?.raise?.scores?.str).toEqual([15, 16, 17]);
   });
 
+  it('leaves out a bonus held only while a state holds', () => {
+    const doc = warrior();
+    doc.customEffects = [
+      {
+        origin: { label: 'Bare Might', uid: 'custom|bare might', type: 'custom' },
+        kind: 'abilityBonus',
+        ability: 'str',
+        amount: 2,
+        while: [{ state: 'noArmor' }],
+      },
+    ];
+    const sheet = deriveSheet(doc, ctx);
+    expect(sheet.abilities.str.value).toBe(17);
+    expect(prompt(sheet, `${ASI}:abilities`)?.raise?.scores?.str).toEqual([15, 16, 17]);
+  });
+
   it("gives a weighted background's bonuses by pick", () => {
     const doc = warrior();
     doc.background = { name: 'Modern Scholar', source: 'TS2' };

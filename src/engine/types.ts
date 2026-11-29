@@ -981,7 +981,8 @@ export interface AbilityRaise {
   /**
    * Each ability's score with this pick adding 0, 1, 2… to it, by index, and
    * the rest of the build as it stands (caps, minimums and a score set by hand
-   * included, but nothing in play). Filled in by `deriveSheet`.
+   * included, but nothing in play and no bonus held only `while` a state
+   * holds). Filled in by `deriveSheet`.
    */
   scores?: Record<Ability, number[]>;
 }

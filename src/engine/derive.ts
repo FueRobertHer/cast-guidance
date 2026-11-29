@@ -409,11 +409,12 @@ export function deriveSheet(
 /**
  * What each score becomes under a pick that raises scores (`AbilityRaise`),
  * worked out over the build without that pick's own bonuses, so a pick made
- * already reads the same as one still to make. Nothing in play counts: a
- * potion's Strength is not what the build leaves the score at.
+ * already reads the same as one still to make. Nothing in play counts, nor a
+ * bonus held only while a state holds: a potion's Strength, or a feat's while
+ * raging, is not what the build leaves the score at.
  */
 function noteRaisedScores(col: Collector, effects: readonly EffectInput[]): void {
-  const build = effects.filter((e) => !inPlay(e));
+  const build = effects.filter((e) => !inPlay(e) && e.while === undefined);
   for (const prompt of [...col.pending, ...col.resolved.map((r) => r.prompt)]) {
     const raise = prompt.raise;
     if (raise === undefined || raise.amounts.length === 0) continue;
