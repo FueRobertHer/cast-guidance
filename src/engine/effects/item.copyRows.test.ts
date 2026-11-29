@@ -62,6 +62,16 @@ const weapon = (name: string, type: 'M' | 'R', dmg1: string) => ({
   dmgType: type === 'M' ? 'S' : 'P',
 });
 
+/** Its row doubles a Hit Point Die's heal, which no field of its own says. */
+const PERIAPT = {
+  name: 'Periapt of Wound Closure',
+  source: 'DMG',
+  type: 'W',
+  rarity: 'uncommon',
+  reqAttune: true,
+  entries: ['While you wear this pendant, you stabilize whenever you are dying.'],
+};
+
 /** The fixture's Pactcaster and Mage as the release's Warlock and Wizard. */
 function casters(): DataEntity[] {
   const base = makeTestContext();
@@ -79,7 +89,7 @@ function casters(): DataEntity[] {
 async function release(): Promise<EntityRegistry> {
   const reg = normalizeDataset(
     new Map<string, unknown>([
-      ['items.json', { item: [BRACERS, ROD, ALERTNESS] }],
+      ['items.json', { item: [BRACERS, ROD, ALERTNESS, PERIAPT] }],
       [
         'items-base.json',
         { baseitem: [weapon('Longsword', 'M', '1d8'), weapon('Longbow', 'R', '1d8')] },
@@ -206,5 +216,24 @@ describe('a copy or a converted printing reads the official bonus row', () => {
     for (const kind of ['changes', 'full', 'printingOf'] as const) {
       expect(await save(kind), kind).toBe(1);
     }
+  });
+});
+
+describe('a copy or a converted printing reads the official Hit Point Die row', () => {
+  const doubles = async (kind: Kind | 'official', change: Json = {}) =>
+    (await sheetWith(PERIAPT, kind, ['Wizard'], change)).hitDieRules.some((r) => r.times === 2);
+
+  it('Periapt of Wound Closure doubles a copy’s heal, as the official item’s', async () => {
+    expect(await doubles('official')).toBe(true);
+    for (const kind of ['changes', 'full', 'printingOf'] as const) {
+      expect(await doubles(kind), kind).toBe(true);
+    }
+    // With no basedOn it is an item of its own, which no row reaches.
+    expect(await doubles('no basedOn')).toBe(false);
+  });
+
+  it("the copy's own drop takes it away", async () => {
+    const drop = { castGuidance: { drop: [{ kind: 'hitDieRoll' }] } };
+    expect(await doubles('changes', drop)).toBe(false);
   });
 });

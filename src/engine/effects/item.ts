@@ -123,11 +123,13 @@ const strings = (v: unknown): string[] =>
  * What an equipped item's data tags and bonus fields give, once its magic works
  * (`magicWorks`), kind by kind in `WORN_TAG_KINDS` order: its defenses, its save
  * bonus, and its bonuses to attacks, damage and the spell save DC
- * (`readBonusField`). A built-in `wornTags` row under the item's own
- * `name|source` stands in for the kinds it `replaces`, its effects where the
- * data's of that kind would be. For the bonus kinds, a copy or a converted
+ * (`readBonusField`); then what it does to Hit Point Dice, which only a row
+ * gives. A built-in `wornTags` row under the item's own `name|source` stands
+ * in for the kinds it `replaces`, its effects where the data's of that kind
+ * would be. For the bonus kinds, a copy or a converted
  * printing (`entryKeys`) then reads the official item's row: its fields are the
- * official one's, which the row corrects. Its defense tags stay its author's.
+ * official one's, which the row corrects; so does its `hitDieRoll`, which no
+ * field of its own gives. Its defense tags stay its author's.
  * A potion's last a while once it is drunk, so it gives none while carried.
  * `id` is its equipment entry's.
  */
@@ -139,14 +141,19 @@ function readWornTags(col: Collector, e: DataEntity, id: string, origin: EffectO
   const copied = official.length === 0 ? undefined : builtInRowsFor(col, 'wornTags', official)?.[0];
   for (const kind of WORN_TAG_KINDS) {
     const bonus = kind === 'attackBonus' || kind === 'damageBonus' || kind === 'spellDcBonus';
+    // A copy holds the official item's bonus fields, which its row corrects, and
+    // has no field for what it does to Hit Point Dice: both are the official one's.
+    const inherited = bonus || kind === 'hitDieRoll';
     const standing =
       row?.replaces?.includes(kind) === true
         ? row
-        : bonus && copied?.replaces?.includes(kind) === true
+        : inherited && copied?.replaces?.includes(kind) === true
           ? copied
           : undefined;
     if (standing !== undefined) emitKind(col, standing, kind, origin);
-    else if (kind === 'conditionImmune') {
+    else if (kind === 'hitDieRoll') {
+      // No tag gives it: only a row does.
+    } else if (kind === 'conditionImmune') {
       for (const condition of strings(e.conditionImmune)) col.add({ kind, condition, origin });
     } else if (kind === 'saveBonus') {
       const amount = parseBonus(e.bonusSavingThrow);

@@ -83,6 +83,11 @@ export interface CastDice {
   kind: 'damage' | 'heal' | undefined;
   /** Damage riding on an attack that crit, asked as it rolls: its dice roll twice (a smite). */
   crit?: boolean;
+  /**
+   * Makes the roll itself, where the dice alone do not say how it lands: a
+   * Hit Point Die under the character's rules (Periapt of Wound Closure).
+   */
+  make?: () => RollResult;
 }
 
 /**
@@ -857,6 +862,7 @@ export function cancelHeldCast(id: string): void {
 
 /** A cast spell's dice at its level: twice the dice on a crit. */
 function rollCastDice(dice: CastDice, crit: boolean): RollResult {
+  if (dice.make !== undefined) return dice.make();
   return roll(dice.expr, {
     label: dice.label,
     kind: dice.kind,

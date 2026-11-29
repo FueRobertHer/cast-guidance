@@ -655,6 +655,28 @@
       ]
     },
     {
+      "part": "wornTags",
+      "keys": ["periapt of wound closure|dmg", "periapt of wound closure|xdmg"],
+      "replaces": ["hitDieRoll"],
+      "effects": [
+        {
+          "kind": "hitDieRoll",
+          "times": 2
+        }
+      ]
+    },
+    {
+      "part": "wornTags",
+      "keys": ["piercer|ai"],
+      "replaces": ["hitDieRoll"],
+      "effects": [
+        {
+          "kind": "hitDieRoll",
+          "max": true
+        }
+      ]
+    },
+    {
       "part": "charges",
       "keys": ["staff of healing|dmg", "staff of healing|xdmg"],
       "charges": 10,

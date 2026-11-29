@@ -210,6 +210,8 @@ export const FORMULA_FIELDS: Readonly<Partial<Record<EffectInput['kind'], readon
   sense: ['range'],
   tempHpEachTurn: ['amount'],
   critRange: ['min'],
+  hitDieRoll: ['atLeast', 'bonus'],
+  restHeal: ['amount'],
   rollPaid: ['bonus'],
   rollReroll: ['bonus'],
   resource: ['max', 'min', 'regainOnShort', 'recoversSlots'],
@@ -568,7 +570,9 @@ export const RULE_SET_PARTS = [
  * `replaces`: its defenses (`resist`, `immune`, `vulnerable`,
  * `conditionImmune`), its save bonus, and its bonuses to attacks, damage and
  * the spell save DC (`bonusWeaponAttack` and `bonusSpellAttack`,
- * `bonusWeaponDamage`, `bonusSpellSaveDc`).
+ * `bonusWeaponDamage`, `bonusSpellSaveDc`). Last, `hitDieRoll`, which no tag
+ * gives: a row that replaces it adds what the item does to Hit Point Dice
+ * (Periapt of Wound Closure), read while its magic works as the tags are.
  */
 export const WORN_TAG_KINDS = [
   'resist',
@@ -579,6 +583,7 @@ export const WORN_TAG_KINDS = [
   'attackBonus',
   'damageBonus',
   'spellDcBonus',
+  'hitDieRoll',
 ] as const;
 
 /** Whether a built-in row turns the prose scan off for its entry, or runs beside it. */

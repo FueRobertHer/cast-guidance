@@ -279,8 +279,9 @@ tiefling's Tenser's Floating Disk. The table is gone.
   rest, still standing in for its keys, as a row keeps the effects it can read.
 - **`replaces`** (`wornTags` rows, at least one): the kinds of tag the row
   stands in for, of `resist`, `immune`, `vulnerable`, `conditionImmune`,
-  `saveBonus`, `attackBonus`, `damageBonus` and `spellDcBonus` ("Worn tag
-  rows", below). Its `effects` may only be of those
+  `saveBonus`, `attackBonus`, `damageBonus` and `spellDcBonus`, and
+  `hitDieRoll`, which no tag gives ("Worn tag rows", below). Its `effects` may
+  only be of those
   kinds. A row with a kind it does not know, a kind twice, an effect of a kind
   it does not replace, or an effect it cannot read (which would take that
   tag away unseen) is left out, and its keys stay free for a later row.
@@ -429,6 +430,12 @@ one. A `wornTags` row says what the item gives instead.
   Warlock's spells alone); the copy's own `drop` takes the row away, and its own
   `effects` say what it gives instead. Its defense tags stay its author's, read
   from its own fields.
+- `hitDieRoll` is last, and no data tag gives it: a row that replaces it adds
+  what the item does to each Hit Point Die rolled to heal ("Hit Point Die
+  rows", below), while its magic works. Periapt of Wound Closure (both
+  printings) doubles the heal; Piercer (AI) counts the die at its maximum.
+  A copy or a converted printing reads the official item's row for it, as it
+  does for the bonus kinds: it has no field of its own that says it.
 - A potion's tags count once it is drunk, so a potion reads neither tags nor
   row while carried. `bonusAc` is not a tag: a row never touches it.
 - The row is part of what the item inherits, read while its magic works
@@ -972,6 +979,47 @@ The curated tables' comments gave these reasons beside their rows:
   Step, Stone's Endurance) are left to the prose scan, which reads each
   printing's own wording. A trait has a curated row only for what prose cannot
   show: a standing number with no usage phrasing.
+
+## Hit Point Die rows
+
+Two kinds of effect change what heals with Hit Point Dice, read as any other
+(a player's pack may write them too):
+
+- **`hitDieRoll`**: what happens to each Hit Point Die the character rolls to
+  regain hit points, on the HP card, in the short rest sheet, or as an
+  action's price (Lifedrinker, 2024 Durable). At least one of `max: true`
+  (the die counts its maximum), `reroll` (a die of this or lower, 1 to 11, is
+  rolled again and the new roll kept), `dieAtLeast` (the die counts as at
+  least this, 2 to 12), `atLeast` (the die and the Constitution modifier, where
+  the heal adds it, come to at least this), `bonus` (added) and `times: 2`
+  (the whole doubled). `max` goes with neither `reroll` nor `dieAtLeast`.
+  `shortRest: true` holds only for a short rest's dice, which the HP card's and
+  the rest sheet's are, never an action's. They apply in that order: the die
+  (its maximum, else rolled, rolled again, then set), the modifier, the highest
+  least (an action's own, Lifedrinker's 1, among them), each source's bonus
+  once, then one doubling. The roll's working names each step's source.
+- **`restHeal`**: hit points once as a short rest ends, when the character
+  spent at least one Hit Point Die in it: `dice` or `amount`, never both.
+  `group` says what it counts as for stacking (absent, its origin's name):
+  only the best of a group heals, at the dice's average, so a 13th-level
+  bard's three Song of Rest features give the d10, and an ally's song beside
+  their own gives one die. `when` makes it a tick in the rest sheet, unticked
+  as it opens unless `ticked` is true, so a heal whose condition never
+  happened is never given unasked. The rest sheet asks whether a die was
+  spent, ticked once one is spent there, and offers an ally's to tick: a
+  bard's Song of Rest (2014 alone, its die picked, group `song of rest`) and a
+  chef's food (group `chef`).
+
+The built-in rows are `curated` ones: Song of Rest's four features (a die
+each, one group), Chef in both printings (its meal beside its treats), 2014
+Durable (`max(2, 2 * mod.con)`), Boon of Bountiful Health, Bloodlust, Vigor of
+the Hill Giant (`max(0, mod.con + prof)`, when the character ate), the
+Genie's Sanctuary Vessel (`prof`) and four species traits for a
+short rest's dice (Black Blood Healing, Quiet Contemplation, Inner Peace and
+Troll Healing). A row whose entry the prose scan reads for something else
+(Bloodlust's pool, Vigor of the Hill Giant's reaction, Sanctuary Vessel's
+bonus action) keeps the scan. A trait's row is named for its race, as every
+trait's curated row is.
 
 ## Loading
 

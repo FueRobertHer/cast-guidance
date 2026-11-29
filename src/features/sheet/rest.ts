@@ -13,13 +13,16 @@ import { sheetRules } from '@/engine/rules';
 import type { DerivedResource, DerivedSheet, PlayState } from '@/engine/types';
 import { ordinal } from './castResources';
 import { andList, hpLimits } from './effectsInPlay';
-import { hitDieRoll, slotTables } from './slotCost';
+import { rollHitDie } from './hitDieHeal';
+import { slotTables } from './slotCost';
 
 export { giveBack, shortRestWouldRestore } from '@/engine/rest';
 
 /**
  * Spend one hit die of a size, as the HP card's chips and the short rest sheet
- * both do: marks it spent and rolls it plus the Constitution modifier. Says
+ * both do: marks it spent and rolls it plus the Constitution modifier, under
+ * the character's Hit Point Die rules (`rules`, `DerivedSheet.hitDieRules`),
+ * as a short rest's die, since that is the only time one is spent so. Says
  * the roll, for the caller to log and heal by; undefined, changing nothing,
  * when none of that size is left.
  */
@@ -28,14 +31,19 @@ export function spendHitDie(
   hitDice: DerivedSheet['hitDice'],
   die: string,
   conMod: number,
-  rng?: (sides: number) => number,
+  {
+    rng,
+    rules = [],
+  }: { rng?: (sides: number) => number; rules?: DerivedSheet['hitDieRules'] } = {},
 ): RollResult | undefined {
   const spent = play.hitDiceSpent[die] ?? 0;
   if (spent >= (hitDice[die] ?? 0)) return undefined;
   play.hitDiceSpent[die] = spent + 1;
-  return roll(hitDieRoll(die, 'rollPlusCon', conMod), {
+  return rollHitDie(die, rules, {
+    plusCon: true,
+    conMod,
+    shortRest: true,
     label: `Hit die (${die})`,
-    kind: 'heal',
     ...(rng === undefined ? {} : { rng }),
   });
 }

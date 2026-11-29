@@ -821,6 +821,49 @@ const checkBonus: Build = (o, r) => {
 };
 
 /**
+ * What a feature does to each Hit Point Die rolled to heal (`HitDieRule`): at
+ * least one thing, and never both the maximum and a reroll or a least die,
+ * which the maximum leaves nothing to do.
+ */
+const hitDieRoll: Build = (o, r) => {
+  const out = {
+    ...opt(o, r, 'max', flag),
+    ...opt(o, r, 'reroll', int(1, 11)),
+    ...opt(o, r, 'dieAtLeast', int(2, 12)),
+    ...opt(o, r, 'atLeast', amount),
+    ...opt(o, r, 'bonus', amount),
+    ...opt(o, r, 'times', oneOf(2)),
+    ...opt(o, r, 'shortRest', flag),
+  };
+  const does = ['max', 'reroll', 'dieAtLeast', 'atLeast', 'bonus', 'times'];
+  if (!does.some((k) => k in out)) {
+    throw new Bad(
+      'names at least one of "max", "reroll", "dieAtLeast", "atLeast", "bonus" or "times"',
+    );
+  }
+  if ('max' in out && ('reroll' in out || 'dieAtLeast' in out)) {
+    throw new Bad(
+      'a die at its maximum is not rolled, so "max" goes without "reroll" or "dieAtLeast"',
+    );
+  }
+  return out;
+};
+
+/** Hit points once as a short rest ends (`RestHealRule`): dice or an amount, never both. */
+const restHeal: Build = (o, r) => {
+  const healed = [opt(o, r, 'dice', dice), opt(o, r, 'amount', amount)].filter(
+    (x) => Object.keys(x).length > 0,
+  );
+  if (healed.length !== 1) throw new Bad('names one of "dice" or "amount"');
+  const when = opt(o, r, 'when', text(L.textLength));
+  const ticked = opt(o, r, 'ticked', bool);
+  if ('ticked' in ticked && !('when' in when)) {
+    throw new Bad('"ticked" goes with "when": only a heal the player says holds is ticked');
+  }
+  return { ...healed[0], ...opt(o, r, 'group', text()), ...when, ...ticked };
+};
+
+/**
  * A pool's or an action's name with the class that gives it (`classNamed`):
  * always (`"ownClass": true`), or only beside another class of these names
  * (`"ownClassBeside"`), so two classes' features of one name show apart.
@@ -1395,6 +1438,8 @@ const KINDS = new Map<Kind, Build>([
     (o, r) => ({ label: req(o, r, 'label', text()), ...opt(o, r, 'note', text(L.textLength)) }),
   ],
   ['critRange', (o, r) => ({ min: req(o, r, 'min', amount) })],
+  ['hitDieRoll', hitDieRoll],
+  ['restHeal', restHeal],
   [
     'cue',
     (o, r) => ({

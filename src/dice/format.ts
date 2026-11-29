@@ -38,11 +38,10 @@ export function rollDetail(result: RollResult): RollDetailPart[] {
   const mode = result.meta?.advantage;
   // A critical hit doubling the total (a house rule) brackets what it doubles,
   // so "(d12 [9] + 4) × 2" never reads as 9 + 8; dice added after it (Savage
-  // Attacks) stay outside, undoubled.
-  const doubled =
-    result.meta?.critRule === 'doubleTotal'
-      ? result.terms.findLastIndex((t) => t.kind === 'multiplier')
-      : -1;
+  // Attacks) stay outside, undoubled. Any other multiplier of more than one
+  // term (Periapt of Wound Closure's, on a Hit Point Die and its modifier) does too.
+  const last = result.terms.findLastIndex((t) => t.kind === 'multiplier');
+  const doubled = result.meta?.critRule === 'doubleTotal' || last >= 2 ? last : -1;
   if (doubled > 0) parts.push({ text: '(' });
   result.terms.forEach((t, i) => {
     if (i === doubled) parts.push({ text: ')' });
@@ -71,6 +70,9 @@ export function rollDetail(result: RollResult): RollDetailPart[] {
     } else if (t.kind === 'multiplier') {
       parts.push({ text: ' × ' });
       parts.push(...(t.detail.kind === 'dice' ? diceParts(t.detail) : [{ text: String(t.value) }]));
+      // A doubling a feature gives says whose it is: "× 2 Periapt of Wound Closure".
+      const from = result.meta?.from?.find((f) => f.term === i);
+      if (from !== undefined) parts.push({ text: ` ${from.source}` });
     } else if (t.value !== 0 || i === 0) {
       // "+ 0" says nothing, and most of a level 1 sheet's modifiers are it.
       const sign = t.value < 0 ? '−' : '+';
