@@ -582,8 +582,8 @@ export interface HitDieRule {
  * least one Hit Point Die in it: dice (Song of Rest's d6) or a number
  * (Vigor of the Hill Giant's Constitution modifier plus proficiency bonus).
  * Only the best of one `group` heals, so two bards' songs give one die.
- * `when`: it holds only when the player says, ticked (unless `ticked` is
- * false) in the rest sheet ("You ate the food").
+ * `when`: it holds only when the player says, ticked in the rest sheet ("You
+ * ate the food"), unticked as it opens unless `ticked` is true.
  */
 export interface RestHealRule {
   dice?: string;

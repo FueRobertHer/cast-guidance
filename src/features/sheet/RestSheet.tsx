@@ -301,7 +301,9 @@ const heals = (x: Pick<RestExtra, 'dice' | 'amount'>, dice?: string) =>
  * What heals once as the short rest ends (Song of Rest, Chef), when a Hit
  * Point Die was spent in it: a tick for that, then a tick an extra, the
  * character's own first and an ally's under "From an ally", a bard's with
- * the die picked. Only the best of one group heals, as the rest says.
+ * the die picked. A character with none of their own sees one closed line,
+ * "Healing from an ally", so a plain rest stays plain. Where an own extra and
+ * an ally's are one group, it says only the better heals.
  */
 function RestExtras({
   extras,
@@ -323,6 +325,9 @@ function RestExtras({
   const id = useId();
   const allies = extras.filter((x) => x.id.startsWith('ally:'));
   const own = extras.filter((x) => !allies.includes(x));
+  const clashes = own.flatMap((x) =>
+    allies.filter((a) => a.group === x.group).map((a) => `${x.source} and ${a.source}`),
+  );
   const row = (x: RestExtra) => {
     const on = ticks.get(x.id) === true;
     const picked = dice.get(x.id);
@@ -365,11 +370,8 @@ function RestExtras({
       </li>
     );
   };
-  return (
-    <section aria-labelledby={id} className="mb-4">
-      <h3 id={id} className="mb-1 text-heading">
-        As the rest ends
-      </h3>
+  const lead = (
+    <>
       <p className="text-ink-muted">Heals once, if you spent a Hit Die in this rest.</p>
       <label className="-mx-2 flex min-h-tap items-center gap-3 rounded-control px-2 py-2 hover:bg-surface-raised">
         <input
@@ -380,22 +382,39 @@ function RestExtras({
         />
         <span className="text-body">You spent a Hit Die in this rest</span>
       </label>
-      {own.length > 0 && (
-        <ul className="flex flex-col" aria-label="Your own">
-          {own.map(row)}
-        </ul>
-      )}
+    </>
+  );
+  if (own.length === 0) {
+    return (
+      <details className="mb-4">
+        <summary className="min-h-tap cursor-pointer py-2 text-heading">
+          Healing from an ally
+        </summary>
+        {lead}
+        <ul className="flex flex-col">{allies.map(row)}</ul>
+      </details>
+    );
+  }
+  return (
+    <section aria-labelledby={id} className="mb-4">
+      <h3 id={id} className="mb-1 text-heading">
+        As the rest ends
+      </h3>
+      {lead}
+      <ul className="flex flex-col" aria-label="Your own">
+        {own.map(row)}
+      </ul>
       {allies.length > 0 && (
         <details className="mt-1">
           <summary className="min-h-tap cursor-pointer py-2 text-body-strong">From an ally</summary>
           <ul className="flex flex-col">{allies.map(row)}</ul>
         </details>
       )}
-      {own.some((x) => allies.some((a) => a.group === x.group)) && (
-        <p className="mt-1 text-caption text-ink-muted">
-          Two of one kind (your song and a bard's) heal only the better one.
+      {clashes.map((pair) => (
+        <p key={pair} className="mt-1 text-caption text-ink-muted">
+          Only the better of {pair} heals.
         </p>
-      )}
+      ))}
     </section>
   );
 }

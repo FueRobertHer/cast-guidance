@@ -85,8 +85,7 @@ function warrior(effects: ActiveEffect[], over: { currentHp?: number } = {}) {
   return doc;
 }
 
-/** The rest sheet's rows: each effect's name, its line, and whether it is ticked. */
-/** The effects the rest lists to end, as its "Ends" list ticks them. */
+/** The rest sheet's "Ends" rows: each effect's name, its line, and whether it is ticked. */
 function restRows(): Array<{ name: string; ticked: boolean }> {
   const list = screen.queryByRole('group', { name: 'Ends, by what each one lasts' });
   if (list === null) return [];

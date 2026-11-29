@@ -541,8 +541,13 @@ export function Component() {
           }
         }
         for (const r of extraRolls) {
+          // Said as what it healed, which the maximum may hold below the roll.
+          const was = d.play.currentHp;
           applyHp(d.play, Math.max(0, r.total), hpNow.maxHp + done.change.maxHpChange);
-          recovered.push(`${r.label ?? r.expr} healed ${String(r.total)}`);
+          const healed = d.play.currentHp - was;
+          recovered.push(
+            `${r.label ?? r.expr} healed ${String(healed)}${healed < r.total ? ` of ${String(r.total)}` : ''}`,
+          );
         }
         // A table that heals less on a long rest can leave it short of full.
         full = d.play.currentHp >= hpNow.maxHp + done.change.maxHpChange;

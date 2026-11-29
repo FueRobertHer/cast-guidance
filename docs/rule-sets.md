@@ -434,6 +434,8 @@ one. A `wornTags` row says what the item gives instead.
   what the item does to each Hit Point Die rolled to heal ("Hit Point Die
   rows", below), while its magic works. Periapt of Wound Closure (both
   printings) doubles the heal; Piercer (AI) counts the die at its maximum.
+  A copy or a converted printing reads the official item's row for it, as it
+  does for the bonus kinds: it has no field of its own that says it.
 - A potion's tags count once it is drunk, so a potion reads neither tags nor
   row while carried. `bonusAc` is not a tag: a row never touches it.
 - The row is part of what the item inherits, read while its magic works
@@ -1001,8 +1003,9 @@ Two kinds of effect change what heals with Hit Point Dice, read as any other
   `group` says what it counts as for stacking (absent, its origin's name):
   only the best of a group heals, at the dice's average, so a 13th-level
   bard's three Song of Rest features give the d10, and an ally's song beside
-  their own gives one die. `when` makes it a tick in the rest sheet, ticked as
-  it opens unless `ticked` is false. The rest sheet asks whether a die was
+  their own gives one die. `when` makes it a tick in the rest sheet, unticked
+  as it opens unless `ticked` is true, so a heal whose condition never
+  happened is never given unasked. The rest sheet asks whether a die was
   spent, ticked once one is spent there, and offers an ally's to tick: a
   bard's Song of Rest (2014 alone, its die picked, group `song of rest`) and a
   chef's food (group `chef`).
@@ -1011,7 +1014,7 @@ The built-in rows are `curated` ones: Song of Rest's four features (a die
 each, one group), Chef in both printings (its meal beside its treats), 2014
 Durable (`max(2, 2 * mod.con)`), Boon of Bountiful Health, Bloodlust, Vigor of
 the Hill Giant (`max(0, mod.con + prof)`, when the character ate), the
-Genie's Sanctuary Vessel (`prof`, unticked) and four species traits for a
+Genie's Sanctuary Vessel (`prof`) and four species traits for a
 short rest's dice (Black Blood Healing, Quiet Contemplation, Inner Peace and
 Troll Healing). A row whose entry the prose scan reads for something else
 (Bloodlust's pool, Vigor of the Hill Giant's reaction, Sanctuary Vessel's

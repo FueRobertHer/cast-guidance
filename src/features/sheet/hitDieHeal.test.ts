@@ -75,7 +75,17 @@ describe('rollHitDie', () => {
     expect(own.total).toBe(8);
   });
 
-  it('adds a bonus once a source, after the least, then doubles it all', () => {
+  it('adds two bonuses of one source, and one rule reached twice once', () => {
+    const rules = [
+      { bonus: 1, origin: 'Homebrew' },
+      { bonus: 2, origin: 'Homebrew' },
+      { bonus: 2, origin: 'Homebrew' },
+    ];
+    const r = rollHitDie('d6', rules, { ...rest, conMod: 0, rng: lands(3) });
+    expect(r.total).toBe(6);
+  });
+
+  it('adds a bonus once a rule, after the least, then doubles it all', () => {
     const rules = [
       { atLeast: 4, origin: 'Durable' },
       { bonus: 1, shortRest: true as const, origin: 'Earthen' },
@@ -117,11 +127,16 @@ describe('the extras a short rest heals', () => {
         { amount: 2, group: 'sanctuary vessel', when: 'Inside', ticked: false, origin: 'Vessel' },
       ],
     });
+    // One that holds only when the player says waits for their tick.
     expect(extras.map((x) => [x.source, x.dice ?? x.amount, x.ticked])).toEqual([
       ['Song of Rest (d10)', '1d10', true],
-      ['Chef', '1d8', true],
+      ['Chef', '1d8', false],
       ['Vessel', 2, false],
     ]);
+    const asked = ownRestExtras({
+      restHeals: [{ amount: 1, group: 'x', when: 'Always so', ticked: true, origin: 'X' }],
+    });
+    expect(asked[0]?.ticked).toBe(true);
   });
 
   it('offers a bard’s song from an ally in 2014 alone, and a chef’s food in both', () => {

@@ -40,7 +40,7 @@ function most(rules: readonly NamedRule[], pick: (r: NamedRule) => number | unde
  * Roll one Hit Point Die to heal, under the rules that hold for it
  * (`HitDieRule`): the die at its maximum, else rolled, rolled again on a low
  * number and set to a least one; then the Constitution modifier, a least the
- * two come to, bonuses (one a source), and doubling. Each step shows in the
+ * two come to, bonuses (a rule reached twice adds once), and doubling. Each step shows in the
  * roll's working, named for what does it: "d8 [1, 6] Black Blood Healing
  * reroll + 2 + 1 Quiet Contemplation".
  */
@@ -100,10 +100,13 @@ export function rollHitDie(die: string, rules: readonly NamedRule[], how: HitDie
     (r) => r.atLeast,
   );
   if (floor !== undefined && total < floor.at) add(floor.at - total, floor.source);
+  // A rule reached twice (one trait under a race and its subrace) adds once;
+  // two bonuses of one source both add.
   const bonusFrom = new Set<string>();
   for (const r of holds) {
-    if (r.bonus === undefined || r.bonus === 0 || bonusFrom.has(r.origin)) continue;
-    bonusFrom.add(r.origin);
+    const same = `${r.origin}|${String(r.bonus)}`;
+    if (r.bonus === undefined || r.bonus === 0 || bonusFrom.has(same)) continue;
+    bonusFrom.add(same);
     add(r.bonus, r.origin);
   }
   const doubled = holds.find((r) => r.times === 2);
@@ -206,7 +209,8 @@ export function ownRestExtras(sheet: Pick<DerivedSheet, 'restHeals'>): RestExtra
       ...(h.dice === undefined ? {} : { dice: h.dice }),
       ...(h.amount === undefined ? {} : { amount: h.amount }),
       ...(h.when === undefined ? {} : { when: h.when }),
-      ticked: h.ticked ?? true,
+      // What holds only when the player says (Chef's meal) waits for their tick.
+      ticked: h.ticked ?? h.when === undefined,
     };
     const was = best.get(h.group);
     if (was === undefined || extraWorth(extra) > extraWorth(was)) best.set(h.group, extra);

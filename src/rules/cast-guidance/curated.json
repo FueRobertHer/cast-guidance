@@ -4155,8 +4155,7 @@
           "amount": {
             "f": "prof"
           },
-          "when": "You rested inside your vessel",
-          "ticked": false
+          "when": "You rested inside your vessel"
         }
       ]
     },
