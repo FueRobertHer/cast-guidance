@@ -75,6 +75,7 @@ import {
   makeSubclassEntries,
   raceBlurb,
 } from './pickerHints';
+import { ReviewStats } from './ReviewStats';
 import { shortfallWords, spellShortfalls, subraceMissing } from './shortfalls';
 import {
   bundleGoldCp,
@@ -1468,9 +1469,6 @@ export function Component() {
             step: s,
           });
         }
-        const profSkills = Object.entries(sheet?.skills ?? {})
-          .filter(([, s]) => s.prof > 0)
-          .map(([name]) => name);
         return (
           <div className="flex flex-col gap-4">
             {/* An empty name is a choice still to make, so it takes the guide's
@@ -1496,7 +1494,6 @@ export function Component() {
                 {doc.background !== undefined ? ` · ${doc.background.name}` : ''}
               </p>
               <div className="mt-2 flex flex-col gap-1 text-caption text-ink-muted">
-                {profSkills.length > 0 && <p>Skills: {profSkills.join(', ')}</p>}
                 {(sheet?.languages.length ?? 0) > 0 && (
                   <p>Languages: {sheet?.languages.join(', ')}</p>
                 )}
@@ -1536,6 +1533,9 @@ export function Component() {
                 ))}
               </div>
             )}
+
+            {/* The full numbers, abilities to skills, as the sheet will show them. */}
+            {sheet !== null && <ReviewStats sheet={sheet} />}
 
             {issues.length > 0 && (
               <div className="flex flex-col gap-1.5">
