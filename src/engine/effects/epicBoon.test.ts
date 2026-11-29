@@ -131,6 +131,16 @@ describe('Epic Boon', () => {
     expect(str.value).toBe(21);
   });
 
+  it("says what the boon's pick takes a score to, past 20", () => {
+    const doc = sage(20);
+    doc.choices['class:sage|tst:asi:19:feat'] = ['boon of testing|tst'];
+    const boon = deriveSheet(doc, ctx).pending.find(
+      (p) => p.id === 'feat:boon of testing|tst:asi19:ability:c0',
+    );
+    expect(boon?.raise).toMatchObject({ amounts: [1], max: 30 });
+    expect(boon?.raise?.scores?.str).toEqual([20, 21]);
+  });
+
   it('keeps a feat without a maximum at 20', () => {
     const doc = sage(20);
     doc.choices['class:sage|tst:asi:19:feat'] = ['plain feat|tst'];

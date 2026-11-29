@@ -659,6 +659,7 @@ export function readAbilityBlock(
               label: `Ability bonuses (${weights.map((w) => `+${w}`).join(', ')})`,
               count: weights.length,
               weights,
+              raise: { amounts: weights, ...max },
               options: from.map((a) => ({ id: String(a), label: String(a).toUpperCase() })),
             },
             (selected) => {
@@ -687,6 +688,7 @@ export function readAbilityBlock(
               kind: 'ability',
               label: `+${amount} to ${c.count ?? 1} ability score${(c.count ?? 1) > 1 ? 's' : ''}`,
               count: c.count ?? 1,
+              raise: { amounts: Array.from({ length: c.count ?? 1 }, () => amount), ...max },
               options: from.map((a) => ({ id: String(a), label: String(a).toUpperCase() })),
             },
             (selected) => {
