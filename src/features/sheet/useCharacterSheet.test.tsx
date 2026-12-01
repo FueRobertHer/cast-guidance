@@ -14,23 +14,26 @@ import { PLAY_NOT_DERIVED, useCharacterSheet } from './useCharacterSheet';
 const session = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   update: vi.fn(),
+  /** The app's table rules, by identity: a new object is a rule changed in Settings. */
+  appRules: {} as Record<string, unknown>,
+  /** The game data, by identity: a new object is data landed or refreshed. */
+  registry: undefined as unknown,
 }));
+
+vi.mock('@/stores/tableRules', () => ({ useAppTableRules: () => session.appRules }));
 
 vi.mock('@/engine/derive', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/engine/derive')>();
   return { ...actual, deriveSheet: vi.fn(actual.deriveSheet) };
 });
-vi.mock('@/data5e/hooks', () => {
-  let registry: ReturnType<typeof makeTestContext> | undefined;
-  return {
-    useRegistryState: () => ({
-      registry: (registry ??= makeTestContext()),
-      status: 'ready',
-      error: null,
-      retry: () => undefined,
-    }),
-  };
-});
+vi.mock('@/data5e/hooks', () => ({
+  useRegistryState: () => ({
+    registry: (session.registry ??= makeTestContext()),
+    status: 'ready',
+    error: null,
+    retry: () => undefined,
+  }),
+}));
 vi.mock('@/data5e/engineAdapter', () => ({
   engineContextFor: (r: unknown) => r,
   entityLookup: (r: unknown) => r,
@@ -143,6 +146,27 @@ describe('useCharacterSheet', () => {
     expect(result.current.built).toBe(before);
     expect(result.current.sheet?.ac.value).toBe((before?.ac.value ?? 0) + 4);
   });
+
+  const remakes: Array<[string, () => void]> = [
+    ['a table rule changes', () => void (session.appRules = {})],
+    ['the game data changes', () => void (session.registry = makeTestContext())],
+  ];
+  for (const [when, remake] of remakes) {
+    it(`derives the build alone again when ${when}`, () => {
+      const doc = helped();
+      show(doc, 1);
+      const { result, rerender } = renderHook(() => useCharacterSheet('c1'));
+      const before = result.current.built;
+      derived.mockClear();
+
+      remake();
+      show(structuredClone(doc), 2);
+      rerender();
+
+      expect(derived).toHaveBeenCalledTimes(2);
+      expect(result.current.built).not.toBe(before);
+    });
+  }
 
   // Each change made alone, then the hook's two sheets against fresh derives.
   const changes: Array<[string, (p: PlayState) => void]> = [

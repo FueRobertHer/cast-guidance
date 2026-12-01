@@ -52,8 +52,11 @@ export interface CharacterSheetState {
  * its numbers, not inputs to them. A change to only these (and to the effects
  * in play, which the build alone leaves out) keeps the build alone as it was.
  * A field is listed only once the engine is known not to read it; one left
- * off costs an extra derive, never a stale sheet. The tripwire in
- * `useCharacterSheet.test.tsx` fails when a derive reads one.
+ * off costs an extra derive, never a stale sheet. Known today by reading the
+ * engine: only `derive.ts` reads `doc.play`, and only the effects in play,
+ * conditions, hit points and concentration. Adding a read of one of these
+ * means taking it off this list; the tripwire in `useCharacterSheet.test.tsx`
+ * catches one on the paths its small fixture takes, not every path.
  */
 export const PLAY_NOT_DERIVED = [
   'tempHp',
