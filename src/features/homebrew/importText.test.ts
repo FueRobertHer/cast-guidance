@@ -417,17 +417,36 @@ describe('how a format is chosen', () => {
     expect((await parseImportFile(file)).conversion?.converted).toEqual({ spell: 1 });
   });
 
-  it('reads a file of space alone, or a head of space past the text limit, as in no format', async () => {
+  it('reads a file of space alone as in no format', async () => {
     await expect(
       parseImportFile(new File([' '.repeat(70 * 1024)], 'blank')),
     ).rejects.toBeInstanceOf(UnknownImportFormatError);
-    const head = ' '.repeat(64 * 1024);
-    const over = {
-      name: 'big',
-      size: IMPORT_LIMITS.maxImportBytes + 1,
-      slice: () => new Blob([head]),
-      text: () => Promise.reject(new Error('read whole')),
-    } as unknown as File;
-    await expect(parseImportFile(over)).rejects.toBeInstanceOf(ResponseTooLargeError);
+  });
+
+  it('says a file in no format is too large before saying it is in none, as when it was taken for JSON', async () => {
+    for (const head of ['%PDF-1.7', ' '.repeat(64 * 1024)]) {
+      const over = {
+        name: 'big',
+        size: IMPORT_LIMITS.maxImportBytes + 1,
+        slice: () => new Blob([head]),
+        text: () => Promise.reject(new Error('read whole')),
+      } as unknown as File;
+      await expect(parseImportFile(over)).rejects.toBeInstanceOf(ResponseTooLargeError);
+    }
+  });
+
+  it('still cancels a file read whole to find its format, as its read finishes', async () => {
+    const file = new File([`${' '.repeat(70 * 1024)}${JSON_BREW}`], 'spaced.json');
+    // Cancel pressed once the head and the whole text are read: only the
+    // check after the format's read is left to see it.
+    let looks = 0;
+    const signal = {
+      get aborted() {
+        looks += 1;
+        return looks > 2;
+      },
+    } as AbortSignal;
+    await expect(parseImportFile(file, { signal })).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(looks).toBe(3);
   });
 });

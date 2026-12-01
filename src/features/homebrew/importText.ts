@@ -73,18 +73,22 @@ export async function parseImportFile(
   // is not space, so it is never taken for the first character after space.
   const head = await file.slice(0, SNIFF_BYTES).text();
   stopIfCancelled(options.signal);
-  const format = formatOf(head);
+  let format = formatOf(head);
+  let source: Blob | string = file;
   if (format === undefined) {
+    // Too large to hold whole is said first, as it was when such a file was
+    // taken for JSON.
+    if (file.size > TEXT_LIMIT) throw new ResponseTooLargeError(TEXT_LIMIT, file.size, 'file');
     if (file.size <= SNIFF_BYTES || /\S/.test(head)) throw new UnknownImportFormatError();
     // Nothing but space as far as the head goes: read on to its first mark,
     // holding the text whole, as pasted text is.
-    const text = await readFileTextBounded(file, TEXT_LIMIT);
+    source = await readFileTextBounded(file, TEXT_LIMIT);
     stopIfCancelled(options.signal);
-    return parseImportText(text, file.name, options);
+    format = formatOfText(source);
   }
   const limit = format.maxFileBytes;
   if (file.size > limit) throw new ResponseTooLargeError(limit, file.size, 'file');
-  const parsed = await format.read(file, file.name, options);
+  const parsed = await format.read(source, file.name, options);
   // A Cancel pressed as the read finished still cancels.
   stopIfCancelled(options.signal);
   return parsed;
@@ -145,6 +149,9 @@ export async function parseImportPaste(
   const bytes = new TextEncoder().encode(text).length;
   if (bytes > TEXT_LIMIT) throw new ResponseTooLargeError(TEXT_LIMIT, bytes, 'text');
   const format = formatOfText(text);
+  if (bytes > format.maxFileBytes) {
+    throw new ResponseTooLargeError(format.maxFileBytes, bytes, 'text');
+  }
   const named = format.pastedName;
   const parsed = await format.read(text, named ?? 'Pasted homebrew.json', options);
   stopIfCancelled(options.signal);
