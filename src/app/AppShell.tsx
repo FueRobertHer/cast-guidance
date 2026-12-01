@@ -18,10 +18,10 @@ import { DataBanner } from '@/ui/DataBanner';
 import { DataUpdateToast } from '@/ui/DataUpdateToast';
 import { DbLifecycleBanner } from '@/ui/DbLifecycleBanner';
 import { DialogHost } from '@/ui/dialogs';
+import { LazyRollToast } from '@/ui/LazyRollToast';
 import { LiveAnnouncer } from '@/ui/LiveAnnouncer';
 import { NoticeToast } from '@/ui/NoticeToast';
 import { PwaUpdateToast } from '@/ui/PwaUpdateToast';
-import { RollToast } from '@/ui/RollToast';
 import { SaveConflictBanner } from '@/ui/SaveConflictBanner';
 import { SkipLink } from '@/ui/SkipLink';
 import { ThemeKeepBanner } from '@/ui/ThemeKeepBanner';
@@ -159,7 +159,7 @@ export function AppShell() {
       <Outlet />
       <DialogHost />
       <NoticeToast />
-      <RollToast />
+      <LazyRollToast />
       <OfflineReadyNotice />
       <AnalyticsMount />
     </div>

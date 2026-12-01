@@ -366,7 +366,16 @@ function keyboardFocus(el: HTMLElement): boolean {
  * it lands. Damage tapped while the attack waits lands with it, and the two
  * show together; a hit with nothing joined offers its damage instead.
  */
-export function RollToast() {
+export function RollToast({
+  since,
+}: {
+  /**
+   * The roll log's `seq` when the app's shell mounted, where this loads after
+   * it (`LazyRollToast`): a roll made while this was on its way still shows.
+   * Absent, only rolls made after this mounts do.
+   */
+  since?: number;
+} = {}) {
   // The critical hit rule's sheet, opened from a crit's chip: loaded only then,
   // so the entry chunk carries none of it.
   const [rule, setRule] = useState<{
@@ -379,6 +388,7 @@ export function RollToast() {
     <>
       <RollResultToast
         sheetDoc={doc}
+        since={since}
         onRule={(mine, back) => setRule({ open: true, mine, back })}
       />
       {rule !== null && (
@@ -410,12 +420,15 @@ function critRuleOf(rolls: readonly RollResult[]): CritDamage | undefined {
 
 function RollResultToast({
   sheetDoc,
+  since,
   onRule,
 }: {
   /** The open character, whose rule a crit's chip names when it is their own. */
   sheetDoc: CharacterDoc | null;
   /** Open the rule's sheet; `back` takes focus as it closes, since the toast is gone by then. */
   onRule: (mine: boolean, back: HTMLElement | null) => void;
+  /** Rolls after this `seq` are new (`RollToast`'s `since`). */
+  since: number | undefined;
 }) {
   const seq = useRollLog((s) => s.seq);
   const opensTray = useDiceTray((s) => s.mounted > 0);
@@ -444,8 +457,8 @@ function RollResultToast({
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   // The roll last shown, so only a new roll shows (and is said), and never
-  // one made before this mounted.
-  const shown = useRef(seq);
+  // one made before this mounted (or, loaded late, before the shell did).
+  const shown = useRef(since ?? seq);
   const toast = useRef<HTMLElement | null>(null);
   const setToast = (el: HTMLElement | null) => {
     toast.current = el;
