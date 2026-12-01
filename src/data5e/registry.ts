@@ -115,8 +115,8 @@ export function homebrewSourceCodes(brews: ReadonlyArray<{ json: unknown }>): Se
 /**
  * Source code to the short name its file gives it (`_meta.sources[].abbreviation`:
  * a converted book's `VSoS`), every one a file declares that is not the code
- * again. Where files give one code different ones, the first in sort order, so
- * the badge does not depend on which file was read first. Whether a badge may
+ * again. Where files give one code different ones, the last file's, as with
+ * titles: the registry lists the files switched on last. Whether a badge may
  * show it is {@link setHomebrewSourceNames}'s call.
  */
 export function homebrewSourceAbbreviations(
@@ -136,8 +136,7 @@ export function homebrewSourceAbbreviations(
       if (typeof abbreviation !== 'string') continue;
       const short = abbreviation.trim();
       if (short === '' || short.toLowerCase() === code.toLowerCase()) continue;
-      const had = out.get(code);
-      if (had === undefined || short < had) out.set(code, short);
+      out.set(code, short);
     }
   }
   return out;

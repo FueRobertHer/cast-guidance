@@ -14,7 +14,7 @@ import { Button, buttonClass } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { EntityInfoSheet } from '@/ui/EntityInfoSheet';
 import { OutsideSourcesChip } from '@/ui/OutsideSourcesChip';
-import { SourceBadge, sourceBadgeLabel } from '@/ui/SourceBadge';
+import { SourceBadge, sourceBadgeLabel, sourceChipLabel } from '@/ui/SourceBadge';
 import { fieldClass } from '@/ui/TextField';
 
 const nameOf = (e: Entity) => String(e.name ?? '?');
@@ -223,8 +223,8 @@ function PrintingSwitch({
               tone="outline"
               className="uppercase"
               pressed={uidOf(p) === shownUid}
-              // The code is what shows; the title is what it means.
-              aria-label={`${sourceAbbreviation(source)}, ${sourceBadgeLabel(source)}`}
+              // The book's short name is what shows; the title is what it means.
+              aria-label={sourceChipLabel(source)}
               title={sourceBadgeLabel(source)}
               onClick={() => onShow(p)}
             >

@@ -15,6 +15,17 @@ export function sourceBadgeLabel(source: string): string {
 }
 
 /**
+ * What a printing's chip says to a screen reader: the short name it shows,
+ * then the title, once only when they are the same words (a file that gives
+ * its book an abbreviation and no title).
+ */
+export function sourceChipLabel(source: string): string {
+  const shown = sourceAbbreviation(source);
+  const label = sourceBadgeLabel(source);
+  return label === shown ? shown : `${shown}, ${label}`;
+}
+
+/**
  * The book an entity came from. The code alone ("PHB", "TCE") is only legible
  * to someone who already reads 5etools shorthand, so the full title travels
  * with it two ways: `title` for a desktop hover, and visually-hidden text for
@@ -42,18 +53,23 @@ export function SourceBadge({
   titleShownNearby?: boolean;
 }) {
   const label = sourceBadgeLabel(source);
-  const className = `${badgeClass()} uppercase`;
+  // Cut past 6rem, as the Library's badge is: a homebrew code with no short
+  // name to show can run to forty letters.
+  const className = `${badgeClass()} max-w-24 uppercase`;
+  const shown = <span className="min-w-0 truncate">{sourceAbbreviation(source)}</span>;
 
   if (titleShownNearby) {
     return (
       <span aria-hidden="true" className={className}>
-        {sourceAbbreviation(source)}
+        {shown}
       </span>
     );
   }
   return (
     <span title={label} className={className}>
-      <span aria-hidden="true">{sourceAbbreviation(source)}</span>
+      <span aria-hidden="true" className="min-w-0 truncate">
+        {sourceAbbreviation(source)}
+      </span>
       <span className="sr-only">{label}</span>
     </span>
   );

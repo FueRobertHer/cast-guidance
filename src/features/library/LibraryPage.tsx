@@ -45,7 +45,7 @@ import { Button, buttonClass } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { ChangedBadge, ChangedVersions, changeIn, sameWords } from '@/ui/EntityInfoSheet';
 import { useFailureAlert } from '@/ui/failureAlert';
-import { sourceBadgeLabel } from '@/ui/SourceBadge';
+import { sourceBadgeLabel, sourceChipLabel } from '@/ui/SourceBadge';
 import { cardClass, listClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 import { VirtualList } from '@/ui/VirtualList';
@@ -1386,8 +1386,8 @@ function PrintingSwitch({
               tone="outline"
               className="uppercase"
               pressed={uid === currentUid}
-              // The code is what shows; the title is what it means.
-              aria-label={`${sourceAbbreviation(source)}, ${sourceBadgeLabel(source)}`}
+              // The book's short name is what shows; the title is what it means.
+              aria-label={sourceChipLabel(source)}
               title={sourceBadgeLabel(source)}
               onClick={() =>
                 navigate(`/library/${type}/${encodeURIComponent(uid)}`, { replace: true })

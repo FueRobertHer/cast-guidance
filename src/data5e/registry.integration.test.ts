@@ -75,6 +75,8 @@ describe('registry rebuild on editable-homebrew edit', () => {
 });
 
 describe("a homebrew book's short name", () => {
+  afterEach(() => setHomebrewSourceNames(new Map()));
+
   it('reaches the badges when the registry is built', async () => {
     await homebrewRepo.importJson(
       {
@@ -90,7 +92,6 @@ describe("a homebrew book's short name", () => {
     invalidateRegistry();
     await getRegistry();
     expect(sourceAbbreviation('FCValdasSpire')).toBe('VSoS');
-    setHomebrewSourceNames(new Map());
   });
 });
 
