@@ -581,7 +581,9 @@ export interface HitDieRule {
  * Hit points a creature regains once as a short rest ends, when it spent at
  * least one Hit Point Die in it: dice (Song of Rest's d6) or a number
  * (Vigor of the Hill Giant's Constitution modifier plus proficiency bonus).
- * Only the best of one `group` heals, so two bards' songs give one die.
+ * Of the character's own, only the best of one `group` heals (a 13th-level
+ * bard's three Song of Rest features give the d10); an ally's of the group is
+ * offered beside it, with the rule said.
  * `when`: it holds only when the player says, ticked in the rest sheet ("You
  * ate the food"), unticked as it opens unless `ticked` is true.
  */
@@ -1435,7 +1437,8 @@ export interface DerivedSheet {
   hitDieRules: Array<HitDieRule & { origin: string }>;
   /**
    * What heals once as a short rest ends (`restHeal`), each named for its
-   * origin, its `group` filled in; the rest sheet keeps the best of each group.
+   * origin, its `group` filled in; the rest sheet keeps the best of each group
+   * of the character's own.
    */
   restHeals: Array<RestHealRule & { group: string; origin: string }>;
   cues: Array<{ tone: 'help' | 'ward' | 'warn' | 'info'; text: string; origin: string }>;

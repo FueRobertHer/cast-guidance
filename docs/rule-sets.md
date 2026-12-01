@@ -1000,15 +1000,29 @@ Two kinds of effect change what heals with Hit Point Dice, read as any other
   once, then one doubling. The roll's working names each step's source.
 - **`restHeal`**: hit points once as a short rest ends, when the character
   spent at least one Hit Point Die in it: `dice` or `amount`, never both.
-  `group` says what it counts as for stacking (absent, its origin's name):
-  only the best of a group heals, at the dice's average, so a 13th-level
-  bard's three Song of Rest features give the d10, and an ally's song beside
-  their own gives one die. `when` makes it a tick in the rest sheet, unticked
-  as it opens unless `ticked` is true, so a heal whose condition never
-  happened is never given unasked. The rest sheet asks whether a die was
-  spent, ticked once one is spent there, and offers an ally's to tick: a
-  bard's Song of Rest (2014 alone, its die picked, group `song of rest`) and a
-  chef's food (group `chef`).
+  `group` says what it counts as for stacking (absent, its origin's name): of
+  the character's own, only the best of a group heals, at the dice's average,
+  so a 13th-level bard's three Song of Rest features give the d10. Each is a
+  tick in the rest sheet. One with no `when` is checked while a Hit Die is
+  picked to spend, as the rules give it, until the player ticks it; `when`
+  makes it unticked as it opens unless `ticked` is true, so a heal whose
+  condition never happened is never given unasked. The rest sheet offers an ally's to
+  tick: a bard's Song of Rest (2014 alone, its die picked, group `song of
+  rest`) and a chef's food (group `chef`). Beside the character's own of its
+  group it is another's ("Another bard's Song of Rest") and says the rule: by
+  the 2014 DMG's Combining Game Effects, two features of one name do not
+  combine, so only the better heals. Ticked, both heal, for a table with two
+  bards that lets both songs add.
+
+The short rest sheet spends Hit Point Dice as the rules do, at the rest's
+end: a stepper a die size picks how many, and none is rolled until the rest
+is taken. Then each is spent and rolled under the `hitDieRoll` rules, and
+each `restHeal` extra checked heals, each capped at the hit point maximum,
+and the notice says what each healed ("Hit Dice healed 9 · Song of Rest
+healed 4"). By the rules an extra needs a Hit Die spent in the rest; one
+checked with none picked heals anyway, the player's tick being their table's
+call, and the sheet says the rule beside it. A die spent on the HP card is
+not the rest's.
 
 The built-in rows are `curated` ones: Song of Rest's four features (a die
 each, one group), Chef in both printings (its meal beside its treats), 2014

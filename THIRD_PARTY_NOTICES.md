@@ -50,7 +50,7 @@ The production build ships code and fonts from the open source packages below: t
 | react-dom | 19.2.7 | MIT | app |
 | react-remove-scroll | 2.7.2 | MIT | app |
 | react-remove-scroll-bar | 2.3.8 | MIT | app |
-| react-router | 8.1.0 | MIT | app |
+| react-router | 8.5.3 | MIT | app |
 | react-style-singleton | 2.2.3 | MIT | app |
 | rolldown | 1.1.4 | MIT | app |
 | scheduler | 0.27.0 | MIT | app |
@@ -2553,7 +2553,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## react-router 8.1.0
+## react-router 8.5.3
 
 License: MIT
 
