@@ -15,6 +15,7 @@ import {
   abilityKey,
   addGrant,
   dropTagPicks,
+  type Entry,
   entryName,
   grantLines,
   type ProficiencyGrant,
@@ -249,6 +250,18 @@ const EXPERTISE = /^you gain expertise (?:with|in) (?:that|the chosen) skill(?:,
 const EXPERT_PICK =
   /^(?:in addition, )?choose one (?:skill (?:in which you (?:have proficiency(?: but lack expertise)?|lack expertise)|you have proficiency in)|of your skill proficiencies(?: with which you lack expertise)?)$/;
 
+/** An optional rule's label line: a few capitalized words ending `Variant:`. */
+const VARIANT_LABEL = /^(?:[A-Z][\w']* ){0,6}Variant:$/;
+
+/**
+ * A feat's entries up to an optional rule's label line, a short line of its
+ * own ending in `Variant:` (`Empowered Feats Variant:`, The Crooked Moon).
+ */
+function beforeVariant(entries: readonly Entry[]): readonly Entry[] {
+  const cut = entries.findIndex((e) => typeof e === 'string' && VARIANT_LABEL.test(e));
+  return cut === -1 ? entries : entries.slice(0, cut);
+}
+
 export function convertFeat(el: XmlElement, ctx: Fc5Context): Fc5Result {
   const rawName = childText(el, 'name');
   if (rawName === undefined) return { skip: 'it has no name' };
@@ -274,15 +287,18 @@ export function convertFeat(el: XmlElement, ctx: Fc5Context): Fc5Result {
       fixed[key] = (fixed[key] ?? 0) + Number((m?.[2] ?? '0').replace(/\s+/g, ''));
     } else reasons.push(`the modifier "${raw}" is kept as text`);
   }
-  const prose = plainText(text.entries);
+  // What the feat does: an optional rule at its end, for the GM to allow
+  // (`Empowered Feats Variant:`), stays text and grants nothing.
+  const rules = beforeVariant(text.entries);
+  const prose = plainText(rules);
   const proseAbility = abilityFromProse(prose);
   if (Object.keys(fixed).length > 0 && !choiceCovers(fixed, proseAbility)) feat.ability = [fixed];
   else if (proseAbility !== undefined) feat.ability = proseAbility;
 
   // What the feat grants for good, not an option among others ({@link grantLines}).
-  const ancestry = tableDamageTypes(text.entries);
+  const ancestry = tableDamageTypes(rules);
   const lines = grantLines(
-    text.entries,
+    rules,
     (line) =>
       proficiencySentence(line, 'known') !== undefined ||
       resistChoice(line, ancestry) !== undefined ||
@@ -291,7 +307,7 @@ export function convertFeat(el: XmlElement, ctx: Fc5Context): Fc5Result {
   );
   const grants = lines.flatMap((line) => proficiencySentence(line, 'known') ?? []);
   Object.assign(feat, featProficiencies(el, grants, placement.edition, reasons));
-  Object.assign(feat, standingDefenses(text.entries));
+  Object.assign(feat, standingDefenses(rules));
   const seenPicks = new Set<string>();
   const resistPicks = lines.flatMap((line) => {
     const pick = resistChoice(line, ancestry);

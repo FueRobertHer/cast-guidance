@@ -417,6 +417,9 @@ export function convertRace(el: XmlElement, ctx: Fc5Context): Fc5Result {
     }
     entries.push({ type: 'entries', name: traitName, entries: withRolls(text.entries, trait) });
     const plain = plainText(text.entries);
+    // `Variant: Winged`, "This replaces the Infernal Legacy trait": one option
+    // among a race's variants, taken in place of a trait, so it grants nothing.
+    if (/^variant:/i.test(traitName) && OPTION_TERMS.test(plain)) continue;
     if (/^(?:superior )?darkvision$/i.test(traitName)) {
       const range = /\b(\d+)\s*(?:feet|ft)/i.exec(plain);
       if (range !== null) darkvision = Number(range[1]);

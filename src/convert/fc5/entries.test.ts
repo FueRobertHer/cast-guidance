@@ -167,6 +167,35 @@ describe('feats', () => {
       });
     });
 
+    it("grants nothing from an optional rule at its end, the GM's to allow", () => {
+      const feat = (...text: string[]) =>
+        done(
+          convertFeat(
+            parseXml(
+              `<feat><name>Grave Keeper</name>${text.map((t) => `<text>${t}</text>`).join('')}</feat>`,
+            ),
+            ctx,
+          ),
+        ).entity;
+      const variant = [
+        'Empowered Feats Variant:',
+        'At the GM&apos;s discretion, characters can add the following benefit to the feat.',
+        '\tAbility Score Increase. Increase one ability score of your choice by 1, to a maximum of 20.',
+      ];
+      const alone = feat('You tend the dead.', ...variant);
+      expect(alone.ability).toBeUndefined();
+      expect(JSON.stringify(alone.entries)).toContain('Empowered Feats Variant:');
+      // A bonus the feat itself gives is still read.
+      expect(feat('Increase your Wisdom score by 1.', ...variant).ability).toEqual([{ wis: 1 }]);
+      // Only a heading line cuts: a sentence ending the same way does not.
+      expect(
+        feat(
+          'You gain the benefits below, as with the Variant:',
+          'Increase your Wisdom score by 1.',
+        ).ability,
+      ).toEqual([{ wis: 1 }]);
+    });
+
     it('prefers ability score modifiers to prose, and keeps other modifiers as text', () => {
       const result = done(
         convertFeat(
@@ -708,6 +737,35 @@ describe('races', () => {
           { type: 'entries', name: 'Forge Blood', entries: ['You shrug off heat.'] },
         ],
       });
+    });
+
+    it('grants nothing from a variant taken in place of a trait, and keeps it as text', () => {
+      const legacy =
+        'You know the thaumaturgy cantrip. When you reach 3rd level, you can cast the hellish rebuke spell as a 2nd-level spell once with this trait and regain the ability to do so when you finish a long rest. Charisma is your spellcasting ability for these spells.';
+      const race = (variant: string) =>
+        done(
+          convertRace(
+            parseXml(`<race><name>Tiefling, Variants</name><size>M</size><speed>30</speed>
+              ${trait('Infernal Legacy', legacy)}
+              ${trait("Variant: Devil's Tongue", variant)}
+            </race>`),
+            ctx,
+          ),
+        ).entity;
+      const tongue = race(
+        'You know the vicious mockery cantrip. Charisma is your spellcasting ability for it. This trait replaces the Infernal Legacy trait.',
+      );
+      expect(JSON.stringify(tongue.additionalSpells)).toContain('thaumaturgy');
+      expect(JSON.stringify(tongue.additionalSpells)).not.toContain('vicious mockery');
+      expect(JSON.stringify(tongue.entries)).toContain("Variant: Devil's Tongue");
+      // A variant every member has, named so but taking nothing's place, still grants.
+      expect(
+        JSON.stringify(
+          race(
+            'You know the vicious mockery cantrip. Charisma is your spellcasting ability for it.',
+          ).additionalSpells,
+        ),
+      ).toContain('vicious mockery');
     });
 
     it('reads superior darkvision in feet abbreviated', () => {
