@@ -211,6 +211,15 @@ export function classSpellUids(
 }
 
 /**
+ * Whether a later book adds any spell to a class's list (`classVariant`), so
+ * the optional class features rule has something to turn on for it.
+ */
+export function classHasVariants(lookup: SpellClassLookup, className: ClassNames): boolean {
+  const variants = classSpellUids(lookup, className, { variants: true });
+  return variants.size > classSpellUids(lookup, className).size;
+}
+
+/**
  * Asks whether a spell (by its lower-cased `name|source` uid) is on a class's
  * list, the lookup's, a homebrew spell's own or one a homebrew class lists
  * (`classes`, {@link classListedSpellUids}), reading each class's list once.

@@ -60,6 +60,13 @@ function layeredWorld() {
 }
 vi.mock('@/data5e/loader', () => ({ ensureTypePacks: () => Promise.resolve() }));
 
+/** The class spell lookup the page reads, empty unless a test says otherwise. */
+const spellLists = vi.hoisted(() => ({ current: {} as Record<string, Record<string, unknown>> }));
+vi.mock('@/data5e/spellLookup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/data5e/spellLookup')>()),
+  getSpellClassLookup: () => Promise.resolve(spellLists.current),
+}));
+
 const dialogs = vi.hoisted(() => ({
   askConfirm: vi.fn<(req: { title: string; detail?: string }) => Promise<boolean>>(),
 }));
@@ -74,6 +81,7 @@ afterEach(() => {
   cleanup();
   dialogs.askConfirm.mockReset();
   extra.current = [];
+  spellLists.current = {};
   classPacks.current = { status: 'ready', error: null, offline: false };
   classPacks.retry.mockReset();
 });
@@ -349,8 +357,39 @@ describe('BuildPage optional class features', () => {
   }
   const group = () => screen.getByRole('group', { name: /Optional class features/ });
 
-  it('is not offered to a class without any', () => {
+  it('is not offered to a class without any', async () => {
+    // A spell a later book adds to another class's list says nothing for this one.
+    spellLists.current = { xtst: { 'grit bolt': { classVariant: { TST: { Mage: {} } } } } };
     renderBuild();
+    await act(async () => {});
+    expect(screen.queryByRole('group', { name: /Optional class features/ })).toBeNull();
+  });
+
+  it('is offered to a class a later book adds spells to, with no optional feature', async () => {
+    spellLists.current = {
+      xtst: { 'grit bolt': { classVariant: { TST: { Warrior: { definedInSources: ['XTST'] } } } } },
+    };
+    const { getDoc } = renderBuild();
+    expect(
+      await screen.findByRole('group', { name: /Optional class features and added spells/ }),
+    ).toBeTruthy();
+    expect(group().textContent).toContain('or the spells later books add to their lists');
+    fireEvent.click(within(group()).getByRole('button', { name: 'On' }));
+    expect(getDoc().optionalClassFeatures).toBe(true);
+    expect(group().textContent).toContain("Spells later books add to a class's list are on it");
+  });
+
+  it('is not offered for a spell already on the class list', async () => {
+    spellLists.current = {
+      xtst: {
+        'grit bolt': {
+          class: { TST: { Warrior: true } },
+          classVariant: { TST: { Warrior: { definedInSources: ['XTST'] } } },
+        },
+      },
+    };
+    renderBuild();
+    await act(async () => {});
     expect(screen.queryByRole('group', { name: /Optional class features/ })).toBeNull();
   });
 
@@ -369,7 +408,7 @@ describe('BuildPage optional class features', () => {
     fireEvent.click(within(group()).getByRole('button', { name: 'On' }));
     expect(getDoc().optionalClassFeatures).toBe(true);
     expect(pressed()).toEqual(['On']);
-    expect(group().textContent).toContain('Each one is a pick under its class');
+    expect(group().textContent).toContain('Each optional feature is a pick under its class');
     expect(screen.getAllByText('Level 1: Grit or Steady Grit').length).toBeGreaterThan(0);
 
     fireEvent.click(within(group()).getByRole('button', { name: 'Off' }));

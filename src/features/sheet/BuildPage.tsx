@@ -1,11 +1,12 @@
 import { Check, ChevronRight, ChevronUp, Dices, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import type { Entity } from '@/data5e/copyMod';
 import { describeSwitch, editionFitChip } from '@/data5e/editionCompat';
 import { engineContextFor } from '@/data5e/engineAdapter';
 import { useRegistry, useTypePacks } from '@/data5e/hooks';
 import { filterByRulesVersion, type RulesVersion } from '@/data5e/rulesVersion';
+import { classHasVariants } from '@/data5e/spellLookup';
 import { subclassOptions } from '@/data5e/subclassOptions';
 import { subraceOptions } from '@/data5e/subraceOptions';
 import { roll } from '@/dice/roll';
@@ -41,6 +42,7 @@ import { scrollBehavior } from '@/lib/motion';
 import { pruneChoicesFor, pruneClass, pruneOrigin } from '@/lib/pruneChoices';
 import { raceDisplayName } from '@/lib/raceDisplayName';
 import { signed } from '@/lib/signed';
+import { useClassLookup } from '@/lib/useClassLookup';
 import { useStickyHeight } from '@/lib/useStickyHeight';
 import { captureUpdate, sameForUndo, type UndoNotice, useUndoOffer } from '@/lib/useUndoOffer';
 import { rollLogStore } from '@/stores/rollLog';
@@ -270,6 +272,29 @@ export function Component() {
   // happen says so beside the list it leaves empty.
   const classPacks = useTypePacks('class');
   const variantRuleWhy = useId();
+  // The optional class features rule also adds the spells later books put on
+  // a class's list, so its switch shows for a class with such spells even
+  // without an optional feature (an Artificer, a 2024 Wizard). The class
+  // lists are read only when nothing else shows the switch.
+  const variantsShown = (sheet?.classVariantCount ?? 0) > 0 || doc?.optionalClassFeatures === true;
+  const { lookup: spellLists } = useClassLookup(
+    !variantsShown && (doc?.classes.length ?? 0) > 0,
+    classPacks.status,
+  );
+  const classNamesKey = JSON.stringify(
+    (doc?.classes ?? []).map((c) => {
+      const original = basedOn(registry?.get('class', c.ref.name, c.ref.source))?.name;
+      return original === undefined ? [c.ref.name] : [c.ref.name, String(original)];
+    }),
+  );
+  const addedSpells = useMemo(
+    () =>
+      spellLists !== null &&
+      (JSON.parse(classNamesKey) as string[][]).some((names) =>
+        classHasVariants(spellLists, names),
+      ),
+    [spellLists, classNamesKey],
+  );
   // The table rule whose sheet is open, for this character or every one.
   const [ruleOpen, setRuleOpen] = useState<TableRuleId | null>(null);
 
@@ -601,11 +626,11 @@ export function Component() {
         {/* Level 1 of the first class is always the full die; the rule is the rest. */}
         <div className={listClass}>{ruleRow('hpEachLevel')}</div>
 
-        {/* Only where a class has some at its level, or the rule is on already. */}
-        {(sheet.classVariantCount > 0 || doc.optionalClassFeatures === true) && (
+        {/* Only where a class has some at its level or added spells, or the rule is on already. */}
+        {(variantsShown || addedSpells) && (
           <fieldset className="min-w-0" aria-describedby={variantRuleWhy}>
             <legend className="mb-1.5 text-caption text-ink-muted">
-              Optional class features, such as Tasha's: your table's choice
+              Optional class features and added spells, such as Tasha's: your table's choice
             </legend>
             <div className={SEGMENTS}>
               {(
@@ -632,8 +657,8 @@ export function Component() {
             </div>
             <p id={variantRuleWhy} className="mt-1.5 text-caption text-ink-muted">
               {doc.optionalClassFeatures === true
-                ? 'Each one is a pick under its class. Until you pick, the class stays as printed.'
-                : 'The classes as printed, without their optional class features.'}
+                ? "Each optional feature is a pick under its class, and until you pick, the class stays as printed. Spells later books add to a class's list are on it."
+                : 'The classes as printed, without their optional class features or the spells later books add to their lists.'}
             </p>
           </fieldset>
         )}
