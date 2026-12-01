@@ -251,7 +251,7 @@ function camel(text: string): string {
 }
 
 /** `Valda's Spire of Secrets` as `VSoS`: each word's first letter, small words lowercased. */
-function initials(title: string): string {
+export function initials(title: string): string {
   const small = new Set(['a', 'an', 'and', 'of', 'the', 'to', 'in', 'on', 'for', 'from']);
   const out = title
     .split(/[^A-Za-z0-9]+/)

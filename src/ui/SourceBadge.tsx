@@ -1,5 +1,5 @@
 import { isBook2024 } from '@/data5e/rulesVersion';
-import { hasHomebrewTitle, sourceName } from '@/data5e/sourceNames';
+import { hasHomebrewTitle, sourceAbbreviation, sourceName } from '@/data5e/sourceNames';
 import { badgeClass } from './Badge';
 
 /** Titles like "Player's Handbook (2024)" already carry the year. */
@@ -12,6 +12,17 @@ export function sourceBadgeLabel(source: string): string {
   // the edition belongs to that book, and the brew's rows do not read as 2024.
   const rulesBook = isBook2024(source) && !hasHomebrewTitle(source);
   return rulesBook && !HAS_YEAR.test(full) ? `${full} (2024 rules)` : full;
+}
+
+/**
+ * What a printing's chip says to a screen reader: the short name it shows,
+ * then the title, once only when they are the same words (a file that gives
+ * its book an abbreviation and no title).
+ */
+export function sourceChipLabel(source: string): string {
+  const shown = sourceAbbreviation(source);
+  const label = sourceBadgeLabel(source);
+  return label === shown ? shown : `${shown}, ${label}`;
 }
 
 /**
@@ -42,18 +53,23 @@ export function SourceBadge({
   titleShownNearby?: boolean;
 }) {
   const label = sourceBadgeLabel(source);
-  const className = `${badgeClass()} uppercase`;
+  // Cut past 6rem, as the Library's badge is: a homebrew code with no short
+  // name to show can run to forty letters.
+  const className = `${badgeClass()} max-w-24 uppercase`;
+  const shown = <span className="min-w-0 truncate">{sourceAbbreviation(source)}</span>;
 
   if (titleShownNearby) {
     return (
       <span aria-hidden="true" className={className}>
-        {source}
+        {shown}
       </span>
     );
   }
   return (
     <span title={label} className={className}>
-      <span aria-hidden="true">{source}</span>
+      <span aria-hidden="true" className="min-w-0 truncate">
+        {sourceAbbreviation(source)}
+      </span>
       <span className="sr-only">{label}</span>
     </span>
   );

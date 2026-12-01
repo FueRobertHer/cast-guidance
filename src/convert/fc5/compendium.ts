@@ -53,6 +53,7 @@ import {
   editionKnown,
   editionSure,
   type HomebrewSource,
+  initials,
   readSourceLine,
 } from './books';
 import {
@@ -139,7 +140,7 @@ const spellKey = (name: string) => name.toLowerCase().replace(/[‘’]/g, "'");
 export const FC5_FORMAT = 'fc5-compendium';
 export const FC5_FORMAT_NAME = 'Fight Club 5e';
 /** Bump when the same file would convert differently, so old imports can be told apart. */
-export const FC5_CONVERTER_VERSION = 24;
+export const FC5_CONVERTER_VERSION = 25;
 
 const CONVERTERS: Record<string, (el: XmlElement, ctx: Fc5Context) => Fc5Result> = {
   spell: convertSpell,
@@ -211,7 +212,14 @@ export function sourceFor(fileName: string): HomebrewSource {
     .join('')
     .slice(0, 28);
   const json = `FC${camel || 'Compendium'}`;
-  return { json, abbreviation: json, full: `${base} (Fight Club 5e)` };
+  // A badge shows the abbreviation, so it is short like a book's: the file's
+  // initials, after FC so they are not a book's in the same file (a file
+  // named for its one book), which would leave neither badge short.
+  return {
+    json,
+    abbreviation: camel === '' ? 'FC' : `FC${initials(base)}`,
+    full: `${base} (Fight Club 5e)`,
+  };
 }
 
 /** A spell entry that only adds class lists to a spell defined elsewhere. */

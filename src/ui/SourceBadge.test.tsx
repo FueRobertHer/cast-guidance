@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mergeHomebrew, normalizeDataset } from '@/data5e/normalize';
 import { setRulesBooks } from '@/data5e/rulesVersion';
 import { setHomebrewSourceNames } from '@/data5e/sourceNames';
-import { SourceBadge, sourceBadgeLabel } from './SourceBadge';
+import { SourceBadge, sourceBadgeLabel, sourceChipLabel } from './SourceBadge';
 
 /** A release whose `LATE` book marks only its background, as the later books do. */
 const release = () =>
@@ -86,5 +86,41 @@ describe('SourceBadge', () => {
     expect(screen.getByTitle('LATE (2024 rules)')).toBeTruthy();
     expect(container.querySelector('.sr-only')?.textContent).toBe('LATE (2024 rules)');
     expect(container.querySelector('[aria-hidden="true"]')?.textContent).toBe('LATE');
+  });
+
+  it("shows a homebrew book's short name, its title still on hover and for a screen reader", () => {
+    setHomebrewSourceNames(
+      new Map([['FCValdasSpireOfSecrets', "Valda's Spire of Secrets"]]),
+      new Set(['FCValdasSpireOfSecrets']),
+      new Map([['FCValdasSpireOfSecrets', 'VSoS']]),
+    );
+    const { container } = render(<SourceBadge source="FCValdasSpireOfSecrets" />);
+    expect(screen.getByTitle("Valda's Spire of Secrets")).toBeTruthy();
+    expect(container.querySelector('.sr-only')?.textContent).toBe("Valda's Spire of Secrets");
+    expect(container.querySelector('[aria-hidden="true"]')?.textContent).toBe('VSoS');
+    cleanup();
+    const quiet = render(<SourceBadge source="FCValdasSpireOfSecrets" titleShownNearby />);
+    expect(quiet.container.textContent).toBe('VSoS');
+  });
+});
+
+describe('sourceChipLabel', () => {
+  it('says the short name, then the title', () => {
+    expect(sourceChipLabel('XGE')).toBe("XGE, Xanathar's Guide to Everything");
+    setHomebrewSourceNames(
+      new Map([['FCValda', "Valda's Spire of Secrets"]]),
+      new Set(['FCValda']),
+      new Map([['FCValda', 'VSoS']]),
+    );
+    expect(sourceChipLabel('FCValda')).toBe("VSoS, Valda's Spire of Secrets");
+  });
+
+  it('says it once when a file gives its book a short name and no title', () => {
+    setHomebrewSourceNames(
+      new Map([['FCValda', 'VSoS']]),
+      new Set(['FCValda']),
+      new Map([['FCValda', 'VSoS']]),
+    );
+    expect(sourceChipLabel('FCValda')).toBe('VSoS');
   });
 });

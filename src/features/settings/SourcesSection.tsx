@@ -16,6 +16,7 @@ import {
   SOURCE_GROUP_LABELS,
   SOURCE_GROUPS,
   type SourceGroup,
+  sourceAbbreviation,
   sourceGroup,
   sourceName,
 } from '@/data5e/sourceNames';
@@ -49,7 +50,10 @@ function SourceToggle({ row, onToggle }: { row: Row; onToggle: (enabled: boolean
       >
         {row.name}
       </span>
-      <span className="shrink-0 text-ink-muted text-overline uppercase">{row.source}</span>
+      {/* A homebrew code with no short name to show can run long: cut, as its title is beside it. */}
+      <span className="max-w-24 shrink-0 truncate text-ink-muted text-overline uppercase">
+        {sourceAbbreviation(row.source)}
+      </span>
       <span className="w-12 shrink-0 text-right text-caption text-ink-muted">{row.count}</span>
     </label>
   );

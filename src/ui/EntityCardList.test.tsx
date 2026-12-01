@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Entity } from '@/data5e/copyMod';
 import type { SourcePolicy } from '@/data5e/sourceFilter';
+import { setHomebrewSourceNames } from '@/data5e/sourceNames';
 import { EntityCardList } from './EntityCardList';
 
 // Only the Dexie-backed hook is stubbed; the filtering logic under test is real.
@@ -230,6 +231,29 @@ describe('EntityCardList printings of one name', () => {
   const describe_ = (e: Entity) => String(e.blurb);
   const cardOf = (name: RegExp) => screen.getByRole('button', { name });
   const switchOf = (name: string) => screen.getByRole('group', { name: `${name}, printed in` });
+
+  it("names a homebrew printing by its book's short name", () => {
+    setHomebrewSourceNames(
+      new Map([['FCValdasSpire', "Valda's Spire of Secrets"]]),
+      new Set(['FCValdasSpire']),
+      new Map([['FCValdasSpire', 'VSoS']]),
+    );
+    try {
+      render(
+        <EntityCardList
+          entities={[...goblins, { name: 'Goblin', source: 'FCValdasSpire', blurb: 'VSoS rules' }]}
+          describe={describe_}
+          onSelect={vi.fn()}
+        />,
+      );
+      const books = [...switchOf('Goblin').querySelectorAll('button')];
+      const valda = books.find((b) => b.textContent === 'VSoS');
+      expect(valda?.getAttribute('aria-label')).toBe("VSoS, Valda's Spire of Secrets");
+      expect(books.some((b) => b.textContent === 'FCValdasSpire')).toBe(false);
+    } finally {
+      setHomebrewSourceNames(new Map());
+    }
+  });
 
   it('gives a name one card, with a switch between its books', () => {
     render(<EntityCardList entities={goblins} describe={describe_} onSelect={vi.fn()} />);

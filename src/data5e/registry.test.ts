@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { computeRegistrySignature, homebrewSourceNames } from './registry';
+import {
+  computeRegistrySignature,
+  homebrewSourceAbbreviations,
+  homebrewSourceNames,
+} from './registry';
 
 describe('computeRegistrySignature', () => {
   it('is stable regardless of input order', () => {
@@ -88,5 +92,41 @@ describe('homebrewSourceNames', () => {
       brew([null, 42, { full: 'no code' }, { json: '', full: 'empty code' }]),
     ]);
     expect(names.size).toBe(0);
+  });
+});
+
+describe('homebrewSourceAbbreviations', () => {
+  it('reads the short name a file gives each of its books', () => {
+    const short = homebrewSourceAbbreviations([
+      brew([
+        { json: 'FCValdasSpireOfSecrets', abbreviation: 'VSoS', full: "Valda's Spire of Secrets" },
+        { json: 'FCEmberCodex', abbreviation: ' EC ' },
+      ]),
+    ]);
+    expect([...short.entries()]).toEqual([
+      ['FCValdasSpireOfSecrets', 'VSoS'],
+      ['FCEmberCodex', 'EC'],
+    ]);
+  });
+
+  it('skips one that is empty, not text, or the code again in any case', () => {
+    const short = homebrewSourceAbbreviations([
+      brew([
+        { json: 'F', abbreviation: 'F' },
+        { json: 'Gx', abbreviation: 'GX' },
+        { json: 'H', abbreviation: '  ' },
+        { json: 'I', abbreviation: 7 },
+        { json: '', abbreviation: 'J' },
+      ]),
+      { json: { _meta: { sources: 'nope' } } },
+    ]);
+    expect(short.size).toBe(0);
+  });
+
+  it("takes the last file's for a code two files shorten differently, as titles do", () => {
+    const off = brew([{ json: 'FCBook', abbreviation: 'BK', full: 'Old Book' }]);
+    const on = brew([{ json: 'FCBook', abbreviation: 'VSoS', full: 'New Book' }]);
+    expect(homebrewSourceAbbreviations([off, on]).get('FCBook')).toBe('VSoS');
+    expect(homebrewSourceNames([off, on]).get('FCBook')).toBe('New Book');
   });
 });

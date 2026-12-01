@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SourcePolicy } from '@/data5e/sourceFilter';
+import { setHomebrewSourceNames } from '@/data5e/sourceNames';
 import { type CharacterDoc, type DerivedSheet, newCharacterDoc } from '@/engine/types';
 import { dataStatusStore } from '@/stores/dataStatus';
 import { namelessControls } from '../../../tests-fixtures/a11y';
@@ -163,6 +164,26 @@ describe('CharacterSourcesSection (GAME-005)', () => {
     expect(group?.textContent).toContain('MyBrew');
     // Not also filed under "everything else", where unknown codes would go.
     expect(screen.queryByText('Everything else')).toBeNull();
+  });
+
+  it('tags a homebrew book with its short name beside its title', () => {
+    world.extra = ['FCValdasSpire'];
+    world.brews = ['FCValdasSpire'];
+    setHomebrewSourceNames(
+      new Map([['FCValdasSpire', "Valda's Spire of Secrets"]]),
+      new Set(['FCValdasSpire']),
+      new Map([['FCValdasSpire', 'VSoS']]),
+    );
+    try {
+      renderSection();
+      open();
+      const group = screen.getByText('Homebrew').closest('details');
+      expect(group?.textContent).toContain("Valda's Spire of Secrets");
+      expect(group?.textContent).toContain('VSoS');
+      expect(group?.textContent).not.toContain('FCValdasSpire');
+    } finally {
+      setHomebrewSourceNames(new Map());
+    }
   });
 
   it('names picks from books outside the list, and leaves them alone', () => {
