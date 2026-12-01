@@ -9,8 +9,9 @@
  * picks the species first; Add a subrace on a species opens one naming it.
  */
 
+import { Select } from '@/ui/Select';
 import type { EditorProps, EditorSpec, Json } from '../editorTypes';
-import { Field, Select } from '../fields';
+import { Field } from '../fields';
 import { absent } from '../originFields';
 import { OriginParts } from './SpeciesEditor';
 

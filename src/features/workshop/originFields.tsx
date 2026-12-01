@@ -12,6 +12,7 @@ import { isRecord } from '@/engine/castGuidance';
 import { LANGUAGE_OPTIONS } from '@/engine/effects/readers';
 import { ABILITIES, SKILLS } from '@/engine/types';
 import { Button } from '@/ui/Button';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { same } from './copyWriter';
 import type { Json } from './editorTypes';
@@ -24,7 +25,6 @@ import {
   NumberField,
   PrerequisiteField,
   prerequisiteLevel,
-  Select,
   withPrerequisiteLevel,
 } from './fields';
 import { printingOf, SpellPicker } from './SpellPicker';

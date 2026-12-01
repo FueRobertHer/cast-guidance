@@ -17,6 +17,7 @@ import type { PickFill } from '@/engine/effects/picks';
 import { readMoments } from '@/engine/moments';
 import { Chip } from '@/ui/Chip';
 import { askChoice } from '@/ui/dialogs';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { AmendCards } from './cards/actions';
 import { Modifiers, type MomentPlace, momentWords } from './cards/kit/modifiers';
@@ -34,7 +35,7 @@ import {
   word,
 } from './cards/kit/words';
 import type { EditorProps } from './editorTypes';
-import { Field, Section, Select } from './fields';
+import { Field, Section } from './fields';
 import { EntryVersions, freshPickId, pickIdsIn } from './pickIds';
 import { SpellChoices } from './spellChoices';
 

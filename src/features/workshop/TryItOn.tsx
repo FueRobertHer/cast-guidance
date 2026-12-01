@@ -37,9 +37,10 @@ import {
   SKILLS,
 } from '@/engine/types';
 import { errorText } from '@/stores/notices';
+import { Select } from '@/ui/Select';
 import { resolveStored } from './copyWriter';
 import type { Json } from './editorTypes';
-import { Field, Section, Select } from './fields';
+import { Field, Section } from './fields';
 
 /** The kinds a character can be tried in: each is held one way (`wearing`). */
 export const TRY_ON_TYPES: ReadonlySet<string> = new Set([

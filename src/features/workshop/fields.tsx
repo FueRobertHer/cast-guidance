@@ -1,11 +1,10 @@
 /**
- * The controls every Workshop editor builds from: a labelled field, a
- * dropdown, a number, a set of toggle chips, and an entry's own text. They
- * follow the design system's fields (DS-001) and stay out of `editors/`, which
- * holds editors alone.
+ * The controls every Workshop editor builds from: a labelled field, a number,
+ * a set of toggle chips, and an entry's own text. They follow the design
+ * system's fields (DS-001) and stay out of `editors/`, which holds editors
+ * alone. The dropdown is the app's own, `@/ui/Select`.
  */
-import { ChevronDown } from 'lucide-react';
-import { type ReactNode, type SelectHTMLAttributes, useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import type { Entity } from '@/data5e/copyMod';
 import { plainEntryText } from '@/data5e/entries/plainText';
 import { EntriesView } from '@/data5e/entries/renderEntries';
@@ -14,6 +13,7 @@ import { isRecord } from '@/engine/castGuidance';
 import { entriesToText, textToEntries } from '@/lib/entriesText';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { partName, same } from './copyWriter';
 
@@ -95,19 +95,6 @@ export function Field({ label, children }: { label: string; children: ReactNode 
       <span className="text-label text-ink-muted">{label}</span>
       {children}
     </label>
-  );
-}
-
-/** A dropdown in the design's field, with its own chevron. */
-export function Select(props: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'className'>) {
-  return (
-    <div className="relative">
-      <select {...props} className={`${fieldClass} appearance-none pr-9`} />
-      <ChevronDown
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
-      />
-    </div>
   );
 }
 

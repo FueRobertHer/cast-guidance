@@ -23,6 +23,7 @@ import { spellRollActions } from '@/features/sheet/spellRolls';
 import { entriesToText, textToEntries } from '@/lib/entriesText';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { EffectCards, guidanceWith } from '../EffectCards';
 import type { EditorProps, EditorSpec, Json } from '../editorTypes';
@@ -33,7 +34,6 @@ import {
   NumberField,
   onePerName,
   Section,
-  Select,
   TextBlocks,
 } from '../fields';
 import {

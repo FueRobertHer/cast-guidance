@@ -17,11 +17,12 @@ import { ownCasterLevel, PACT_SLOTS, STANDARD_SLOTS } from '@/engine/calc/slots'
 import { isRecord, own } from '@/engine/castGuidance';
 import { Button } from '@/ui/Button';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import type { TableColumn } from './ClassTable';
 import { same } from './copyWriter';
 import type { EditorProps, Json, WriteContext } from './editorTypes';
-import { ABILITY_WORDS, Field, Kept, Select } from './fields';
+import { ABILITY_WORDS, Field, Kept } from './fields';
 import { HeldNumber, NamesBox, OnSheet } from './originFields';
 
 export const LEVELS = Array.from({ length: 20 }, (_, i) => i + 1);
