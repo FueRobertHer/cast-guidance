@@ -161,17 +161,11 @@ import {
   useHpCues,
 } from '../HpCues';
 import { type HpMode, HpSheet } from '../HpSheet';
-import {
-  allyRestExtras,
-  ownRestExtras,
-  type PickedExtra,
-  rollHitDie,
-  rollRestExtras,
-} from '../hitDieHeal';
+import { restExtras, rollHitDie, rollRestExtras } from '../hitDieHeal';
 import { hpBand } from '../hpChange';
 import { answersTo, namedStart, recklessStart } from '../namedStarts';
 import { clampPlayStateToMax, detectPlayStateOverages } from '../playStateLimits';
-import { type RecoveryPicks, RestSheet } from '../RestSheet';
+import { NO_SHORT_PICKS, type RecoveryPicks, RestSheet, type ShortRestPicks } from '../RestSheet';
 import { RollEffectCue } from '../RollEffectCue';
 import {
   backCaption,
@@ -518,14 +512,12 @@ export function Component() {
     rest: 'short' | 'long',
     ends: ReadonlySet<string>,
     recover: RecoveryPicks = new Map(),
-    extras: readonly PickedExtra[] = [],
+    picks: ShortRestPicks = NO_SHORT_PICKS,
   ) => {
     let done: RestDone | undefined;
     let full = true;
     const recovered: string[] = [];
-    // What heals once as a short rest ends (Song of Rest), rolled once, before the update.
-    const extraRolls = rest === 'short' ? rollRestExtras(extras) : [];
-    for (const r of extraRolls) rollLogStore.getState().append(r);
+    const healed: string[] = [];
     update(
       (d) => {
         done = restWith(d.play, sheet, rest, doc.rulesVersion, {
@@ -540,14 +532,36 @@ export function Component() {
             if (said !== undefined) recovered.push(said);
           }
         }
-        for (const r of extraRolls) {
-          // Said as what it healed, which the maximum may hold below the roll.
-          const was = d.play.currentHp;
-          applyHp(d.play, Math.max(0, r.total), hpNow.maxHp + done.change.maxHpChange);
-          const healed = d.play.currentHp - was;
-          recovered.push(
-            `${r.label ?? r.expr} healed ${String(healed)}${healed < r.total ? ` of ${String(r.total)}` : ''}`,
+        if (rest === 'short') {
+          // The Hit Dice picked, spent and rolled as the rest ends, then what
+          // heals once more for spending one (Song of Rest). Each is said as
+          // what it healed, which the maximum may hold below the roll.
+          const max = hpNow.maxHp + done.change.maxHpChange;
+          const heal = (rolls: readonly RollResult[], said: string) => {
+            if (rolls.length === 0) return;
+            const was = d.play.currentHp;
+            let rolled = 0;
+            for (const r of rolls) {
+              rollLogStore.getState().append(r);
+              rolled += Math.max(0, r.total);
+              applyHp(d.play, Math.max(0, r.total), max);
+            }
+            const gained = d.play.currentHp - was;
+            healed.push(
+              `${said} healed ${String(gained)}${gained < rolled ? ` of ${String(rolled)}` : ''}`,
+            );
+          };
+          const dice = Object.entries(picks.hitDice).flatMap(([die, n]) =>
+            Array.from({ length: n }, () =>
+              spendHitDie(d.play, sheet.hitDice, die, sheet.abilities.con.mod, {
+                rules: sheet.hitDieRules,
+              }),
+            ).filter((r) => r !== undefined),
           );
+          heal(dice, dice.length === 1 ? 'Hit Die' : 'Hit Dice');
+          if (dice.length > 0) {
+            for (const r of rollRestExtras(picks.extras)) heal([r], r.label ?? r.expr);
+          }
         }
         // A table that heals less on a long rest can leave it short of full.
         full = d.play.currentHp >= hpNow.maxHp + done.change.maxHpChange;
@@ -557,6 +571,7 @@ export function Component() {
     const restored = done?.restored ?? [];
     const ended = done?.change.ended ?? [];
     const said = [
+      ...healed,
       ...(restored.length > 0 ? [`Restored ${restored.join(', ')}`] : []),
       ...recovered,
       ...(ended.length > 0 ? [`Ended ${andList(ended)}`] : []),
@@ -3574,18 +3589,17 @@ export function Component() {
                   total,
                   left: Math.max(0, total - (play.hitDiceSpent[die] ?? 0)),
                 })),
-                onSpendHitDie: healWithHitDie,
                 // Worked out only while it is asked; the sheet keeps the first.
                 restores: restAsked.open ? shortRestWouldRestore(play, sheet) : [],
                 recoveries: slotRecoveries(play, sheet),
                 spentSlots: spentSlots(play, sheet),
-                extras: [...ownRestExtras(sheet), ...allyRestExtras(doc.rulesVersion)],
+                extras: restExtras(sheet, doc.rulesVersion),
               },
             })}
         onOpenChange={(open) => setRestAsked((was) => ({ ...was, open }))}
-        onRest={(rest, ends, recover, extras) => {
+        onRest={(rest, ends, recover, picks) => {
           setRestAsked((was) => ({ ...was, open: false }));
-          finishRest(rest, ends, recover, extras);
+          finishRest(rest, ends, recover, picks);
         }}
       />
     </div>

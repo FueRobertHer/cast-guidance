@@ -218,6 +218,17 @@ export function ownRestExtras(sheet: Pick<DerivedSheet, 'restHeals'>): RestExtra
   return [...best.values()];
 }
 
+/**
+ * What the short rest sheet offers: the character's own extras, then an
+ * ally's of a kind they lack. A bard needs no other bard's song, which would
+ * give one die either way, the better of the two.
+ */
+export function restExtras(sheet: Pick<DerivedSheet, 'restHeals'>, edition: Edition): RestExtra[] {
+  const own = ownRestExtras(sheet);
+  const allies = allyRestExtras(edition).filter((a) => !own.some((x) => x.group === a.group));
+  return [...own, ...allies];
+}
+
 /** An extra the player ticked, with the die picked for an ally's. */
 export interface PickedExtra {
   source: string;

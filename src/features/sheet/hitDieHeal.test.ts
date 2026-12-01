@@ -6,6 +6,7 @@ import {
   extraWorth,
   ownRestExtras,
   type PickedExtra,
+  restExtras,
   rollHitDie,
   rollRestExtras,
 } from './hitDieHeal';
@@ -148,6 +149,18 @@ describe('the extras a short rest heals', () => {
     const song = allyRestExtras('2014')[0];
     expect(song?.ticked).toBe(false);
     expect(song?.ally?.dice).toEqual(['1d6', '1d8', '1d10', '1d12']);
+  });
+
+  it('offers no ally’s extra of a kind the character has: a bard gets one Song of Rest row', () => {
+    const bard = restExtras(
+      { restHeals: [{ dice: '1d8', group: 'song of rest', origin: 'Song of Rest (d8)' }] },
+      '2014',
+    );
+    expect(bard.map((x) => x.source)).toEqual(['Song of Rest (d8)', "A chef's food"]);
+    expect(restExtras({ restHeals: [] }, '2014').map((x) => x.source)).toEqual([
+      "A bard's Song of Rest",
+      "A chef's food",
+    ]);
   });
 
   it('worths dice at their average, a number as it is', () => {

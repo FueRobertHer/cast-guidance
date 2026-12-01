@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// The rest sheet on its own: a short rest's hit points, hit dice to spend one
-// tap at a time and what it gives back, the effects list only with effects in
-// play, and a long rest's sheet as it was.
+// The rest sheet on its own: a short rest's hit points, hit dice picked to
+// spend as it ends and what it gives back, the effects list only with effects
+// in play, and a long rest's sheet as it was.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActiveEffect } from '@/engine/types';
-import { RestSheet, type ShortRestView } from './RestSheet';
+import { NO_SHORT_PICKS, RestSheet, type ShortRestView } from './RestSheet';
 
 afterEach(cleanup);
 
@@ -23,7 +23,6 @@ const view = (over: Partial<ShortRestView> = {}): ShortRestView => ({
     { die: 'd10', left: 0, total: 2 },
     { die: 'd8', left: 3, total: 3 },
   ],
-  onSpendHitDie: () => undefined,
   restores: ['Ki', 'pact slots'],
   ...over,
 });
@@ -45,25 +44,33 @@ function shortSheet(short: ShortRestView, effects: readonly ActiveEffect[] = [])
 }
 
 describe('the short rest sheet', () => {
-  it('shows hit points, each size of hit die with a button to spend one, and what comes back', () => {
-    const spend = vi.fn();
-    const { sheet } = shortSheet(view({ onSpendHitDie: spend }));
+  it('shows hit points, each size of hit die with a stepper to spend, and what comes back', () => {
+    const { sheet, onRest } = shortSheet(view());
     expect(sheet.getByRole('heading', { name: 'Hit Dice' })).toBeTruthy();
     expect(sheet.getByText('HP 12 of 27')).toBeTruthy();
     expect(sheet.getByText('Gives back Ki and pact slots.')).toBeTruthy();
+    expect(sheet.getByText('Pick the dice to spend: they roll as the rest ends.')).toBeTruthy();
 
-    const d8 = sheet.getByRole('button', { name: 'Spend a d8 hit die, 3 left' });
-    fireEvent.click(d8);
-    fireEvent.click(d8);
-    expect(spend.mock.calls).toEqual([['d8'], ['d8']]);
-    // A size with none left stays listed, its button off.
-    const d10 = sheet.getByRole('button', { name: 'Spend a d10 hit die, 0 left' });
+    const more = sheet.getByRole('button', { name: 'One more d8 to spend, 3 left' });
+    for (let i = 0; i < 4; i++) fireEvent.click(more);
+    // Up to what is left, and nothing rolled or spent yet.
+    expect((more as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(sheet.getByRole('button', { name: 'One fewer d8 to spend' }));
+    expect(
+      sheet.getByText('Rolls 2d8 as the rest ends, your Constitution modifier on each die.'),
+    ).toBeTruthy();
+    // A size with none left stays listed, its stepper off.
+    const d10 = sheet.getByRole('button', { name: 'One more d10 to spend, 0 left' });
     expect((d10 as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(d10);
-    expect(spend).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(sheet.getByRole('button', { name: 'Take the short rest' }));
+    expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), {
+      hitDice: { d8: 2 },
+      extras: [],
+    });
   });
 
-  it('follows the hit points and dice left as they are spent, keeping what comes back as it opened', () => {
+  it('follows the hit points and dice left, keeping what comes back as it opened', () => {
     const { sheet, rerender } = shortSheet(view());
     rerender(
       <RestSheet
@@ -83,7 +90,7 @@ describe('the short rest sheet', () => {
       />,
     );
     expect(sheet.getByText('HP 18 of 27, plus 3 temporary')).toBeTruthy();
-    expect(sheet.getByRole('button', { name: 'Spend a d8 hit die, 2 left' })).toBeTruthy();
+    expect(sheet.getByRole('button', { name: 'One more d8 to spend, 2 left' })).toBeTruthy();
     expect(sheet.getByText('Gives back Ki and pact slots.')).toBeTruthy();
   });
 
@@ -95,7 +102,7 @@ describe('the short rest sheet', () => {
       }),
     );
     expect(sheet.getByText('No Hit Dice left to spend. A long rest gives some back.')).toBeTruthy();
-    expect(sheet.queryByRole('button', { name: /^Spend a/ })).toBeNull();
+    expect(sheet.queryByRole('button', { name: /to spend/ })).toBeNull();
     expect(sheet.getByText('Nothing spent comes back on a short rest.')).toBeTruthy();
   });
 
@@ -126,14 +133,19 @@ describe('the short rest sheet', () => {
     expect(none.sheet.queryByRole('group', { name: 'Ends, by what each one lasts' })).toBeNull();
     expect(none.sheet.queryByText('Untick what your table says stays.')).toBeNull();
     fireEvent.click(none.sheet.getByRole('button', { name: 'Take the short rest' }));
-    expect(none.onRest).toHaveBeenCalledWith('short', new Set(), new Map(), []);
+    expect(none.onRest).toHaveBeenCalledWith('short', new Set(), new Map(), NO_SHORT_PICKS);
     cleanup();
 
     const some = shortSheet(view(), [bless]);
     const list = some.sheet.getByRole('group', { name: 'Ends, by what each one lasts' });
     expect(within(list).getByRole('checkbox', { name: /Bless/ })).toBeTruthy();
     fireEvent.click(some.sheet.getByRole('button', { name: 'Take the short rest' }));
-    expect(some.onRest).toHaveBeenCalledWith('short', new Set(['bless']), new Map(), []);
+    expect(some.onRest).toHaveBeenCalledWith(
+      'short',
+      new Set(['bless']),
+      new Map(),
+      NO_SHORT_PICKS,
+    );
   });
 });
 
@@ -175,7 +187,7 @@ describe('slots back as the short rest ends', () => {
       'short',
       new Set(),
       new Map([['arcane-recovery', { 1: 1, 2: 1 }]]),
-      [],
+      NO_SHORT_PICKS,
     );
   });
 
@@ -235,6 +247,14 @@ describe('what heals as the short rest ends', () => {
     dice: '1d8',
     ticked: true,
   };
+  const chef = {
+    id: 'own:1',
+    source: 'Chef',
+    group: 'chef',
+    dice: '1d8',
+    when: 'You cooked the food and ate it',
+    ticked: false,
+  };
   const bard = {
     id: 'ally:song of rest',
     source: "A bard's Song of Rest",
@@ -244,62 +264,60 @@ describe('what heals as the short rest ends', () => {
     ticked: false,
     ally: { dice: ['1d6', '1d8', '1d10', '1d12'] },
   };
-  const spentOne = view({
-    hitDice: [
-      { die: 'd10', left: 0, total: 2 },
-      { die: 'd8', left: 2, total: 3 },
-    ],
-    extras: [song, bard],
-  });
-  const tick = (sheet: ReturnType<typeof shortSheet>['sheet'], name: RegExp) =>
-    sheet.getByRole('checkbox', { name }) as HTMLInputElement;
-
-  it('heals nothing until a Hit Die is spent, then the ticked ones', () => {
-    const { sheet, rerender, onRest } = shortSheet(view({ extras: [song, bard] }));
-    expect(sheet.getByRole('heading', { name: 'As the rest ends' })).toBeTruthy();
-    expect(tick(sheet, /^You spent a Hit Die/).checked).toBe(false);
-    expect(tick(sheet, /^Song of Rest/).checked).toBe(true);
-    // A die spent in the sheet says so.
-    rerender(
-      <RestSheet
-        rest="short"
-        open
-        effects={[]}
-        short={spentOne}
-        onOpenChange={() => undefined}
-        onRest={onRest}
-      />,
-    );
-    expect(tick(sheet, /^You spent a Hit Die/).checked).toBe(true);
+  const take = (sheet: ReturnType<typeof shortSheet>['sheet']) =>
     fireEvent.click(sheet.getByRole('button', { name: 'Take the short rest' }));
-    expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), [
-      { source: 'Song of Rest (d8)', group: 'song of rest', dice: '1d8' },
-    ]);
-  });
+  const oneD8 = (sheet: ReturnType<typeof shortSheet>['sheet']) =>
+    fireEvent.click(sheet.getByRole('button', { name: 'One more d8 to spend, 3 left' }));
 
-  it('heals none of them when the player says no die was spent', () => {
+  it('heals nothing more unless a Hit Die is picked to spend', () => {
     const { sheet, onRest } = shortSheet(view({ extras: [song] }));
-    fireEvent.click(sheet.getByRole('button', { name: 'Take the short rest' }));
-    expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), []);
+    expect(sheet.getByRole('heading', { name: 'As the rest ends' })).toBeTruthy();
+    take(sheet);
+    expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), NO_SHORT_PICKS);
   });
 
-  it('takes an ally’s with the die picked, ticked by the player', () => {
-    const { sheet, onRest } = shortSheet(view({ extras: [song, bard] }));
-    fireEvent.click(tick(sheet, /^You spent a Hit Die/));
-    fireEvent.click(tick(sheet, /^Song of Rest/));
-    fireEvent.click(tick(sheet, /^A bard's Song of Rest/));
+  it('heals by one that always holds, and by one with a condition once ticked', () => {
+    const { sheet, onRest } = shortSheet(view({ extras: [song, chef] }));
+    // Song of Rest is no choice: a line, with no tick.
+    expect(sheet.getByText('Song of Rest (d8)')).toBeTruthy();
+    expect(sheet.queryByRole('checkbox', { name: /^Song of Rest/ })).toBeNull();
+    const cooked = sheet.getByRole('checkbox', { name: /^Chef/ }) as HTMLInputElement;
+    expect(cooked.checked).toBe(false);
+    oneD8(sheet);
+    fireEvent.click(cooked);
+    take(sheet);
+    expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), {
+      hitDice: { d8: 1 },
+      extras: [
+        { source: 'Song of Rest (d8)', group: 'song of rest', dice: '1d8' },
+        { source: 'Chef', group: 'chef', dice: '1d8' },
+      ],
+    });
+  });
+
+  it('keeps an ally’s behind one closed line, with the die picked, ticked by the player', () => {
+    const { sheet, onRest } = shortSheet(view({ extras: [bard] }));
+    expect(sheet.queryByRole('heading', { name: 'As the rest ends' })).toBeNull();
+    fireEvent.click(sheet.getByText('Healing from an ally'));
+    const performed = sheet.getByRole('checkbox', {
+      name: /^A bard's Song of Rest/,
+    }) as HTMLInputElement;
+    fireEvent.click(performed);
     fireEvent.change(sheet.getByRole('combobox', { name: "A bard's Song of Rest: die" }), {
       target: { value: '1d10' },
     });
-    expect(tick(sheet, /^A bard's Song of Rest/).labels?.[0]?.textContent).toContain('heals 1d10');
-    fireEvent.click(sheet.getByRole('button', { name: 'Take the short rest' }));
-    expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), [
-      { source: "A bard's Song of Rest", group: 'song of rest', dice: '1d10' },
-    ]);
+    expect(performed.labels?.[0]?.textContent).toContain('heals 1d10');
+    oneD8(sheet);
+    take(sheet);
+    expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), {
+      hitDice: { d8: 1 },
+      extras: [{ source: "A bard's Song of Rest", group: 'song of rest', dice: '1d10' }],
+    });
   });
 
   it('shows nothing of them with none to offer', () => {
     const { sheet } = shortSheet(view());
     expect(sheet.queryByRole('heading', { name: 'As the rest ends' })).toBeNull();
+    expect(sheet.queryByText('Healing from an ally')).toBeNull();
   });
 });

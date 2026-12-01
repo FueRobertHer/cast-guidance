@@ -130,7 +130,7 @@ describe('the short rest sheet', () => {
   const inSheet = (name: string) =>
     fireEvent.click(within(restSheet()).getByRole('button', { name }));
 
-  it('spends hit dice one tap at a time before the rest, as the HP card does', async () => {
+  it('spends the hit dice picked only as the rest is taken, rolling each', async () => {
     const sheet = await renderSheet(sorcerer());
     for (let i = 0; i < 3; i++) press('Damage 5 hit points');
     expect(hp().current).toBe(12);
@@ -143,43 +143,38 @@ describe('the short rest sheet', () => {
     // No effects in play, so no list of what the rest ends.
     expect(box.queryByRole('group', { name: 'Ends, by what each one lasts' })).toBeNull();
 
-    // The sheet's own line, live: the HP card is behind it.
-    const hpLine = () =>
-      Number(/^HP (\d+) of 27$/.exec(box.getByText(/^HP \d+ of 27$/).textContent ?? '')?.[1]);
-    inSheet('Spend a d6 hit die, 5 left');
-    const rolled = () => rollLogStore.getState().rolls.reduce((sum, r) => sum + r.total, 0);
-    expect(hpLine()).toBe(12 + rolled());
-    inSheet('Spend a d6 hit die, 4 left');
-    expect(box.getByRole('button', { name: 'Spend a d6 hit die, 3 left' })).toBeTruthy();
-    // Each die heals by its own roll: two of 1d6 + 1 from 12 stay under the 27 maximum.
-    const healed = rolled();
-    expect(hpLine()).toBe(12 + healed);
-    // Rolled and logged as the HP card's chip rolls them.
-    expect(rollLogStore.getState().rolls.map((r) => [r.label, r.kind])).toEqual([
+    inSheet('One more d6 to spend, 5 left');
+    inSheet('One more d6 to spend, 5 left');
+    // Picked, not spent: nothing is rolled, healed or marked yet.
+    expect(box.getByText('HP 12 of 27')).toBeTruthy();
+    expect(rollLogStore.getState().rolls).toEqual([]);
+    expect(box.getByText(/^Rolls 2d6 as the rest ends/)).toBeTruthy();
+
+    await (await dialog('Short rest')).press('Take the short rest');
+    // Each die rolled and logged as the HP card's chip rolls them.
+    const rolls = rollLogStore.getState().rolls;
+    expect(rolls.map((r) => [r.label, r.kind])).toEqual([
       ['Hit die (d6)', 'heal'],
       ['Hit die (d6)', 'heal'],
     ]);
-
-    await (await dialog('Short rest')).press('Take the short rest');
+    // Two of 1d6 + 1 from 12 stay under the 27 maximum.
+    const healed = rolls.reduce((sum, r) => sum + r.total, 0);
     expect(hitDiceLeft('d6')).toBe(3);
     expect(hp().current).toBe(12 + healed);
-    expect(notice()).toBe('Short rest: Nothing to restore');
+    expect(notice()).toBe(`Short rest: Hit Dice healed ${String(healed)}`);
     const saved = await sheet.saved();
     expect(saved.play.hitDiceSpent).toEqual({ d6: 2 });
     expect(saved.play.currentHp).toBe(12 + healed);
+    expect((await sheet.history())[0]).toBe('Short rest');
   });
 
-  it('heals once more as the rest ends with an ally’s song, once a die is spent', async () => {
+  it('heals once more as the rest ends with an ally’s song, with a die spent', async () => {
     const sheet = await renderSheet(sorcerer());
     for (let i = 0; i < 3; i++) press('Damage 5 hit points');
     press('Short rest');
     await screen.findByRole('dialog', { name: 'Short rest' });
     const box = within(restSheet());
-    const spent = () =>
-      box.getByRole('checkbox', { name: /^You spent a Hit Die/ }) as HTMLInputElement;
-    expect(spent().checked).toBe(false);
-    inSheet('Spend a d6 hit die, 5 left');
-    expect(spent().checked).toBe(true);
+    inSheet('One more d6 to spend, 5 left');
     // A 2014 character may tick a bard's song, its die picked: with none of
     // their own, it waits behind one closed line.
     fireEvent.click(box.getByText('Healing from an ally'));
@@ -190,18 +185,20 @@ describe('the short rest sheet', () => {
 
     await (await dialog('Short rest')).press('Take the short rest');
     const rolls = rollLogStore.getState().rolls;
-    const of = (label: string) => rolls.find((r) => r.label === label);
-    expect(of("A bard's Song of Rest")?.expr).toBe('1d8');
-    expect(of("A bard's Song of Rest")?.kind).toBe('heal');
-    const song = of("A bard's Song of Rest")?.total ?? 0;
-    const die = of('Hit die (d6)')?.total ?? 0;
-    expect(rolls).toHaveLength(2);
-    expect(hp().current).toBe(12 + die + song);
-    expect(notice()).toBe(`Short rest: A bard's Song of Rest healed ${String(song)}`);
-    expect((await sheet.saved()).play.currentHp).toBe(12 + die + song);
+    // The die first, then the song: the log shows the newest first.
+    expect(rolls.map((r) => [r.label, r.expr, r.kind])).toEqual([
+      ["A bard's Song of Rest", '1d8', 'heal'],
+      ['Hit die (d6)', '1d6+1', 'heal'],
+    ]);
+    const [song, die] = rolls.map((r) => r.total);
+    expect(hp().current).toBe(12 + (die ?? 0) + (song ?? 0));
+    expect(notice()).toBe(
+      `Short rest: Hit Die healed ${String(die)} · A bard's Song of Rest healed ${String(song)}`,
+    );
+    expect((await sheet.saved()).play.currentHp).toBe(12 + (die ?? 0) + (song ?? 0));
   });
 
-  it('says what an extra healed when the maximum holds it below the roll', async () => {
+  it('says what a heal gave when the maximum holds it below the roll', async () => {
     // Every die lands on its 12th face or its highest: a d6 on 6, a d12 on 12.
     vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(<T,>(a: T) => {
       (a as unknown as Uint32Array)[0] = 11;
@@ -212,16 +209,18 @@ describe('the short rest sheet', () => {
     press('Short rest');
     await screen.findByRole('dialog', { name: 'Short rest' });
     const box = within(restSheet());
-    inSheet('Spend a d6 hit die, 5 left');
+    inSheet('One more d6 to spend, 5 left');
     fireEvent.click(box.getByText('Healing from an ally'));
     fireEvent.click(box.getByRole('checkbox', { name: /^A bard's Song of Rest/ }));
     fireEvent.change(box.getByRole('combobox', { name: "A bard's Song of Rest: die" }), {
       target: { value: '1d12' },
     });
     await (await dialog('Short rest')).press('Take the short rest');
-    // The die brought 22 back to the 27 maximum, so the song's 12 heals nothing.
+    // The die's 7 brings 22 back to the 27 maximum, so the song's 12 heals nothing.
     expect(hp().current).toBe(27);
-    expect(notice()).toBe("Short rest: A bard's Song of Rest healed 0 of 12");
+    expect(notice()).toBe(
+      "Short rest: Hit Die healed 5 of 7 · A bard's Song of Rest healed 0 of 12",
+    );
   });
 
   it('says when no hit dice are left, and what the rest gives back', async () => {
