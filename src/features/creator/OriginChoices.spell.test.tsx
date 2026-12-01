@@ -86,9 +86,14 @@ function harness(
     resolvedChoices = [] as DerivedSheet['resolvedChoices'],
     grantedSpells = [] as DerivedSheet['grantedSpells'],
     choices = {} as CharacterDoc['choices'],
+    optionalClassFeatures = false,
   } = {},
 ) {
-  const doc = { rulesVersion: '2024', choices } as unknown as CharacterDoc;
+  const doc = {
+    rulesVersion: '2024',
+    choices,
+    ...(optionalClassFeatures && { optionalClassFeatures }),
+  } as unknown as CharacterDoc;
   const sheet = { pending, resolvedChoices, grantedSpells } as unknown as DerivedSheet;
   const update = vi.fn((recipe: (d: CharacterDoc) => void) => recipe(doc));
   const page = () => (
@@ -125,6 +130,39 @@ describe('OriginChoices with a spell pick', () => {
     expect(await screen.findByRole('button', { name: optionName('Fake Spark') })).toBeTruthy();
     expect(queryOption('Fake Glow')).toBeNull();
     expect(data.lookupReads).toBe(1);
+  });
+
+  it("draws on a later book's additions to the list only with the optional class features rule on", async () => {
+    data.lookup = {
+      hb: {
+        'fake spark': { class: { HB: { Testclass: true } } },
+        'fake glow': { classVariant: { HB: { Testclass: { definedInSources: ['HB'] } } } },
+      },
+    };
+    harness([classPick]);
+    expect(await screen.findByRole('button', { name: optionName('Fake Spark') })).toBeTruthy();
+    expect(queryOption('Fake Glow')).toBeNull();
+    cleanup();
+
+    harness([classPick], { optionalClassFeatures: true });
+    expect(await screen.findByRole('button', { name: optionName('Fake Glow') })).toBeTruthy();
+    expect(queryOption('Fake Spark')).not.toBeNull();
+  });
+
+  it('keeps a saved pick from those additions listed and chosen once the rule is off', async () => {
+    data.lookup = {
+      hb: {
+        'fake spark': { class: { HB: { Testclass: true } } },
+        'fake glow': { classVariant: { HB: { Testclass: { definedInSources: ['HB'] } } } },
+      },
+    };
+    harness([], {
+      resolvedChoices: [{ prompt: classPick, selected: ['Fake Glow|HB'] }],
+      choices: { [classPick.id]: ['Fake Glow|HB'] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: `Change ${classPick.label}` }));
+    expect(await screen.findByRole('button', { name: optionName('Fake Spark') })).toBeTruthy();
+    expect(optionNamed('Fake Glow').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('saves the pick as its name and printing, on Confirm', () => {

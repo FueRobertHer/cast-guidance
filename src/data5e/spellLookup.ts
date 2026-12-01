@@ -168,37 +168,68 @@ export function subclassSpellUids(
   return out;
 }
 
-/** Spell uids ("name|source", lowercased) on a class's list (any class source). */
-export function classSpellUids(lookup: SpellClassLookup, className: ClassNames): Set<string> {
+/**
+ * How a class's list is read. `variants`: with the spells a later book adds
+ * to it (`classVariant`: Xanathar's additions, Tasha's expanded lists), which
+ * the optional class features rule turns on for a character.
+ */
+export interface ClassListOptions {
+  variants?: boolean;
+}
+
+/**
+ * Spell uids ("name|source", lowercased) on a class's list (any class source):
+ * `class[CLASS_SOURCE][ClassName]`, and `classVariant` the same way when
+ * {@link ClassListOptions.variants}.
+ */
+export function classSpellUids(
+  lookup: SpellClassLookup,
+  className: ClassNames,
+  options: ClassListOptions = {},
+): Set<string> {
   const out = new Set<string>();
   const targets = namesOf(className);
+  const keys = options.variants === true ? ['class', 'classVariant'] : ['class'];
   for (const [spellSource, spells] of Object.entries(lookup)) {
     if (typeof spells !== 'object' || spells === null) continue;
     for (const [spellName, entry] of Object.entries(spells)) {
-      const classes = (entry as { class?: Record<string, Record<string, unknown>> }).class;
-      if (classes === undefined) continue;
-      for (const bySource of Object.values(classes)) {
-        if (typeof bySource !== 'object' || bySource === null) continue;
-        for (const name of Object.keys(bySource)) {
-          if (targets.has(name.toLowerCase())) {
-            out.add(`${spellName}|${spellSource}`);
-          }
-        }
-      }
+      if (typeof entry !== 'object' || entry === null) continue;
+      const listed = keys.some((key) => {
+        const classes = (entry as Record<string, unknown>)[key];
+        if (typeof classes !== 'object' || classes === null) return false;
+        return Object.values(classes).some(
+          (bySource) =>
+            typeof bySource === 'object' &&
+            bySource !== null &&
+            Object.keys(bySource).some((name) => targets.has(name.toLowerCase())),
+        );
+      });
+      if (listed) out.add(`${spellName}|${spellSource}`);
     }
   }
   return out;
 }
 
 /**
+ * Whether a later book adds any spell to a class's list (`classVariant`), so
+ * the optional class features rule has something to turn on for it.
+ */
+export function classHasVariants(lookup: SpellClassLookup, className: ClassNames): boolean {
+  const variants = classSpellUids(lookup, className, { variants: true });
+  return variants.size > classSpellUids(lookup, className).size;
+}
+
+/**
  * Asks whether a spell (by its lower-cased `name|source` uid) is on a class's
  * list, the lookup's, a homebrew spell's own or one a homebrew class lists
  * (`classes`, {@link classListedSpellUids}), reading each class's list once.
+ * The lookup's list is read as `options` say ({@link classSpellUids}).
  */
 export function classListCheck(
   lookup: SpellClassLookup | null,
   spells: readonly Record<string, unknown>[],
   classes: readonly Record<string, unknown>[] = [],
+  options: ClassListOptions = {},
 ): (className: string, uid: string) => boolean {
   const lists = new Map<string, ReadonlySet<string>>();
   return (className, uid) => {
@@ -206,7 +237,7 @@ export function classListCheck(
     let list = lists.get(key);
     if (list === undefined) {
       list = new Set([
-        ...classSpellUids(lookup ?? {}, className),
+        ...classSpellUids(lookup ?? {}, className, options),
         // Homebrew spells carry their classes inline.
         ...classSpellUidsFromEntities(spells, className),
         ...classListedSpellUids(classes, className),

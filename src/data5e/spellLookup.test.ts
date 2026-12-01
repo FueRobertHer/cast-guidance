@@ -55,6 +55,38 @@ describe('classSpellUids (generated lookup)', () => {
     expect(classSpellUids(lookup, ['Mender', 'Cleric'])).toEqual(new Set(['cure wounds|phb']));
     expect(classSpellUids(lookup, ['Mender']).size).toBe(0);
   });
+
+  it("reads the spells a later book adds to a class's list only when asked", () => {
+    const withVariants: SpellClassLookup = {
+      ...lookup,
+      xge: {
+        'absorb elements': {
+          classVariant: {
+            PHB: { Wizard: { definedInSources: ['XGE'] } },
+            TCE: { Artificer: { definedInSources: ['XGE'] } },
+          },
+        },
+        // A spell on the list and added again by a later book counts once.
+        'shape water': {
+          class: { PHB: { Wizard: true } },
+          classVariant: { PHB: { Wizard: { definedInSources: ['XGE'] } } },
+        },
+      },
+    };
+    expect(classSpellUids(withVariants, 'Wizard')).toEqual(
+      new Set(['fireball|phb', 'shape water|xge']),
+    );
+    expect(classSpellUids(withVariants, 'Wizard', { variants: true })).toEqual(
+      new Set(['fireball|phb', 'shape water|xge', 'absorb elements|xge']),
+    );
+    expect(classSpellUids(withVariants, 'Artificer').size).toBe(0);
+    expect(classSpellUids(withVariants, 'artificer', { variants: true })).toEqual(
+      new Set(['absorb elements|xge']),
+    );
+    expect(classSpellUids(withVariants, 'Cleric', { variants: true })).toEqual(
+      new Set(['cure wounds|phb']),
+    );
+  });
 });
 
 describe('subclassSpellUids (generated lookup)', () => {
@@ -154,6 +186,16 @@ describe('classListCheck (the lookup and homebrew together)', () => {
     expect(onList('Cleric', 'cure wounds|phb')).toBe(true);
     expect(onList('cleric', 'heal word|hb')).toBe(true);
     expect(onList('Wizard', 'cure wounds|phb')).toBe(false);
+  });
+
+  it("reads a later book's additions as its options say", () => {
+    const added: SpellClassLookup = {
+      xge: { 'absorb elements': { classVariant: { TCE: { Artificer: {} } } } },
+    };
+    expect(classListCheck(added, [])('Artificer', 'absorb elements|xge')).toBe(false);
+    expect(
+      classListCheck(added, [], [], { variants: true })('Artificer', 'absorb elements|xge'),
+    ).toBe(true);
   });
 
   it('reads homebrew alone before the lookup is in', () => {

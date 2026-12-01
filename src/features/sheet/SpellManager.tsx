@@ -213,13 +213,15 @@ function ClassSpells({
   const classEntity =
     entryRef !== undefined ? registry?.get('class', entryRef.name, entryRef.source) : undefined;
   const copied = classEntity !== undefined ? basedOn(classEntity)?.name : undefined;
+  // The optional class features rule adds the spells later books put on a list.
+  const variants = doc.optionalClassFeatures === true;
   const classUids = useMemo(() => {
     if (lookup === null) return null;
     const also = (name: string) => (copied !== undefined ? [name, copied] : name);
     return subclassOf !== undefined && subclassShort !== undefined
       ? subclassSpellUids(lookup, also(subclassOf), subclassShort)
-      : classSpellUids(lookup, also(block.className));
-  }, [lookup, block.className, subclassOf, subclassShort, copied]);
+      : classSpellUids(lookup, also(block.className), { variants });
+  }, [lookup, block.className, subclassOf, subclassShort, copied, variants]);
 
   // The spell levels this class can learn at its own level. Higher ones wait
   // behind an offer, as hidden books do: allowed, but a choice the player makes.
@@ -288,9 +290,11 @@ function ClassSpells({
     () =>
       expandedListMatcher(
         JSON.parse(expandedKey) as SpellcastingBlock['expanded'],
-        classListCheck(lookup, registry?.byType('spell') ?? [], registry?.byType('class') ?? []),
+        classListCheck(lookup, registry?.byType('spell') ?? [], registry?.byType('class') ?? [], {
+          variants,
+        }),
       ),
-    [expandedKey, lookup, registry],
+    [expandedKey, lookup, registry, variants],
   );
 
   const state = doc.spellcasting[block.classUid] ?? { known: [], prepared: [] };
@@ -321,7 +325,11 @@ function ClassSpells({
     const spells = filterByRulesVersion([...registry.byType('spell')], doc.rulesVersion, {
       keep: isOnSheet,
     }).filter(
-      (s) => classUids.has(uidOf(s)) || homebrewUids.has(uidOf(s)) || expandedFrom(s) !== undefined,
+      (s) =>
+        isOnSheet(s) ||
+        classUids.has(uidOf(s)) ||
+        homebrewUids.has(uidOf(s)) ||
+        expandedFrom(s) !== undefined,
     );
     const allowed = showHiddenSources
       ? spells
@@ -652,6 +660,15 @@ function ClassSpells({
                       ? undefined
                       : expandedFrom(s);
                   const addedBy = from === block.className ? 'Expanded list' : from;
+                  // Known or prepared, but on no list of this class now: the
+                  // optional class features rule turned off, say. Kept, so it
+                  // can be unlearned. Said only once every list is read: with
+                  // the class lists failing, every spell would look off them.
+                  const offList =
+                    complete &&
+                    classUids?.has(uid) !== true &&
+                    !homebrewUids.has(uid) &&
+                    from === undefined;
                   const facts = spellRowFacts(s);
                   const already = grantedBy.get(nameOf(s).toLowerCase());
                   return (
@@ -722,6 +739,14 @@ function ClassSpells({
                               title={`On your ${block.className} list from ${from === block.className ? 'its expanded list' : addedBy}`}
                             >
                               {addedBy}
+                            </span>
+                          )}
+                          {offList && (
+                            <span
+                              className={badgeClass()}
+                              title={`Not on your ${block.className} list now`}
+                            >
+                              Off list
                             </span>
                           )}
                           {scope !== 'device' && !policyAllows(policy, sourceOf(s)) && (

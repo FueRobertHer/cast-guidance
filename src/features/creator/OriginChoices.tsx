@@ -256,9 +256,11 @@ export function OriginChoices({
   const needsClassLists = openSpellPrompts.some((p) => (p.spellQuery?.classes.length ?? 0) > 0);
   const { lookup, problem: lookupProblem } = useClassLookup(needsClassLists, spellPacks.status);
   const refreshing = useRegistryRefreshing();
+  // The optional class features rule adds the spells later books put on a list.
+  const variants = doc.optionalClassFeatures === true;
   const onClassList = useMemo(
-    () => classListCheck(lookup, registry?.byType('spell') ?? []),
-    [lookup, registry],
+    () => classListCheck(lookup, registry?.byType('spell') ?? [], [], { variants }),
+    [lookup, registry, variants],
   );
 
   if (pending.length === 0 && resolved.length === 0) return null;
