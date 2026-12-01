@@ -37,6 +37,7 @@ import {
   parseImportText,
   pastedFileName,
   pastedKind,
+  UnknownImportFormatError,
 } from './importText';
 
 vi.stubGlobal('Worker', InlineImportWorker);
@@ -383,13 +384,50 @@ describe('how a format is chosen', () => {
     await expect(parseImportFile(new File([`${BOM}${JSON_BREW}`], 'brew'))).resolves.toEqual({
       raw: { _meta: { sources: [] } },
     });
-    await expect(parseImportText(`${BOM}${JSON_BREW}`, 'brew')).rejects.toBeInstanceOf(
-      SyntaxError,
-    );
+    await expect(parseImportText(`${BOM}${JSON_BREW}`, 'brew')).rejects.toBeInstanceOf(SyntaxError);
   });
 
   it('reads a JSON file whose start is all space past the sniffed head', async () => {
     const file = new File([`${' '.repeat(70 * 1024)}${JSON_BREW}`], 'spaced.json');
     await expect(parseImportFile(file)).resolves.toEqual({ raw: { _meta: { sources: [] } } });
+  });
+
+  it.each(ways)('names what can be imported for text in no format (%s)', async (_, read) => {
+    for (const text of ['', 'Moved: see the new address', '[1, 2]']) {
+      await expect(read(text)).rejects.toMatchObject({
+        name: 'UnknownImportFormatError',
+        message:
+          'This is not in a format the app can import. Fight Club 5e compendiums (XML) and homebrew JSON files can be imported.',
+      });
+    }
+    // Text that starts as JSON but does not parse is JSON.parse's to refuse.
+    await expect(read('{ not json')).rejects.toMatchObject({ name: 'SyntaxError' });
+  });
+
+  it('refuses JSON that is not one object before parsing it', async () => {
+    // A homebrew file is one object; before formats were told apart, an array
+    // parsed and was refused by the homebrew check instead.
+    await expect(parseImportText('[{"_meta":{}}]', 'brew')).rejects.toBeInstanceOf(
+      UnknownImportFormatError,
+    );
+  });
+
+  it('reads an XML file whose start is all space past the sniffed head', async () => {
+    const file = new File([`${' '.repeat(70 * 1024)}${XML_BREW}`], 'spaced.xml');
+    expect((await parseImportFile(file)).conversion?.converted).toEqual({ spell: 1 });
+  });
+
+  it('reads a file of space alone, or a head of space past the text limit, as in no format', async () => {
+    await expect(
+      parseImportFile(new File([' '.repeat(70 * 1024)], 'blank')),
+    ).rejects.toBeInstanceOf(UnknownImportFormatError);
+    const head = ' '.repeat(64 * 1024);
+    const over = {
+      name: 'big',
+      size: IMPORT_LIMITS.maxImportBytes + 1,
+      slice: () => new Blob([head]),
+      text: () => Promise.reject(new Error('read whole')),
+    } as unknown as File;
+    await expect(parseImportFile(over)).rejects.toBeInstanceOf(ResponseTooLargeError);
   });
 });

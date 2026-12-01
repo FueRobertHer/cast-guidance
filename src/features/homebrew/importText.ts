@@ -1,111 +1,69 @@
 /**
- * The one step every homebrew import shares, file or URL: the text read, into
- * the 5etools homebrew JSON the app stores. JSON is parsed as it is; XML from
- * another app goes through a converter first, and its report rides along to
- * the preview.
+ * The one step every homebrew import shares, file, URL or pasted text: the
+ * text read, into the homebrew JSON the app stores. Which format it is in
+ * comes from its start, not the file name or content type, so a file saved
+ * without its extension, or a URL that names neither, still imports; the
+ * formats, and how each is read, are listed in `importFormats.ts`.
  *
- * Which it is comes from the text, not the file name or content type: a file
- * saved without its extension, or a URL that names neither, still imports.
- * The converter is its own chunk, loaded only for XML, so a JSON import never
- * downloads it.
- *
- * A picked XML file is read by the converter's worker as it streams, so it may
- * be far larger than a JSON one (`maxXmlImportBytes` against `maxImportBytes`):
+ * A picked file is read by its format: JSON whole, under `maxImportBytes`,
+ * XML by the converter's worker as it streams, under `maxXmlImportBytes`, so
  * the page holds neither its text nor its tree.
  */
 
-import { looksLikeXml } from '@/convert/sniff';
-import type { ConversionReport } from '@/convert/types';
-import { convertedTotal } from '@/convert/types';
 import { ResponseTooLargeError, readFileTextBounded } from '@/lib/boundedRead';
 import { IMPORT_LIMITS } from '@/lib/guards';
-import type { ImportProgress } from './convertImport';
+import {
+  formatOf,
+  type ImportFormat,
+  type ImportOptions,
+  type ParsedImport,
+  stopIfCancelled,
+  UnknownImportFormatError,
+} from './importFormats';
 
-/** How much of a picked file is read to tell XML from JSON. */
+export {
+  ImportCancelledError,
+  type ImportOptions,
+  NothingToImportError,
+  type ParsedImport,
+  UnknownImportFormatError,
+} from './importFormats';
+
+/** How much of a picked file is read to tell its format. */
 const SNIFF_BYTES = 64 * 1024;
 
-/** Progress and cancelling, for a conversion. */
-export interface ImportOptions {
-  /** How far the conversion has read. Not called for JSON, which is read at once. */
-  onProgress?: ImportProgress;
-  /** Aborting it stops the conversion and rejects with `ImportCancelledError`. */
-  signal?: AbortSignal;
-}
-
-export interface ParsedImport {
-  /** The homebrew JSON. `homebrewRepo.prepare` validates it. */
-  raw: unknown;
-  /** Set when the file was converted from another app's format. */
-  conversion?: ConversionReport;
-}
-
 /**
- * A converted file with no entries to add. Its message says why in full
- * sentences: everything is already in the game data (`allInstalled`, which
- * is not a failure), or the file holds only what cannot be converted.
+ * The most text held whole in the page: pasted text, and a picked file whose
+ * start is all space past {@link SNIFF_BYTES}, which is read whole to find out.
  */
-export class NothingToImportError extends Error {
-  override name = 'NothingToImportError';
-  readonly report: ConversionReport;
-  readonly allInstalled: boolean;
-  constructor(report: ConversionReport) {
-    const installed = report.notes.filter((n) => n.status === 'installed').length;
-    const allInstalled =
-      installed > 0 && installed === report.notes.length && report.warnings.length === 0;
-    super(nothingText(report, installed, allInstalled));
-    this.report = report;
-    this.allInstalled = allInstalled;
-  }
-}
+const TEXT_LIMIT = IMPORT_LIMITS.maxImportBytes;
 
-function nothingText(report: ConversionReport, installed: number, allInstalled: boolean): string {
-  const file = `this ${report.formatName} file`;
-  if (allInstalled) {
-    return `Every entry in ${file} is already in your game data, so there is nothing to add.`;
-  }
-  const why = [
-    ...(installed > 0
-      ? [`${installed} ${installed === 1 ? 'is' : 'are'} already in your game data.`]
-      : []),
-    ...report.warnings,
-  ];
-  const skipped = report.notes.find((n) => n.status === 'skipped');
-  if (why.length === 0 && skipped !== undefined) {
-    why.push(`${skipped.name} was left out: ${skipped.reasons.join('; ')}.`);
-  }
-  return [`Nothing in ${file} could be converted.`, ...why].join(' ');
-}
-
-/** What a read rejects with once its `signal` is aborted. */
-export class ImportCancelledError extends Error {
-  override name = 'ImportCancelledError';
-  constructor() {
-    super('The import was cancelled.');
-  }
-}
-
-function stopIfCancelled(signal: AbortSignal | undefined): void {
-  if (signal?.aborted === true) throw new ImportCancelledError();
+/** The format of text in the page, or {@link UnknownImportFormatError}. */
+function formatOfText(text: string): ImportFormat {
+  const format = formatOf(text);
+  if (format === undefined) throw new UnknownImportFormatError();
+  return format;
 }
 
 /**
- * Read an import's text into homebrew JSON. Throws `SyntaxError` for JSON that
- * does not parse, and for XML: `XmlError`, `UnsupportedFormatError` or
- * {@link NothingToImportError}, each with a message for the player.
+ * Read an import's text into homebrew JSON. Throws `SyntaxError` for text in
+ * no format ({@link UnknownImportFormatError}) and for JSON that does not
+ * parse, and for XML: `XmlError`, `UnsupportedFormatError` or
+ * `NothingToImportError`, each with a message for the player.
  */
 export async function parseImportText(
   text: string,
   fileName: string,
   options: ImportOptions = {},
 ): Promise<ParsedImport> {
-  if (!looksLikeXml(text)) return { raw: JSON.parse(text) as unknown };
-  return convertXml(text, fileName, options);
+  return formatOfText(text).read(text, fileName, options);
 }
 
 /**
  * Read a picked file into homebrew JSON, as {@link parseImportText} does, and
- * throw `ResponseTooLargeError` for one over its kind's limit. Which kind it
- * is comes from its first characters, so an XML file is never read whole.
+ * throw `ResponseTooLargeError` for one over its format's limit, unread. Which
+ * format it is comes from its first characters, so a streamed file is never
+ * read whole.
  */
 export async function parseImportFile(
   file: File,
@@ -115,42 +73,46 @@ export async function parseImportFile(
   // is not space, so it is never taken for the first character after space.
   const head = await file.slice(0, SNIFF_BYTES).text();
   stopIfCancelled(options.signal);
-  if (!looksLikeXml(head)) {
-    const text = await readFileTextBounded(file, IMPORT_LIMITS.maxImportBytes);
+  const format = formatOf(head);
+  if (format === undefined) {
+    if (file.size <= SNIFF_BYTES || /\S/.test(head)) throw new UnknownImportFormatError();
+    // Nothing but space as far as the head goes: read on to its first mark,
+    // holding the text whole, as pasted text is.
+    const text = await readFileTextBounded(file, TEXT_LIMIT);
     stopIfCancelled(options.signal);
-    return { raw: JSON.parse(text) as unknown };
+    return parseImportText(text, file.name, options);
   }
-  const limit = IMPORT_LIMITS.maxXmlImportBytes;
+  const limit = format.maxFileBytes;
   if (file.size > limit) throw new ResponseTooLargeError(limit, file.size, 'file');
-  const parsed = await convertXml(file, file.name, options);
-  // A Cancel pressed as the conversion finished still cancels.
+  const parsed = await format.read(file, file.name, options);
+  // A Cancel pressed as the read finished still cancels.
   stopIfCancelled(options.signal);
   return parsed;
 }
 
 /**
- * What pasted text is: a homebrew file (JSON, which starts with `{`, or
- * another app's XML), or words for one entry, which the Workshop's editor
- * takes instead (ADR-002 board 7: text is one spell, item or feat).
+ * What pasted text is: a homebrew file (in a format the import reads: JSON,
+ * which starts with `{`, or another app's XML), or words for one entry, which
+ * the Workshop's editor takes instead (ADR-002 board 7: text is one spell,
+ * item or feat).
  */
 export function pastedKind(text: string): 'empty' | 'file' | 'words' {
-  const first = text.search(/\S/);
-  if (first === -1) return 'empty';
-  return text[first] === '{' || looksLikeXml(text) ? 'file' : 'words';
+  if (text.search(/\S/) === -1) return 'empty';
+  return formatOf(text) === undefined ? 'words' : 'file';
 }
 
 /** A name for a file that came in as text, made from what it is, at most this long. */
 const PASTED_NAME_LENGTH = 80;
 
 /**
- * The file name pasted text is stored under. A collection is keyed by its
- * first source and its file name (`collectionKey`), so the name comes from
- * the content alone, never the time: the same file pasted again, changed, is
- * the same collection, and offers to update it. JSON goes by its first
- * source's title (a rule pack's name), a compendium by what it is.
+ * The file name pasted homebrew JSON is stored under. A collection is keyed
+ * by its first source and its file name (`collectionKey`), so the name comes
+ * from the content alone, never the time: the same file pasted again,
+ * changed, is the same collection, and offers to update it. It goes by its
+ * first source's title (a rule pack's name); a converted format names itself
+ * (`ImportFormat.pastedName`).
  */
-export function pastedFileName(raw: unknown, conversion?: ConversionReport): string {
-  if (conversion !== undefined) return 'Pasted compendium.xml';
+export function pastedFileName(raw: unknown): string {
   const meta = isRecord(raw) && isRecord(raw._meta) ? raw._meta : undefined;
   const sources = meta !== undefined && Array.isArray(meta.sources) ? meta.sources : [];
   const first: unknown = sources[0];
@@ -181,22 +143,10 @@ export async function parseImportPaste(
   options: ImportOptions = {},
 ): Promise<ParsedImport & { fileName: string; bytes: number }> {
   const bytes = new TextEncoder().encode(text).length;
-  const limit = IMPORT_LIMITS.maxImportBytes;
-  if (bytes > limit) throw new ResponseTooLargeError(limit, bytes, 'text');
-  const parsed = await parseImportText(text, 'Pasted compendium.xml', options);
+  if (bytes > TEXT_LIMIT) throw new ResponseTooLargeError(TEXT_LIMIT, bytes, 'text');
+  const format = formatOfText(text);
+  const named = format.pastedName;
+  const parsed = await format.read(text, named ?? 'Pasted homebrew.json', options);
   stopIfCancelled(options.signal);
-  return { ...parsed, fileName: pastedFileName(parsed.raw, parsed.conversion), bytes };
-}
-
-async function convertXml(
-  source: Blob | string,
-  fileName: string,
-  options: ImportOptions,
-): Promise<ParsedImport> {
-  const { convertImportXml } = await import('./convertImport');
-  const { result, coverage } = await convertImportXml(source, fileName, options);
-  const { json, report } = result;
-  if (convertedTotal(report) === 0) throw new NothingToImportError(report);
-  if (coverage !== undefined) report.warnings.push(coverage);
-  return { raw: json, conversion: report };
+  return { ...parsed, fileName: named ?? pastedFileName(parsed.raw), bytes };
 }
