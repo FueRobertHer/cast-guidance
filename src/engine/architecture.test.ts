@@ -51,7 +51,28 @@ const FORBIDDEN_PACKAGES = [
 ];
 
 /** sibling `src/` layers the engine must not depend on (leaf → up is banned). */
-const FORBIDDEN_LAYERS = ['features', 'db', 'ui', 'app', 'stores', 'workers'];
+const FORBIDDEN_LAYERS = ['features', 'db', 'ui', 'app', 'stores', 'workers', 'data5e'];
+
+/**
+ * Engine imports of `data5e` on main when `data5e` joined the forbidden layers
+ * (2026-12-01): `file -> specifier`. `data5e` sits above the engine (its
+ * normalizer, rule packs and registry view import it), so each of these is a
+ * layer cycle. They are pure helpers, and the walk below still checks that
+ * what they run stays pure. The list may only shrink, by file and module: a
+ * new file or module importing `data5e` fails, and so does an entry the code
+ * no longer has. Fixing them means moving the helpers below both layers: the
+ * entry text reader (`entries/plainText` with `tags` and `inlineTags`),
+ * `editionOf` with `pickForVersion` and the source edition table (split from
+ * `rulesVersion`, which imports `normalize`), and `subraceBelongsTo`.
+ */
+const KNOWN_DATA5E = new Set([
+  './conditions.ts -> ../data5e/rulesVersion',
+  './effects/class.ts -> ../../data5e/entries/plainText',
+  './effects/classVariants.ts -> ../../data5e/entries/plainText',
+  './effects/proseScan.ts -> ../../data5e/entries/plainText',
+  './effects/race.ts -> ../../data5e/subraceOptions',
+  './summarize.ts -> ../data5e/entries/plainText',
+]);
 
 /** Every specifier a file names, type-only ones included. */
 const importSpecifiers = (source: string, key: string) =>
@@ -164,17 +185,28 @@ describe('engine architecture boundary', () => {
     expect(violations).toEqual([]);
   });
 
-  it('does not depend on UI or persistence layers', () => {
+  it('does not depend on UI, persistence or data layers, past the known data5e list', () => {
     const violations: string[] = [];
     for (const [key, source] of productionFiles) {
       for (const spec of importSpecifiers(source, key)) {
         const layer = layerOf(spec, key);
-        if (layer && FORBIDDEN_LAYERS.includes(layer)) {
+        if (layer && FORBIDDEN_LAYERS.includes(layer) && !KNOWN_DATA5E.has(`${key} -> ${spec}`)) {
           violations.push(`${key} imports "${spec}" (layer: ${layer})`);
         }
       }
     }
     expect(violations).toEqual([]);
+  });
+
+  it('lists no known data5e import the code no longer has', () => {
+    const now = new Set(
+      productionFiles.flatMap(([key, source]) =>
+        importSpecifiers(source, key)
+          .filter((spec) => layerOf(spec, key) === 'data5e')
+          .map((spec) => `${key} -> ${spec}`),
+      ),
+    );
+    expect([...KNOWN_DATA5E].filter((c) => !now.has(c))).toEqual([]);
   });
 
   it('stays pure through what it imports from data5e, lib and dice', () => {
