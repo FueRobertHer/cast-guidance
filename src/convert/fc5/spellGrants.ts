@@ -481,8 +481,12 @@ const FRAME =
 /** `are added to the spell list of your spellcasting class`: a list widened, not spells granted. */
 const ADDS_TO_LIST = /\bare added to (?:the|your|that)\b.{0,60}\bspell lists?\b/;
 
-/** A row of spells by level: `cantrip – friends, message`, `1st | command, ensnaring strike`. */
-const LEVEL_ROW = /^(cantrips?|(\d)(?:st|nd|rd|th)(?:[- ]level)?) ?[–—|:-] ?(.{1,300})$/;
+/**
+ * A row of spells by level: `cantrip – friends, message`, `1st | command, ensnaring
+ * strike`, and a bare level in a table's cell (`1 | false life, healing word`).
+ */
+const LEVEL_ROW =
+  /^(cantrips?|(\d)(?:st|nd|rd|th)(?:[- ]level)?|(\d)(?= ?\|)) ?[–—|:-] ?(.{1,300})$/;
 
 /** A row of a table by character level: `level 3 | command`. */
 const LEVEL_GATE_ROW = /^level (\d{1,2}) \| (.{1,300})$/;
@@ -783,7 +787,7 @@ export function readTraitSpells(
     if (row === null) continue;
     rows += 1;
     // A cell lists by commas, so `create or destroy water` and `spare the dying` are whole.
-    for (const part of (row[3] ?? '').split(',')) {
+    for (const part of (row[4] ?? '').split(',')) {
       const name = part.trim().replace(/^(?:and|or) /, '');
       const words = name.split(' ');
       const bad =
@@ -793,7 +797,7 @@ export function readTraitSpells(
       grants.push({
         ref: index === undefined ? name : (knownSpellName(name, index) ?? name),
         cantrip: false,
-        gate: `s${row[2] ?? '0'}`,
+        gate: `s${row[2] ?? row[3] ?? '0'}`,
         prepared: false,
         frequency: { kind: 'none' },
         expanded: true,
