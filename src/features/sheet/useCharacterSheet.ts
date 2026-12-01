@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { engineContextFor } from '@/data5e/engineAdapter';
 import { type AsyncStatus, useRegistryState } from '@/data5e/hooks';
-import { hasHomebrewCondition } from '@/engine/conditions';
+import { conditionMaxHp, hasHomebrewCondition } from '@/engine/conditions';
 import { deriveSheet } from '@/engine/derive';
 import type { CharacterDoc, DerivedSheet } from '@/engine/types';
 import {
@@ -13,6 +13,7 @@ import {
   useCharacterSession,
 } from '@/stores/characterSession';
 import { useAppTableRules } from '@/stores/tableRules';
+import { conditionsInForce } from './effectsInPlay';
 import { type CharacterDataState, useCharacterData } from './useCharacterData';
 
 export interface CharacterSheetState {
@@ -102,17 +103,34 @@ export function useCharacterSheet(id: string | undefined): CharacterSheetState {
   // Automatic, since the sheet does this by itself: it never raises a save
   // conflict with another tab, and is not saved over another tab's copy
   // until the person edits (see `scheduleSave` in the session).
+  //
+  // Hit points never sit above the maximum in play, whatever lowered it: a
+  // build change, 2014 exhaustion's halving, an import. Held to it here, on
+  // every tab, as the sheet derives, and automatically for the same reasons.
+  // Not while a class's data is missing, which derives a maximum too low.
   useEffect(() => {
     if (doc === null || sheet === null) return;
-    if (doc.play.hpInitialized === false && doc.play.currentHp !== sheet.maxHp.value) {
+    const set = (hp: number) =>
       characterSessionStore.getState().update(
         (d) => {
-          d.play.currentHp = sheet.maxHp.value;
+          d.play.currentHp = hp;
         },
         undefined,
         { automatic: true },
       );
+    if (doc.play.hpInitialized === false) {
+      if (doc.play.currentHp !== sheet.maxHp.value) set(sheet.maxHp.value);
+      return;
     }
+    if (sheet.classDataMissing) return;
+    const immune = sheet.conditionImmunities;
+    const max = conditionMaxHp(
+      sheet.maxHp.value,
+      conditionsInForce(doc.play.conditions, immune),
+      doc.rulesVersion,
+      { immune },
+    ).value;
+    if (doc.play.currentHp > max) set(max);
   }, [doc, sheet]);
 
   return {

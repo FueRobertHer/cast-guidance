@@ -322,8 +322,7 @@ export function hpSpeech(play: Pick<PlayState, 'currentHp' | 'tempHp'>, max: num
 }
 
 /**
- * Damage eats temp HP first; healing caps at max, and never lowers hit points
- * already above it (2014 Exhaustion halving the maximum). Dropping to 0 knocks the
+ * Damage eats temp HP first; healing caps at max. Dropping to 0 knocks the
  * character out, which the caller settles (`knockedOut`: concentration, Rage)
  * once it knows the drop sticks (Relentless Endurance).
  */
@@ -340,7 +339,7 @@ function applyHp(play: PlayState, delta: number, maxHp: number): void {
     dmg -= fromTemp;
     play.currentHp = Math.max(0, play.currentHp - dmg);
   } else {
-    play.currentHp = Math.max(play.currentHp, Math.min(maxHp, play.currentHp + delta));
+    play.currentHp = Math.min(maxHp, play.currentHp + delta);
     if (play.currentHp > 0) play.deathSaves = { success: 0, fail: 0 };
   }
 }
@@ -836,7 +835,8 @@ export function Component() {
 
   // After a build change lowers a limit, stored play state can hold values above
   // the new maxima — surface them and offer a non-destructive clamp (GAME-007).
-  // Exhaustion's halved maximum (2014) is one more such limit. A class whose
+  // Hit points are not among them: the sheet holds them to the maximum
+  // (`useCharacterSheet`), 2014 exhaustion's halved one too. A class whose
   // data has not landed yet derives no slots or pools at all, so there is
   // nothing to compare with: the warning would call every spent slot over a
   // limit of 0, and its button would wipe them. So too a tab just opened,
@@ -845,12 +845,7 @@ export function Component() {
   const overages =
     sheet.classDataMissing || registry === null
       ? []
-      : detectPlayStateOverages(
-          play,
-          sheet,
-          idleChargePools(doc, sheet.resources, entities),
-          maxHp.value,
-        );
+      : detectPlayStateOverages(play, sheet, idleChargePools(doc, sheet.resources, entities));
 
   /**
    * Trigger an action: mark its slice of the turn used (a rider has none) AND
@@ -1819,8 +1814,8 @@ export function Component() {
             Some tracked values are above their new limits
           </p>
           <p className="mt-0.5 text-caption text-ink-muted">
-            A build change or exhaustion lowered these. You can keep them as-is (house rule) or
-            bring them back within range.
+            A build change lowered these. You can keep them as-is (house rule) or bring them back
+            within range.
           </p>
           <ul className="mt-2 flex flex-col gap-0.5 text-caption">
             {overages.map((o) => (
@@ -1836,12 +1831,7 @@ export function Component() {
             tone="guide"
             onClick={() =>
               update((d) =>
-                clampPlayStateToMax(
-                  d.play,
-                  sheet,
-                  idleChargePools(d, sheet.resources, entities),
-                  maxHp.value,
-                ),
+                clampPlayStateToMax(d.play, sheet, idleChargePools(d, sheet.resources, entities)),
               )
             }
             className="mt-1 -mb-1.5 -ml-1.5"

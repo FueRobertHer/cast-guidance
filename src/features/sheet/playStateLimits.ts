@@ -1,15 +1,16 @@
 /**
  * Detect play-state values that exceed the character's newly derived maxima
  * (GAME-007). After a build change lowers a limit — fewer spell slots, a
- * smaller resource pool, less HP — the stored play state can hold spent/current
- * values above the new max. So can 2014's exhaustion 4, which halves the HP
- * maximum and is guidance like the rest: nothing is cut until the player says. This surfaces those mismatches and offers a
- * non-destructive clamp (only over-limit values change).
+ * smaller resource pool, fewer Hit Dice — the stored play state can hold
+ * spent values above the new max. This surfaces those mismatches and offers a
+ * non-destructive clamp (only over-limit values change). Hit points are not
+ * among them: they never sit above the maximum, which the sheet holds them to
+ * as it derives (`useCharacterSheet`).
  */
 import type { DerivedResource, DerivedSheet, PlayState } from '@/engine/types';
 
 export interface PlayStateOverage {
-  kind: 'hp' | 'slots' | 'pactSlots' | 'hitDice' | 'resource';
+  kind: 'slots' | 'pactSlots' | 'hitDice' | 'resource';
   /** Human-readable label for the mismatched value. */
   label: string;
   /** The stored value that is over the limit. */
@@ -51,20 +52,14 @@ function resourceMax(sheet: DerivedSheet, idle: readonly DerivedResource[], key:
 /**
  * List every play-state value currently above its derived maximum. `idle` are
  * the charge pools of items put away (`idleChargePools`), whose spent charges
- * are kept, not over a limit. `maxHp` is the maximum in play, which 2014's
- * exhaustion can halve (`conditionMaxHp`).
+ * are kept, not over a limit.
  */
 export function detectPlayStateOverages(
   play: PlayState,
   sheet: DerivedSheet,
   idle: readonly DerivedResource[],
-  maxHp: number = sheet.maxHp.value,
 ): PlayStateOverage[] {
   const out: PlayStateOverage[] = [];
-
-  if (play.currentHp > maxHp) {
-    out.push({ kind: 'hp', label: 'Current HP', current: play.currentHp, max: maxHp });
-  }
 
   const slotMax = leveledSlotMax(sheet);
   play.slotsSpent.forEach((spent, i) => {
@@ -115,10 +110,7 @@ export function clampPlayStateToMax(
   play: PlayState,
   sheet: DerivedSheet,
   idle: readonly DerivedResource[],
-  maxHp: number = sheet.maxHp.value,
 ): void {
-  if (play.currentHp > maxHp) play.currentHp = maxHp;
-
   const slotMax = leveledSlotMax(sheet);
   play.slotsSpent = play.slotsSpent.map((spent, i) => Math.min(spent, slotMax[i] ?? 0));
 

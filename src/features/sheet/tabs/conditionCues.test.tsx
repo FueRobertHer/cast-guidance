@@ -421,10 +421,9 @@ describe('the cues on the Play tab', () => {
     const half = Math.floor(sheet.maxHp.value / 2);
     expect(screen.getByText(`/ ${half}`)).toBeTruthy();
     expect(screen.getByText('max halved')).toBeTruthy();
-    // Current HP above the halved maximum is never cut silently.
-    expect(screen.getByRole('alert').textContent).toMatch(
-      new RegExp(`Current HP: ${sheet.maxHp.value} → max ${half}`),
-    );
+    // HP is no limit to bring within: the sheet holds it to the halved
+    // maximum as it derives (`useCharacterSheet`), which this tab never sees.
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('cancels one condition’s advantage against another’s disadvantage, and says so', () => {

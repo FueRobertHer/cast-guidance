@@ -1021,11 +1021,11 @@ each `restHeal` extra checked heals, each capped at the hit point maximum,
 and the notice leads with the hit points healed in all, then what they were
 before the rest and are now ("Short rest: +13 HP", "From 14 to 27 of 31", or
 "Still 27 of 27"), with what the maximum held back ("14 rolled past full");
-each source's roll is in the roll history. A heal on the HP card or as a
-short rest ends never lowers hit points already above the maximum. By the
-rules an extra needs a Hit Die spent in the rest; one checked with none
-picked heals anyway, the player's tick being their table's call, and the
-sheet says the rule beside it. A die spent on the HP card is not the rest's.
+each source's roll is in the roll history. Hit points never sit above the
+maximum: the sheet holds them to it, whatever lowered it. By the rules an
+extra needs a Hit Die spent in the rest; one checked with none picked heals
+anyway, the player's tick being their table's call, and the sheet says the
+rule beside it. A die spent on the HP card is not the rest's.
 
 The built-in rows are `curated` ones: Song of Rest's four features (a die
 each, one group), Chef in both printings (its meal beside its treats), 2014

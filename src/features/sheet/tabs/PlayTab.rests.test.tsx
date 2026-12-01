@@ -242,21 +242,38 @@ describe('the short rest sheet', () => {
     );
   });
 
-  it('never lowers hit points above the maximum, and says none were healed', async () => {
+  it('holds hit points to the maximum whatever left them above it (a build change, an import)', async () => {
+    const doc = sorcerer();
+    doc.play.currentHp = 99;
+    doc.play.hpInitialized = true;
+    const sheet = await renderSheet(doc);
+    expect(hp()).toMatchObject({ current: 27, max: 27 });
+    expect(screen.queryByRole('button', { name: 'Bring within limits' })).toBeNull();
+    // Held as the sheet derives: the next save carries it.
+    press('Damage 5 hit points');
+    expect((await sheet.saved()).play.currentHp).toBe(22);
+  });
+
+  it('holds hit points to the maximum 2014 Exhaustion halves, so a rest heals none', async () => {
     const doc = sorcerer();
     doc.play.conditions = [{ id: 'Exhaustion', level: 4 }];
     doc.play.currentHp = 20;
     doc.play.hpInitialized = true;
     await renderSheet(doc);
+    // Held to the halved maximum as the sheet opens, with no limit to bring within.
     const halved = hp().max;
     expect(halved).toBeLessThan(20);
+    expect(hp().current).toBe(halved);
+    expect(screen.queryByRole('button', { name: 'Bring within limits' })).toBeNull();
     press('Short rest');
     await screen.findByRole('dialog', { name: 'Short rest' });
     inSheet('One more d6 to spend, 5 left');
     await (await dialog('Short rest')).press('Take the short rest');
-    expect(hp().current).toBe(20);
+    expect(hp().current).toBe(halved);
     expect(notice()).toMatch(
-      new RegExp(`^Short rest: Still 20 of ${String(halved)}, \\d+ rolled past full$`),
+      new RegExp(
+        `^Short rest: Still ${String(halved)} of ${String(halved)}, \\d+ rolled past full$`,
+      ),
     );
   });
 

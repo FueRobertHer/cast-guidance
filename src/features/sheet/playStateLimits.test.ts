@@ -40,9 +40,8 @@ describe('detectPlayStateOverages', () => {
     expect(detectPlayStateOverages(p, s, [])).toEqual([]);
   });
 
-  it('flags HP above the derived max', () => {
-    const found = detectPlayStateOverages(play({ currentHp: 15 }), sheet({ maxHp: 10 }), []);
-    expect(found).toContainEqual({ kind: 'hp', label: 'Current HP', current: 15, max: 10 });
+  it('leaves HP out: the sheet holds it to the maximum as it derives', () => {
+    expect(detectPlayStateOverages(play({ currentHp: 15 }), sheet({ maxHp: 10 }), [])).toEqual([]);
   });
 
   it('flags spent leveled slots above the new max', () => {
@@ -95,7 +94,8 @@ describe('clampPlayStateToMax', () => {
     });
     const s = sheet({ maxHp: 10, slots: [3, 1], pactSlots: 1, hitDice: { d10: 3 }, resources: [] });
     clampPlayStateToMax(p, s, []);
-    expect(p.currentHp).toBe(10);
+    // HP is the sheet's to hold to the maximum, not this clamp's.
+    expect(p.currentHp).toBe(15);
     expect(p.slotsSpent).toEqual([1, 1]); // level-1 (1<=3) untouched, level-2 clamped 2->1
     expect(p.pactSlotsSpent).toBe(1);
     expect(p.hitDiceSpent.d10).toBe(3);
@@ -133,7 +133,6 @@ describe('an item put away', () => {
   it('leaves its spent charges alone when the rest is brought within limits', () => {
     const p = play({ currentHp: 15, resources: [{ key: 'item-charges:s1', used: 9 }] });
     clampPlayStateToMax(p, sheet({ maxHp: 10 }), idle);
-    expect(p.currentHp).toBe(10);
     expect(p.resources).toEqual([{ key: 'item-charges:s1', used: 9 }]);
   });
 });
