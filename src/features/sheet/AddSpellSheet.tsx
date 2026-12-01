@@ -9,6 +9,7 @@ import {
   hiddenSourcesLabel,
   policyAllows,
 } from '@/data5e/sourceFilter';
+import { sourceAbbreviation } from '@/data5e/sourceNames';
 import { addedSpellPoolKey, addedSpellsOf } from '@/engine/effects/addedSpells';
 import type { Ability, AddedSpell, CharacterDoc, DerivedSheet } from '@/engine/types';
 import { signed } from '@/lib/signed';
@@ -270,7 +271,10 @@ function AddSpellPanel({
             </span>
             <span className="flex shrink-0 items-center gap-1.5">
               {scope !== 'device' && !policyAllows(policy, sourceOf(e)) && <OutsideSourcesChip />}
-              <span className="text-caption text-ink-muted">{sourceOf(e)}</span>
+              {/* A homebrew book's short name, as on its badges; a long code is cut short. */}
+              <span className="max-w-24 truncate text-caption text-ink-muted">
+                {sourceAbbreviation(sourceOf(e))}
+              </span>
               <ChevronRight size={16} aria-hidden="true" className="text-ink-muted" />
             </span>
           </button>
