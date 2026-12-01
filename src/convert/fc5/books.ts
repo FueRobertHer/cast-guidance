@@ -124,6 +124,16 @@ const KIND_TAG = / ?\((?:indie|third party|homebrew|3rd party)\)$/i;
 /** A page reference: `p. 150`, `p.150`, `page 12`, `p. 35-36`. */
 const PAGE = /\bp(?:age|g)?\.? ?(\d{1,5})(?: ?[-–] ?\d{1,5})?\b/gi;
 
+/** A page marker left with no number at a title's end (lower case only: `Plan P` is a title). */
+const EMPTY_PAGE = / (?:p|pg|page)$/;
+
+/** Text without the spaces and punctuation it ends in. */
+function withoutTail(text: string): string {
+  let end = text.length;
+  while (end > 0 && ' ,;.'.includes(text.charAt(end - 1))) end -= 1;
+  return text.slice(0, end);
+}
+
 /** A title with its page and kind tag taken off, or undefined when nothing is left. */
 function readBook(part: string): Book | undefined {
   let text = part.replace(KIND_TAG, '').trim();
@@ -141,9 +151,10 @@ function readBook(part: string): Book | undefined {
       text = text.slice(0, last.index).trim();
     }
   }
-  let end = text.length;
-  while (end > 0 && ' ,;.'.includes(text.charAt(end - 1))) end -= 1;
-  text = text.slice(0, end).replace(KIND_TAG, '').trim();
+  // `Fizban's Treasury of Dragons p. `: a page marker with no number is no
+  // part of the title either.
+  text = withoutTail(withoutTail(text).replace(EMPTY_PAGE, ''));
+  text = text.replace(KIND_TAG, '').trim();
   // A line that runs on into the entry's text is no title.
   if (text === '' || text.length > MAX_TITLE) return undefined;
   const book: Book = { title: text };
