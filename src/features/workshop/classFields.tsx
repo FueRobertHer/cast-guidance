@@ -286,7 +286,7 @@ export function spellGroupsFor(
   const ownPact =
     p === 'pact' &&
     (!castChanged || original === undefined) &&
-    groupsOf(draft, key).some((g) => isRecord(g) && Array.isArray(g.rowsSpellProgression));
+    ownSlotRows(draft, key) !== undefined;
   if (changed) {
     const caster = typeof p === 'string';
     const want: Partial<Record<CountKind, unknown[]>> = {};

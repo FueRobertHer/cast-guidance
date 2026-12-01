@@ -116,6 +116,13 @@ describe("the table's spell columns", () => {
       undefined,
     );
     expect(groups).toEqual([own]);
+    // An empty table is none: the warlock's columns, as the sheet's slots.
+    const empty = { ...own, rowsSpellProgression: [] };
+    const fallback = spellGroupsFor(
+      { casterProgression: 'pact', classTableGroups: [empty] },
+      undefined,
+    );
+    expect(fallback.flatMap((g) => g.colLabels as unknown[])).toContain('Slot Level');
   });
 
   it('drops warlock columns an own-table pact caster was saved with, when its spells change', () => {
