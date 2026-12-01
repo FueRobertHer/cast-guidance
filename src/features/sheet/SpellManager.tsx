@@ -662,9 +662,13 @@ function ClassSpells({
                   const addedBy = from === block.className ? 'Expanded list' : from;
                   // Known or prepared, but on no list of this class now: the
                   // optional class features rule turned off, say. Kept, so it
-                  // can be unlearned.
+                  // can be unlearned. Said only once every list is read: with
+                  // the class lists failing, every spell would look off them.
                   const offList =
-                    classUids?.has(uid) !== true && !homebrewUids.has(uid) && from === undefined;
+                    complete &&
+                    classUids?.has(uid) !== true &&
+                    !homebrewUids.has(uid) &&
+                    from === undefined;
                   const facts = spellRowFacts(s);
                   const already = grantedBy.get(nameOf(s).toLowerCase());
                   return (

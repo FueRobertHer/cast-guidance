@@ -39,24 +39,30 @@ vi.mock('@/data5e/hooks', () => ({
     byType: (type: string) => ENTITIES[type] ?? [],
   }),
 }));
+const read = vi.hoisted(() => ({ fails: false }));
 vi.mock('@/data5e/spellLookup', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/data5e/spellLookup')>()),
   getSpellClassLookup: () =>
-    Promise.resolve({
-      phb: { 'cure wounds': { class: { TCE: { Artificer: true } } } },
-      xge: {
-        'absorb elements': {
-          classVariant: { TCE: { Artificer: { definedInSources: ['XGE'] } } },
-        },
-      },
-    }),
+    read.fails
+      ? Promise.reject(new Error('IndexedDB refused the read'))
+      : Promise.resolve({
+          phb: { 'cure wounds': { class: { TCE: { Artificer: true } } } },
+          xge: {
+            'absorb elements': {
+              classVariant: { TCE: { Artificer: { definedInSources: ['XGE'] } } },
+            },
+          },
+        }),
 }));
 vi.mock('@/data5e/sourceFilter', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/data5e/sourceFilter')>();
   return { ...real, useSourcePolicy: () => real.ALLOW_ALL };
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  read.fails = false;
+});
 
 function renderArtificer(
   rule: boolean,
@@ -135,5 +141,12 @@ describe("SpellManager with the spells a later book adds to a class's list", () 
     );
     expect(within(rowOf('Cure Wounds')).queryByText('Off list')).toBeNull();
     expect(screen.queryByText('Shield')).toBeNull();
+  });
+
+  it('marks nothing off a list while the class lists could not be read', async () => {
+    read.fails = true;
+    renderArtificer(false, ['Cure Wounds']);
+    await waitFor(() => expect(screen.queryByText('Cure Wounds')).not.toBeNull());
+    expect(screen.queryByText('Off list')).toBeNull();
   });
 });

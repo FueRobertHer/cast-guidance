@@ -275,12 +275,10 @@ export function Component() {
   // The optional class features rule also adds the spells later books put on
   // a class's list, so its switch shows for a class with such spells even
   // without an optional feature (an Artificer, a 2024 Wizard). The class
-  // lists are read only when nothing else shows the switch.
+  // lists are read even while the rule is on, so turning it off leaves the
+  // switch where it was rather than gone until they are in.
   const variantsShown = (sheet?.classVariantCount ?? 0) > 0 || doc?.optionalClassFeatures === true;
-  const { lookup: spellLists } = useClassLookup(
-    !variantsShown && (doc?.classes.length ?? 0) > 0,
-    classPacks.status,
-  );
+  const { lookup: spellLists } = useClassLookup((doc?.classes.length ?? 0) > 0, classPacks.status);
   const classNamesKey = JSON.stringify(
     (doc?.classes ?? []).map((c) => {
       const original = basedOn(registry?.get('class', c.ref.name, c.ref.source))?.name;

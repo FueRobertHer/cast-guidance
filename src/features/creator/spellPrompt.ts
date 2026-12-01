@@ -72,12 +72,16 @@ export function fillSpellPrompt(
   }
 
   const isPicked = (s: Entity) => picks.has(uidOf(s));
+  // A saved pick stays past the class list too: the optional class features
+  // rule, turned off, takes the spells later books add off it.
   const fits = registry
     .byType('spell')
     .filter(
       (s) =>
         spellFitsQuery(s, query) &&
-        (query.classes.length === 0 || query.classes.some((c) => onClassList(c, uidOf(s)))),
+        (query.classes.length === 0 ||
+          isPicked(s) ||
+          query.classes.some((c) => onClassList(c, uidOf(s)))),
     );
   // Each narrowing is skipped when it would leave nothing: a list to pick from
   // that is empty for this character's books is a dead end, not an answer. A saved

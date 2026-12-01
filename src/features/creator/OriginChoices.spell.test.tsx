@@ -149,6 +149,22 @@ describe('OriginChoices with a spell pick', () => {
     expect(queryOption('Fake Spark')).not.toBeNull();
   });
 
+  it('keeps a saved pick from those additions listed and chosen once the rule is off', async () => {
+    data.lookup = {
+      hb: {
+        'fake spark': { class: { HB: { Testclass: true } } },
+        'fake glow': { classVariant: { HB: { Testclass: { definedInSources: ['HB'] } } } },
+      },
+    };
+    harness([], {
+      resolvedChoices: [{ prompt: classPick, selected: ['Fake Glow|HB'] }],
+      choices: { [classPick.id]: ['Fake Glow|HB'] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: `Change ${classPick.label}` }));
+    expect(await screen.findByRole('button', { name: optionName('Fake Spark') })).toBeTruthy();
+    expect(optionNamed('Fake Glow').getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('saves the pick as its name and printing, on Confirm', () => {
     const { doc, update } = harness([schoolPick]);
     fireEvent.click(optionNamed('Fake Ward'));

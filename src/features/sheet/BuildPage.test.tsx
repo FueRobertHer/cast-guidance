@@ -379,6 +379,22 @@ describe('BuildPage optional class features', () => {
     expect(group().textContent).toContain("Spells later books add to a class's list are on it");
   });
 
+  it('keeps the switch in place when the rule, already on, is turned off for added spells alone', async () => {
+    spellLists.current = {
+      xtst: { 'grit bolt': { classVariant: { TST: { Warrior: { definedInSources: ['XTST'] } } } } },
+    };
+    const { getDoc } = renderBuild((d) => {
+      d.optionalClassFeatures = true;
+    });
+    await act(async () => {});
+    fireEvent.click(within(group()).getByRole('button', { name: 'Off' }));
+    expect(getDoc().optionalClassFeatures).not.toBe(true);
+    // Still there at once, not only once the class lists come back.
+    expect(within(group()).getByRole('button', { name: 'Off' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+  });
+
   it('is not offered for a spell already on the class list', async () => {
     spellLists.current = {
       xtst: {
