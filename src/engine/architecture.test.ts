@@ -56,13 +56,14 @@ const FORBIDDEN_LAYERS = ['features', 'db', 'ui', 'app', 'stores', 'workers', 'd
 /**
  * Engine imports of `data5e` on main when `data5e` joined the forbidden layers
  * (2026-12-01): `file -> specifier`. `data5e` sits above the engine (its
- * adapter, normalizer and formatters import the engine), so each of these is
- * a layer cycle. They are pure helpers, and the walk below still checks that
- * what they run stays pure. The list may only shrink: a new import of `data5e`
- * fails, and so does an entry the code no longer has. Fixing them means moving
- * the helpers below both layers: the entry text reader (`entries/plainText`
- * with `tags` and `inlineTags`), `editionOf` with `pickForVersion`, and
- * `subraceBelongsTo`.
+ * normalizer, rule packs and registry view import it), so each of these is a
+ * layer cycle. They are pure helpers, and the walk below still checks that
+ * what they run stays pure. The list may only shrink, by file and module: a
+ * new file or module importing `data5e` fails, and so does an entry the code
+ * no longer has. Fixing them means moving the helpers below both layers: the
+ * entry text reader (`entries/plainText` with `tags` and `inlineTags`),
+ * `editionOf` with `pickForVersion` and the source edition table (split from
+ * `rulesVersion`, which imports `normalize`), and `subraceBelongsTo`.
  */
 const KNOWN_DATA5E = new Set([
   './conditions.ts -> ../data5e/rulesVersion',
