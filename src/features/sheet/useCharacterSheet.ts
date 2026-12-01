@@ -12,6 +12,7 @@ import {
   type DocUpdater,
   useCharacterSession,
 } from '@/stores/characterSession';
+import { notify } from '@/stores/notices';
 import { useAppTableRules } from '@/stores/tableRules';
 import { conditionsInForce } from './effectsInPlay';
 import { type CharacterDataState, useCharacterData } from './useCharacterData';
@@ -47,6 +48,9 @@ export interface CharacterSheetState {
     equipment?: CharacterDataState['equipment'];
   };
 }
+
+/** A derive warning that an entry the character has was not found (`Race not found: …`). */
+const NOT_FOUND = / not found: /;
 
 /** Load the character for a route id and derive its sheet reactively. */
 export function useCharacterSheet(id: string | undefined): CharacterSheetState {
@@ -106,8 +110,10 @@ export function useCharacterSheet(id: string | undefined): CharacterSheetState {
   //
   // Hit points never sit above the maximum in play, whatever lowered it: a
   // build change, 2014 exhaustion's halving, an import. Held to it here, on
-  // every tab, as the sheet derives, and automatically for the same reasons.
-  // Not while a class's data is missing, which derives a maximum too low.
+  // every tab, as the sheet derives, and automatically for the same reasons,
+  // with a notice saying so. Not while an entry the character has is missing
+  // (a class still landing, a homebrew pack switched off), which derives a
+  // maximum too low: cutting to it would lose hit points for good.
   useEffect(() => {
     if (doc === null || sheet === null) return;
     const set = (hp: number) =>
@@ -122,7 +128,7 @@ export function useCharacterSheet(id: string | undefined): CharacterSheetState {
       if (doc.play.currentHp !== sheet.maxHp.value) set(sheet.maxHp.value);
       return;
     }
-    if (sheet.classDataMissing) return;
+    if (sheet.classDataMissing || sheet.warnings.some((w) => NOT_FOUND.test(w))) return;
     const immune = sheet.conditionImmunities;
     const max = conditionMaxHp(
       sheet.maxHp.value,
@@ -130,7 +136,15 @@ export function useCharacterSheet(id: string | undefined): CharacterSheetState {
       doc.rulesVersion,
       { immune },
     ).value;
-    if (doc.play.currentHp > max) set(max);
+    if (doc.play.currentHp > max) {
+      const was = doc.play.currentHp;
+      set(max);
+      notify({
+        title: 'HP held to your maximum',
+        detail: `Was ${String(was)}. Your maximum is ${String(max)} now.`,
+        tone: 'info',
+      });
+    }
   }, [doc, sheet]);
 
   return {

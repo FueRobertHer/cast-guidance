@@ -225,8 +225,8 @@ export function hpSheetCopy(
   }
 
   if (mode === 'heal') {
-    // Hit points never sit above the maximum (`useCharacterSheet` holds them
-    // to it), so at it there is nothing to heal.
+    // Hit points do not sit above the maximum once the character's data is in
+    // (`useCharacterSheet` holds them to it), so at it there is nothing to heal.
     const room = Math.max(0, maxHp - currentHp);
     if (room === 0) {
       return {

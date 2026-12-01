@@ -248,10 +248,22 @@ describe('the short rest sheet', () => {
     doc.play.hpInitialized = true;
     const sheet = await renderSheet(doc);
     expect(hp()).toMatchObject({ current: 27, max: 27 });
+    expect(notice()).toBe('HP held to your maximum: Was 99. Your maximum is 27 now.');
     expect(screen.queryByRole('button', { name: 'Bring within limits' })).toBeNull();
     // Held as the sheet derives: the next save carries it.
     press('Damage 5 hit points');
     expect((await sheet.saved()).play.currentHp).toBe(22);
+  });
+
+  it('cuts no hit points while an entry the character has is missing', async () => {
+    // A race not found (a homebrew pack switched off) derives a maximum too low.
+    const doc = sorcerer();
+    doc.race = { name: 'Nowhere', source: 'GONE' };
+    doc.play.currentHp = 99;
+    doc.play.hpInitialized = true;
+    await renderSheet(doc);
+    expect(hp().current).toBe(99);
+    expect(notice()).toBeUndefined();
   });
 
   it('holds hit points to the maximum 2014 Exhaustion halves, so a rest heals none', async () => {

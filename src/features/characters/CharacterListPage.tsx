@@ -357,7 +357,8 @@ export function Component() {
         const maxHp = conditionMaxHp(sheet.maxHp.value, c.play.conditions, c.rulesVersion, {
           immune: sheet.conditionImmunities,
         }).value;
-        map.set(c.id, { hp: c.play.currentHp, maxHp });
+        // Never above it, as the sheet holds it (useCharacterSheet), even before a save.
+        map.set(c.id, { hp: Math.min(c.play.currentHp, maxHp), maxHp });
       } catch {
         // skip a character that can't derive (e.g. missing homebrew)
       }
