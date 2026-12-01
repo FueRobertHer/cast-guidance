@@ -130,6 +130,26 @@ describe('a rest with effects in play', () => {
     expect(notice()).toMatch(/Ended Aid$/);
   });
 
+  it('says the hit points from before the rest, when an effect it ends moves them', async () => {
+    await renderSheet(warrior([aid]));
+    const withAid = hp().max;
+    await resetSheetHarness();
+    const doc = warrior([aid], { currentHp: withAid });
+    doc.tableRules = { restLength: 'gritty' };
+    await renderSheet(doc);
+    press('Short rest');
+    const ask = await dialog('Short rest');
+    fireEvent.click(screen.getByRole('button', { name: /^One more d\d+ to spend/ }));
+    await ask.press('Take the short rest');
+    // Aid's +5 went with the rest, so the die healed nothing: the line starts
+    // from what the player saw, and names what moved it.
+    expect(notice()).toMatch(
+      new RegExp(
+        `^Short rest: From ${String(withAid)} to ${String(withAid - 5)} of ${String(withAid - 5)}, \\d+ rolled past full · Ended Aid$`,
+      ),
+    );
+  });
+
   it('keeps what the player unticks, and lists no effects with nothing in play', async () => {
     const sheet = await renderSheet(warrior([bless]));
     press('Short rest');

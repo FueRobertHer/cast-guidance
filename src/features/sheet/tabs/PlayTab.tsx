@@ -529,6 +529,8 @@ export function Component() {
     const missed: string[] = [];
     update(
       (d) => {
+        // The hit points the player saw, before an effect the rest ends (Aid) moves them.
+        const start = d.play.currentHp;
         done = restWith(d.play, sheet, rest, doc.rulesVersion, {
           before: endEffects(d.play, ends, hpNow),
           idle: idleChargePools(d, sheet.resources, entities),
@@ -555,7 +557,6 @@ export function Component() {
             { immune: sheet.conditionImmunities },
           ).value;
           const parts: HealPart[] = [];
-          const before = d.play.currentHp;
           const heal = (rolls: readonly RollResult[]) => {
             if (rolls.length === 0) return;
             const was = d.play.currentHp;
@@ -586,7 +587,7 @@ export function Component() {
           // Each one checked heals: by the rules only with a die spent, which
           // the sheet says, but the tick is the player's table's call.
           for (const r of rollRestExtras(picks.extras)) heal([r]);
-          healed = restHealWords(parts, { was: before, now: d.play.currentHp, max });
+          healed = restHealWords(parts, { was: start, now: d.play.currentHp, max });
         }
         // A table that heals less on a long rest can leave it short of full.
         full = d.play.currentHp >= hpNow.maxHp + done.change.maxHpChange;
@@ -612,7 +613,15 @@ export function Component() {
                 ? 'Short rest'
                 : `Short rest: ${signed(healed.total)} HP`,
             detail: said.length > 0 ? said.join(' · ') : 'Nothing to restore',
-            tone: said.length > 0 ? 'good' : 'info',
+            // Good when it healed or gave something back; a die that healed
+            // nothing ("Still 27 of 27") is information.
+            tone:
+              (healed !== undefined && healed.total > 0) ||
+              restored.length > 0 ||
+              recovered.length > 0 ||
+              ended.length > 0
+                ? 'good'
+                : 'info',
           }
         : {
             title: 'Long rest complete',

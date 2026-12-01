@@ -281,12 +281,14 @@ export interface HealPart {
 }
 
 /**
- * What a short rest healed, for its notice: the total the hit points rose by,
- * which the title leads with ("+13 HP"), and a line saying what they were and
- * are now, as a snackbar's small line says what came before ("From 14 to 27
- * of 31"), with what the maximum held back ("14 rolled past full"). Each
+ * What a short rest healed, for its notice: the total the heals brought,
+ * which the title leads with ("+13 HP"), and a line saying what the hit
+ * points were before the rest and are now, as a snackbar's small line says
+ * what came before ("From 14 to 27 of 31", or "Still 27 of 27" when they did
+ * not move), with what the maximum held back ("14 rolled past full"). An
+ * effect the rest ended (Aid) can move them too, which the notice names. Each
  * source's roll is in the roll history, one tap away, as the style guide puts
- * a breakdown. Undefined when nothing healed or rolled.
+ * a breakdown. Undefined when no source healed.
  */
 export function restHealWords(
   parts: readonly HealPart[],
@@ -297,7 +299,7 @@ export function restHealWords(
   const rolled = parts.reduce((sum, p) => sum + p.rolled, 0);
   const past = Math.max(0, rolled - total);
   const where =
-    total > 0
+    hp.was !== hp.now
       ? `From ${String(hp.was)} to ${String(hp.now)} of ${String(hp.max)}`
       : `Still ${String(hp.now)} of ${String(hp.max)}`;
   return { total, line: `${where}${past > 0 ? `, ${String(past)} rolled past full` : ''}` };

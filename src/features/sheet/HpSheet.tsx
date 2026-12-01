@@ -226,7 +226,7 @@ export function hpSheetCopy(
 
   if (mode === 'heal') {
     // Also where a house rule has left HP over the maximum: healing caps at the
-    // maximum, so going ahead would lower it.
+    // maximum, so there is nothing to heal (a heal never lowers HP above it).
     const room = Math.max(0, maxHp - currentHp);
     if (room === 0) {
       return {
