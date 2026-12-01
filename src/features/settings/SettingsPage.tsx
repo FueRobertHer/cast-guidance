@@ -34,8 +34,8 @@ import { offlineReadyAnnounced } from '@/stores/offlineReady';
 import { onboardingStore } from '@/stores/onboarding';
 import { Button, buttonClass } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
+import { Select } from '@/ui/Select';
 import { cardClass, listRowClass, openListClass } from '@/ui/surfaces';
-import { fieldClass } from '@/ui/TextField';
 import { PERSIST_DENIED_TEXT, PersistStatus, STORAGE_DETAILS_ID } from '../onboarding/Status';
 import { BOOKS_PATH } from '../workshop/collections';
 import { analyticsEnabled } from './analytics';
@@ -611,36 +611,26 @@ export function Component() {
                     Switch version
                   </label>
                   {/*
-                   * `appearance-none` + our own chevron: the native control paints a
-                   * system dropdown that reads as a foreign element on this surface.
-                   * Options still use OS chrome in the popup, so they carry explicit
-                   * colors too.
+                   * The shared Select draws its own chevron, as the native arrow reads
+                   * as a foreign element on this surface. Options still use OS chrome
+                   * in the popup, so they carry explicit colors too.
                    */}
-                  <div className="relative">
-                    <select
-                      id="data-tag"
-                      value={getActiveTag()}
-                      disabled={updating || downloading}
-                      onChange={(e) => {
-                        const t = e.target.value;
-                        if (t !== getActiveTag()) void runUpdate(t);
-                      }}
-                      className={`${fieldClass} appearance-none pr-9`}
-                    >
-                      {(tags.includes(getActiveTag()) ? tags : [getActiveTag(), ...tags]).map(
-                        (t) => (
-                          <option key={t} value={t} className="bg-surface-raised text-ink">
-                            {t}
-                            {t === getActiveTag() ? ' (installed)' : ''}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                    <ChevronDown
-                      aria-hidden
-                      className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
-                    />
-                  </div>
+                  <Select
+                    id="data-tag"
+                    value={getActiveTag()}
+                    disabled={updating || downloading}
+                    onChange={(e) => {
+                      const t = e.target.value;
+                      if (t !== getActiveTag()) void runUpdate(t);
+                    }}
+                  >
+                    {(tags.includes(getActiveTag()) ? tags : [getActiveTag(), ...tags]).map((t) => (
+                      <option key={t} value={t} className="bg-surface-raised text-ink">
+                        {t}
+                        {t === getActiveTag() ? ' (installed)' : ''}
+                      </option>
+                    ))}
+                  </Select>
                   {updating && <span className="text-caption text-ink-muted">Installing…</span>}
                 </div>
               )}

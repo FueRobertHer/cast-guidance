@@ -7,6 +7,7 @@ import type { TokenValue } from '@/theme/file';
 import { THEME_FONTS, themeFont } from '@/theme/fonts';
 import { CHOICES, type TokenKind } from '@/theme/vocabulary';
 import { buttonClass } from '@/ui/Button';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 
 /**
@@ -239,13 +240,12 @@ function FontControl({ name, labelId, value, onChange }: ControlProps) {
   const forTitles = name === 'font-display';
   return (
     <div className="flex flex-col gap-2">
-      <select
+      <Select
         value={id}
         aria-labelledby={labelId}
         aria-describedby={missing ? noteId : undefined}
         data-token={name}
         onChange={(e) => onChange(e.target.value)}
-        className={fieldClass}
       >
         {FONT_SOURCES.map(({ source, label }) => (
           <optgroup key={source} label={label}>
@@ -262,7 +262,7 @@ function FontControl({ name, labelId, value, onChange }: ControlProps) {
             )}
           </optgroup>
         ))}
-      </select>
+      </Select>
       {font !== undefined && (
         <p
           aria-hidden="true"
@@ -285,12 +285,11 @@ function WeightControl({ name, labelId, value, onChange, context }: ControlProps
   const offered = THEME_FONTS.find((f) => f.id === context.bodyFont)?.weights ?? [400, 600, 700];
   const options = [...new Set([...offered, Number(value)])].sort((a, b) => a - b);
   return (
-    <select
+    <Select
       value={String(value)}
       aria-labelledby={labelId}
       data-token={name}
       onChange={(e) => onChange(Number(e.target.value))}
-      className={fieldClass}
     >
       {options.map((w) => (
         <option key={w} value={w} style={{ fontWeight: w }}>
@@ -298,7 +297,7 @@ function WeightControl({ name, labelId, value, onChange, context }: ControlProps
           {offered.includes(w) ? '' : ' (not in this font)'}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 
@@ -435,7 +434,7 @@ function ShadowControl({ name, labelId, value, onChange, onReset, context }: Con
     (k) => presets[k] === value,
   );
   return (
-    <select
+    <Select
       value={current ?? 'as-is'}
       aria-labelledby={labelId}
       data-token={name}
@@ -447,7 +446,6 @@ function ShadowControl({ name, labelId, value, onChange, onReset, context }: Con
         const key = e.target.value as keyof typeof presets;
         if (key in presets) onChange(presets[key]);
       }}
-      className={fieldClass}
     >
       {current === undefined && <option value="as-is">As it is now</option>}
       <option value="base">The theme it starts from</option>
@@ -456,7 +454,7 @@ function ShadowControl({ name, labelId, value, onChange, onReset, context }: Con
           {SHADOW_NAMES[k]}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 
