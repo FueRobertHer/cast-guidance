@@ -19,7 +19,7 @@ import { heldRollStore, rollFrom } from '@/stores/heldRoll';
 import { noticeStore } from '@/stores/notices';
 import { type PaidExtra, rollOffersStore } from '@/stores/rollOffers';
 import { setAppTableRule, useAppTableRules } from '@/stores/tableRules';
-import { d20Ask } from './d20Tests';
+import { d20Ask } from '@/ui/d20Tests';
 import { useRollOfferSpending } from './rollOfferSpending';
 
 afterEach(() => {

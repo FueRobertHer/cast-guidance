@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { roll } from '@/dice/roll';
 import type { RollOffer, RollResult } from '@/dice/types';
-import { d20Ask } from '@/features/sheet/d20Tests';
+import { d20Ask } from '@/ui/d20Tests';
 import { getAnnouncerState, resetAnnouncer } from './announcer';
 import {
   attackInPlay,

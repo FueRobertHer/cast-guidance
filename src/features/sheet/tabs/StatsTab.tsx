@@ -7,11 +7,6 @@ import { rollFrom } from '@/stores/heldRoll';
 import { BreakdownParts, BreakdownSheet } from '@/ui/BreakdownSheet';
 import { ChipFace, type ChipWear, useRollMoment } from '@/ui/ChipFace';
 import { D20Icon } from '@/ui/D20Icon';
-import { Tip, useTip } from '@/ui/Hint';
-import { Lift } from '@/ui/Lift';
-import { ProfDot } from '@/ui/ProfDot';
-import { listClass } from '@/ui/surfaces';
-import { DefenseLines } from '../Defenses';
 import {
   d20Ask,
   effectLines,
@@ -20,7 +15,12 @@ import {
   rollWear,
   saveEffectLines,
   useIgnoreOnce,
-} from '../d20Tests';
+} from '@/ui/d20Tests';
+import { Tip, useTip } from '@/ui/Hint';
+import { Lift } from '@/ui/Lift';
+import { ProfDot } from '@/ui/ProfDot';
+import { listClass } from '@/ui/surfaces';
+import { DefenseLines } from '../Defenses';
 import { conditionsInForce, defenseView, loweredBy, raised, raisedBy } from '../effectsInPlay';
 import { RollEffectCue } from '../RollEffectCue';
 import { pricedRollEffects } from '../rollPrice';

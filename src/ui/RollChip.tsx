@@ -2,7 +2,6 @@ import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { parseDice } from '@/dice/parse';
 import { roll } from '@/dice/roll';
 import type { RollKind, RollResult } from '@/dice/types';
-import { type D20Ask, d20Ask } from '@/features/sheet/d20Tests';
 import {
   attackInPlay,
   castFrom,
@@ -13,6 +12,7 @@ import {
   withDice,
 } from '@/stores/heldRoll';
 import { ChipFace, type ChipWear, TOTAL_MS } from './ChipFace';
+import { type D20Ask, d20Ask } from './d20Tests';
 import { Lift } from './Lift';
 
 export interface RollChipProps {

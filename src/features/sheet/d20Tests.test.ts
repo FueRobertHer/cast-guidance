@@ -14,8 +14,6 @@ import {
 import type { RollEffects } from '@/engine/playRules';
 import { ABILITIES, type Ability } from '@/engine/types';
 import { rollOffersStore } from '@/stores/rollOffers';
-import { rollTone } from '@/ui/rollTone';
-import { conditionLimits } from './conditionEffects';
 import {
   conditionWear,
   d20Ask,
@@ -26,7 +24,9 @@ import {
   saveEffectLines,
   type TurnExtra,
   useIgnoreOnce,
-} from './d20Tests';
+} from '@/ui/d20Tests';
+import { rollTone } from '@/ui/rollTone';
+import { conditionLimits } from './conditionEffects';
 
 /** The faces the next dice show, in order (the roller draws from crypto). */
 function nextFaces(...faces: number[]) {

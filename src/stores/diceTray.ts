@@ -1,6 +1,6 @@
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
-import type { RollMode } from '@/features/sheet/d20Tests';
+import type { RollMode } from '@/ui/d20Tests';
 
 /** The dice tray's two views (DS-001 DiceTray): the dice, and every roll. */
 export type DiceTrayView = 'roll' | 'history';

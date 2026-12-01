@@ -77,6 +77,16 @@ import { BreakdownSheet } from '@/ui/BreakdownSheet';
 import { Button, buttonClass } from '@/ui/Button';
 import { ChipFace, NOT_WORN, useRollMoment } from '@/ui/ChipFace';
 import { D20Icon } from '@/ui/D20Icon';
+import {
+  conditionWear,
+  d20Ask,
+  effectLines,
+  noteLines,
+  rollD20Test,
+  rollWear,
+  type TurnExtra,
+  useIgnoreOnce,
+} from '@/ui/d20Tests';
 import { askChoice, askConfirm, askText } from '@/ui/dialogs';
 import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
 import { Tip, useTip } from '@/ui/Hint';
@@ -109,16 +119,6 @@ import { castingEconomy, isConcentratingOn, type SlotSpent, spendSlot } from '..
 import { capabilityKey, collectCapabilityCards } from '../combatCapabilities';
 import { conditionLimits } from '../conditionEffects';
 import { DefensesChip } from '../Defenses';
-import {
-  conditionWear,
-  d20Ask,
-  effectLines,
-  noteLines,
-  rollD20Test,
-  rollWear,
-  type TurnExtra,
-  useIgnoreOnce,
-} from '../d20Tests';
 import {
   type DamageAdd,
   damageAdds,
