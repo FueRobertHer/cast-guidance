@@ -433,13 +433,49 @@ describe('convertClass spellcasting', () => {
     const { entity, reasons } = converted(
       `<name>Ash Pact</name><hd>8</hd><spellAbility>Charisma</spellAbility><slotsReset>S</slotsReset>${rows.map((r, i) => level(i + 1, `<slots>2,${r.join(',')}</slots>`)).join('')}`,
     );
-    expect(entity.casterProgression).not.toBe('pact');
+    // Pact magic read from its own rows, which the sheet now follows.
+    expect(entity.casterProgression).toBe('pact');
     const table = entity.classTableGroups as { rowsSpellProgression: number[][] }[];
     expect(table[0]?.rowsSpellProgression[19]).toEqual([0, 0, 0, 0, 3]);
-    expect(reasons).toContain('its spell slots come back on a short rest, which is kept as text');
-    expect(reasons.some((r) => r.startsWith('its spell slots follow no standard table'))).toBe(
-      true,
+    expect(reasons.filter((r) => r.startsWith('its spell slots'))).toEqual([]);
+  });
+
+  it("reads pact magic even where a short-rest table's first rows are another caster's", () => {
+    // 1st level 2 slots, then 3: a full caster's first two rows, no warlock's.
+    const rows = Array.from({ length: 20 }, (_, i) =>
+      Array.from({ length: 9 }, (_, j) =>
+        i === 0 ? (j === 0 ? 2 : 0) : i === 1 ? (j === 0 ? 3 : 0) : j === 1 ? 4 : 0,
+      ),
     );
+    const { entity } = converted(
+      `<name>Ash Pact</name><hd>8</hd><spellAbility>Charisma</spellAbility><slotsReset>S</slotsReset>${rows.map((r, i) => level(i + 1, `<slots>2,${r.join(',')}</slots>`)).join('')}`,
+    );
+    expect(entity.casterProgression).toBe('pact');
+    const table = entity.classTableGroups as { rowsSpellProgression: number[][] }[];
+    expect(table[0]?.rowsSpellProgression[1]).toEqual([3, 0]);
+  });
+
+  it('keeps a short-rest table with two slot levels in a row off pact magic', () => {
+    const rows = PACT_SLOTS.map(([count, slotLevel], i) =>
+      Array.from({ length: 9 }, (_, j) =>
+        j === slotLevel - 1 ? count : i === 19 && j === 0 ? 1 : 0,
+      ),
+    );
+    const { entity, reasons } = converted(
+      `<name>Ash Pact</name><hd>8</hd><spellAbility>Charisma</spellAbility><slotsReset>S</slotsReset>${rows.map((r, i) => level(i + 1, `<slots>2,${r.join(',')}</slots>`)).join('')}`,
+    );
+    expect(entity.casterProgression).not.toBe('pact');
+    expect(reasons).toContain('its spell slots come back on a short rest, which is kept as text');
+  });
+
+  it('reads one slot level a row as pact magic only when slots come back on a short rest', () => {
+    const rows = PACT_SLOTS.map(([count, slotLevel], i) =>
+      Array.from({ length: 9 }, (_, j) => (j === slotLevel - 1 ? (i === 19 ? 3 : count) : 0)),
+    );
+    const { entity } = converted(
+      `<name>Martyr</name><hd>8</hd><spellAbility>Charisma</spellAbility><slotsReset>L</slotsReset>${rows.map((r, i) => level(i + 1, `<slots>2,${r.join(',')}</slots>`)).join('')}`,
+    );
+    expect(entity.casterProgression).not.toBe('pact');
   });
 
   it('says a standard table that comes back on a short rest keeps that as text', () => {

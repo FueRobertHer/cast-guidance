@@ -754,14 +754,20 @@ function readSpellcasting(
   else reasons.push('its spellcasting ability is kept as text');
 
   const hasSlots = slots.some((r) => r.some((n) => n > 0));
+  // Pact magic for slots that come back on a short rest, one slot level at a
+  // time (Apothecary, Drakkenheim): the sheet reads a pact caster's own table
+  // where it has one, so only a table that is the warlock's goes without.
+  const pactShaped = shortRest && slots.every((r) => r.filter((n) => n > 0).length <= 1);
+  let ownPact = false;
   if (hasSlots) {
-    // Pact magic only for a table that is the warlock's: the sheet gives a pact
-    // caster the warlock's slots whatever its rows say, and its own table only
-    // reaches the sheet for the other progressions.
     let match = matchProgression(slots, shortRest);
-    if (match.progression === 'pact' && !match.exact) match = matchProgression(slots, false);
+    if (pactShaped && match.progression !== 'pact') match = { progression: 'pact', exact: false };
+    if (match.progression === 'pact' && !match.exact && !pactShaped) {
+      match = matchProgression(slots, false);
+    }
     fields.casterProgression = match.progression;
-    if (!match.exact) {
+    ownPact = match.progression === 'pact' && !match.exact;
+    if (!match.exact && match.progression !== 'pact') {
       reasons.push(
         `its spell slots follow no standard table, so with another class they count as ${CASTER_WORDS[match.progression]}`,
       );
@@ -807,9 +813,11 @@ function readSpellcasting(
   }
 
   // Its own slot table, as 5etools gives one: the sheet reads its rows, so a
-  // table the progression does not explain still gives the right slots.
+  // table the progression does not explain still gives the right slots. A
+  // pact caster with the warlock's table goes without, and keeps the warlock's
+  // Mystic Arcanum.
   const top = slots.reduce((max, r) => Math.max(max, r.findLastIndex((n) => n > 0) + 1), 0);
-  if (hasSlots && fields.casterProgression !== 'pact') {
+  if (hasSlots && (fields.casterProgression !== 'pact' || ownPact)) {
     fields.classTableGroups = [
       {
         title: 'Spell Slots per Spell Level',
