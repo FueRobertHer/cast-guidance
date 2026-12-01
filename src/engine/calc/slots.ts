@@ -169,14 +169,54 @@ function ownSlotsAt(caster: DataEntity, progression: string, classLevel: number)
   return ownSlotRows(caster, progression)?.[Math.min(classLevel, 20) - 1] ?? [...NO_SLOTS];
 }
 
+/**
+ * Whether a pact caster learns spells of 6th level and up as Mystic Arcanum:
+ * the warlock, whose slots are the warlock's table, or a class or subclass
+ * with its own table that names the feature. A homebrew pact caster with its
+ * own table (Apothecary, Drakkenheim) has slots and no arcanum.
+ */
+export function hasMysticArcanum(caster: DataEntity, cls: DataEntity = caster): boolean {
+  if (ownSlotTable(caster) === undefined) return true;
+  const named = (list: unknown) =>
+    Array.isArray(list) &&
+    list.some((f) => {
+      const ref =
+        typeof f === 'string' ? f : (f as { classFeature?: unknown } | null)?.classFeature;
+      return typeof ref === 'string' && ref.trim().toLowerCase().startsWith('mystic arcanum');
+    });
+  return named(cls.classFeatures) || named(caster.subclassFeatures);
+}
+
+/**
+ * A pact caster's slots at a class level: the one slot level its own table
+ * gives (the highest, should a row give more), else the warlock's. Undefined
+ * before its first slot.
+ */
+export function pactSlotsAt(
+  caster: DataEntity,
+  classLevel: number,
+): { count: number; level: number } | undefined {
+  const table = ownSlotTable(caster);
+  if (table === undefined) {
+    const row = PACT_SLOTS[Math.min(classLevel, 20) - 1];
+    return row === undefined ? undefined : { count: row[0], level: row[1] };
+  }
+  // A short homebrew table keeps its last row.
+  const row = table[Math.min(classLevel, table.length) - 1] ?? NO_SLOTS;
+  const top = row.findLastIndex((n) => n > 0);
+  return top === -1 ? undefined : { count: row[top] ?? 0, level: top + 1 };
+}
+
 /** See `SpellcastingBlock.learnable`. */
 export function learnableSpellLevels(
   caster: DataEntity,
   progression: string,
   classLevel: number,
+  cls?: DataEntity,
 ): SpellcastingBlock['learnable'] {
   const unlocksAt: (number | null)[] = [];
-  if (progression === 'pact') {
+  const table = progression === 'pact' ? ownSlotTable(caster) : undefined;
+  if (progression === 'pact' && table === undefined) {
     for (let n = 1; n <= 9; n++) {
       const i = PACT_SLOTS.findIndex(([, level]) => level >= n);
       unlocksAt.push(n <= 5 ? (i >= 0 ? i + 1 : null) : (ARCANUM_LEVELS[n - 6] ?? null));
@@ -184,9 +224,17 @@ export function learnableSpellLevels(
   } else {
     const rows = ownSlotRows(caster, progression);
     if (rows === undefined) return undefined;
+    // A pact caster with its own table learns up to the slot level it has,
+    // and spells past it as arcanum when it has that feature.
+    const arcanum = table !== undefined && hasMysticArcanum(caster, cls ?? caster);
     for (let n = 1; n <= 9; n++) {
       const i = rows.findIndex((r) => (r[n - 1] ?? 0) > 0);
-      unlocksAt.push(i >= 0 ? i + 1 : null);
+      const at = i >= 0 ? i + 1 : null;
+      unlocksAt.push(
+        at === null && arcanum && n >= ARCANUM_FIRST_SPELL_LEVEL
+          ? (ARCANUM_LEVELS[n - 6] ?? null)
+          : at,
+      );
     }
   }
   const upTo = unlocksAt.reduce<number>(
@@ -337,16 +385,15 @@ export function calcSpellcasting(
     let pactSlots: { count: number; level: number } | undefined;
     let mysticArcanum: number[] | undefined;
     if (progression === 'pact') {
-      const row = PACT_SLOTS[Math.min(entry.levels, 20) - 1];
-      if (row !== undefined) pactSlots = { count: row[0], level: row[1] };
-      mysticArcanum = mysticArcanumLevels(entry.levels);
+      pactSlots = pactSlotsAt(cs, entry.levels);
+      if (hasMysticArcanum(cs, cls)) mysticArcanum = mysticArcanumLevels(entry.levels);
     }
 
     const cantrips = Array.isArray(cs.cantripProgression)
       ? num(cs.cantripProgression[Math.min(entry.levels, 20) - 1])
       : undefined;
 
-    const learnable = learnableSpellLevels(cs, progression, entry.levels);
+    const learnable = learnableSpellLevels(cs, progression, entry.levels, cls);
     // Before its first spell slot (a 2014 paladin at level 1) a class has no
     // leveled spells to prepare or know, whatever its formula's floor of one.
     const noLeveledYet = learnable?.upTo === 0;

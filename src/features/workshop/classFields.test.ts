@@ -105,6 +105,42 @@ describe("the table's spell columns", () => {
     expect((groups[0]?.rows as unknown[][])[0]).toEqual(['d6', 4]);
   });
 
+  it("keeps a pact caster's own slot table with nothing to compare with, and adds no warlock columns", () => {
+    const own = {
+      title: 'Spell Slots per Spell Level',
+      colLabels: ['1st', '2nd'],
+      rowsSpellProgression: [[0, 3]],
+    };
+    const groups = spellGroupsFor(
+      { casterProgression: 'pact', classTableGroups: [own] },
+      undefined,
+    );
+    expect(groups).toEqual([own]);
+    // An empty table is none: the warlock's columns, as the sheet's slots.
+    const empty = { ...own, rowsSpellProgression: [] };
+    const fallback = spellGroupsFor(
+      { casterProgression: 'pact', classTableGroups: [empty] },
+      undefined,
+    );
+    expect(fallback.flatMap((g) => g.colLabels as unknown[])).toContain('Slot Level');
+  });
+
+  it('drops warlock columns an own-table pact caster was saved with, when its spells change', () => {
+    const own = {
+      title: 'Spell Slots per Spell Level',
+      colLabels: ['1st', '2nd'],
+      rowsSpellProgression: [[0, 3]],
+    };
+    const warlock = { colLabels: ['Spell Slots', 'Slot Level'], rows: [[1, '1st']] };
+    const original = { casterProgression: 'pact', classTableGroups: [warlock, own] };
+    const groups = spellGroupsFor(
+      { ...structuredClone(original), cantripProgression: Array(20).fill(2) },
+      original,
+    );
+    expect(groups.flatMap((g) => g.colLabels as unknown[])).not.toContain('Slot Level');
+    expect(groups.filter((g) => Array.isArray(g.rowsSpellProgression))).toEqual([own]);
+  });
+
   it('stays as it is while the spellcasting does', () => {
     const draft = structuredClone(BOOK);
     expect(spellGroupsFor(draft, BOOK)).toEqual(BOOK.classTableGroups);

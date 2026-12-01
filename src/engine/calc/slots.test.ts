@@ -57,6 +57,36 @@ const warlock: DataEntity = {
   spellsKnownProgression: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11],
 };
 const fighter: DataEntity = { name: 'Fighter', source: 'PHB' };
+/** Short-rest slots on its own table, more of them than a warlock's (Apothecary, Drakkenheim). */
+const apothecary: DataEntity = {
+  name: 'Apothecary',
+  source: 'PHB',
+  casterProgression: 'pact',
+  spellcastingAbility: 'int',
+  classTableGroups: [
+    {
+      title: 'Spell Slots per Spell Level',
+      colLabels: ['1st', '2nd', '3rd', '4th', '5th'],
+      rowsSpellProgression: [
+        [1, 0, 0, 0, 0],
+        [2, 0, 0, 0, 0],
+        [0, 2, 0, 0, 0],
+        [0, 2, 0, 0, 0],
+        [0, 0, 3, 0, 0],
+        [0, 0, 3, 0, 0],
+        [0, 0, 0, 3, 0],
+        [0, 0, 0, 3, 0],
+        [0, 0, 0, 0, 4],
+      ],
+    },
+  ],
+};
+/** The same table, on a class that names Mystic Arcanum. */
+const hexer: DataEntity = {
+  ...apothecary,
+  name: 'Hexer',
+  classFeatures: ['Pact Magic|Hexer||1', { classFeature: 'Mystic Arcanum (6th level)|Hexer||11' }],
+};
 /**
  * A Workshop copy of the 2014 Cleric switched to "Knows a set number": a copy
  * writes `preparedSpells: null` for the formula it drops (copyWriter.ts).
@@ -98,7 +128,7 @@ const eldritchKnight: DataEntity = {
 };
 
 const WORLD: Record<string, DataEntity[]> = {
-  class: [paladin, ranger, spellblade, wizard, warlock, fighter, knowingCleric],
+  class: [paladin, ranger, spellblade, wizard, warlock, fighter, knowingCleric, apothecary, hexer],
   subclass: [eldritchKnight],
 };
 const ctx: EngineContext = {
@@ -358,6 +388,29 @@ describe('learnable spell levels', () => {
     expect(blocks(entry('Warlock', 13))[0]?.mysticArcanum).toEqual([6, 7]);
     expect(blocks(entry('Warlock', 2))[0]?.mysticArcanum).toEqual([]);
     expect(blocks(entry('Wizard', 13))[0]?.mysticArcanum).toBeUndefined();
+  });
+
+  it("reads a pact caster's slots from its own table, with no arcanum unless it names one", () => {
+    const at = (name: string, level: number) => blocks(entry(name, level))[0];
+    expect(at('Apothecary', 1)?.pactSlots).toEqual({ count: 1, level: 1 });
+    expect(at('Apothecary', 5)?.pactSlots).toEqual({ count: 3, level: 3 });
+    expect(at('Apothecary', 9)?.pactSlots).toEqual({ count: 4, level: 5 });
+    // Past the end of a short table, its last row.
+    expect(at('Apothecary', 12)?.pactSlots).toEqual({ count: 4, level: 5 });
+    expect(at('Apothecary', 5)?.slots).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(at('Apothecary', 13)?.mysticArcanum).toBeUndefined();
+    expect(at('Apothecary', 13)?.learnable).toEqual({
+      upTo: 5,
+      unlocksAt: [1, 3, 5, 7, 9, null, null, null, null],
+    });
+    expect(at('Hexer', 13)?.mysticArcanum).toEqual([6, 7]);
+    expect(at('Hexer', 13)?.learnable).toEqual({
+      upTo: 7,
+      unlocksAt: [1, 3, 5, 7, 9, 11, 13, 15, 17],
+    });
+    // A warlock, with no table of its own, keeps the warlock's.
+    expect(at('Warlock', 5)?.pactSlots).toEqual({ count: 2, level: 3 });
+    expect(at('Warlock', 17)?.pactSlots).toEqual({ count: 4, level: 5 });
   });
 
   it('holds nothing back when the data cannot say', () => {

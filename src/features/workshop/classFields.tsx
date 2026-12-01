@@ -195,15 +195,13 @@ export function bookAt(
 }
 
 /**
- * Slots per spell level at each class level, as the sheet works them out: the
- * entry's own slot table while Save keeps it (its progression as it opened,
- * or nothing to compare with), else the progression's.
+ * The entry's own slot table, a row for each class level, while Save keeps it
+ * (its progression as it opened, or nothing to compare with). A pact caster's
+ * is its slots too (Apothecary, Drakkenheim); one without has the warlock's.
  */
-export function slotRows(draft: Json, key: TableKey = 'classTableGroups'): number[][] | undefined {
-  const p = draft.casterProgression;
-  if (typeof p !== 'string' || p === 'pact') return undefined;
+function ownSlotRows(draft: Json, key: TableKey): number[][] | undefined {
   const opened = draft[OPENED];
-  const own = !isRecord(opened) || same(opened.casterProgression, p);
+  const own = !isRecord(opened) || same(opened.casterProgression, draft.casterProgression);
   for (const g of own ? groupsOf(draft, key) : []) {
     const rows = isRecord(g) ? g.rowsSpellProgression : undefined;
     if (Array.isArray(rows) && rows.length > 0) {
@@ -213,6 +211,20 @@ export function slotRows(draft: Json, key: TableKey = 'classTableGroups'): numbe
       });
     }
   }
+  return undefined;
+}
+
+/**
+ * Slots per spell level at each class level, as the sheet works them out: the
+ * entry's own slot table while Save keeps it (its progression as it opened,
+ * or nothing to compare with), else the progression's.
+ */
+export function slotRows(draft: Json, key: TableKey = 'classTableGroups'): number[][] | undefined {
+  const p = draft.casterProgression;
+  if (typeof p !== 'string') return undefined;
+  if (p === 'pact') return ownSlotRows(draft, key);
+  const own = ownSlotRows(draft, key);
+  if (own !== undefined) return own;
   return LEVELS.map((lv) => {
     const at = ownCasterLevel(p, lv);
     return at > 0 ? [...(STANDARD_SLOTS[at - 1] ?? [])] : [];
@@ -221,7 +233,7 @@ export function slotRows(draft: Json, key: TableKey = 'classTableGroups'): numbe
 
 /** The highest slot at each level, as the table's last column shows it. */
 export function topSlots(draft: Json, key: TableKey = 'classTableGroups'): string[] | undefined {
-  if (draft.casterProgression === 'pact') {
+  if (draft.casterProgression === 'pact' && slotRows(draft, key) === undefined) {
     return LEVELS.map((lv) => ORDINALS[(PACT_SLOTS[lv - 1]?.[1] ?? 1) - 1] ?? '');
   }
   return slotRows(draft, key)?.map((r) => {
@@ -269,6 +281,12 @@ export function spellGroupsFor(
     !same(own(original, 'casterProgression'), own(draft, 'casterProgression'));
   const changed =
     castChanged || SPELL_FIELDS.some((k) => !same(own(original as Json, k), own(draft, k)));
+  // A pact caster with its own slot table kept: that table is its slots, so
+  // the warlock's columns stay off it.
+  const ownPact =
+    p === 'pact' &&
+    (!castChanged || original === undefined) &&
+    ownSlotRows(draft, key) !== undefined;
   if (changed) {
     const caster = typeof p === 'string';
     const want: Partial<Record<CountKind, unknown[]>> = {};
@@ -276,7 +294,7 @@ export function spellGroupsFor(
       const v = own(draft, field);
       if (caster && Array.isArray(v)) want[kind] = v;
     }
-    if (p === 'pact') {
+    if (p === 'pact' && !ownPact) {
       want.pactSlots = LEVELS.map((lv) => PACT_SLOTS[lv - 1]?.[0] ?? 0);
       want.slotLevel = LEVELS.map((lv) => ORDINALS[(PACT_SLOTS[lv - 1]?.[1] ?? 1) - 1]);
     }
@@ -289,7 +307,7 @@ export function spellGroupsFor(
         k === undefined
           ? false
           : k === 'pactSlots' || k === 'slotLevel'
-            ? p !== 'pact'
+            ? p !== 'pact' || ownPact
             : !caster || want[k] === undefined,
       );
       const rows = (g.rows as unknown[]).map((row, i) =>
@@ -321,7 +339,8 @@ export function spellGroupsFor(
   // when the progression changed. With nothing to compare with, a slot table
   // there stays for a progression with one.
   const slots = slotRows({ casterProgression: p });
-  const keep = original === undefined && slots !== undefined && groups.some(isSlotGroup);
+  const keep =
+    original === undefined && (slots !== undefined || ownPact) && groups.some(isSlotGroup);
   if (castChanged && !keep) {
     groups = groups.filter((g) => !isSlotGroup(g));
     if (slots !== undefined) {
