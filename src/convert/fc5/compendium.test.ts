@@ -55,9 +55,10 @@ describe('sourceFor', () => {
   it('names the source after the file', () => {
     expect(sourceFor(FILE)).toEqual({
       json: SOURCE,
-      abbreviation: SOURCE,
+      abbreviation: 'EH',
       full: 'ember_homebrew (Fight Club 5e)',
     });
+    expect(sourceFor('Complete_Compendium_5.5e.xml').abbreviation).toBe('CC55');
   });
 
   it('drops the folder and the extension', () => {
@@ -69,12 +70,12 @@ describe('sourceFor', () => {
   it('falls back to Compendium for a name with no letters or digits', () => {
     expect(sourceFor('')).toEqual({
       json: 'FCCompendium',
-      abbreviation: 'FCCompendium',
+      abbreviation: 'C',
       full: 'Compendium (Fight Club 5e)',
     });
     expect(sourceFor('---.xml')).toEqual({
       json: 'FCCompendium',
-      abbreviation: 'FCCompendium',
+      abbreviation: 'FC',
       full: '--- (Fight Club 5e)',
     });
   });
@@ -104,7 +105,7 @@ describe('convertFc5Compendium', () => {
     const { json, report } = convert(MIXED);
     expect(Object.keys(json)).toEqual(['_meta', 'spell', 'item', 'feat', 'background', 'race']);
     expect(json._meta).toEqual({
-      sources: [{ json: SOURCE, abbreviation: SOURCE, full: 'ember_homebrew (Fight Club 5e)' }],
+      sources: [{ json: SOURCE, abbreviation: 'EH', full: 'ember_homebrew (Fight Club 5e)' }],
       convertedFrom: {
         format: 'fc5-compendium',
         converterVersion: FC5_CONVERTER_VERSION,
@@ -418,7 +419,7 @@ describe('books', () => {
     expect((json._meta as { sources: unknown[] }).sources).toEqual([
       { json: 'FCEmberCodex', abbreviation: 'EC', full: 'Ember Codex' },
       { json: 'FCAshAlmanac', abbreviation: 'AA', full: 'Ash Almanac' },
-      { json: SOURCE, abbreviation: SOURCE, full: 'ember_homebrew (Fight Club 5e)' },
+      { json: SOURCE, abbreviation: 'EH', full: 'ember_homebrew (Fight Club 5e)' },
     ]);
   });
 
