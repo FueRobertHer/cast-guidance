@@ -4,7 +4,6 @@
 // spends, and Roll (or Heal, or Cast) spending it as the dice at its level land.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { d20Ask } from '@/features/sheet/d20Tests';
 import { getAnnouncerState, resetAnnouncer } from '@/stores/announcer';
 import {
   cancelHeld,
@@ -19,6 +18,7 @@ import {
 } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
+import { d20Ask } from '@/ui/d20Tests';
 import { RollToast } from './RollToast';
 
 /** The faces the next dice show, in order (the roller draws from crypto). */
