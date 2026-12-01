@@ -165,7 +165,6 @@ function RestEnds({
               const rolled = allyDice.get(x.id) ?? x.dice;
               return {
                 source: x.source,
-                group: x.group,
                 ...(rolled === undefined ? {} : { dice: rolled }),
                 ...(x.amount === undefined ? {} : { amount: x.amount }),
               };
@@ -352,7 +351,9 @@ const heals = (x: Pick<RestExtra, 'dice' | 'amount'>, dice?: string) =>
  * What heals once more as the short rest ends (Song of Rest, Chef), when a Hit
  * Point Die is spent in it: the character's own first, one that always holds
  * as a line and one with a condition as a tick, then an ally's to tick under
- * "From an ally", a bard's with the die picked. A character with none of their
+ * "From an ally", a bard's with the die picked. An ally's of a kind the
+ * character has says the rule (only the better heals) and still heals when
+ * ticked, for a table with two bards that lets both songs heal. A character with none of their
  * own sees one closed line, "Healing from an ally", so a plain rest stays plain.
  */
 function RestExtras({
@@ -377,6 +378,12 @@ function RestExtras({
       <span className="text-caption text-ink-muted">
         {x.when === undefined ? '' : `${x.when} · `}heals {heals(x, picked)}
       </span>
+      {x.beside !== undefined && (
+        <span className="text-caption text-ink-muted">
+          By the rules only the better of this and your {x.beside} heals (same-named features don't
+          combine). Tick it if your table allows both.
+        </span>
+      )}
     </span>
   );
   const row = (x: RestExtra) => {

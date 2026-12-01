@@ -150,6 +150,13 @@ export interface RestExtra {
   ticked: boolean;
   /** An ally's (a bard's song), whose die the player may pick. */
   ally?: { dice: readonly string[] };
+  /**
+   * An ally's of a kind the character has their own of (`group`): their own's
+   * name. By the rules it adds nothing to that one, since two features of one
+   * name do not combine (the 2014 DMG's Combining Game Effects); ticked, both
+   * heal, as a table that lets two bards' songs add may say.
+   */
+  beside?: string;
 }
 
 /** The average of dice like `1d8` or `2d6 + 1`, to keep the better of two extras of one group. */
@@ -220,38 +227,39 @@ export function ownRestExtras(sheet: Pick<DerivedSheet, 'restHeals'>): RestExtra
 
 /**
  * What the short rest sheet offers: the character's own extras, then an
- * ally's of a kind they lack. A bard needs no other bard's song, which would
- * give one die either way, the better of the two.
+ * ally's. One of a kind the character has their own of is another's ("Another
+ * bard's Song of Rest"), with their own named (`beside`) so the sheet can say
+ * the rule: a party with two bards may still tick it.
  */
 export function restExtras(sheet: Pick<DerivedSheet, 'restHeals'>, edition: Edition): RestExtra[] {
   const own = ownRestExtras(sheet);
-  const allies = allyRestExtras(edition).filter((a) => !own.some((x) => x.group === a.group));
+  const allies = allyRestExtras(edition).map((a) => {
+    const mine = own.find((x) => x.group === a.group);
+    return mine === undefined
+      ? a
+      : { ...a, source: a.source.replace(/^A /, 'Another '), beside: mine.source };
+  });
   return [...own, ...allies];
 }
 
 /** An extra the player ticked, with the die picked for an ally's. */
 export interface PickedExtra {
   source: string;
-  group: string;
   dice?: string;
   amount?: number;
 }
 
 /**
- * The extras that heal, of those picked: the best of each group, so a bard's
- * own song and another's give one die. Each is rolled (or its number taken)
- * and named for its source.
+ * The extras that heal, of those picked, each rolled (or its number taken)
+ * and named for its source. The character's own are the best of each kind
+ * already (`ownRestExtras`); an ally's ticked beside one is the player's
+ * call, so both heal.
  */
 export function rollRestExtras(
   picked: readonly PickedExtra[],
   rng?: (sides: number) => number,
 ): RollResult[] {
-  const best = new Map<string, PickedExtra>();
-  for (const x of picked) {
-    const was = best.get(x.group);
-    if (was === undefined || extraWorth(x) > extraWorth(was)) best.set(x.group, x);
-  }
-  return [...best.values()].flatMap((x) => {
+  return picked.flatMap((x) => {
     if (x.dice !== undefined) {
       return [
         roll(x.dice, { label: x.source, kind: 'heal', ...(rng === undefined ? {} : { rng }) }),

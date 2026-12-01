@@ -151,12 +151,18 @@ describe('the extras a short rest heals', () => {
     expect(song?.ally?.dice).toEqual(['1d6', '1d8', '1d10', '1d12']);
   });
 
-  it('offers no ally’s extra of a kind the character has: a bard gets one Song of Rest row', () => {
+  it('offers another bard’s song beside a bard’s own, naming theirs for the rule', () => {
     const bard = restExtras(
       { restHeals: [{ dice: '1d8', group: 'song of rest', origin: 'Song of Rest (d8)' }] },
       '2014',
     );
-    expect(bard.map((x) => x.source)).toEqual(['Song of Rest (d8)', "A chef's food"]);
+    expect(bard.map((x) => [x.source, x.beside])).toEqual([
+      ['Song of Rest (d8)', undefined],
+      ["Another bard's Song of Rest", 'Song of Rest (d8)'],
+      ["A chef's food", undefined],
+    ]);
+    // Unticked, as any ally's is: a party with two bards ticks it.
+    expect(bard[1]?.ticked).toBe(false);
     expect(restExtras({ restHeals: [] }, '2014').map((x) => x.source)).toEqual([
       "A bard's Song of Rest",
       "A chef's food",
@@ -169,16 +175,17 @@ describe('the extras a short rest heals', () => {
     expect(extraWorth({ amount: 5 })).toBe(5);
   });
 
-  it('rolls the best of each group picked, each named for its source', () => {
+  it('rolls each one picked, named for its source: two bards’ songs both heal', () => {
     const picked: PickedExtra[] = [
-      { source: 'Song of Rest (d6)', group: 'song of rest', dice: '1d6' },
-      { source: "A bard's Song of Rest", group: 'song of rest', dice: '1d10' },
-      { source: 'Vigor of the Hill Giant', group: 'vigor', amount: 5 },
-      { source: 'Nothing', group: 'none', amount: 0 },
+      { source: 'Song of Rest (d6)', dice: '1d6' },
+      { source: "Another bard's Song of Rest", dice: '1d10' },
+      { source: 'Vigor of the Hill Giant', amount: 5 },
+      { source: 'Nothing', amount: 0 },
     ];
     const rolled = rollRestExtras(picked, () => 4);
     expect(rolled.map((r) => [r.label, r.total, r.kind])).toEqual([
-      ["A bard's Song of Rest", 4, 'heal'],
+      ['Song of Rest (d6)', 4, 'heal'],
+      ["Another bard's Song of Rest", 4, 'heal'],
       ['Vigor of the Hill Giant', 5, 'heal'],
     ]);
   });

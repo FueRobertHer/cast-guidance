@@ -1000,14 +1000,18 @@ Two kinds of effect change what heals with Hit Point Dice, read as any other
   once, then one doubling. The roll's working names each step's source.
 - **`restHeal`**: hit points once as a short rest ends, when the character
   spent at least one Hit Point Die in it: `dice` or `amount`, never both.
-  `group` says what it counts as for stacking (absent, its origin's name):
-  only the best of a group heals, at the dice's average, so a 13th-level
-  bard's three Song of Rest features give the d10. One with no `when` is a
-  line in the rest sheet, no choice; `when` makes it a tick, unticked as it
-  opens unless `ticked` is true, so a heal whose condition never happened is
-  never given unasked. The rest sheet offers an ally's to tick, of a group
-  the character has none of: a bard's Song of Rest (2014 alone, its die
-  picked, group `song of rest`) and a chef's food (group `chef`).
+  `group` says what it counts as for stacking (absent, its origin's name): of
+  the character's own, only the best of a group heals, at the dice's average,
+  so a 13th-level bard's three Song of Rest features give the d10. One with
+  no `when` is a line in the rest sheet, no choice; `when` makes it a tick,
+  unticked as it opens unless `ticked` is true, so a heal whose condition
+  never happened is never given unasked. The rest sheet offers an ally's to
+  tick: a bard's Song of Rest (2014 alone, its die picked, group `song of
+  rest`) and a chef's food (group `chef`). Beside the character's own of its
+  group it is another's ("Another bard's Song of Rest") and says the rule: by
+  the 2014 DMG's Combining Game Effects, two features of one name do not
+  combine, so only the better heals. Ticked, both heal, for a table with two
+  bards that lets both songs add.
 
 The short rest sheet spends Hit Point Dice as the rules do, at the rest's
 end: a stepper a die size picks how many, and none is rolled until the rest

@@ -289,8 +289,8 @@ describe('what heals as the short rest ends', () => {
     expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), {
       hitDice: { d8: 1 },
       extras: [
-        { source: 'Song of Rest (d8)', group: 'song of rest', dice: '1d8' },
-        { source: 'Chef', group: 'chef', dice: '1d8' },
+        { source: 'Song of Rest (d8)', dice: '1d8' },
+        { source: 'Chef', dice: '1d8' },
       ],
     });
   });
@@ -311,7 +311,29 @@ describe('what heals as the short rest ends', () => {
     take(sheet);
     expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), {
       hitDice: { d8: 1 },
-      extras: [{ source: "A bard's Song of Rest", group: 'song of rest', dice: '1d10' }],
+      extras: [{ source: "A bard's Song of Rest", dice: '1d10' }],
+    });
+  });
+
+  it('offers another bard’s song beside a bard’s own, says the rule, and heals by both', () => {
+    const another = { ...bard, source: "Another bard's Song of Rest", beside: 'Song of Rest (d8)' };
+    const { sheet, onRest } = shortSheet(view({ extras: [song, another] }));
+    fireEvent.click(sheet.getByText('From an ally'));
+    expect(
+      sheet.getByText(/^By the rules only the better of this and your Song of Rest \(d8\) heals/),
+    ).toBeTruthy();
+    fireEvent.click(sheet.getByRole('checkbox', { name: /^Another bard's Song of Rest/ }));
+    fireEvent.change(sheet.getByRole('combobox', { name: "Another bard's Song of Rest: die" }), {
+      target: { value: '1d6' },
+    });
+    oneD8(sheet);
+    take(sheet);
+    expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), {
+      hitDice: { d8: 1 },
+      extras: [
+        { source: 'Song of Rest (d8)', dice: '1d8' },
+        { source: "Another bard's Song of Rest", dice: '1d6' },
+      ],
     });
   });
 
