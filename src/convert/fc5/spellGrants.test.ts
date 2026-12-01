@@ -529,4 +529,23 @@ describe('readSpellGrants, names checked against the index', () => {
       unread: false,
     });
   });
+
+  it('reads a bare level in a table cell (Dragonmark feats), not in a numbered line', () => {
+    const rows = [
+      "If you have the Spellcasting or Pact Magic feature, the spells on the Mark of Healing Spells table are added to that feature's spell list.",
+      'Spell Level | Spells',
+      '1 | False Life, Healing Word',
+      '5 | Greater Restoration',
+    ].join('\n');
+    expect(feat(rows)).toEqual({
+      blocks: [
+        {
+          expanded: { s1: ['false life', 'healing word'], s5: ['greater restoration'] },
+        },
+      ],
+      unread: false,
+    });
+    const listed = rows.replace('1 | False Life', '1 - False Life');
+    expect(feat(listed).blocks).toEqual([{ expanded: { s5: ['greater restoration'] } }]);
+  });
 });

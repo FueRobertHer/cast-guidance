@@ -43,6 +43,17 @@ describe('readSourceLine', () => {
     expect(readSourceLine('Ember Codex')).toEqual([{ title: 'Ember Codex' }]);
   });
 
+  it('drops a page marker with no number, not a title word', () => {
+    expect(readSourceLine("Fizban's Treasury of Dragons p. ")).toEqual([
+      { title: "Fizban's Treasury of Dragons", code: 'FTD' },
+    ]);
+    expect(readSourceLine('Ember Codex pg.')).toEqual([{ title: 'Ember Codex' }]);
+    expect(readSourceLine('Ember Codex page')).toEqual([{ title: 'Ember Codex' }]);
+    expect(readSourceLine('Ember Codex p. (Indie)')).toEqual([{ title: 'Ember Codex' }]);
+    expect(readSourceLine('Plan P')).toEqual([{ title: 'Plan P' }]);
+    expect(readSourceLine('Ember Codex Map')).toEqual([{ title: 'Ember Codex Map' }]);
+  });
+
   it('gives a page alone to the book before it', () => {
     expect(readSourceLine("Player's Handbook, p. 213")).toEqual([
       { title: "Player's Handbook", page: 213, code: 'PHB' },

@@ -748,6 +748,14 @@ describe('copies of other entries', () => {
     ]);
   });
 
+  it("grants no spell from a feat's optional rule at its end", () => {
+    const { json } = convert(
+      '<feat><name>Grave Keeper</name><text>You know the light cantrip.</text><text>Empowered Feats Variant:</text><text>You also know the mage hand cantrip.</text></feat>',
+    );
+    expect(JSON.stringify(list(json, 'feat')[0]?.additionalSpells)).toContain('light');
+    expect(JSON.stringify(list(json, 'feat')[0]?.additionalSpells)).not.toContain('mage hand');
+  });
+
   it("gives a feat split per choice a block of spells per copy, and says what any copy's text kept", () => {
     const feat = (cls: string, text: string) =>
       `<feat><name>Ember Dabbler (${cls})</name><text>${text}</text></feat>`;

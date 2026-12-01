@@ -84,7 +84,7 @@ import {
   printingRef,
   type SubclassBinder,
 } from './context';
-import { convertFeat } from './feat';
+import { beforeVariant, convertFeat } from './feat';
 import { convertItem } from './item';
 import { convertRace } from './race';
 import { nameVariants } from './renames';
@@ -140,7 +140,7 @@ const spellKey = (name: string) => name.toLowerCase().replace(/[‘’]/g, "'");
 export const FC5_FORMAT = 'fc5-compendium';
 export const FC5_FORMAT_NAME = 'Fight Club 5e';
 /** Bump when the same file would convert differently, so old imports can be told apart. */
-export const FC5_CONVERTER_VERSION = 25;
+export const FC5_CONVERTER_VERSION = 26;
 
 const CONVERTERS: Record<string, (el: XmlElement, ctx: Fc5Context) => Fc5Result> = {
   spell: convertSpell,
@@ -691,7 +691,8 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
     fullSpells = new Set(fullEditions.keys());
     // A feat's spells once every spell is known, before its copies per choice merge.
     for (const { result } of allFeats) {
-      const text = plainText(result.entity.entries as Entry[], { rows: true });
+      // Not from an optional rule at its end, the GM's to allow.
+      const text = plainText(beforeVariant(result.entity.entries as Entry[]), { rows: true });
       const spells = readSpellGrants([text], ctx.spells, { prepares: true, firstLevel: '_' });
       if (spells.blocks !== undefined) result.entity.additionalSpells = spells.blocks;
       if (spells.unread) result.reasons.push(spellsKept(spells.blocks !== undefined));
