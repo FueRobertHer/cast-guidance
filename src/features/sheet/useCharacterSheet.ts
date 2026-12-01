@@ -1,9 +1,9 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { engineContextFor } from '@/data5e/engineAdapter';
 import { type AsyncStatus, useRegistryState } from '@/data5e/hooks';
 import { hasHomebrewCondition } from '@/engine/conditions';
 import { deriveSheet } from '@/engine/derive';
-import type { CharacterDoc, DerivedSheet } from '@/engine/types';
+import type { CharacterDoc, DerivedSheet, PlayState } from '@/engine/types';
 import {
   type CharacterLoadStatus,
   type CharacterSaveStatus,
@@ -47,6 +47,50 @@ export interface CharacterSheetState {
   };
 }
 
+/**
+ * The play fields `deriveSheet` never reads: counters the sheet shows beside
+ * its numbers, not inputs to them. A change to only these (and to the effects
+ * in play, which the build alone leaves out) keeps the build alone as it was.
+ * A field is listed only once the engine is known not to read it; one left
+ * off costs an extra derive, never a stale sheet. The tripwire in
+ * `useCharacterSheet.test.tsx` fails when a derive reads one.
+ */
+export const PLAY_NOT_DERIVED = [
+  'tempHp',
+  'tempHpFrom',
+  'hitDiceSpent',
+  'slotsSpent',
+  'pactSlotsSpent',
+  'arcanumUsed',
+  'foretold',
+  'deathSaves',
+  'resources',
+  'inspiration',
+  'currency',
+  'xp',
+  'turn',
+  'weaponExtras',
+] as const satisfies readonly (keyof PlayState)[];
+
+/** The build alone, with what it was derived from. */
+interface KeptBuild {
+  key: string;
+  registry: unknown;
+  appRules: unknown;
+  built: DerivedSheet;
+}
+
+/**
+ * What the build alone (`deriveSheet` with `active: false`) is derived from:
+ * the whole doc but its edit time, the effects in play and the play fields no
+ * derive reads.
+ */
+function buildKey(doc: CharacterDoc): string {
+  const { activeEffects: _inPlay, ...play } = doc.play;
+  for (const field of PLAY_NOT_DERIVED) delete play[field];
+  return JSON.stringify({ ...doc, updatedAt: undefined, play });
+}
+
 /** Load the character for a route id and derive its sheet reactively. */
 export function useCharacterSheet(id: string | undefined): CharacterSheetState {
   const registryState = useRegistryState(['essentials']);
@@ -81,9 +125,16 @@ export function useCharacterSheet(id: string | undefined): CharacterSheetState {
   // The app's table rules: choosing one in Settings re-derives every sheet.
   const appRules = useAppTableRules();
 
+  // The build alone, kept across the play changes it does not read (a slot
+  // spent, an effect started), so those derive the sheet once, not twice.
+  const kept = useRef<KeptBuild | null>(null);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: rev tracks doc mutations
   const sheets = useMemo(() => {
-    if (doc === null || registry === null || !dataReady) return null;
+    if (doc === null || registry === null || !dataReady) {
+      kept.current = null;
+      return null;
+    }
     // The character's own view, as the layout's provider gives every tab.
     const context = engineContextFor(registry, appRules, doc);
     const sheet = deriveSheet(doc, context);
@@ -91,7 +142,15 @@ export function useCharacterSheet(id: string | undefined): CharacterSheetState {
     // is worked out for it too, and what it lowered wears the red edge.
     const inPlay =
       (doc.play.activeEffects ?? []).length > 0 || hasHomebrewCondition(doc.play.conditions);
-    return { sheet, built: inPlay ? deriveSheet(doc, context, { active: false }) : sheet };
+    if (!inPlay) return { sheet, built: sheet };
+    const key = buildKey(doc);
+    const was = kept.current;
+    if (was !== null && was.key === key && was.registry === registry && was.appRules === appRules) {
+      return { sheet, built: was.built };
+    }
+    const built = deriveSheet(doc, context, { active: false });
+    kept.current = { key, registry, appRules, built };
+    return { sheet, built };
   }, [doc, registry, rev, dataReady, appRules]);
   const sheet = sheets?.sheet ?? null;
 
