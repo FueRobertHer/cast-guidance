@@ -27,7 +27,6 @@
  * turned on or off for one character. The library and search never look at a
  * character's list or switches. See {@link pickPolicy}.
  */
-import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/db/db';
 import { CHANGES_SOURCE } from '@/db/homebrewOrder';
 import type { SearchSourceFilter } from './search/protocol';
@@ -150,15 +149,6 @@ export async function updateSourcePolicy(
   await db.transaction('rw', db.settings, async () => {
     await writeSourcePolicy(edit(await readSourcePolicy()));
   });
-}
-
-/**
- * Live policy. Reads as "allow all" until the first query resolves, so lists
- * render complete on mount and narrow a frame later rather than the reverse:
- * an item appearing is a much cheaper surprise than one vanishing mid-tap.
- */
-export function useSourcePolicy(): SourcePolicy {
-  return useLiveQuery(() => readSourcePolicy(), []) ?? ALLOW_ALL;
 }
 
 // ---------------------------------------------------------------------------

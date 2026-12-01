@@ -12,10 +12,7 @@ import { EntityCardList } from './EntityCardList';
 const policyState = vi.hoisted(() => ({
   current: { mode: 'all', except: [] } as SourcePolicy,
 }));
-vi.mock('@/data5e/sourceFilter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/data5e/sourceFilter')>()),
-  useSourcePolicy: () => policyState.current,
-}));
+vi.mock('@/stores/sourcePolicy', () => ({ useSourcePolicy: () => policyState.current }));
 
 const entities: Entity[] = [
   { name: 'Human', source: 'PHB' },

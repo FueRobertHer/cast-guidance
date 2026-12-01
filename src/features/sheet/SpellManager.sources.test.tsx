@@ -44,9 +44,9 @@ vi.mock('@/data5e/spellLookup', async (importOriginal) => ({
   getSpellClassLookup: () => Promise.resolve({}),
 }));
 const device = vi.hoisted(() => ({ current: undefined as unknown }));
-vi.mock('@/data5e/sourceFilter', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/data5e/sourceFilter')>();
-  return { ...real, useSourcePolicy: () => device.current ?? real.ALLOW_ALL };
+vi.mock('@/stores/sourcePolicy', async () => {
+  const { ALLOW_ALL } = await import('@/data5e/sourceFilter');
+  return { useSourcePolicy: () => device.current ?? ALLOW_ALL };
 });
 
 afterEach(() => {
