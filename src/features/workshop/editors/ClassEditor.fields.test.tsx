@@ -1010,6 +1010,87 @@ describe('its own slot table, saved again and again', () => {
   });
 });
 
+describe('a pact caster with its own slot table (Apothecary, Drakkenheim)', () => {
+  // Short-rest slots, one slot level a row, more of them than a warlock's.
+  // Its slot level runs ahead of a warlock's: 2nd at level 2, 3rd at 3, 4th at 5.
+  const APOTH = Array.from({ length: 20 }, (_, i) => {
+    const at = i === 0 ? 0 : i === 1 ? 1 : i < 4 ? 2 : i < 8 ? 3 : 4;
+    return [0, 0, 0, 0, 0].map((_, j) => (j === at ? (i < 4 ? 2 : i < 8 ? 3 : 4) : 0));
+  });
+  const KEY = { name: 'Lantern', source: 'MyHomebrew' };
+  const STORED: Json = {
+    ...KEY,
+    hd: { number: 1, faces: 8 },
+    proficiency: ['int', 'wis'],
+    casterProgression: 'pact',
+    spellcastingAbility: 'int',
+    cantripProgression: Array(20).fill(2),
+    classFeatures: [],
+    classTableGroups: [
+      {
+        title: 'Spell Slots per Spell Level',
+        colLabels: ['1st', '2nd', '3rd', '4th', '5th'],
+        rowsSpellProgression: APOTH,
+      },
+    ],
+  };
+  const opened = () => {
+    const registry = world({}, { class: [structuredClone(STORED)] });
+    const e = registry.get('class', 'Lantern', 'MyHomebrew') as Json;
+    return { registry, draft: openClass(structuredClone(e), { registry }) };
+  };
+
+  it('keeps exactly its one slot table when a count changes, with no warlock columns', () => {
+    const { registry, draft } = opened();
+    const { entry } = writeClass({
+      draft: { ...draft, cantripProgression: Array(20).fill(3) },
+      source: 'MyHomebrew',
+      mode: 'full',
+      registry,
+      stored: KEY,
+      storedAs: [KEY],
+    });
+    const groups = entry.classTableGroups as Json[];
+    expect(groups.filter((g) => Array.isArray(g.rowsSpellProgression))).toHaveLength(1);
+    expect(groups.find((g) => Array.isArray(g.rowsSpellProgression))?.rowsSpellProgression).toEqual(
+      APOTH,
+    );
+    const labels = groups.flatMap((g) => (Array.isArray(g.colLabels) ? g.colLabels : []));
+    expect(labels).not.toContain('Spell Slots');
+    expect(labels).not.toContain('Slot Level');
+  });
+
+  it("shows its own table's slot level, not the warlock's", () => {
+    const { draft } = opened();
+    const top = (d: Json) => spellColumns(d, () => undefined).find((c) => c.key === 'slot')?.values;
+    expect(top(draft)?.slice(0, 9)).toEqual([
+      '1st',
+      '2nd',
+      '3rd',
+      '3rd',
+      '4th',
+      '4th',
+      '4th',
+      '4th',
+      '5th',
+    ]);
+    // Without a table of its own, the warlock's: 1st at level 2.
+    expect(top({ ...draft, classTableGroups: [] })?.[1]).toBe('1st');
+  });
+
+  it('switched to pact magic from another progression, takes the warlock columns and no table', () => {
+    const registry = world();
+    const draft = openClass({ name: 'Lantern', ...editor.blank() }, { registry });
+    const { entry } = saveNew(
+      { ...draft, casterProgression: 'pact', spellcastingAbility: 'cha' },
+      registry,
+    );
+    const groups = entry.classTableGroups as Json[];
+    expect(groups.some((g) => Array.isArray(g.rowsSpellProgression))).toBe(false);
+    expect(groups.flatMap((g) => g.colLabels as unknown[])).toContain('Slot Level');
+  });
+});
+
 describe('a copy of a class whose feature a table changed (U10)', () => {
   const flurryChange = () => {
     const base = normalizeDataset(new Map([['class/class-monk.json', MONK_FILE]]));

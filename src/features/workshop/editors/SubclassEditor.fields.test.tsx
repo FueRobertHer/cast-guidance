@@ -206,6 +206,50 @@ describe('its own spellcasting and table', () => {
   });
 });
 
+describe('a pact subclass with its own slot table (Profane Soul)', () => {
+  // Short-rest slots from level 3, one slot level a row, its level ahead of a warlock's.
+  const OWN = Array.from({ length: 20 }, (_, i) =>
+    [0, 0, 0].map((_, j) => (i < 2 ? 0 : j === (i < 6 ? 1 : 2) ? 2 : 0)),
+  );
+  const KEY = { name: 'Lantern', source: 'MyHomebrew' };
+  const STORED: Json = {
+    ...structuredClone(NEW),
+    source: 'MyHomebrew',
+    casterProgression: 'pact',
+    spellcastingAbility: 'int',
+    cantripProgression: Array(20).fill(2),
+    subclassTableGroups: [
+      {
+        subclasses: [KEY],
+        title: 'Spell Slots per Spell Level',
+        colLabels: ['1st', '2nd', '3rd'],
+        rowsSpellProgression: OWN,
+      },
+    ],
+  };
+
+  it('keeps exactly its one slot table when a count changes, and the sheet reads it', () => {
+    const registry = world({}, { subclass: [structuredClone(STORED)] });
+    const e = registry.get('subclass', 'Lantern', 'MyHomebrew') as Json;
+    const draft = openSubclass(structuredClone(e), { registry });
+    const { entry } = writeSubclass({
+      draft: { ...draft, cantripProgression: Array(20).fill(3) },
+      source: 'MyHomebrew',
+      mode: 'full',
+      registry,
+      stored: KEY,
+      storedAs: [KEY],
+    });
+    const groups = entry.subclassTableGroups as Json[];
+    expect(groups.filter((g) => Array.isArray(g.rowsSpellProgression))).toHaveLength(1);
+    const labels = groups.flatMap((g) => (Array.isArray(g.colLabels) ? g.colLabels : []));
+    expect(labels).not.toContain('Spell Slots');
+    expect(labels).not.toContain('Slot Level');
+    const sheet = sheetOf(world({}, { subclass: [structuredClone(entry)] }), 7);
+    expect(sheet.spellcasting[0]?.pactSlots).toEqual({ count: 2, level: 3 });
+  });
+});
+
 describe('its own slot table, saved again and again', () => {
   // A converted subclass's slots, from level 1: not what 1/3 gives, read first
   // by the sheet. Its table has no cantrips column, which a table made again would.
