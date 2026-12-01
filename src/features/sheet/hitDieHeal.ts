@@ -273,3 +273,38 @@ export function rollRestExtras(
     return [roll(String(amount), { label: x.source, kind: 'heal' })];
   });
 }
+
+/** What one source healed as a short rest ended: the hit points it brought, and what it rolled. */
+export interface HealPart {
+  /** "Hit Dice", "Song of Rest (d8)". */
+  label: string;
+  gained: number;
+  rolled: number;
+}
+
+/**
+ * What a short rest healed, for its notice: the total the hit points rose by,
+ * which the title leads with ("+13 HP"), and a line saying where they stand
+ * and what each source rolled, adding up to the total, with what the maximum
+ * held back ("Now 27 of 31 (Hit Dice 9 + Song of Rest 4)", "Now 31 of 31
+ * (Hit Dice 7 + Song of Rest 12, 14 past full)"). Undefined when nothing
+ * healed.
+ */
+export function restHealWords(
+  parts: readonly HealPart[],
+  hp: { now: number; max: number },
+): { total: number; line: string } | undefined {
+  if (parts.length === 0) return undefined;
+  const total = parts.reduce((sum, p) => sum + p.gained, 0);
+  const rolled = parts.reduce((sum, p) => sum + p.rolled, 0);
+  // A feature named for its die ("Song of Rest (d8)") drops it here, where a
+  // number follows: the roll log keeps it.
+  const each = parts
+    .map((p) => `${p.label.replace(/ \(d\d+\)$/, '')} ${String(p.rolled)}`)
+    .join(' + ');
+  const past = rolled - total;
+  return {
+    total,
+    line: `Now ${String(hp.now)} of ${String(hp.max)} (${each}${past > 0 ? `, ${String(past)} past full` : ''})`,
+  };
+}

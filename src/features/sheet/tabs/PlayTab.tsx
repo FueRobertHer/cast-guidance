@@ -161,7 +161,13 @@ import {
   useHpCues,
 } from '../HpCues';
 import { type HpMode, HpSheet } from '../HpSheet';
-import { restExtras, rollHitDie, rollRestExtras } from '../hitDieHeal';
+import {
+  type HealPart,
+  restExtras,
+  restHealWords,
+  rollHitDie,
+  rollRestExtras,
+} from '../hitDieHeal';
 import { hpBand } from '../hpChange';
 import { answersTo, namedStart, recklessStart } from '../namedStarts';
 import { clampPlayStateToMax, detectPlayStateOverages } from '../playStateLimits';
@@ -517,7 +523,9 @@ export function Component() {
     let done: RestDone | undefined;
     let full = true;
     const recovered: string[] = [];
-    const healed: string[] = [];
+    // What the short rest healed, said as its total and where the hit points stand.
+    let healed: ReturnType<typeof restHealWords>;
+    const missed: string[] = [];
     update(
       (d) => {
         done = restWith(d.play, sheet, rest, doc.rulesVersion, {
@@ -534,8 +542,9 @@ export function Component() {
         }
         if (rest === 'short') {
           // The Hit Dice picked, spent and rolled as the rest ends, then what
-          // heals once more (Song of Rest). Each is said as
-          // what it healed, which the maximum may hold below the roll.
+          // heals once more (Song of Rest). Each source is said by what it
+          // rolled, and the whole by what it healed, which the maximum may
+          // hold below the rolls.
           // The maximum the HP card heals up to, as the rest leaves it: what
           // the effects it ended took off, then 2014 Exhaustion's halving.
           const max = conditionMaxHp(
@@ -544,7 +553,8 @@ export function Component() {
             doc.rulesVersion,
             { immune: sheet.conditionImmunities },
           ).value;
-          const heal = (rolls: readonly RollResult[], said: string) => {
+          const parts: HealPart[] = [];
+          const heal = (rolls: readonly RollResult[], label: string) => {
             if (rolls.length === 0) return;
             const was = d.play.currentHp;
             let rolled = 0;
@@ -553,10 +563,7 @@ export function Component() {
               rolled += Math.max(0, r.total);
               applyHp(d.play, Math.max(0, r.total), max);
             }
-            const gained = d.play.currentHp - was;
-            healed.push(
-              `${said} healed ${String(gained)}${gained < rolled ? ` of ${String(rolled)}` : ''}`,
-            );
+            parts.push({ label, gained: d.play.currentHp - was, rolled });
           };
           const dice = Object.entries(picks.hitDice).flatMap(([die, n]) =>
             Array.from({ length: n }, () =>
@@ -570,13 +577,14 @@ export function Component() {
           const picked = Object.values(picks.hitDice).reduce((sum, n) => sum + n, 0);
           if (dice.length < picked) {
             const gone = picked - dice.length;
-            healed.push(
+            missed.push(
               `${String(gone)} Hit ${gone === 1 ? 'Die was' : 'Dice were'} already spent`,
             );
           }
           // Each one checked heals: by the rules only with a die spent, which
           // the sheet says, but the tick is the player's table's call.
           for (const r of rollRestExtras(picks.extras)) heal([r], r.label ?? r.expr);
+          healed = restHealWords(parts, { now: d.play.currentHp, max });
         }
         // A table that heals less on a long rest can leave it short of full.
         full = d.play.currentHp >= hpNow.maxHp + done.change.maxHpChange;
@@ -586,7 +594,8 @@ export function Component() {
     const restored = done?.restored ?? [];
     const ended = done?.change.ended ?? [];
     const said = [
-      ...healed,
+      ...(healed === undefined ? [] : [healed.line]),
+      ...missed,
       ...(restored.length > 0 ? [`Restored ${restored.join(', ')}`] : []),
       ...recovered,
       ...(ended.length > 0 ? [`Ended ${andList(ended)}`] : []),
@@ -594,7 +603,8 @@ export function Component() {
     const notice: Notice =
       rest === 'short'
         ? {
-            title: 'Short rest',
+            // The hit points the rest healed lead, the clearest thing it did.
+            title: healed === undefined ? 'Short rest' : `Short rest: +${String(healed.total)} HP`,
             detail: said.length > 0 ? said.join(' · ') : 'Nothing to restore',
             tone: said.length > 0 ? 'good' : 'info',
           }

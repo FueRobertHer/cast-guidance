@@ -7,6 +7,7 @@ import {
   ownRestExtras,
   type PickedExtra,
   restExtras,
+  restHealWords,
   rollHitDie,
   rollRestExtras,
 } from './hitDieHeal';
@@ -188,5 +189,38 @@ describe('the extras a short rest heals', () => {
       ["Another bard's Song of Rest", 4, 'heal'],
       ['Vigor of the Hill Giant', 5, 'heal'],
     ]);
+  });
+});
+
+describe('restHealWords', () => {
+  it('leads with the total, then where the hit points stand and what made it up', () => {
+    expect(
+      restHealWords(
+        [
+          { label: 'Hit Dice', gained: 9, rolled: 9 },
+          { label: 'Song of Rest (d8)', gained: 4, rolled: 4 },
+        ],
+        { now: 27, max: 31 },
+      ),
+    ).toEqual({ total: 13, line: 'Now 27 of 31 (Hit Dice 9 + Song of Rest 4)' });
+  });
+
+  it('says what the maximum held back, so the rolls still add up', () => {
+    expect(
+      restHealWords(
+        [
+          { label: 'Hit Die', gained: 5, rolled: 7 },
+          { label: "A bard's Song of Rest", gained: 0, rolled: 12 },
+        ],
+        { now: 27, max: 27 },
+      ),
+    ).toEqual({
+      total: 5,
+      line: "Now 27 of 27 (Hit Die 7 + A bard's Song of Rest 12, 14 past full)",
+    });
+  });
+
+  it('says nothing when nothing healed', () => {
+    expect(restHealWords([], { now: 10, max: 27 })).toBeUndefined();
   });
 });
