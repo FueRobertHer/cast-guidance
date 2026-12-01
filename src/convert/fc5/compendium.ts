@@ -215,7 +215,7 @@ export function sourceFor(fileName: string): HomebrewSource {
   // A badge shows the abbreviation, so it is short like a book's: the file's initials.
   return {
     json,
-    abbreviation: camel === '' ? 'FC' : initials(base),
+    abbreviation: initials(base),
     full: `${base} (Fight Club 5e)`,
   };
 }

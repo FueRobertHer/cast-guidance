@@ -27,7 +27,7 @@ import {
   type SourcePolicy,
   useSourcePolicy,
 } from '@/data5e/sourceFilter';
-import { sourceName } from '@/data5e/sourceNames';
+import { sourceAbbreviation, sourceName } from '@/data5e/sourceNames';
 import { classListCheck, type SpellClassLookup } from '@/data5e/spellLookup';
 import { compareMergeOrder } from '@/db/homebrewOrder';
 import { homebrewRepo } from '@/db/homebrewRepo';
@@ -241,7 +241,7 @@ function BookBadge({ source, quiet = false }: { source: string; quiet?: boolean 
   const className = `${badgeClass()} max-w-24 uppercase`;
   const code = (
     <span aria-hidden="true" className="min-w-0 truncate">
-      {source}
+      {sourceAbbreviation(source)}
     </span>
   );
   if (quiet) return <span className={className}>{code}</span>;
@@ -1387,13 +1387,13 @@ function PrintingSwitch({
               className="uppercase"
               pressed={uid === currentUid}
               // The code is what shows; the title is what it means.
-              aria-label={`${source}, ${sourceBadgeLabel(source)}`}
+              aria-label={`${sourceAbbreviation(source)}, ${sourceBadgeLabel(source)}`}
               title={sourceBadgeLabel(source)}
               onClick={() =>
                 navigate(`/library/${type}/${encodeURIComponent(uid)}`, { replace: true })
               }
             >
-              {source}
+              {sourceAbbreviation(source)}
             </Chip>
           );
         })}

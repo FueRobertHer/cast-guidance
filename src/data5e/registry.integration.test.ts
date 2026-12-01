@@ -15,6 +15,7 @@ import {
   registrySignature,
   subscribeRegistryRefreshing,
 } from './registry';
+import { setHomebrewSourceNames, sourceAbbreviation } from './sourceNames';
 
 function brewJson(spellName: string) {
   return {
@@ -70,6 +71,26 @@ describe('registry rebuild on editable-homebrew edit', () => {
     expect(await getRegistry()).toBe(first);
     expect(reads).not.toHaveBeenCalled();
     reads.mockRestore();
+  });
+});
+
+describe("a homebrew book's short name", () => {
+  it('reaches the badges when the registry is built', async () => {
+    await homebrewRepo.importJson(
+      {
+        _meta: {
+          sources: [
+            { json: 'FCValdasSpire', abbreviation: 'VSoS', full: "Valda's Spire of Secrets" },
+          ],
+        },
+        spell: [{ name: 'Glowfly', source: 'FCValdasSpire', level: 0 }],
+      },
+      'valda.json',
+    );
+    invalidateRegistry();
+    await getRegistry();
+    expect(sourceAbbreviation('FCValdasSpire')).toBe('VSoS');
+    setHomebrewSourceNames(new Map());
   });
 });
 

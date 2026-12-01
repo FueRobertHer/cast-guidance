@@ -7,7 +7,7 @@ import {
   hiddenSourcesLabel,
   policyAllows,
 } from '@/data5e/sourceFilter';
-import { sourceName } from '@/data5e/sourceNames';
+import { sourceAbbreviation, sourceName } from '@/data5e/sourceNames';
 import type { CharacterDoc } from '@/engine/types';
 import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';
 import { Button, buttonClass } from '@/ui/Button';
@@ -224,11 +224,11 @@ function PrintingSwitch({
               className="uppercase"
               pressed={uidOf(p) === shownUid}
               // The code is what shows; the title is what it means.
-              aria-label={`${source}, ${sourceBadgeLabel(source)}`}
+              aria-label={`${sourceAbbreviation(source)}, ${sourceBadgeLabel(source)}`}
               title={sourceBadgeLabel(source)}
               onClick={() => onShow(p)}
             >
-              {source}
+              {sourceAbbreviation(source)}
             </Chip>
           );
         })}

@@ -87,4 +87,19 @@ describe('SourceBadge', () => {
     expect(container.querySelector('.sr-only')?.textContent).toBe('LATE (2024 rules)');
     expect(container.querySelector('[aria-hidden="true"]')?.textContent).toBe('LATE');
   });
+
+  it("shows a homebrew book's short name, its title still on hover and for a screen reader", () => {
+    setHomebrewSourceNames(
+      new Map([['FCValdasSpireOfSecrets', "Valda's Spire of Secrets"]]),
+      new Set(['FCValdasSpireOfSecrets']),
+      new Map([['FCValdasSpireOfSecrets', 'VSoS']]),
+    );
+    const { container } = render(<SourceBadge source="FCValdasSpireOfSecrets" />);
+    expect(screen.getByTitle("Valda's Spire of Secrets")).toBeTruthy();
+    expect(container.querySelector('.sr-only')?.textContent).toBe("Valda's Spire of Secrets");
+    expect(container.querySelector('[aria-hidden="true"]')?.textContent).toBe('VSoS');
+    cleanup();
+    const quiet = render(<SourceBadge source="FCValdasSpireOfSecrets" titleShownNearby />);
+    expect(quiet.container.textContent).toBe('VSoS');
+  });
 });

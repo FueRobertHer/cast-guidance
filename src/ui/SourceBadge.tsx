@@ -1,5 +1,5 @@
 import { isBook2024 } from '@/data5e/rulesVersion';
-import { hasHomebrewTitle, sourceName } from '@/data5e/sourceNames';
+import { hasHomebrewTitle, sourceAbbreviation, sourceName } from '@/data5e/sourceNames';
 import { badgeClass } from './Badge';
 
 /** Titles like "Player's Handbook (2024)" already carry the year. */
@@ -47,13 +47,13 @@ export function SourceBadge({
   if (titleShownNearby) {
     return (
       <span aria-hidden="true" className={className}>
-        {source}
+        {sourceAbbreviation(source)}
       </span>
     );
   }
   return (
     <span title={label} className={className}>
-      <span aria-hidden="true">{source}</span>
+      <span aria-hidden="true">{sourceAbbreviation(source)}</span>
       <span className="sr-only">{label}</span>
     </span>
   );

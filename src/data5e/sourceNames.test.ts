@@ -6,6 +6,7 @@ import {
   SOURCE_GROUP_LABELS,
   SOURCE_GROUPS,
   setHomebrewSourceNames,
+  sourceAbbreviation,
   sourceGroup,
   sourceName,
 } from './sourceNames';
@@ -116,5 +117,53 @@ describe('the table itself', () => {
   it('has no source whose title is just the code again', () => {
     const lazy = knownSources().filter((s) => sourceName(s) === s);
     expect(lazy).toEqual([]);
+  });
+});
+
+describe('sourceAbbreviation', () => {
+  afterEach(() => {
+    setHomebrewSourceNames(new Map());
+  });
+  const learn = (short: Record<string, string>, codes: string[] = []) =>
+    setHomebrewSourceNames(
+      new Map(),
+      new Set([...codes, ...Object.keys(short)]),
+      new Map(Object.entries(short)),
+    );
+
+  it("shows a homebrew book's short name, and the code of anything else", () => {
+    learn({ FCValdasSpireOfSecrets: 'VSoS' });
+    expect(sourceAbbreviation('FCValdasSpireOfSecrets')).toBe('VSoS');
+    expect(sourceAbbreviation('PHB')).toBe('PHB');
+    expect(sourceAbbreviation('FCUnknown')).toBe('FCUnknown');
+  });
+
+  it("never one that is a published book's code, in any case", () => {
+    learn({ FCMatthewMercer: 'MM', FCLostMine: 'lmop' });
+    expect(sourceAbbreviation('FCMatthewMercer')).toBe('FCMatthewMercer');
+    expect(sourceAbbreviation('FCLostMine')).toBe('FCLostMine');
+  });
+
+  it("never for a published book's own code", () => {
+    learn({ PHB: 'Hb' });
+    expect(sourceAbbreviation('PHB')).toBe('PHB');
+  });
+
+  it('never one two codes share, in any case, so neither badge names the other book', () => {
+    learn({ FCCompleteWarmage: 'CW', FCCompleteWitch: 'cw', FCValda: 'VSoS' });
+    expect(sourceAbbreviation('FCCompleteWarmage')).toBe('FCCompleteWarmage');
+    expect(sourceAbbreviation('FCCompleteWitch')).toBe('FCCompleteWitch');
+    expect(sourceAbbreviation('FCValda')).toBe('VSoS');
+  });
+
+  it("never one that is another homebrew book's code on this device", () => {
+    learn({ FCEmberCodex: 'EC' }, ['ec']);
+    expect(sourceAbbreviation('FCEmberCodex')).toBe('FCEmberCodex');
+  });
+
+  it('forgets them with the files', () => {
+    learn({ FCValda: 'VSoS' });
+    setHomebrewSourceNames(new Map());
+    expect(sourceAbbreviation('FCValda')).toBe('FCValda');
   });
 });

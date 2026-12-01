@@ -271,9 +271,48 @@ let homebrewNames: ReadonlyMap<string, string> = new Map();
 export function setHomebrewSourceNames(
   names: ReadonlyMap<string, string>,
   codes: ReadonlySet<string> = new Set(names.keys()),
+  abbreviations: ReadonlyMap<string, string> = new Map(),
 ): void {
   homebrewNames = names;
   homebrewCodes = codes;
+  homebrewShort = shownAbbreviations(abbreviations, codes);
+}
+
+/**
+ * The short names a badge may show for homebrew codes ({@link sourceAbbreviation}
+ * never asks for a published book's own): never a published book's code (a
+ * brew's `MM` would read as the Monster Manual), and never one two codes share
+ * or one that is another code on this device, since the badge would then name
+ * two books. In any case, as the badge is set in capitals.
+ */
+function shownAbbreviations(
+  abbreviations: ReadonlyMap<string, string>,
+  codes: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  const taken = new Map<string, number>();
+  const count = (key: string) => taken.set(key, (taken.get(key) ?? 0) + 1);
+  for (const short of abbreviations.values()) count(short.toLowerCase());
+  const homebrewCode = new Set([...codes, ...abbreviations.keys()].map((c) => c.toLowerCase()));
+  const out = new Map<string, string>();
+  for (const [code, short] of abbreviations) {
+    const key = short.toLowerCase();
+    if (CANONICAL.has(key)) continue;
+    if ((taken.get(key) ?? 0) > 1 || homebrewCode.has(key)) continue;
+    out.set(code, short);
+  }
+  return out;
+}
+
+/** Homebrew code to the short name its badge shows, see {@link shownAbbreviations}. */
+let homebrewShort: ReadonlyMap<string, string> = new Map();
+
+/**
+ * What a book's badge shows: a published book's code, or a homebrew book's
+ * short name from its file (`VSoS` for a converted file's
+ * `FCValdasSpireOfSecrets`), or the code itself when it has none to show.
+ */
+export function sourceAbbreviation(source: string): string {
+  return entryFor(source) === undefined ? (homebrewShort.get(source) ?? source) : source;
 }
 
 /** Every book code a homebrew file on this device declares, titled or not. */

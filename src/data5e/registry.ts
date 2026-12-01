@@ -113,6 +113,37 @@ export function homebrewSourceCodes(brews: ReadonlyArray<{ json: unknown }>): Se
 }
 
 /**
+ * Source code to the short name its file gives it (`_meta.sources[].abbreviation`:
+ * a converted book's `VSoS`), every one a file declares that is not the code
+ * again. Where files give one code different ones, the first in sort order, so
+ * the badge does not depend on which file was read first. Whether a badge may
+ * show it is {@link setHomebrewSourceNames}'s call.
+ */
+export function homebrewSourceAbbreviations(
+  brews: ReadonlyArray<{ json: unknown }>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const brew of brews) {
+    if (typeof brew.json !== 'object' || brew.json === null) continue;
+    const meta = (brew.json as { _meta?: unknown })._meta;
+    if (typeof meta !== 'object' || meta === null) continue;
+    const sources = (meta as { sources?: unknown }).sources;
+    if (!Array.isArray(sources)) continue;
+    for (const entry of sources) {
+      if (typeof entry !== 'object' || entry === null) continue;
+      const { json: code, abbreviation } = entry as Record<string, unknown>;
+      if (typeof code !== 'string' || code === '') continue;
+      if (typeof abbreviation !== 'string') continue;
+      const short = abbreviation.trim();
+      if (short === '' || short.toLowerCase() === code.toLowerCase()) continue;
+      const had = out.get(code);
+      if (had === undefined || short < had) out.set(code, short);
+    }
+  }
+  return out;
+}
+
+/**
  * Source code to title for every enabled homebrew file, read from the
  * `_meta.sources` block a 5etools brew carries. Tolerant on purpose: an entry
  * with no title, or a `_meta` that got mangled somewhere, simply contributes
@@ -261,6 +292,7 @@ async function rebuild({
   setHomebrewSourceNames(
     homebrewSourceNames([...off, ...brews]),
     homebrewSourceCodes([...off, ...brews]),
+    homebrewSourceAbbreviations([...off, ...brews]),
   );
   let reg: EntityRegistry;
   try {

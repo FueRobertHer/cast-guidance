@@ -14,6 +14,7 @@ import {
   SOURCE_GROUP_LABELS,
   SOURCE_GROUPS,
   type SourceGroup,
+  sourceAbbreviation,
   sourceGroup,
   sourceName,
 } from '@/data5e/sourceNames';
@@ -279,7 +280,10 @@ function SourceChecklist({
           <span className="shrink-0 text-xs text-ink-muted">Switched {by} under Content</span>
         )}
         {!r.onDevice && <span className="shrink-0 text-xs text-ink-muted">Not on this device</span>}
-        <span className="shrink-0 text-ink-muted text-overline uppercase">{r.source}</span>
+        {/* A homebrew code with no short name to show can run long: cut, as its title is beside it. */}
+        <span className="max-w-24 shrink-0 truncate text-ink-muted text-overline uppercase">
+          {sourceAbbreviation(r.source)}
+        </span>
       </label>
     );
   };

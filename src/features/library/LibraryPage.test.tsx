@@ -6,6 +6,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setHomebrewSourceNames } from '@/data5e/sourceNames';
 import { namelessControls } from '../../../tests-fixtures/a11y';
 
 type TestPolicy = { mode: 'all'; except: string[] } | { mode: 'only'; sources: string[] };
@@ -1439,6 +1440,33 @@ describe('a title printed in more than one book', () => {
     renderAt('/library');
     // Fireball in two books, and Toll the Dead.
     expect(screen.getByRole('link', { name: /Spells/ }).textContent).toBe('Spells2');
+  });
+
+  describe('in a homebrew book', () => {
+    beforeEach(() => {
+      setHomebrewSourceNames(
+        new Map([['FCValdasSpire', "Valda's Spire of Secrets"]]),
+        new Set(['FCValdasSpire']),
+        new Map([['FCValdasSpire', 'VSoS']]),
+      );
+      reg.current = {
+        ...reg.current,
+        registry: compendium({
+          spell: [fireball2014, { name: 'Fireball', source: 'FCValdasSpire', entries: [] }],
+        }),
+      };
+    });
+    afterEach(() => setHomebrewSourceNames(new Map()));
+
+    it("is named by the book's short name, in its row and on its page", () => {
+      renderAt('/library/spell');
+      expect(onlyRow().textContent).toContain('VSoS');
+      expect(onlyRow().textContent).not.toContain('FCValdasSpire');
+      cleanup();
+
+      renderAt('/library/spell/fireball%7Cfcvaldasspire');
+      expect(printing(/^VSoS, Valda's Spire of Secrets$/).textContent).toBe('VSoS');
+    });
   });
 
   describe('on its page', () => {
