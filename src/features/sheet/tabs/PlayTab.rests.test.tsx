@@ -161,9 +161,9 @@ describe('the short rest sheet', () => {
     const healed = rolls.reduce((sum, r) => sum + r.total, 0);
     expect(hitDiceLeft('d6')).toBe(3);
     expect(hp().current).toBe(12 + healed);
-    // The total leads, then where the hit points stand and what made it up.
+    // The total leads, then what the hit points were and are now.
     expect(notice()).toBe(
-      `Short rest: +${String(healed)} HP: Now ${String(12 + healed)} of 27 (Hit Dice ${String(healed)})`,
+      `Short rest: +${String(healed)} HP: From 12 to ${String(12 + healed)} of 27`,
     );
     const saved = await sheet.saved();
     expect(saved.play.hitDiceSpent).toEqual({ d6: 2 });
@@ -197,7 +197,7 @@ describe('the short rest sheet', () => {
     expect(hp().current).toBe(12 + (die ?? 0) + (song ?? 0));
     const total = (die ?? 0) + (song ?? 0);
     expect(notice()).toBe(
-      `Short rest: +${String(total)} HP: Now ${String(12 + total)} of 27 (Hit Die ${String(die)} + A bard's Song of Rest ${String(song)})`,
+      `Short rest: +${String(total)} HP: From 12 to ${String(12 + total)} of 27`,
     );
     expect((await sheet.saved()).play.currentHp).toBe(12 + (die ?? 0) + (song ?? 0));
   });
@@ -218,9 +218,7 @@ describe('the short rest sheet', () => {
     const song = rolls[0]?.total ?? 0;
     expect(hp().current).toBe(12 + song);
     expect(hitDiceLeft('d6')).toBe(5);
-    expect(notice()).toBe(
-      `Short rest: +${String(song)} HP: Now ${String(12 + song)} of 27 (A bard's Song of Rest ${String(song)})`,
-    );
+    expect(notice()).toBe(`Short rest: +${String(song)} HP: From 12 to ${String(12 + song)} of 27`);
   });
 
   it('heals no higher than the maximum 2014 Exhaustion halves', async () => {
@@ -239,8 +237,26 @@ describe('the short rest sheet', () => {
     expect(hp().current).toBe(halved);
     expect(notice()).toMatch(
       new RegExp(
-        `^Short rest: \\+${String(halved - 5)} HP: Now ${String(halved)} of ${String(halved)} \\(Hit Dice \\d+, \\d+ past full\\)$`,
+        `^Short rest: \\+${String(halved - 5)} HP: From 5 to ${String(halved)} of ${String(halved)}, \\d+ rolled past full$`,
       ),
+    );
+  });
+
+  it('never lowers hit points above the maximum, and says none were healed', async () => {
+    const doc = sorcerer();
+    doc.play.conditions = [{ id: 'Exhaustion', level: 4 }];
+    doc.play.currentHp = 20;
+    doc.play.hpInitialized = true;
+    await renderSheet(doc);
+    const halved = hp().max;
+    expect(halved).toBeLessThan(20);
+    press('Short rest');
+    await screen.findByRole('dialog', { name: 'Short rest' });
+    inSheet('One more d6 to spend, 5 left');
+    await (await dialog('Short rest')).press('Take the short rest');
+    expect(hp().current).toBe(20);
+    expect(notice()).toMatch(
+      new RegExp(`^Short rest: Still 20 of ${String(halved)}, \\d+ rolled past full$`),
     );
   });
 
@@ -265,9 +281,7 @@ describe('the short rest sheet', () => {
     // The die's 7 brings 22 back to the 27 maximum, so the song's 12 heals nothing.
     expect(hp().current).toBe(27);
     // +5 of the 19 rolled: 14 more than the maximum held.
-    expect(notice()).toBe(
-      "Short rest: +5 HP: Now 27 of 27 (Hit Die 7 + A bard's Song of Rest 12, 14 past full)",
-    );
+    expect(notice()).toBe('Short rest: +5 HP: From 22 to 27 of 27, 14 rolled past full');
   });
 
   it('says when no hit dice are left, and what the rest gives back', async () => {

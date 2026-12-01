@@ -1018,10 +1018,10 @@ The short rest sheet spends Hit Point Dice as the rules do, at the rest's
 end: a stepper a die size picks how many, and none is rolled until the rest
 is taken. Then each is spent and rolled under the `hitDieRoll` rules, and
 each `restHeal` extra checked heals, each capped at the hit point maximum,
-and the notice leads with the hit points healed in all, then where they
-stand and what each source rolled ("Short rest: +13 HP", "Now 27 of 31 (Hit
-Dice 9 + Song of Rest 4)"), with what the maximum held back ("14 past
-full"). By the rules an extra needs a Hit Die spent in the rest; one
+and the notice leads with the hit points healed in all, then what they were
+and are now ("Short rest: +13 HP", "From 14 to 27 of 31"), with what the
+maximum held back ("14 rolled past full"); each source's roll is in the
+roll history. A heal never lowers hit points already above the maximum. By the rules an extra needs a Hit Die spent in the rest; one
 checked with none picked heals anyway, the player's tick being their table's
 call, and the sheet says the rule beside it. A die spent on the HP card is
 not the rest's.

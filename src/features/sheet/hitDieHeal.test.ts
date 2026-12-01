@@ -193,34 +193,35 @@ describe('the extras a short rest heals', () => {
 });
 
 describe('restHealWords', () => {
-  it('leads with the total, then where the hit points stand and what made it up', () => {
+  it('says the total, and what the hit points were and are now', () => {
     expect(
       restHealWords(
         [
-          { label: 'Hit Dice', gained: 9, rolled: 9 },
-          { label: 'Song of Rest (d8)', gained: 4, rolled: 4 },
+          { gained: 9, rolled: 9 },
+          { gained: 4, rolled: 4 },
         ],
-        { now: 27, max: 31 },
+        { was: 14, now: 27, max: 31 },
       ),
-    ).toEqual({ total: 13, line: 'Now 27 of 31 (Hit Dice 9 + Song of Rest 4)' });
+    ).toEqual({ total: 13, line: 'From 14 to 27 of 31' });
   });
 
   it('says what the maximum held back, so the rolls still add up', () => {
     expect(
       restHealWords(
         [
-          { label: 'Hit Die', gained: 5, rolled: 7 },
-          { label: "A bard's Song of Rest", gained: 0, rolled: 12 },
+          { gained: 5, rolled: 7 },
+          { gained: 0, rolled: 12 },
         ],
-        { now: 27, max: 27 },
+        { was: 22, now: 27, max: 27 },
       ),
-    ).toEqual({
-      total: 5,
-      line: "Now 27 of 27 (Hit Die 7 + A bard's Song of Rest 12, 14 past full)",
-    });
+    ).toEqual({ total: 5, line: 'From 22 to 27 of 27, 14 rolled past full' });
   });
 
-  it('says nothing when nothing healed', () => {
-    expect(restHealWords([], { now: 10, max: 27 })).toBeUndefined();
+  it('says the hit points stayed when nothing healed, never a total below 0', () => {
+    expect(restHealWords([{ gained: -7, rolled: 4 }], { was: 20, now: 20, max: 13 })).toEqual({
+      total: 0,
+      line: 'Still 20 of 13, 4 rolled past full',
+    });
+    expect(restHealWords([], { was: 10, now: 10, max: 27 })).toBeUndefined();
   });
 });

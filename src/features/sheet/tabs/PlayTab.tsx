@@ -322,7 +322,8 @@ export function hpSpeech(play: Pick<PlayState, 'currentHp' | 'tempHp'>, max: num
 }
 
 /**
- * Damage eats temp HP first; healing caps at max. Dropping to 0 knocks the
+ * Damage eats temp HP first; healing caps at max, and never lowers hit points
+ * already above it (2014 Exhaustion halving the maximum). Dropping to 0 knocks the
  * character out, which the caller settles (`knockedOut`: concentration, Rage)
  * once it knows the drop sticks (Relentless Endurance).
  */
@@ -339,7 +340,7 @@ function applyHp(play: PlayState, delta: number, maxHp: number): void {
     dmg -= fromTemp;
     play.currentHp = Math.max(0, play.currentHp - dmg);
   } else {
-    play.currentHp = Math.min(maxHp, play.currentHp + delta);
+    play.currentHp = Math.max(play.currentHp, Math.min(maxHp, play.currentHp + delta));
     if (play.currentHp > 0) play.deathSaves = { success: 0, fail: 0 };
   }
 }
@@ -554,7 +555,8 @@ export function Component() {
             { immune: sheet.conditionImmunities },
           ).value;
           const parts: HealPart[] = [];
-          const heal = (rolls: readonly RollResult[], label: string) => {
+          const before = d.play.currentHp;
+          const heal = (rolls: readonly RollResult[]) => {
             if (rolls.length === 0) return;
             const was = d.play.currentHp;
             let rolled = 0;
@@ -563,7 +565,7 @@ export function Component() {
               rolled += Math.max(0, r.total);
               applyHp(d.play, Math.max(0, r.total), max);
             }
-            parts.push({ label, gained: d.play.currentHp - was, rolled });
+            parts.push({ gained: d.play.currentHp - was, rolled });
           };
           const dice = Object.entries(picks.hitDice).flatMap(([die, n]) =>
             Array.from({ length: n }, () =>
@@ -572,7 +574,7 @@ export function Component() {
               }),
             ).filter((r) => r !== undefined),
           );
-          heal(dice, dice.length === 1 ? 'Hit Die' : 'Hit Dice');
+          heal(dice);
           // A die picked that was gone by now (spent in another tab) is said, not lost unseen.
           const picked = Object.values(picks.hitDice).reduce((sum, n) => sum + n, 0);
           if (dice.length < picked) {
@@ -583,8 +585,8 @@ export function Component() {
           }
           // Each one checked heals: by the rules only with a die spent, which
           // the sheet says, but the tick is the player's table's call.
-          for (const r of rollRestExtras(picks.extras)) heal([r], r.label ?? r.expr);
-          healed = restHealWords(parts, { now: d.play.currentHp, max });
+          for (const r of rollRestExtras(picks.extras)) heal([r]);
+          healed = restHealWords(parts, { was: before, now: d.play.currentHp, max });
         }
         // A table that heals less on a long rest can leave it short of full.
         full = d.play.currentHp >= hpNow.maxHp + done.change.maxHpChange;
@@ -603,8 +605,12 @@ export function Component() {
     const notice: Notice =
       rest === 'short'
         ? {
-            // The hit points the rest healed lead, the clearest thing it did.
-            title: healed === undefined ? 'Short rest' : `Short rest: +${String(healed.total)} HP`,
+            // The hit points the rest healed lead, the clearest thing it did;
+            // a rest that healed none says so in its line, as the long rest does.
+            title:
+              healed === undefined || healed.total <= 0
+                ? 'Short rest'
+                : `Short rest: ${signed(healed.total)} HP`,
             detail: said.length > 0 ? said.join(' · ') : 'Nothing to restore',
             tone: said.length > 0 ? 'good' : 'info',
           }

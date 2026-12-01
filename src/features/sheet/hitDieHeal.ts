@@ -276,35 +276,29 @@ export function rollRestExtras(
 
 /** What one source healed as a short rest ended: the hit points it brought, and what it rolled. */
 export interface HealPart {
-  /** "Hit Dice", "Song of Rest (d8)". */
-  label: string;
   gained: number;
   rolled: number;
 }
 
 /**
  * What a short rest healed, for its notice: the total the hit points rose by,
- * which the title leads with ("+13 HP"), and a line saying where they stand
- * and what each source rolled, adding up to the total, with what the maximum
- * held back ("Now 27 of 31 (Hit Dice 9 + Song of Rest 4)", "Now 31 of 31
- * (Hit Dice 7 + Song of Rest 12, 14 past full)"). Undefined when nothing
- * healed.
+ * which the title leads with ("+13 HP"), and a line saying what they were and
+ * are now, as a snackbar's small line says what came before ("From 14 to 27
+ * of 31"), with what the maximum held back ("14 rolled past full"). Each
+ * source's roll is in the roll history, one tap away, as the style guide puts
+ * a breakdown. Undefined when nothing healed or rolled.
  */
 export function restHealWords(
   parts: readonly HealPart[],
-  hp: { now: number; max: number },
+  hp: { was: number; now: number; max: number },
 ): { total: number; line: string } | undefined {
   if (parts.length === 0) return undefined;
-  const total = parts.reduce((sum, p) => sum + p.gained, 0);
+  const total = parts.reduce((sum, p) => sum + Math.max(0, p.gained), 0);
   const rolled = parts.reduce((sum, p) => sum + p.rolled, 0);
-  // A feature named for its die ("Song of Rest (d8)") drops it here, where a
-  // number follows: the roll log keeps it.
-  const each = parts
-    .map((p) => `${p.label.replace(/ \(d\d+\)$/, '')} ${String(p.rolled)}`)
-    .join(' + ');
-  const past = rolled - total;
-  return {
-    total,
-    line: `Now ${String(hp.now)} of ${String(hp.max)} (${each}${past > 0 ? `, ${String(past)} past full` : ''})`,
-  };
+  const past = Math.max(0, rolled - total);
+  const where =
+    total > 0
+      ? `From ${String(hp.was)} to ${String(hp.now)} of ${String(hp.max)}`
+      : `Still ${String(hp.now)} of ${String(hp.max)}`;
+  return { total, line: `${where}${past > 0 ? `, ${String(past)} rolled past full` : ''}` };
 }
