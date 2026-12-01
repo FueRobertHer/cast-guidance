@@ -21,10 +21,7 @@ vi.mock('@/data5e/hooks', () => ({
 // The only live query left unmocked is the homebrew source list.
 vi.mock('dexie-react-hooks', () => ({ useLiveQuery: () => new Set(world.brews) }));
 const device = vi.hoisted(() => ({ current: { mode: 'all', except: [] } as SourcePolicy }));
-vi.mock('@/data5e/sourceFilter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/data5e/sourceFilter')>()),
-  useSourcePolicy: () => device.current,
-}));
+vi.mock('@/stores/sourcePolicy', () => ({ useSourcePolicy: () => device.current }));
 
 afterEach(cleanup);
 beforeEach(() => {

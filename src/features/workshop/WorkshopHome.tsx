@@ -27,7 +27,7 @@ import { useRegistry, useRegistryState, useSearchState } from '@/data5e/hooks';
 import { getActiveTag } from '@/data5e/loader';
 import { invalidateRegistry } from '@/data5e/registry';
 import { type SearchResult, searchAll } from '@/data5e/search/client';
-import { policyForSearch, useSourcePolicy } from '@/data5e/sourceFilter';
+import { policyForSearch } from '@/data5e/sourceFilter';
 import { sourceName } from '@/data5e/sourceNames';
 import {
   type HomebrewFileMeta,
@@ -42,6 +42,7 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { useUndoOffer } from '@/lib/useUndoOffer';
 import { announce, cancelAnnouncement } from '@/stores/announcer';
 import { notifyFailure } from '@/stores/notices';
+import { useSourcePolicy } from '@/stores/sourcePolicy';
 import { useAppTableRules } from '@/stores/tableRules';
 import { Badge } from '@/ui/Badge';
 import { Button, buttonClass } from '@/ui/Button';

@@ -40,8 +40,6 @@ const UI_LAYERS = ['features', 'ui', 'app'];
  * cycles work to remove: `file -> specifier`.
  */
 const KNOWN = new Set([
-  // A live query hook outside the React boundary.
-  'data5e/sourceFilter.ts -> dexie-react-hooks',
   // The audit reads two sheet helpers that belong below the UI.
   'data5e/audit/analyze.ts -> ../../features/sheet/spellRolls',
   'data5e/audit/capabilityScope.ts -> ../../features/sheet/combatCapabilities',

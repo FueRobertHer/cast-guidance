@@ -7,7 +7,6 @@ import {
   isPolicyNarrowed,
   SOURCE_PRESETS,
   type SourcePolicy,
-  useSourcePolicy,
 } from '@/data5e/sourceFilter';
 import {
   characterSourceSwitches,
@@ -22,6 +21,7 @@ import { homebrewRepo } from '@/db/homebrewRepo';
 import type { CharacterDoc, DerivedSheet } from '@/engine/types';
 import type { DocUpdater } from '@/stores/characterSession';
 import { useDataStatus } from '@/stores/dataStatus';
+import { useSourcePolicy } from '@/stores/sourcePolicy';
 import { buttonClass } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { outOfPolicyPicks } from './sourceCues';
