@@ -5,8 +5,8 @@
  * the source, so Back from an entry returns to the list as it was left.
  */
 import type { Entity } from '@/data5e/copyMod';
+import { itemDamage, itemTypeName, SCHOOLS, spellLevel } from '@/data5e/fmt';
 import type { EntityType } from '@/data5e/normalize';
-import { itemDamage, itemTypeName, SCHOOLS, spellLevel } from './fmt';
 
 /** A dropdown's URL key, its label, and how to read the value an entry has. */
 export interface SelectFilter {
