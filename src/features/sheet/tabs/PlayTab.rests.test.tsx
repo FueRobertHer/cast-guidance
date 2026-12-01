@@ -144,7 +144,7 @@ describe('the short rest sheet', () => {
     expect(box.queryByRole('group', { name: 'Ends, by what each one lasts' })).toBeNull();
 
     inSheet('One more d6 to spend, 5 left');
-    inSheet('One more d6 to spend, 5 left');
+    inSheet('One more d6 to spend, 4 left');
     // Picked, not spent: nothing is rolled, healed or marked yet.
     expect(box.getByText('HP 12 of 27')).toBeTruthy();
     expect(rollLogStore.getState().rolls).toEqual([]);
@@ -206,7 +206,7 @@ describe('the short rest sheet', () => {
     const box = within(restSheet());
     fireEvent.click(box.getByText('Healing from an ally'));
     fireEvent.click(box.getByRole('checkbox', { name: /^A bard's Song of Rest/ }));
-    expect(box.getByText(/^By the rules these heal only when you spend a Hit Die/)).toBeTruthy();
+    expect(box.getByText(/^No Hit Die is picked here: by the rules these heal only/)).toBeTruthy();
 
     await (await dialog('Short rest')).press('Take the short rest');
     const rolls = rollLogStore.getState().rolls;
@@ -215,6 +215,25 @@ describe('the short rest sheet', () => {
     expect(hp().current).toBe(12 + song);
     expect(hitDiceLeft('d6')).toBe(5);
     expect(notice()).toBe(`Short rest: A bard's Song of Rest healed ${String(song)}`);
+  });
+
+  it('heals no higher than the maximum 2014 Exhaustion halves', async () => {
+    const doc = sorcerer();
+    doc.play.conditions = [{ id: 'Exhaustion', level: 4 }];
+    doc.play.currentHp = 5;
+    doc.play.hpInitialized = true;
+    await renderSheet(doc);
+    const halved = hp().max;
+    expect(halved).toBeLessThan(27);
+    press('Short rest');
+    await screen.findByRole('dialog', { name: 'Short rest' });
+    // Five dice of 1d6 + 1 heal 10 at the least, past the halved maximum.
+    for (let left = 5; left > 0; left--) inSheet(`One more d6 to spend, ${String(left)} left`);
+    await (await dialog('Short rest')).press('Take the short rest');
+    expect(hp().current).toBe(halved);
+    expect(notice()).toMatch(
+      new RegExp(`^Short rest: Hit Dice healed ${String(halved - 5)} of \\d+$`),
+    );
   });
 
   it('says what a heal gave when the maximum holds it below the roll', async () => {

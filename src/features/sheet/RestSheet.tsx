@@ -319,7 +319,7 @@ function HitDiceSpend({
                     <Button
                       variant="outline"
                       size="sm"
-                      aria-label={`One more ${die} to spend, ${left} left`}
+                      aria-label={`One more ${die} to spend, ${left - count} left`}
                       disabled={count >= left}
                       onClick={() => onSpend(die, count + 1)}
                     >
@@ -384,7 +384,7 @@ function RestExtras({
       {x.beside !== undefined && (
         <span className="text-caption text-ink-muted">
           By the rules only the better of this and your {x.beside} heals (same-named features don't
-          combine). Tick it if your table allows both.
+          combine): to use only this, untick yours. Ticked with yours, both heal.
         </span>
       )}
     </span>
@@ -431,7 +431,7 @@ function RestExtras({
   const rule = (
     <p className="mt-1 text-caption text-ink-muted" aria-live="polite">
       {anyway
-        ? 'By the rules these heal only when you spend a Hit Die. Checked, they heal anyway.'
+        ? 'No Hit Die is picked here: by the rules these heal only when you spend one in the rest. Checked, they heal anyway.'
         : ''}
     </p>
   );

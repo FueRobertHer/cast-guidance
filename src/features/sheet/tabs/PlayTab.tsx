@@ -536,7 +536,14 @@ export function Component() {
           // The Hit Dice picked, spent and rolled as the rest ends, then what
           // heals once more (Song of Rest). Each is said as
           // what it healed, which the maximum may hold below the roll.
-          const max = hpNow.maxHp + done.change.maxHpChange;
+          // The maximum the HP card heals up to, as the rest leaves it: what
+          // the effects it ended took off, then 2014 Exhaustion's halving.
+          const max = conditionMaxHp(
+            hpNow.maxHp + done.change.maxHpChange,
+            conditionsInForce(d.play.conditions, sheet.conditionImmunities),
+            doc.rulesVersion,
+            { immune: sheet.conditionImmunities },
+          ).value;
           const heal = (rolls: readonly RollResult[], said: string) => {
             if (rolls.length === 0) return;
             const was = d.play.currentHp;
@@ -559,6 +566,14 @@ export function Component() {
             ).filter((r) => r !== undefined),
           );
           heal(dice, dice.length === 1 ? 'Hit Die' : 'Hit Dice');
+          // A die picked that was gone by now (spent in another tab) is said, not lost unseen.
+          const picked = Object.values(picks.hitDice).reduce((sum, n) => sum + n, 0);
+          if (dice.length < picked) {
+            const gone = picked - dice.length;
+            healed.push(
+              `${String(gone)} Hit ${gone === 1 ? 'Die was' : 'Dice were'} already spent`,
+            );
+          }
           // Each one checked heals: by the rules only with a die spent, which
           // the sheet says, but the tick is the player's table's call.
           for (const r of rollRestExtras(picks.extras)) heal([r], r.label ?? r.expr);

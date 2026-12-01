@@ -52,7 +52,10 @@ describe('the short rest sheet', () => {
     expect(sheet.getByText('Pick the dice to spend: they roll as the rest ends.')).toBeTruthy();
 
     const more = sheet.getByRole('button', { name: 'One more d8 to spend, 3 left' });
-    for (let i = 0; i < 4; i++) fireEvent.click(more);
+    fireEvent.click(more);
+    // Its name counts what is left to pick.
+    expect(more.getAttribute('aria-label')).toBe('One more d8 to spend, 2 left');
+    for (let i = 0; i < 3; i++) fireEvent.click(more);
     // Up to what is left, and nothing rolled or spent yet.
     expect((more as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(sheet.getByRole('button', { name: 'One fewer d8 to spend' }));
@@ -284,7 +287,7 @@ describe('what heals as the short rest ends', () => {
 
   it('heals by one checked with no Hit Die picked, and says the rule', () => {
     const { sheet, onRest } = shortSheet(view({ extras: [song] }));
-    const rule = /^By the rules these heal only when you spend a Hit Die/;
+    const rule = /^No Hit Die is picked here: by the rules these heal only/;
     expect(sheet.queryByText(rule)).toBeNull();
     fireEvent.click(sheet.getByRole('checkbox', { name: /^Song of Rest/ }));
     expect(sheet.getByText(rule)).toBeTruthy();
