@@ -269,21 +269,40 @@ describe('what heals as the short rest ends', () => {
   const oneD8 = (sheet: ReturnType<typeof shortSheet>['sheet']) =>
     fireEvent.click(sheet.getByRole('button', { name: 'One more d8 to spend, 3 left' }));
 
-  it('heals nothing more unless a Hit Die is picked to spend', () => {
+  it('checks a bard’s own song while a Hit Die is picked, as the rules give it', () => {
     const { sheet, onRest } = shortSheet(view({ extras: [song] }));
     expect(sheet.getByRole('heading', { name: 'As the rest ends' })).toBeTruthy();
+    const own = () => sheet.getByRole('checkbox', { name: /^Song of Rest/ }) as HTMLInputElement;
+    expect(own().checked).toBe(false);
+    oneD8(sheet);
+    expect(own().checked).toBe(true);
+    fireEvent.click(sheet.getByRole('button', { name: 'One fewer d8 to spend' }));
+    expect(own().checked).toBe(false);
     take(sheet);
     expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), NO_SHORT_PICKS);
   });
 
-  it('heals by one that always holds, and by one with a condition once ticked', () => {
-    const { sheet, onRest } = shortSheet(view({ extras: [song, chef] }));
-    // Song of Rest is no choice: a line, with no tick.
-    expect(sheet.getByText('Song of Rest (d8)')).toBeTruthy();
-    expect(sheet.queryByRole('checkbox', { name: /^Song of Rest/ })).toBeNull();
-    const cooked = sheet.getByRole('checkbox', { name: /^Chef/ }) as HTMLInputElement;
-    expect(cooked.checked).toBe(false);
+  it('heals by one checked with no Hit Die picked, and says the rule', () => {
+    const { sheet, onRest } = shortSheet(view({ extras: [song] }));
+    const rule = /^By the rules these heal only when you spend a Hit Die/;
+    expect(sheet.queryByText(rule)).toBeNull();
+    fireEvent.click(sheet.getByRole('checkbox', { name: /^Song of Rest/ }));
+    expect(sheet.getByText(rule)).toBeTruthy();
+    // The player's tick stands once given, whatever the dice do after.
     oneD8(sheet);
+    fireEvent.click(sheet.getByRole('button', { name: 'One fewer d8 to spend' }));
+    take(sheet);
+    expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), {
+      hitDice: {},
+      extras: [{ source: 'Song of Rest (d8)', dice: '1d8' }],
+    });
+  });
+
+  it('heals by one with a condition only once ticked', () => {
+    const { sheet, onRest } = shortSheet(view({ extras: [song, chef] }));
+    const cooked = sheet.getByRole('checkbox', { name: /^Chef/ }) as HTMLInputElement;
+    oneD8(sheet);
+    expect(cooked.checked).toBe(false);
     fireEvent.click(cooked);
     take(sheet);
     expect(onRest).toHaveBeenCalledWith('short', new Set(), new Map(), {

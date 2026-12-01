@@ -534,7 +534,7 @@ export function Component() {
         }
         if (rest === 'short') {
           // The Hit Dice picked, spent and rolled as the rest ends, then what
-          // heals once more for spending one (Song of Rest). Each is said as
+          // heals once more (Song of Rest). Each is said as
           // what it healed, which the maximum may hold below the roll.
           const max = hpNow.maxHp + done.change.maxHpChange;
           const heal = (rolls: readonly RollResult[], said: string) => {
@@ -559,9 +559,9 @@ export function Component() {
             ).filter((r) => r !== undefined),
           );
           heal(dice, dice.length === 1 ? 'Hit Die' : 'Hit Dice');
-          if (dice.length > 0) {
-            for (const r of rollRestExtras(picks.extras)) heal([r], r.label ?? r.expr);
-          }
+          // Each one checked heals: by the rules only with a die spent, which
+          // the sheet says, but the tick is the player's table's call.
+          for (const r of rollRestExtras(picks.extras)) heal([r], r.label ?? r.expr);
         }
         // A table that heals less on a long rest can leave it short of full.
         full = d.play.currentHp >= hpNow.maxHp + done.change.maxHpChange;

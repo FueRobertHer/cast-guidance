@@ -146,7 +146,10 @@ export interface RestExtra {
   amount?: number;
   /** What must hold, which the player ticks ("You ate the food"); absent, it always holds. */
   when?: string;
-  /** Ticked as the sheet opens. */
+  /**
+   * Ticked as the sheet opens, for one with a condition. One with none (a
+   * bard's own song) follows the Hit Dice picked until the player ticks it.
+   */
   ticked: boolean;
   /** An ally's (a bard's song), whose die the player may pick. */
   ally?: { dice: readonly string[] };

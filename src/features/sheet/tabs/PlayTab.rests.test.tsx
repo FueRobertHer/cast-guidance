@@ -198,6 +198,25 @@ describe('the short rest sheet', () => {
     expect((await sheet.saved()).play.currentHp).toBe(12 + (die ?? 0) + (song ?? 0));
   });
 
+  it('heals by an ally’s song ticked with no Hit Die spent, saying the rule', async () => {
+    await renderSheet(sorcerer());
+    for (let i = 0; i < 3; i++) press('Damage 5 hit points');
+    press('Short rest');
+    await screen.findByRole('dialog', { name: 'Short rest' });
+    const box = within(restSheet());
+    fireEvent.click(box.getByText('Healing from an ally'));
+    fireEvent.click(box.getByRole('checkbox', { name: /^A bard's Song of Rest/ }));
+    expect(box.getByText(/^By the rules these heal only when you spend a Hit Die/)).toBeTruthy();
+
+    await (await dialog('Short rest')).press('Take the short rest');
+    const rolls = rollLogStore.getState().rolls;
+    expect(rolls.map((r) => [r.label, r.expr])).toEqual([["A bard's Song of Rest", '1d6']]);
+    const song = rolls[0]?.total ?? 0;
+    expect(hp().current).toBe(12 + song);
+    expect(hitDiceLeft('d6')).toBe(5);
+    expect(notice()).toBe(`Short rest: A bard's Song of Rest healed ${String(song)}`);
+  });
+
   it('says what a heal gave when the maximum holds it below the roll', async () => {
     // Every die lands on its 12th face or its highest: a d6 on 6, a d12 on 12.
     vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(<T,>(a: T) => {

@@ -41,7 +41,7 @@ export type RecoveryPicks = ReadonlyMap<string, SlotPicks>;
 export interface ShortRestPicks {
   /** Hit Point Dice to spend, by size, each rolled and healed by as the rest ends. */
   hitDice: Readonly<Record<string, number>>;
-  /** The extras that heal once (`PickedExtra`): none unless a die is spent. */
+  /** The extras checked to heal once (`PickedExtra`), whether or not a die is spent. */
   extras: readonly PickedExtra[];
 }
 
@@ -147,28 +147,25 @@ function RestEnds({
   // Hit dice picked to spend, by size: none is rolled until the rest is taken.
   const [spend, setSpend] = useState<ReadonlyMap<string, number>>(new Map());
   const spending = [...spend.values()].reduce((sum, n) => sum + n, 0);
-  // The extras as it opened: one with a condition ticked as it says, an
-  // ally's die as picked. They heal only with a die spent.
+  // The extras as it opened, and the ticks the player gave them. Until then,
+  // one with no condition (a bard's own song) is checked while a Hit Die is
+  // picked, as the rules give it, and one with a condition as it says. A
+  // checked one heals, die or not: the player's tick is their table's call.
   const [extras] = useState(short?.extras ?? []);
-  const [ticks, setTicks] = useState<ReadonlyMap<string, boolean>>(
-    () => new Map(extras.map((x) => [x.id, x.ticked])),
-  );
+  const [ticks, setTicks] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const checked = (x: RestExtra) =>
+    ticks.get(x.id) ?? (x.when === undefined ? spending > 0 : x.ticked);
   const [allyDice, setAllyDice] = useState<ReadonlyMap<string, string>>(new Map());
   const picked = (): ShortRestPicks => ({
     hitDice: Object.fromEntries([...spend].filter(([, n]) => n > 0)),
-    extras:
-      spending === 0
-        ? []
-        : extras
-            .filter((x) => x.when === undefined || ticks.get(x.id) === true)
-            .map((x) => {
-              const rolled = allyDice.get(x.id) ?? x.dice;
-              return {
-                source: x.source,
-                ...(rolled === undefined ? {} : { dice: rolled }),
-                ...(x.amount === undefined ? {} : { amount: x.amount }),
-              };
-            }),
+    extras: extras.filter(checked).map((x) => {
+      const rolled = allyDice.get(x.id) ?? x.dice;
+      return {
+        source: x.source,
+        ...(rolled === undefined ? {} : { dice: rolled }),
+        ...(x.amount === undefined ? {} : { amount: x.amount }),
+      };
+    }),
   });
   const [ends, setEnds] = useState<ReadonlySet<string>>(
     () => new Set(listed.filter((e) => endsAtRest(e, rest, length)).map((e) => e.id)),
@@ -202,7 +199,8 @@ function RestEnds({
         {short !== undefined && extras.length > 0 && (
           <RestExtras
             extras={extras}
-            ticks={ticks}
+            checked={checked}
+            spending={spending}
             onTick={(id, on) => setTicks((was) => new Map(was).set(id, on))}
             allyDice={allyDice}
             onAllyDie={(id, d) => setAllyDice((was) => new Map(was).set(id, d))}
@@ -348,23 +346,28 @@ const heals = (x: Pick<RestExtra, 'dice' | 'amount'>, dice?: string) =>
   dice ?? x.dice ?? `${String(x.amount ?? 0)} hit points`;
 
 /**
- * What heals once more as the short rest ends (Song of Rest, Chef), when a Hit
- * Point Die is spent in it: the character's own first, one that always holds
- * as a line and one with a condition as a tick, then an ally's to tick under
- * "From an ally", a bard's with the die picked. An ally's of a kind the
- * character has says the rule (only the better heals) and still heals when
- * ticked, for a table with two bards that lets both songs heal. A character with none of their
- * own sees one closed line, "Healing from an ally", so a plain rest stays plain.
+ * What heals once more as the short rest ends (Song of Rest, Chef), a tick
+ * each: the character's own first, then an ally's under "From an ally", a
+ * bard's with the die picked. A checked one heals. By the rules each needs a
+ * Hit Die spent, which a bard's own song follows until ticked; one checked
+ * with none picked says the rule and heals anyway. An ally's of a kind the
+ * character has says that only the better heals, and still heals when ticked,
+ * for a table with two bards that lets both songs heal. A character with none
+ * of their own sees one closed line, "Healing from an ally", so a plain rest
+ * stays plain.
  */
 function RestExtras({
   extras,
-  ticks,
+  checked,
+  spending,
   onTick,
   allyDice,
   onAllyDie,
 }: {
   extras: readonly RestExtra[];
-  ticks: ReadonlyMap<string, boolean>;
+  checked: (x: RestExtra) => boolean;
+  /** How many Hit Dice are picked to spend. */
+  spending: number;
   onTick: (id: string, on: boolean) => void;
   allyDice: ReadonlyMap<string, string>;
   onAllyDie: (id: string, dice: string) => void;
@@ -387,21 +390,13 @@ function RestExtras({
     </span>
   );
   const row = (x: RestExtra) => {
-    // One that always holds is no choice: a line, not a tick.
-    if (x.when === undefined) {
-      return (
-        <li key={x.id} className="flex min-h-tap items-center py-2">
-          {words(x)}
-        </li>
-      );
-    }
     const picked = allyDice.get(x.id);
     return (
       <li key={x.id} className="flex min-h-tap items-center gap-3">
         <label className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 hover:bg-surface-raised">
           <input
             type="checkbox"
-            checked={ticks.get(x.id) === true}
+            checked={checked(x)}
             onChange={(event) => onTick(x.id, event.target.checked)}
             className="size-5 shrink-0 accent-ink"
           />
@@ -430,7 +425,16 @@ function RestExtras({
       </li>
     );
   };
-  const lead = <p className="text-ink-muted">Heals once more if you spend a Hit Die.</p>;
+  const lead = <p className="text-ink-muted">Each one checked heals once more.</p>;
+  // A checked one with no Hit Die picked heals anyway, and says the rule.
+  const anyway = spending === 0 && extras.some(checked);
+  const rule = (
+    <p className="mt-1 text-caption text-ink-muted" aria-live="polite">
+      {anyway
+        ? 'By the rules these heal only when you spend a Hit Die. Checked, they heal anyway.'
+        : ''}
+    </p>
+  );
   if (own.length === 0) {
     return (
       <details className="mb-4">
@@ -439,6 +443,7 @@ function RestExtras({
         </summary>
         {lead}
         <ul className="flex flex-col">{allies.map(row)}</ul>
+        {rule}
       </details>
     );
   }
@@ -457,6 +462,7 @@ function RestExtras({
           <ul className="flex flex-col">{allies.map(row)}</ul>
         </details>
       )}
+      {rule}
     </section>
   );
 }
