@@ -257,7 +257,7 @@ const VARIANT_LABEL = /^(?:[A-Z][\w']* ){0,6}Variant:$/;
  * A feat's entries up to an optional rule's label line, a short line of its
  * own ending in `Variant:` (`Empowered Feats Variant:`, The Crooked Moon).
  */
-function beforeVariant(entries: readonly Entry[]): readonly Entry[] {
+export function beforeVariant(entries: readonly Entry[]): readonly Entry[] {
   const cut = entries.findIndex((e) => typeof e === 'string' && VARIANT_LABEL.test(e));
   return cut === -1 ? entries : entries.slice(0, cut);
 }

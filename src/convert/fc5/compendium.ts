@@ -84,7 +84,7 @@ import {
   printingRef,
   type SubclassBinder,
 } from './context';
-import { convertFeat } from './feat';
+import { beforeVariant, convertFeat } from './feat';
 import { convertItem } from './item';
 import { convertRace } from './race';
 import { nameVariants } from './renames';
@@ -691,7 +691,8 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
     fullSpells = new Set(fullEditions.keys());
     // A feat's spells once every spell is known, before its copies per choice merge.
     for (const { result } of allFeats) {
-      const text = plainText(result.entity.entries as Entry[], { rows: true });
+      // Not from an optional rule at its end, the GM's to allow.
+      const text = plainText(beforeVariant(result.entity.entries as Entry[]), { rows: true });
       const spells = readSpellGrants([text], ctx.spells, { prepares: true, firstLevel: '_' });
       if (spells.blocks !== undefined) result.entity.additionalSpells = spells.blocks;
       if (spells.unread) result.reasons.push(spellsKept(spells.blocks !== undefined));
