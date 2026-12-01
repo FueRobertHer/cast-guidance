@@ -6,6 +6,8 @@ import 'fake-indexeddb/auto';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeSourcePolicy } from '@/data5e/sourceFilter';
+import { setHomebrewSourceNames } from '@/data5e/sourceNames';
+import { homebrewRepo } from '@/db/homebrewRepo';
 import {
   classEntry,
   HARNESS_TIMEOUT,
@@ -84,5 +86,32 @@ describe("Add a spell under a character's collection switches", () => {
     doc.sourceSwitches = { on: ['TST'] };
     await renderSheet(doc, { path: 'spells' });
     expect(await searchableCount()).toBeGreaterThan(0);
+  });
+});
+
+describe('Add a spell names a homebrew book by its short name', () => {
+  afterEach(() => setHomebrewSourceNames(new Map()));
+
+  it('shows the abbreviation the file declares, not its code', async () => {
+    await homebrewRepo.importJson(
+      {
+        _meta: {
+          sources: [
+            { json: 'FCValdasSpire', abbreviation: 'VSoS', full: "Valda's Spire of Secrets" },
+          ],
+        },
+        spell: [{ name: 'Glowfly', source: 'FCValdasSpire', level: 0 }],
+      },
+      'valda.json',
+    );
+    await renderSheet(warrior(), { path: 'spells' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a spell' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Add a spell' });
+    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Search every spell' }), {
+      target: { value: 'Glowfly' },
+    });
+    const row = await within(sheet).findByRole('button', { name: /^Glowfly/ });
+    expect(within(row).getByText('VSoS')).toBeTruthy();
+    expect(within(row).queryByText('FCValdasSpire')).toBeNull();
   });
 });
