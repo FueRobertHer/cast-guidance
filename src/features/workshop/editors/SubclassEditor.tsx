@@ -29,6 +29,7 @@ import type { EntityRegistry } from '@/data5e/normalize';
 import { isRecord, own } from '@/engine/castGuidance';
 import { Button } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
+import { Select } from '@/ui/Select';
 import { listClass } from '@/ui/surfaces';
 import {
   belowChanges,
@@ -45,7 +46,7 @@ import { changeCount, copiedFrom, readStored, same, writeEntry } from '../copyWr
 import { amendPatch, EffectCards, guidanceWith } from '../EffectCards';
 import type { EditorProps, EditorSpec, Json, WriteContext, Written } from '../editorTypes';
 import { FeatureRow, type FeatureStatus } from '../FeatureRow';
-import { Field, Section, Select } from '../fields';
+import { Field, Section } from '../fields';
 
 const ClassTable = lazy(() => import('../ClassTable').then((m) => ({ default: m.ClassTable })));
 

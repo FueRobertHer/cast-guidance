@@ -6,8 +6,9 @@
 import { useState } from 'react';
 import { isRecord } from '@/engine/castGuidance';
 import { SPELL_SCHOOLS } from '@/engine/spellQuery';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
-import { Field, Select } from '../fields';
+import { Field } from '../fields';
 import { printingOf, SpellPicker } from '../SpellPicker';
 import { ListBox, optionalHeld } from './attacks';
 import type { Eff, KindSpec, Options, SpellOption } from './kit/types';

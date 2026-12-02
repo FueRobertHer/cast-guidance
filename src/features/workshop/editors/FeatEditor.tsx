@@ -4,18 +4,10 @@
  * what it does on the sheet.
  */
 import { isRecord } from '@/engine/castGuidance';
+import { Select } from '@/ui/Select';
 import { EntryEffects } from '../EffectCards';
 import type { EditorProps, EditorSpec, Json } from '../editorTypes';
-import {
-  ABILITY_WORDS,
-  ChipPicks,
-  Field,
-  Kept,
-  NumberField,
-  Section,
-  Select,
-  TextBlocks,
-} from '../fields';
+import { ABILITY_WORDS, ChipPicks, Field, Kept, NumberField, Section, TextBlocks } from '../fields';
 import {
   ARMOR_WORDS,
   absent,
