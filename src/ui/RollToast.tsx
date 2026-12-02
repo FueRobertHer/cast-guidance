@@ -340,6 +340,19 @@ function keyboardFocus(el: HTMLElement): boolean {
 }
 
 /**
+ * The sheet a critical hit's rule chip opens: the table rule sheet, which
+ * belongs to Settings, so the app hands it in (`app/RollToastMount`, lazily
+ * loaded) rather than the toast reaching into features for it. Without one, the chip is not shown.
+ */
+export type CritRuleSheet = ComponentType<{
+  rule: 'critDamage' | null;
+  onClose: () => void;
+  character: { doc: CharacterDoc; update: DocUpdater } | null;
+  mine: boolean;
+  returnFocus: HTMLElement | null;
+}>;
+
+/**
  * Global roll feedback: whenever anything rolls, a toast slides up for a
  * moment so the result is never missed. It sits just above the tab bar, or
  * where the dice button is on screen (Play and Stats), just above it, so the
@@ -370,19 +383,6 @@ function keyboardFocus(el: HTMLElement): boolean {
  * it lands. Damage tapped while the attack waits lands with it, and the two
  * show together; a hit with nothing joined offers its damage instead.
  */
-/**
- * The sheet a critical hit's rule chip opens: the table rule sheet, which
- * belongs to Settings, so the app hands it in (`AppShell`) rather than the
- * toast reaching into features for it. Without one, the chip is not shown.
- */
-export type CritRuleSheet = ComponentType<{
-  rule: 'critDamage' | null;
-  onClose: () => void;
-  character: { doc: CharacterDoc; update: DocUpdater } | null;
-  mine: boolean;
-  returnFocus: HTMLElement | null;
-}>;
-
 export function RollToast({
   since,
   ruleSheet: RuleSheet,
@@ -396,8 +396,7 @@ export function RollToast({
   /** The sheet a crit's rule chip opens; the chip shows only with one. */
   ruleSheet?: CritRuleSheet | undefined;
 } = {}) {
-  // The critical hit rule's sheet, opened from a crit's chip: loaded only then,
-  // so the entry chunk carries none of it.
+  // The critical hit rule's sheet, opened from a crit's chip (`ruleSheet`).
   const [rule, setRule] = useState<{
     open: boolean;
     mine: boolean;
