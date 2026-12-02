@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, GitFork, Hammer, Pencil, Plus, Search, X } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { classProficiencies } from '@/data5e/classProficiencies';
 import type { Entity } from '@/data5e/copyMod';
 import { EntriesView, InlineText } from '@/data5e/entries/renderEntries';
 import {
@@ -48,7 +49,7 @@ import { fieldClass } from '@/ui/TextField';
 import { VirtualList } from '@/ui/VirtualList';
 import { bookContents, bookIndex } from './books';
 import { BROWSE_TYPES, TYPE_LABELS } from './browseTypes';
-import { type ClassTable, classProficiencies, classTable, proficiencyBonus } from './classInfo';
+import { type ClassTable, classTable, proficiencyBonus } from './classInfo';
 import { findEntity } from './findEntity';
 import { headerFacts, type PropertyNamer } from './fmt';
 import {

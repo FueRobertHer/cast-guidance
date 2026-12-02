@@ -1,85 +1,15 @@
+import { classProficienciesPlain } from '@/data5e/classProficiencies';
 import type { Entity } from '@/data5e/copyMod';
 import { plainEntryText } from '@/data5e/entries/plainText';
 
 /**
  * What a class gives at the start and as it levels, for a player choosing one
- * (review item 5): its proficiencies and its features by level. Exported for
- * any page that describes a class (the creator's info sheet now; the Library
- * may use it too).
+ * (review item 5): its proficiencies (worded as the Library's class page
+ * words them, `data5e/classProficiencies.ts`) and its features by level.
  */
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
-
-const SKILL_WORDS: Readonly<Record<string, string>> = {
-  'animal handling': 'Animal Handling',
-  'sleight of hand': 'Sleight of Hand',
-};
-
-/** "sleight of hand" -> "Sleight of Hand", "arcana" -> "Arcana". */
-const skillName = (s: string) =>
-  SKILL_WORDS[s.toLowerCase()] ?? s.replace(/\b\w/g, (c) => c.toUpperCase());
-
-/** One armor, weapon or tool entry as words: a string, or `{ proficiency }` and the like. */
-function profWords(v: unknown): string | undefined {
-  if (typeof v === 'string') return plainEntryText(v);
-  if (!isRecord(v)) return undefined;
-  // `full` is the whole line when the book qualifies it (the 2014 Druid's
-  // "shields (druids will not wear armor or use shields made of metal)").
-  const words =
-    typeof v.full === 'string'
-      ? plainEntryText(v.full)
-      : typeof v.proficiency === 'string'
-        ? plainEntryText(v.proficiency)
-        : undefined;
-  if (words !== undefined) return v.optional === true ? `${words} (optional)` : words;
-  // A tool list can be `{ "thieves' tools": true }`.
-  const keys = Object.entries(v)
-    .filter(([, on]) => on === true)
-    .map(([k]) => plainEntryText(k));
-  return keys.length > 0 ? keys.join(', ') : undefined;
-}
-
-/** A class's skill block in words: "Choose 2: Arcana, History" or "Any 3". */
-function skillWords(list: unknown): string | undefined {
-  if (!Array.isArray(list)) return undefined;
-  const parts = list.flatMap((block): string[] => {
-    if (!isRecord(block)) return [];
-    const out: string[] = [];
-    for (const [key, value] of Object.entries(block)) {
-      if (key === 'choose' && isRecord(value)) {
-        const from = Array.isArray(value.from) ? value.from.map((s) => skillName(String(s))) : [];
-        const count = typeof value.count === 'number' ? value.count : 1;
-        out.push(from.length > 0 ? `choose ${count}: ${from.join(', ')}` : `choose ${count}`);
-      } else if (key === 'any' && typeof value === 'number') {
-        out.push(`any ${value}`);
-      } else if (value === true) {
-        out.push(skillName(key));
-      }
-    }
-    return out;
-  });
-  if (parts.length === 0) return undefined;
-  return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('; ');
-}
-
-/** Label and value rows for a class's starting proficiencies, the ones it has. */
-export function classProficiencies(entity: Entity): Array<[string, string]> {
-  const sp = entity.startingProficiencies;
-  if (!isRecord(sp)) return [];
-  const rows: Array<[string, string]> = [];
-  const list = (label: string, v: unknown) => {
-    if (!Array.isArray(v)) return;
-    const words = v.flatMap((x) => profWords(x) ?? []).filter((w) => w !== '');
-    if (words.length > 0) rows.push([label, words.join(', ')]);
-  };
-  list('Armor', sp.armor);
-  list('Weapons', sp.weapons);
-  list('Tools', sp.tools);
-  const skills = skillWords(sp.skills);
-  if (skills !== undefined) rows.push(['Skills', skills]);
-  return rows;
-}
 
 const lower = (v: unknown) => (typeof v === 'string' ? v.toLowerCase() : '');
 
@@ -139,7 +69,7 @@ export function ClassDetails({
   /** The data's class features, to tell the optional ones; see `classFeaturesByLevel`. */
   features?: readonly Entity[];
 }) {
-  const profs = classProficiencies(entity);
+  const profs = classProficienciesPlain(entity);
   const levels = classFeaturesByLevel(entity, features);
   if (profs.length === 0 && levels.length === 0) return null;
   return (
