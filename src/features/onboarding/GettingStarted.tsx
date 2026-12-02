@@ -6,7 +6,7 @@ import { type PersistState, usePersistentStorage } from '@/lib/persistentStorage
 import { showsDataBanner, useDataStatus } from '@/stores/dataStatus';
 import { onboardingStore, useOnboarding } from '@/stores/onboarding';
 import type { OfflineReadiness } from '@/stores/swStatus';
-import { Button } from '@/ui/Button';
+import { Button, buttonClass } from '@/ui/Button';
 import { cardClass } from '@/ui/surfaces';
 import { PERSIST_DENIED_TEXT, STORAGE_DETAILS_ID } from './Status';
 import { type CompendiumState, type ShellStatus, useOfflineReadiness } from './useOfflineReadiness';
@@ -255,20 +255,23 @@ export function GettingStarted({ onDismiss }: { onDismiss?: () => void }) {
         />
       </ul>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {/* The card's own actions, outlined as "Keep my data" is, so none of
+          the three reads as plain text. The row's -ml-1 takes back the first
+          button's 4px tap border, so its outline lines up with the text. */}
+      <div className="-ml-1 flex flex-wrap items-center gap-x-1 gap-y-1">
         <Button
-          variant="ghost"
+          variant="outline"
+          size="sm"
           onClick={() => {
             onboardingStore.getState().dismiss();
             onDismiss?.();
           }}
-          className="-ml-4"
         >
           Got it, hide this
         </Button>
         <Link
           to={`/settings#${STORAGE_DETAILS_ID}`}
-          className="inline-flex min-h-tap items-center text-ink-muted underline underline-offset-3 hover:text-ink"
+          className={buttonClass({ variant: 'outline', size: 'sm' })}
         >
           Storage details
         </Link>
