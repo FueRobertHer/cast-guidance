@@ -1,5 +1,5 @@
 /**
- * The rules of the creator's three ways to set ability scores (UX-001), kept
+ * The rules of the creator's four ways to set ability scores (UX-001), kept
  * apart from the step that draws them so each can be checked on its own.
  *
  * Standard array: the scores are either a permutation of 15/14/13/12/10/8 (the
@@ -7,6 +7,9 @@
  * method). There is no half-assigned state, because a score has no slot for
  * "unassigned" (10 is itself an array value), so every edit is a swap and the
  * permutation holds by construction.
+ *
+ * Roll: six 4d6-drop-lowest rolls whose totals form a multiset pool (which may
+ * contain duplicate totals) that swaps cleanly among STR–CHA.
  *
  * Point buy: any spread can be entered, so a deviation is always possible; the
  * status says in words what is off, and Manual is where the player says they
@@ -75,6 +78,94 @@ export function standardInOrder(): Scores {
   return out;
 }
 
+export interface AbilityRoll {
+  dice: [number, number, number, number];
+  droppedIndex: number;
+  total: number;
+}
+
+/** Roll 4d6 and drop the lowest die. Deterministic when given a custom `rng`. */
+export function roll4d6DropLowest(rng: () => number = Math.random): AbilityRoll {
+  const d6 = () => Math.min(6, Math.max(1, Math.floor(rng() * 6) + 1));
+  const dice: [number, number, number, number] = [d6(), d6(), d6(), d6()];
+  let droppedIndex = 0;
+  for (let i = 1; i < 4; i++) {
+    const val = dice[i];
+    const lowest = dice[droppedIndex];
+    if (val !== undefined && lowest !== undefined && val < lowest) droppedIndex = i;
+  }
+  const total = dice[0] + dice[1] + dice[2] + dice[3] - (dice[droppedIndex] ?? 0);
+  return { dice, droppedIndex, total };
+}
+
+/** Roll six 4d6-drop-lowest ability scores, sorted highest total first. */
+export function rollAbilitySet(rng: () => number = Math.random): AbilityRoll[] {
+  const rolls: AbilityRoll[] = [];
+  for (let i = 0; i < ABILITIES.length; i++) rolls.push(roll4d6DropLowest(rng));
+  return rolls.sort((a, b) => b.total - a.total);
+}
+
+/**
+ * Assign `totals` (highest first) onto `order` (class priority order).
+ * Any abilities omitted from `order` follow in standard STR–CHA order.
+ */
+export function assignRolledForClass(totals: readonly number[], order: readonly Ability[]): Scores {
+  const sorted = [...totals].sort((a, b) => b - a);
+  const seen = new Set<Ability>();
+  const fullOrder: Ability[] = [];
+  for (const a of order) {
+    if (!seen.has(a)) {
+      seen.add(a);
+      fullOrder.push(a);
+    }
+  }
+  for (const a of ABILITIES) {
+    if (!seen.has(a)) fullOrder.push(a);
+  }
+  const out: Scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+  fullOrder.forEach((a, i) => {
+    out[a] = sorted[i] ?? 10;
+  });
+  return out;
+}
+
+/** Whether `base` uses the exact multiset of values in `pool` (order-independent). */
+export function matchesPool(base: Scores, pool: readonly number[]): boolean {
+  if (pool.length !== ABILITIES.length) return false;
+  const a = ABILITIES.map((k) => base[k]).sort((x, y) => y - x);
+  const b = [...pool].sort((x, y) => y - x);
+  return a.every((v, i) => v === b[i]);
+}
+
+/**
+ * The other ability `ability` would swap with to take `value`, or undefined
+ * when `ability` already holds `value` (duplicates included) or none does.
+ */
+export function swapTarget(base: Scores, ability: Ability, value: number): Ability | undefined {
+  if (base[ability] === value) return undefined;
+  return ABILITIES.find((a) => a !== ability && base[a] === value);
+}
+
+/**
+ * Give `ability` the rolled value `value` from `pool`, swapping with another
+ * ability holding `value`. Preserves the exact multiset even when `pool`
+ * contains duplicate totals (e.g. `[15, 14, 14, 12, 10, 9]`).
+ */
+export function swapRolled(
+  base: Scores,
+  pool: readonly number[],
+  ability: Ability,
+  value: number,
+): Scores {
+  const out = { ...base };
+  if (!matchesPool(base, pool) || !pool.includes(value)) return out;
+  const holder = swapTarget(base, ability, value);
+  if (holder === undefined) return out;
+  out[holder] = base[ability];
+  out[ability] = value;
+  return out;
+}
+
 export const allAt = (base: Scores, n: number) => ABILITIES.every((a) => base[a] === n);
 
 /** "12/16/14/10/15/8", in STR to CHA order. */
@@ -127,9 +218,9 @@ export function keepsOnPointBuySwitch(base: Scores): boolean {
 
 /**
  * What Review lists about the scores, if anything, for the method in use.
- * Manual (and the unused "roll") is the player saying they mean it, so only
- * the untouched all-10 state is mentioned there. A point-buy spread with
- * points left over is legal and gets no issue, only the step's own cue.
+ * Manual and Roll accept any spread the player lands on, so only the untouched
+ * all-10 state is mentioned there. A point-buy spread with points left over is
+ * legal and gets no issue, only the step's own cue.
  */
 export function abilityIssue(abilities: { method: Method; base: Scores }): string | undefined {
   const { method, base } = abilities;

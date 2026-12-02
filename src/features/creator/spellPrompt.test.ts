@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { EntityRegistry } from '@/data5e/normalize';
 import { ALLOW_ALL, type SourcePolicy } from '@/data5e/sourceFilter';
 import { parseSpellFilter } from '@/engine/spellQuery';
-import type { ChoicePrompt, EffectOrigin } from '@/engine/types';
-import { fillSpellPrompt, type SpellPool } from './spellPrompt';
+import type { CharacterDoc, ChoicePrompt, DerivedSheet, EffectOrigin } from '@/engine/types';
+import { fillSpellPrompt, knownSpellBadge, knownSpellSources, type SpellPool } from './spellPrompt';
 
 const origin: EffectOrigin = { label: 'Test Feat', uid: 'feat|test feat|hb', type: 'feat' };
 
@@ -175,5 +175,42 @@ describe('fillSpellPrompt', () => {
     expect(filled.options[0]?.description).toBe('Abjuration');
     expect(filled.options[1]?.description).toBeUndefined();
     expect(filled.options[1]?.disabled).toBeDefined();
+  });
+});
+
+describe('knownSpellSources & knownSpellBadge', () => {
+  it('collects class known/prepared spells and other-origin grants, excluding own origin', () => {
+    const doc = {
+      classes: [{ ref: { name: 'Wizard', source: 'XPHB' }, levels: 1, hp: ['avg'] }],
+      spellcasting: {
+        'wizard|xphb': {
+          known: [
+            { name: 'Fire Bolt', source: 'XPHB' },
+            { name: 'Shield', source: 'XPHB' },
+          ],
+          prepared: [{ name: 'Shield', source: 'XPHB' }],
+        },
+      },
+    } as unknown as Pick<CharacterDoc, 'classes' | 'spellcasting'>;
+    const sheet = {
+      spellcasting: [],
+      grantedSpells: [
+        { name: 'prestidigitation', source: 'xphb', origin: 'Elf' },
+        { name: 'fire bolt', source: 'xphb', origin: 'Elf' },
+        { name: 'mage hand', source: 'xphb', origin: 'Magic Initiate' },
+      ],
+    } as unknown as Pick<DerivedSheet, 'grantedSpells' | 'spellcasting'>;
+
+    const sources = knownSpellSources(doc, sheet, 'Magic Initiate');
+    expect(sources.get('fire bolt')).toEqual(['Wizard', 'Elf']);
+    expect(sources.get('shield')).toEqual(['Wizard']);
+    expect(sources.get('prestidigitation')).toEqual(['Elf']);
+    // Same origin is excluded (same-origin duplicates are disabled separately).
+    expect(sources.get('mage hand')).toBeUndefined();
+
+    expect(knownSpellBadge(sources.get('shield'))).toBe('Already known · Wizard');
+    expect(knownSpellBadge(sources.get('fire bolt'))).toBe('Already known · Wizard, Elf');
+    expect(knownSpellBadge(sources.get('mage hand'))).toBeUndefined();
+    expect(knownSpellBadge([])).toBeUndefined();
   });
 });

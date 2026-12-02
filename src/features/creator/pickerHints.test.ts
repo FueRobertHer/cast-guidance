@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '@/data5e/copyMod';
 import type { EffectOrigin } from '@/engine/types';
-import { makeBackgroundBlurb } from './pickerHints';
+import { collapseDragonbornVersions, makeBackgroundBlurb } from './pickerHints';
 
 const CRIMINAL = {
   name: 'Criminal',
@@ -35,5 +35,57 @@ describe('makeBackgroundBlurb', () => {
       skillProficiencies: [{ choose: { from: ['arcana', 'history'], count: 2 } }],
     } as Entity;
     expect(makeBackgroundBlurb()(scholar)).toBeUndefined();
+  });
+});
+
+describe('collapseDragonbornVersions', () => {
+  const dragonbornBase = { name: 'Dragonborn', source: 'XPHB' } as Entity;
+  const dragonbornColors = ['Black', 'Blue', 'Brass', 'Red', 'White'].map(
+    (c) => ({ name: `Dragonborn (${c})`, source: 'XPHB', _versionOf: 'dragonborn|xphb' }) as Entity,
+  );
+  const ftdChromaticBase = { name: 'Dragonborn (Chromatic)', source: 'FTD' } as Entity;
+  const ftdChromaticRed = {
+    name: 'Dragonborn (Chromatic; Red)',
+    source: 'FTD',
+    _versionOf: 'dragonborn (chromatic)|ftd',
+  } as Entity;
+  const goliathBase = { name: 'Goliath', source: 'XPHB' } as Entity;
+  const goliathCloud = {
+    name: 'Goliath; Cloud Giant Ancestry',
+    source: 'XPHB',
+    _versionOf: 'goliath|xphb',
+  } as Entity;
+
+  it('hides expanded Dragonborn colour _versions when the base Dragonborn is present', () => {
+    const all = [
+      dragonbornBase,
+      ...dragonbornColors,
+      ftdChromaticBase,
+      ftdChromaticRed,
+      goliathBase,
+      goliathCloud,
+    ];
+    const collapsed = collapseDragonbornVersions(all);
+    expect(collapsed.map((e) => e.name)).toEqual([
+      'Dragonborn',
+      'Dragonborn (Chromatic)',
+      'Goliath',
+      'Goliath; Cloud Giant Ancestry',
+    ]);
+  });
+
+  it('keeps a colour version if it is the character’s currently selected race', () => {
+    const all = [dragonbornBase, ...dragonbornColors];
+    const collapsed = collapseDragonbornVersions(all, {
+      name: 'Dragonborn (Red)',
+      source: 'XPHB',
+    });
+    expect(collapsed.map((e) => e.name)).toEqual(['Dragonborn', 'Dragonborn (Red)']);
+  });
+
+  it('keeps colour versions when no base Dragonborn is in the list', () => {
+    expect(collapseDragonbornVersions(dragonbornColors).map((e) => e.name)).toEqual(
+      dragonbornColors.map((e) => e.name),
+    );
   });
 });

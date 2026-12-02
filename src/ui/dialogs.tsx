@@ -1,4 +1,11 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import { Button } from './Button';
@@ -111,7 +118,34 @@ export function choiceMatches(o: ChoiceOption, query: string): boolean {
     .every((w) => said.includes(w));
 }
 
-function ChoiceButton({ o, pick }: { o: ChoiceOption; pick: (id: string) => void }) {
+/**
+ * How long a choice sheet's slide-up runs before pointer taps land on its
+ * options, so a double-tap on the opener (e.g. New character) cannot hit an
+ * option sliding up under the thumb (e.g. Blank sheet).
+ */
+export const CHOICE_SETTLE_MS = 180;
+
+/**
+ * Whether a click on a freshly mounted choice option looks like an accidental
+ * pointer tap-through during the slide-up animation. Keyboard activation
+ * (`detail === 0`), reduced motion (no slide), and synthetic clicks
+ * (`!isTrusted`) pass straight through.
+ */
+export function isSettlingTap(
+  event: Pick<ReactMouseEvent, 'isTrusted' | 'detail'>,
+  elapsedMs: number,
+  reducedMotion: boolean,
+): boolean {
+  return !reducedMotion && event.isTrusted && event.detail > 0 && elapsedMs < CHOICE_SETTLE_MS;
+}
+
+function ChoiceButton({
+  o,
+  pick,
+}: {
+  o: ChoiceOption;
+  pick: (id: string, event: ReactMouseEvent<HTMLButtonElement>) => void;
+}) {
   const id = useId();
   // A second line describes the choice: it is not part of its name.
   const named =
@@ -125,7 +159,7 @@ function ChoiceButton({ o, pick }: { o: ChoiceOption; pick: (id: string) => void
     <button
       type="button"
       {...named}
-      onClick={() => pick(o.id)}
+      onClick={(e) => pick(o.id, e)}
       className={`flex min-h-tap items-center justify-between gap-2 rounded-control bg-surface-raised px-4 py-2.5 text-left text-body-strong transition-colors duration-120 hover:bg-surface-hover active:bg-surface-hover ${
         o.danger === true ? 'text-danger' : 'text-ink'
       }`}
@@ -163,6 +197,13 @@ function ChoiceList({
   pick: (id: string) => void;
 }) {
   const [query, setQuery] = useState('');
+  const mountedAt = useRef(performance.now());
+  const pickOption = (id: string, event: ReactMouseEvent<HTMLButtonElement>) => {
+    const reduced =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (isSettlingTap(event, performance.now() - mountedAt.current, reduced)) return;
+    pick(id);
+  };
   const q = query.trim();
   const shown = q === '' ? req.options : req.options.filter((o) => choiceMatches(o, q));
   const groups: Array<[string | undefined, ChoiceOption[]]> = [];
@@ -181,14 +222,14 @@ function ChoiceList({
           // biome-ignore lint/suspicious/noArrayIndexKey: options with no group, in their place
           <div key={`none ${g}`} className="flex flex-col gap-1.5">
             {options.map((o) => (
-              <ChoiceButton key={o.id} o={o} pick={pick} />
+              <ChoiceButton key={o.id} o={o} pick={pickOption} />
             ))}
           </div>
         ) : (
           <div key={group} className="flex flex-col gap-1.5">
             <h3 className="mt-1 text-label text-ink-muted">{group}</h3>
             {options.map((o) => (
-              <ChoiceButton key={o.id} o={o} pick={pick} />
+              <ChoiceButton key={o.id} o={o} pick={pickOption} />
             ))}
           </div>
         ),
@@ -390,7 +431,7 @@ export function DialogFrame({
       <Sheet.Portal>
         <Sheet.Scrim />
         <Sheet.Panel
-          className="flex max-h-[85dvh] flex-col"
+          className="flex max-h-[85dvh] flex-col overflow-hidden"
           {...(searches ? { onOpenAutoFocus: focusSheetOnTouch } : {})}
         >
           <Sheet.Heading close={closeButton}>{title}</Sheet.Heading>

@@ -141,7 +141,7 @@ export interface PickRule<T> {
   /** A weapon pick's base items: by filter, less those with any of `without`'s properties. */
   weapons?: { filter: string; without?: readonly string[] };
   /** A spell pick's spells. */
-  spells?: { levels: readonly number[]; classes: readonly string[] };
+  spells?: { levels: readonly number[]; classes: readonly string[]; schools?: readonly string[] };
   /** What each pick gives. */
   gives?: PickGives<T>;
   /** What the picks give once, together (`{picks}`). */
@@ -265,6 +265,35 @@ function withoutProperties(col: Collector, without: readonly string[]): Set<stri
 /** What a skill-or-language pick offers beside its skills: a language picked is spoken. */
 const LANGUAGE_IDS: ReadonlySet<string> = new Set(LANGUAGE_OPTIONS.map((o) => o.id.toLowerCase()));
 
+/** School codes by lowercase school name, for Savant spell picks (`pick-savant`). */
+const SCHOOL_CODE_BY_NAME: Readonly<Record<string, string>> = {
+  abjuration: 'A',
+  conjuration: 'C',
+  divination: 'D',
+  enchantment: 'E',
+  evocation: 'V',
+  illusion: 'I',
+  necromancy: 'N',
+  transmutation: 'T',
+};
+
+/**
+ * Whether a post-build skill pick upgrades an existing proficiency to Expertise
+ * (`afterBuild: true` + `skillProf` with `level: 2`), as 2024 Wizard's Scholar
+ * does. Unlike Blessings of Knowledge (which grants proficiency and expertise
+ * in any of its four skills without `afterBuild`), Expertise upgrades narrow
+ * options to skills the character is already proficient in (falling back to the
+ * full list when none are held yet) and emit `kind: 'expertise'` so
+ * `noteSkillSources` does not flag proficient skills as duplicates.
+ */
+function givesExpertise<T>(rule: PickRule<T>): boolean {
+  if (rule.ask !== 'skill' || rule.afterBuild !== true || rule.gives === undefined) return false;
+  return rule.gives({ pick: 'Arcana' }).effects.some((e) => {
+    const eff = (e as { effect?: Record<string, unknown> })?.effect;
+    return eff?.kind === 'skillProf' && eff.level === 2;
+  });
+}
+
 /** The prompt's options, and its kind, as the code rows built them. */
 function optionsOf<T>(
   col: Collector,
@@ -284,6 +313,15 @@ function optionsOf<T>(
           ? classSkillList(col, at.className, copyOf)
           : []),
       ].filter((s) => !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase()) !== undefined);
+      if (givesExpertise(rule)) {
+        const prof = new Set(col.proficientSkills().map((s) => s.toLowerCase()));
+        const candidates = list.length > 0 ? list : skillOptions().map((o) => o.id);
+        const eligible = candidates.filter((s) => prof.has(s.toLowerCase()));
+        return {
+          kind: 'expertise',
+          options: skillOptions(eligible.length > 0 ? eligible : candidates),
+        };
+      }
       const languages = rule.orLanguage === true ? markKnownLanguages(col, LANGUAGE_OPTIONS) : [];
       return { kind: 'skill', options: [...skillOptions(list), ...languages] };
     }
@@ -337,10 +375,20 @@ function optionsOf<T>(
         options: (rule.options ?? []).map((o): ChoiceOption => ({ id: o.id, label: o.label })),
       };
     case 'spell': {
+      const savantSchool =
+        rule.id === 'pick-savant'
+          ? SCHOOL_CODE_BY_NAME[at.origin.label.trim().split(/\s+/)[0]?.toLowerCase() ?? '']
+          : undefined;
+      const schools =
+        rule.spells?.schools !== undefined && rule.spells.schools.length > 0
+          ? [...rule.spells.schools]
+          : savantSchool !== undefined
+            ? [savantSchool]
+            : [];
       const spellQuery = {
         levels: [...(rule.spells?.levels ?? [])],
         classes: [...(rule.spells?.classes ?? [])],
-        schools: [],
+        schools,
         ritual: false,
         attacks: [],
       };

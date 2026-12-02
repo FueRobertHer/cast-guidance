@@ -54,4 +54,21 @@ describe('a class info sheet', () => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Wizard details' })),
     );
   });
+
+  it('renders a visible Close button for non-class entities with a subtitle', async () => {
+    render(
+      <EntityInfoSheet
+        type="feat"
+        entity={{ name: 'Alert', source: 'XPHB', entries: ['You add your proficiency bonus.'] }}
+        subtitle="Origin feat"
+        trigger={<button type="button">Alert details</button>}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Alert details' }));
+    const sheet = await screen.findByRole('dialog');
+    expect(sheet.textContent).toContain('Origin feat');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
 });

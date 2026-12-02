@@ -257,12 +257,11 @@ export function GettingStarted({ onDismiss }: { onDismiss?: () => void }) {
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button
-          variant="ghost"
+          variant="outline"
           onClick={() => {
             onboardingStore.getState().dismiss();
             onDismiss?.();
           }}
-          className="-ml-4"
         >
           Got it, hide this
         </Button>

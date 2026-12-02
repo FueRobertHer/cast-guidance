@@ -17,10 +17,10 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useId, useRef, useState } from 'react';
 import { invalidateRegistry } from '@/data5e/registry';
-import { packRefusals, sharedFile } from '@/data5e/rulePack';
+import { isRulePack, packName, packRefusals, sharedFile } from '@/data5e/rulePack';
 import type { HomebrewFileRow } from '@/db/db';
 import { CHANGES_SOURCE, COLLECTION_ID_KEY, WORKSHOP_SOURCE } from '@/db/homebrewOrder';
-import { homebrewRepo } from '@/db/homebrewRepo';
+import { type HomebrewFileMeta, homebrewRepo } from '@/db/homebrewRepo';
 import {
   CAST_GUIDANCE_VERSION,
   ENTRY_PARENT_KEYS,
@@ -29,6 +29,7 @@ import {
   type TableRuleId,
 } from '@/engine/castGuidance';
 import { packReplaces } from '@/features/homebrew/importPreview';
+import { usePacksHere } from '@/features/homebrew/PackReviewSheet';
 import { isAsWritten, useAppRules } from '@/features/settings/HouseRulesSection';
 import { choiceTitle, RULE_ORDER, RULE_TITLES } from '@/features/settings/RuleSheet';
 import { downloadJson, jsonFilename } from '@/lib/download';
@@ -197,6 +198,35 @@ const changePick = ({ type, entry }: PackChange) =>
 const things = (n: number) => (n === 1 ? '1 thing' : `${n} things`);
 const CHANGED_MEANWHILE =
   'Your changes to the books changed while this was open. Check what it changes, then save again.';
+const duplicateNameMessage = (name: string) =>
+  `A rule pack named "${name}" already exists. Choose a different name.`;
+
+/**
+ * Whether any stored rule pack already uses `title` (case-insensitive).
+ * Skips compendium books and pre-filters by metadata title/source so plain
+ * collections with other names are never read from IndexedDB.
+ */
+async function hasRulePackNamed(
+  title: string,
+  rows: readonly HomebrewFileMeta[],
+): Promise<boolean> {
+  const want = title.trim().toLowerCase();
+  if (want === '') return false;
+  for (const r of rows) {
+    if (r.book !== undefined) continue;
+    const candidate = r.title ?? r.sourceIds[0];
+    if (candidate !== undefined && candidate.trim().toLowerCase() !== want) continue;
+    const { file } = await homebrewRepo.getSafe(r.id);
+    if (
+      file !== undefined &&
+      isRulePack(file.json) &&
+      packName(file.json).trim().toLowerCase() === want
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /** A saved pack as the done step says it: as it was when Save was pressed. */
 interface Saved {
@@ -248,6 +278,8 @@ export default function WritePackSheet({
 }) {
   const ids = useId();
   const { rules, chosen, packs, ready } = useAppRules();
+  const metaRead = useLiveQuery(() => homebrewRepo.listMetaSafe(), []);
+  const existingPacks = usePacksHere(metaRead?.files);
   const changesFile = useLiveQuery(
     async () => (await homebrewRepo.ownedSafe()).files.find((f) => f.role === 'changes') ?? null,
     [],
@@ -261,6 +293,8 @@ export default function WritePackSheet({
   const [picked, setPicked] = useState<ReadonlySet<string>>();
   const [name, setName] = useState('My table rules');
   const [busy, setBusy] = useState(false);
+  // Synchronous guard: a rapid double-click before React re-renders cannot write two packs.
+  const saving = useRef(false);
   const [failed, setFailed] = useState<string>();
   const [saved, setSaved] = useState<Saved>();
   const [exported, setExported] = useState(false);
@@ -312,16 +346,29 @@ export default function WritePackSheet({
     (check._meta as { castGuidance: Record<string, unknown> }).castGuidance,
   );
   const unplaced = (packReplaces(check)?.entries ?? []).filter((r) => !r.inPack);
-  const nameMissing = name.trim() === '';
+  const trimmedName = name.trim();
+  const nameMissing = trimmedName === '';
+  const nameTaken =
+    !nameMissing &&
+    (existingPacks ?? []).some(
+      (p) => p.review.name.trim().toLowerCase() === trimmedName.toLowerCase(),
+    );
+  const nameError = nameMissing
+    ? 'A rule pack needs a name.'
+    : nameTaken
+      ? duplicateNameMessage(trimmedName)
+      : undefined;
 
   const save = async () => {
-    if (busy || nameMissing || refusals.length > 0) return;
+    if (saving.current || busy || nameMissing || nameTaken || refusals.length > 0) return;
+    saving.current = true;
     setBusy(true);
     setFailed(undefined);
     // What the player checked, as shown: the name is held while it saves, and
     // the done step says what was saved, whatever changes after.
-    const title = name.trim();
+    const title = trimmedName;
     const shown = inIt;
+    let done = false;
     try {
       // The changes as stored now, not as last shown: one changed or removed
       // in another tab since is not saved unseen.
@@ -338,9 +385,17 @@ export default function WritePackSheet({
         else notifyFailure('Save rule pack', new Error(CHANGED_MEANWHILE));
         return;
       }
-      const stored = (await homebrewRepo.listMetaSafe()).files.flatMap((r) => r.sourceIds);
+      const metaFiles = (await homebrewRepo.listMetaSafe()).files;
+      if (await hasRulePackNamed(title, metaFiles)) {
+        const msg = duplicateNameMessage(title);
+        if (open.current) setFailed(msg);
+        else notifyFailure('Save rule pack', new Error(msg));
+        return;
+      }
+      const stored = metaFiles.flatMap((r) => r.sourceIds);
       const json = draft(packSource(title, stored), crypto.randomUUID());
       const { row } = await savePack(json, packFileName(title));
+      done = true;
       setSaved({ row, name: title, count, inIt: shown });
       setStep('done');
       const text = `Saved ${title} to Rules. It changes ${things(count)}, for no character until you choose who.`;
@@ -350,6 +405,7 @@ export default function WritePackSheet({
       if (open.current) setFailed(`Could not save the rule pack: ${errorText(err)}`);
       else notifyFailure('Save rule pack', err);
     } finally {
+      if (!done) saving.current = false;
       setBusy(false);
     }
   };
@@ -375,11 +431,14 @@ export default function WritePackSheet({
     <Sheet.Root open onOpenChange={(open) => !open && onClose()}>
       <Sheet.Portal>
         <Sheet.Scrim />
-        <Sheet.Panel aria-describedby={`${ids}-step`} className="flex max-h-[90dvh] flex-col">
+        <Sheet.Panel
+          aria-describedby={`${ids}-step`}
+          className="flex max-h-[90dvh] flex-col overflow-hidden"
+        >
           <Sheet.Heading>
             {step === 'done' ? (saved?.name ?? 'Rule pack') : 'Write a rule pack'}
           </Sheet.Heading>
-          <p id={`${ids}-step`} className={`-mt-2 mb-3 ${NOTE}`}>
+          <p id={`${ids}-step`} className={`-mt-2 mb-3 shrink-0 ${NOTE}`}>
             {step === 'pick'
               ? 'Step 1 of 3: what goes in'
               : step === 'name'
@@ -448,7 +507,7 @@ export default function WritePackSheet({
                     setName(e.target.value);
                     setFailed(undefined);
                   }}
-                  error={nameMissing ? 'A rule pack needs a name.' : undefined}
+                  error={nameError}
                   maxLength={100}
                 />
                 <section aria-labelledby={`${ids}-changes`} className="flex flex-col gap-2">
@@ -546,7 +605,9 @@ export default function WritePackSheet({
                 <Button
                   variant="brand"
                   className="flex-1"
-                  aria-disabled={busy || nameMissing || refusals.length > 0 ? true : undefined}
+                  aria-disabled={
+                    busy || nameMissing || nameTaken || refusals.length > 0 ? true : undefined
+                  }
                   aria-busy={busy}
                   onClick={() => void save()}
                 >

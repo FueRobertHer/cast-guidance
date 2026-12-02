@@ -98,6 +98,66 @@ export function clampDocs(docs: readonly SearchDoc[]): SearchDoc[] {
 }
 
 /**
+ * Source priority for breaking ties within the same name-match tier: 2024 core,
+ * then 2014 core, then major rules supplements, then settings, adventures,
+ * partnered books, and homebrew. Kept as a small code map here so the search
+ * worker bundle stays free of the full bibliographic table.
+ */
+const SOURCE_TIER: ReadonlyMap<string, number> = new Map([
+  ['xphb', 0],
+  ['xdmg', 0],
+  ['xmm', 0],
+  ['phb', 1],
+  ['dmg', 1],
+  ['mm', 1],
+  ['mpmm', 2],
+  ['tce', 2],
+  ['xge', 2],
+  ['ftd', 2],
+  ['vgm', 2],
+  ['mtf', 2],
+  ['bgg', 2],
+  ['bmt', 2],
+]);
+const DEFAULT_SOURCE_TIER = 3;
+
+function matchTier(name: string, normalizedQuery: string): number {
+  const normalizedName = name.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (normalizedName === normalizedQuery) return 0;
+  if (normalizedName.startsWith(normalizedQuery)) return 1;
+  if (normalizedName.includes(normalizedQuery)) return 2;
+  return 3;
+}
+
+function sourceTier(source: string): number {
+  return SOURCE_TIER.get(source.toLowerCase()) ?? DEFAULT_SOURCE_TIER;
+}
+
+/**
+ * Re-rank MiniSearch hits so exact name matches always beat prefix matches,
+ * prefix matches beat substring matches, and substring matches beat fuzzy
+ * matches — breaking ties within the same tier by core-book priority and then
+ * preserving the worker's original BM25 score order.
+ *
+ * MiniSearch's BM25 can score a longer name that repeats the term (such as
+ * `"Elf; Blood Elf Lineage"`) above `"Elf"` itself; this keeps the plain core
+ * entry at the top. Pure so both the worker and tests share the same code.
+ */
+export function rankSearchHits<T extends SearchDoc>(hits: readonly T[], query: string): T[] {
+  const q = query.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (q === '' || hits.length <= 1) return [...hits];
+  return hits
+    .map((doc, index) => ({
+      doc,
+      match: matchTier(doc.name, q),
+      source: sourceTier(doc.source),
+      index,
+    }))
+    .sort((a, b) => a.match - b.match || a.source - b.source || a.index - b.index)
+    .map((entry) => entry.doc);
+}
+
+/**
  * Take a page of `limit` allowed hits from a full ranked list, counting what
  * the filter dropped along the way.
  *

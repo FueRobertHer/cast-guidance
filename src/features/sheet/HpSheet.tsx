@@ -54,7 +54,7 @@ const CONFIRM: Record<HpMode, { variant: ButtonVariant; Icon: typeof Shield }> =
 const QUICK_KEY =
   'min-h-tap min-w-16 rounded-pill-tap border-4 border-transparent bg-clip-padding text-label tabular-nums ring ring-line-strong ring-inset transition-colors duration-120 [--tap-inset:0.25rem] hover:bg-surface-raised aria-disabled:text-ink-faint aria-disabled:hover:bg-transparent';
 const KEY =
-  'flex min-h-13 items-center justify-center rounded-control bg-surface-raised px-1 transition-colors duration-120 hover:bg-surface-hover active:bg-surface-hover';
+  'flex min-h-tap items-center justify-center rounded-control bg-surface-raised px-1 transition-colors duration-120 hover:bg-surface-hover active:bg-surface-hover';
 /** A key's digit: the keypad's own size, between `body` and `stat`. */
 const DIGIT = 'font-semibold text-[1.375rem] tabular-nums';
 /** Half and the damage types: outline chips that fill with ink while on. */
@@ -295,12 +295,12 @@ export function HpSheet({
     <Sheet.Root open={open} onOpenChange={onOpenChange}>
       <Sheet.Portal>
         <Sheet.Scrim />
-        {/* Taller than other sheets may be: all of this fits a 320 by 640 screen
-            without scrolling at this height, and the confirm stays in reach when
-            it does not (large text, a phone on its side). */}
+        {/* Capped to 85dvh so the keypad and confirm fit cleanly on 390×844
+            mobile without scrolling, and the confirm stays pinned below the
+            scrolling body on shorter screens or 200% text. */}
         <Sheet.Panel
           aria-describedby={undefined}
-          className="flex max-h-[calc(100dvh-1.5rem)] flex-col"
+          className="flex max-h-[85dvh] flex-col"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             openedFrom.current?.focus({ preventScroll: true });
@@ -402,9 +402,9 @@ function HpSheetBody({
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only hears digits typed while focus is on a control inside
-    <div className="flex min-h-0 flex-col" onKeyDown={onKeyDown}>
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
       {/* Wraps the context under the title where both do not fit (large text). */}
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-2">
+      <div className="mb-2 flex shrink-0 flex-wrap items-baseline justify-between gap-x-2">
         <Sheet.Title className="min-w-0 font-display text-title-sheet">Hit points</Sheet.Title>
         <span className="text-caption text-ink-muted tabular-nums">
           {currentHp} / {maxHp}
@@ -422,7 +422,7 @@ function HpSheetBody({
           onChange={setMode}
           block
         />
-        <output className="mt-2 flex items-baseline justify-center gap-2 pt-2 pb-3">
+        <output className="mt-1 flex items-baseline justify-center gap-2 py-1.5">
           {/* What Half or a defense took off: the keyed amount, struck through. */}
           {changed && (
             <span className="font-semibold text-[1.375rem] text-ink-muted tabular-nums line-through">
@@ -443,7 +443,7 @@ function HpSheetBody({
           <div
             role="group"
             aria-label="Add to the amount"
-            className="mb-2 flex flex-wrap justify-center"
+            className="mb-1.5 flex flex-wrap justify-center"
           >
             {QUICK.map((q) => (
               <button
@@ -458,7 +458,7 @@ function HpSheetBody({
             ))}
           </div>
           {/* biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a fieldset of inputs */}
-          <div role="group" aria-label="Keypad" className="mb-3 grid grid-cols-3 gap-2">
+          <div role="group" aria-label="Keypad" className="mb-2 grid grid-cols-3 gap-1.5">
             {DIGITS.map((d) => (
               <button
                 key={d}
@@ -570,23 +570,24 @@ function HpSheetBody({
         {/* Two lines kept for it: it sits under the keypad in a sheet anchored
             to the bottom, so a line that grew as you typed would slide the keys
             out from under your finger. */}
-        <p className="mb-3 min-h-[2lh] text-center text-caption text-ink-muted">{line}</p>
+        <p className="mb-2 min-h-[2lh] text-center text-caption text-ink-muted">{line}</p>
       </div>
 
-      <Button
-        variant={variant}
-        size="lg"
-        block
-        data-vaul-no-drag=""
-        // Not `disabled`: focus would fall out of the sheet if the amount were
-        // undone or cleared while the confirm had it.
-        aria-disabled={!ready}
-        onClick={() => void run()}
-        className="shrink-0"
-      >
-        <Icon size={18} aria-hidden="true" className="shrink-0" />
-        {confirm}
-      </Button>
+      <div className="shrink-0 border-line border-t bg-surface pt-2.5">
+        <Button
+          variant={variant}
+          size="lg"
+          block
+          data-vaul-no-drag=""
+          // Not `disabled`: focus would fall out of the sheet if the amount were
+          // undone or cleared while the confirm had it.
+          aria-disabled={!ready}
+          onClick={() => void run()}
+        >
+          <Icon size={18} aria-hidden="true" className="shrink-0" />
+          {confirm}
+        </Button>
+      </div>
     </div>
   );
 }

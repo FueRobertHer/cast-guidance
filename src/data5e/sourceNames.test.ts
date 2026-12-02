@@ -64,14 +64,42 @@ describe('homebrew titles', () => {
     expect(hasHomebrewTitle('F')).toBe(true);
     expect(hasHomebrewTitle('PHB')).toBe(false);
   });
+
+  it('uses a brew abbreviation for badges while keeping published codes untouched', () => {
+    setHomebrewSourceNames(
+      new Map([['FCValdasSpireOfSecrets', "Valda's Spire of Secrets"]]),
+      new Set(['FCValdasSpireOfSecrets', 'BlankAbbr', 'PHB']),
+      new Map([
+        ['FCValdasSpireOfSecrets', 'VSoS'],
+        ['BlankAbbr', '   '],
+        ['PHB', 'MYPHB'],
+      ]),
+    );
+    expect(sourceAbbreviation('FCValdasSpireOfSecrets')).toBe('VSoS');
+    expect(sourceAbbreviation('BlankAbbr')).toBe('BlankAbbr');
+    expect(sourceAbbreviation('PHB')).toBe('PHB');
+    expect(sourceAbbreviation('UnknownCode')).toBe('UnknownCode');
+
+    setHomebrewSourceNames(new Map());
+    expect(sourceAbbreviation('FCValdasSpireOfSecrets')).toBe('FCValdasSpireOfSecrets');
+  });
 });
 
 describe('sourceGroup', () => {
-  it('separates core, supplements, settings, and adventures', () => {
+  it('separates core, supplements, settings, adventures, partnered, and playtest', () => {
     expect(sourceGroup('XPHB')).toBe('core');
     expect(sourceGroup('XGE')).toBe('supplement');
     expect(sourceGroup('ERLW')).toBe('setting');
     expect(sourceGroup('CoS')).toBe('adventure');
+    expect(sourceGroup('WoW')).toBe('partnered');
+    expect(sourceGroup('RMR')).toBe('partnered');
+    expect(sourceGroup('UATheMysticClass')).toBe('playtest');
+  });
+
+  it('places partnered after adventure and before playtest', () => {
+    expect(SOURCE_GROUPS.indexOf('partnered')).toBe(SOURCE_GROUPS.indexOf('adventure') + 1);
+    expect(SOURCE_GROUPS.indexOf('partnered')).toBe(SOURCE_GROUPS.indexOf('playtest') - 1);
+    expect(SOURCE_GROUP_LABELS.partnered).toBe('Partnered & third-party');
   });
 
   it('parks unknown codes in "other" rather than dropping them', () => {
@@ -85,11 +113,11 @@ describe('the table itself', () => {
       ['AU', 'Arcana Unleashed', 'supplement'],
       ['AUD', 'Arcana Unleashed: Deadfall', 'adventure'],
       ['HFLotT', "Heroes' Feast: Legends of the Table", 'other'],
-      ['ICC', 'World of Warcraft: Icecrown Citadel', 'adventure'],
+      ['ICC', 'World of Warcraft: Icecrown Citadel', 'partnered'],
       ['PL', 'Project_Lamordia', 'supplement'],
       ['RWG', "Red Wizards' Gambit", 'adventure'],
       ['SoS', 'Shadows of Sithicus', 'adventure'],
-      ['WoW', 'D&D: World of Warcraft', 'setting'],
+      ['WoW', 'D&D: World of Warcraft', 'partnered'],
     ];
     for (const [code, title, group] of books) {
       expect(sourceName(code), code).toBe(title);

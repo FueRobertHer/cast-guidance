@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronRight, Ellipsis, FileUp, UserPlus } from 'lucide-react';
+import { ChevronRight, Ellipsis, FileUp, Search, UserPlus, X } from 'lucide-react';
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { DATA_TAG } from '@/data5e/config';
@@ -29,13 +29,19 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { useUndoOffer } from '@/lib/useUndoOffer';
 import { announce, cancelAnnouncement } from '@/stores/announcer';
 import { useDataStatus } from '@/stores/dataStatus';
-import { errorText, notifyFailure } from '@/stores/notices';
+import { errorText, notify, notifyFailure } from '@/stores/notices';
 import { Button, buttonClass } from '@/ui/Button';
 import { askChoice, askText } from '@/ui/dialogs';
 import { cardClass } from '@/ui/surfaces';
+import { fieldClass } from '@/ui/TextField';
 import { UndoBar } from '@/ui/UndoBar';
 import { GettingStarted } from '../onboarding/GettingStarted';
-import { confirmDeleteCharacter, deleteCharacter, exportCharacter } from './characterActions';
+import {
+  confirmDeleteCharacter,
+  deleteCharacter,
+  duplicateCharacter,
+  exportCharacter,
+} from './characterActions';
 import type { CharacterPreview } from './importPreview';
 
 /**
@@ -80,6 +86,18 @@ function classSummary(doc: CharacterDoc): string {
       return `${name} ${c.levels}${sub}`;
     })
     .join(' / ');
+}
+
+/** Whether every word of `query` appears in the character's name, species, or class label. */
+function matchesCharacterFilter(doc: CharacterDoc, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (q === '') return true;
+  const species = raceDisplayName(doc.race, doc.subrace) ?? '';
+  const classes = classesOf(doc)
+    .map((c) => `${c.ref?.name ?? ''} ${c.levels} ${c.subclass?.name ?? ''}`)
+    .join(' ');
+  const haystack = `${doc.name} ${species} ${classes}`.toLowerCase();
+  return q.split(/\s+/).every((word) => haystack.includes(word));
 }
 
 /**
@@ -201,9 +219,13 @@ function CharacterCard({
             needs the rest. */}
         <span
           aria-hidden="true"
-          className="flex size-12 shrink-0 items-center justify-center rounded-full bg-surface-raised font-display text-title-sheet ring ring-line ring-inset @max-[15rem]:hidden"
+          className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-raised font-display text-title-sheet ring ring-line ring-inset @max-[15rem]:hidden"
         >
-          {initials(c.name)}
+          {typeof c.avatar === 'string' && c.avatar.startsWith('data:image/') ? (
+            <img src={c.avatar} alt="" className="size-full rounded-full object-cover" />
+          ) : (
+            initials(c.name)
+          )}
         </span>
         <div className="min-w-0 flex-1">
           <div className="truncate font-display text-title-card">{c.name}</div>
@@ -243,7 +265,9 @@ export function Component() {
   const characters = result?.characters ?? [];
   const readErrors = result?.errors ?? [];
   const importInput = useRef<HTMLInputElement>(null);
+  const filterInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [filter, setFilter] = useState('');
   const [importStatus, setImportStatusText] = useState<string>();
   /**
    * The import line, on screen and said (A11Y-002): the line below is a plain
@@ -365,14 +389,21 @@ export function Component() {
     return map;
   }, [characters, registry, phase]);
 
+  // Guard against creating two blank heroes from a rapid double-tap.
+  const creatingBlank = useRef(false);
+
   // New characters open straight in the Build page (the primary editor).
   const createBlank = async () => {
+    if (creatingBlank.current) return;
+    creatingBlank.current = true;
     const doc = newCharacterDoc(crypto.randomUUID(), 'New hero', DATA_TAG);
     try {
       await characterRepo.put(doc);
     } catch (err) {
       notifyFailure('Create', err);
       return;
+    } finally {
+      creatingBlank.current = false;
     }
     void navigate(`/c/${doc.id}/build`);
   };
@@ -447,7 +478,8 @@ export function Component() {
         break;
       case 'duplicate':
         try {
-          await characterRepo.duplicate(c.id);
+          const copy = await duplicateCharacter(c);
+          notify({ title: `Duplicated as ${copy.name}`, tone: 'good' });
         } catch (err) {
           notifyFailure('Duplicate', err);
         }
@@ -467,6 +499,17 @@ export function Component() {
     }
   };
 
+  const showFilter = characters.length >= 3;
+  const filterQuery = showFilter ? filter.trim() : '';
+  const visibleCharacters = useMemo(
+    () =>
+      filterQuery === ''
+        ? characters
+        : characters.filter((c) => matchesCharacterFilter(c, filterQuery)),
+    [characters, filterQuery],
+  );
+  const filteredEmpty = showFilter && filterQuery !== '' && visibleCharacters.length === 0;
+
   return (
     <main className="flex flex-1 flex-col gap-4 p-4">
       {/* Wraps, so at a large text size Import drops under the title rather
@@ -484,16 +527,17 @@ export function Component() {
             to it. */}
         <button
           type="button"
-          title="Import a character file"
+          title="Import a character file (.json)"
           aria-label="Import a character file"
           onClick={() => {
             if (!checking) importInput.current?.click();
           }}
           aria-disabled={checking}
           aria-busy={checking}
-          className={`-mr-3 ${buttonClass({ variant: 'ghost', size: 'icon' })}`}
+          className={`-mr-3 ${buttonClass({ variant: 'ghost', size: 'sm' })}`}
         >
-          <FileUp size={20} aria-hidden />
+          <FileUp size={18} aria-hidden />
+          Import
         </button>
       </header>
       <input
@@ -525,8 +569,45 @@ export function Component() {
         </p>
       )}
 
-      <div className="flex flex-col gap-2">
-        {characters.map((c) => (
+      {showFilter && (
+        <div className="relative">
+          <Search
+            size={20}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-3.5 left-3.5 text-ink-muted"
+          />
+          <input
+            ref={filterInput}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            aria-label="Filter characters"
+            placeholder="Filter characters…"
+            className={`${fieldClass} pr-11 pl-10.5`}
+          />
+          {filter !== '' && (
+            <button
+              type="button"
+              aria-label="Clear filter"
+              onClick={() => {
+                setFilter('');
+                filterInput.current?.focus();
+              }}
+              className="absolute top-1/2 right-0.5 inline-flex min-h-tap min-w-tap -translate-y-1/2 items-center justify-center rounded-control text-ink-muted transition-colors duration-120 hover:text-ink"
+            >
+              <X size={18} aria-hidden />
+            </button>
+          )}
+        </div>
+      )}
+
+      {showFilter && (
+        <p role="status" className={filteredEmpty ? 'text-body text-ink-muted' : 'sr-only'}>
+          {filteredEmpty ? `No characters match "${filterQuery}".` : ''}
+        </p>
+      )}
+
+      <div className="flex flex-col gap-2 empty:hidden">
+        {visibleCharacters.map((c) => (
           <CharacterCard
             key={c.id}
             c={c}

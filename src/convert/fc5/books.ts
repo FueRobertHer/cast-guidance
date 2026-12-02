@@ -123,6 +123,8 @@ const MAX_TITLE = 160;
 const KIND_TAG = / ?\((?:indie|third party|homebrew|3rd party)\)$/i;
 /** A page reference: `p. 150`, `p.150`, `page 12`, `p. 35-36`. */
 const PAGE = /\bp(?:age|g)?\.? ?(\d{1,5})(?: ?[-–] ?\d{1,5})?\b/gi;
+/** Common Fight Club typo in Unearthed Arcana titles. */
+const UNEARTHED_TYPO = /\bUnearthead\b/gi;
 
 /** A page marker left with no number at a title's end (lower case only: `Plan P` is a title). */
 const EMPTY_PAGE = / (?:p|pg|page)$/;
@@ -153,8 +155,10 @@ function readBook(part: string): Book | undefined {
   }
   // `Fizban's Treasury of Dragons p. `: a page marker with no number is no
   // part of the title either.
-  text = withoutTail(withoutTail(text).replace(EMPTY_PAGE, ''));
-  text = text.replace(KIND_TAG, '').trim();
+  text = withoutTail(withoutTail(text).replace(EMPTY_PAGE, ''))
+    .replace(KIND_TAG, '')
+    .replace(UNEARTHED_TYPO, 'Unearthed')
+    .trim();
   // A line that runs on into the entry's text is no title.
   if (text === '' || text.length > MAX_TITLE) return undefined;
   const book: Book = { title: text };
@@ -188,11 +192,17 @@ export function readSourceLine(line: string): Book[] {
     const part = raw.trim();
     if (part === '') continue;
     // `Player's Handbook, p. 213`: the page of the title before it.
-    const pageOnly = /^p(?:age|g)?\.? ?(\d{1,5})$/i.exec(part.replace(KIND_TAG, ''));
+    const cleaned = part.replace(KIND_TAG, '').trim();
+    const pageOnly = /^p(?:age|g)?\.? ?(\d{1,5})$/i.exec(cleaned);
     if (pageOnly !== null) {
       const target = pending !== '' ? readBook(pending) : books.pop();
       pending = '';
       if (target !== undefined) books.push({ ...target, page: Number(pageOnly[1]) });
+      continue;
+    }
+    // `Player's Handbook, p.`: a dangling page marker with no number for the title before it.
+    if (/^p(?:age|g)?\.?$/i.test(cleaned)) {
+      flush();
       continue;
     }
     // A title the app knows is a book of its own, and so is a title cut short.
@@ -200,7 +210,14 @@ export function readSourceLine(line: string): Book[] {
     if (pending !== '' && pending.length + part.length + 2 > MAX_TITLE) flush();
     pending = pending === '' ? part : `${pending}, ${part}`;
     PAGE.lastIndex = 0;
-    if (PAGE.test(part) || KIND_TAG.test(part) || bookCode(pending) !== undefined) flush();
+    if (
+      PAGE.test(part) ||
+      KIND_TAG.test(part) ||
+      EMPTY_PAGE.test(withoutTail(cleaned)) ||
+      bookCode(pending) !== undefined
+    ) {
+      flush();
+    }
   }
   flush();
   return books;
@@ -283,7 +300,7 @@ export function initials(title: string): string {
 export function bookSource(title: string, edition2024: boolean): HomebrewSource {
   const full = edition2024 ? `${title} (2024)` : title;
   let id = camel(title) || 'Book';
-  if (id.length > MAX_ID) id = `${id.slice(0, MAX_ID - 5)}${shortHash(title)}`;
+  if (id.length > MAX_ID) id = `${id.slice(0, MAX_ID - 5)}${shortHash(titleKey(title) || title)}`;
   const json = `FC${id}${edition2024 ? '2024' : ''}`;
   return { json, abbreviation: `${initials(title)}${edition2024 ? '24' : ''}`, full };
 }

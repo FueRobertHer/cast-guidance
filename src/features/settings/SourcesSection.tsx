@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import type { EntityRegistry } from '@/data5e/normalize';
 import {
   ALLOW_ALL,
-  isPolicyNarrowed,
+  DEFAULT_SOURCE_POLICY,
   policyAllows,
   SOURCE_PRESETS,
   type SourcePolicy,
@@ -174,9 +174,16 @@ export function SourcesSection() {
    * code no book has (a collection deleted since) names nothing.
    */
   const bookPart = (p: SourcePolicy) =>
-    (p.mode === 'all' ? p.except : p.sources).filter(
-      (s) => brewSources?.has(s) !== true && (KNOWN.has(s) || listed.has(s)),
-    );
+    (p.mode === 'all' ? p.except : p.sources)
+      .filter((s) => brewSources?.has(s) !== true && (KNOWN.has(s) || listed.has(s)))
+      .sort();
+
+  const matchesPolicy = (target: SourcePolicy): boolean => {
+    if (target.mode !== policy.mode) return false;
+    const a = bookPart(target);
+    const b = bookPart(policy);
+    return a.length === b.length && a.every((s, i) => s === b[i]);
+  };
 
   const setGroup = (group: SourceGroup, enabled: boolean) => {
     const codes = rows.filter((r) => r.section === group).map((r) => r.source);
@@ -193,13 +200,8 @@ export function SourcesSection() {
     );
   }
 
-  const activePreset = SOURCE_PRESETS.find((p) => {
-    const target = p.policy();
-    if (target.mode !== policy.mode) return false;
-    const a = bookPart(target);
-    const b = bookPart(policy);
-    return a.length === b.length && a.every((s, i) => s === b[i]);
-  });
+  const activePreset = SOURCE_PRESETS.find((p) => matchesPolicy(p.policy()));
+  const isDefaultPolicy = activePreset === undefined && matchesPolicy(DEFAULT_SOURCE_POLICY);
 
   return (
     <section className="flex flex-col gap-2" aria-label="Which books show">
@@ -229,7 +231,10 @@ export function SourcesSection() {
       {/* Spelled out rather than left in a tooltip: on a phone there is no
           hover, and this is the entry point to the whole feature. */}
       <p className="px-1 text-caption text-ink-muted">
-        {activePreset?.detail ?? 'Your own selection of books.'}
+        {activePreset?.detail ??
+          (isDefaultPolicy
+            ? 'Default: official books and your homebrew, without playtest or partnered content.'
+            : 'Your own selection of books.')}
       </p>
 
       {shown === 0 && rows.length > 0 ? (
@@ -248,7 +253,7 @@ export function SourcesSection() {
         </p>
       ) : (
         <p className="px-1 text-caption text-ink-muted">
-          {!isPolicyNarrowed(policy)
+          {policy.mode === 'all' && shown === rows.length
             ? `Showing all ${rows.length} downloaded sources.`
             : policy.mode === 'only'
               ? `Showing only the sources you picked (${shown} of ${rows.length} downloaded).`

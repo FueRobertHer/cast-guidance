@@ -90,6 +90,11 @@ const SUBCLASSES = [
   subclassWith('Fey Wanderer', 'Fey Wanderer', 'TCE', 'Ranger', 'PHB', 'Otherworldly Glamour', 3),
   subclassWith('Enchanter', 'Enchanter', 'AU', 'Wizard', 'XPHB', 'Enchanting Conversationalist', 3),
   subclassWith('Scout', 'Scout', 'XGE', 'Rogue', 'PHB', 'Survivalist', 3),
+  subclassWith('Evoker', 'Evoker', 'XPHB', 'Wizard', 'XPHB', 'Evocation Savant', 3),
+  subclassWith('Abjurer', 'Abjurer', 'XPHB', 'Wizard', 'XPHB', 'Abjuration Savant', 3),
+  subclassWith('Diviner', 'Diviner', 'XPHB', 'Wizard', 'XPHB', 'Divination Savant', 3),
+  subclassWith('Illusionist', 'Illusionist', 'XPHB', 'Wizard', 'XPHB', 'Illusion Savant', 3),
+  subclassWith('School of Evocation', 'Evocation', 'PHB', 'Wizard', 'PHB', 'Evocation Savant', 2),
 ];
 
 const WORLD: Record<string, DataEntity[]> = {
@@ -110,7 +115,21 @@ const WORLD: Record<string, DataEntity[]> = {
       ['Expertise|Rogue||1', 'Expertise|Rogue||6'],
       ['acrobatics', 'perception', 'stealth'],
     ),
-    cls('Wizard', 'XPHB'),
+    {
+      ...cls(
+        'Wizard',
+        'XPHB',
+        ['Scholar|Wizard|XPHB|2'],
+        ['arcana', 'history', 'insight', 'investigation', 'medicine', 'nature', 'religion'],
+      ),
+      casterProgression: 'full',
+      spellcastingAbility: 'int',
+    },
+    {
+      ...cls('Wizard', 'PHB', [], ['arcana', 'history', 'investigation']),
+      casterProgression: 'full',
+      spellcastingAbility: 'int',
+    },
   ],
   classFeature: [
     classFeature('Primal Knowledge', 'Barbarian', 'PHB', 'TCE', 3),
@@ -119,6 +138,7 @@ const WORLD: Record<string, DataEntity[]> = {
     classFeature('Expertise', 'Bard', 'PHB', 'PHB', 3),
     classFeature('Expertise', 'Rogue', 'PHB', 'PHB', 1),
     classFeature('Expertise', 'Rogue', 'PHB', 'PHB', 6),
+    classFeature('Scholar', 'Wizard', 'XPHB', 'XPHB', 2),
   ],
   subclass: SUBCLASSES.map(([sub]) => sub),
   subclassFeature: SUBCLASSES.map(([, feature]) => feature),
@@ -578,6 +598,116 @@ describe('Expertise asked after the subclass', () => {
     expect(prof(sheet, 'Stealth')).toBe(2);
     expect(prompt(sheet, EXPERTISE)).toBeUndefined();
     expect(sheet.warnings).toEqual([]);
+  });
+});
+
+describe('2024 Wizard Scholar Expertise & Level 3 Savant free spells', () => {
+  const WIZARD_2024 = { name: 'Wizard', source: 'XPHB' };
+  const WIZARD_2014 = { name: 'Wizard', source: 'PHB' };
+  const SCHOLAR_PICK = 'class:wizard|xphb:pick-scholar';
+  const WIZARD_SKILLS = 'class:wizard|xphb:skill:0';
+
+  it('prompts for Scholar Expertise at Wizard 2, narrowed to proficient Scholar skills', () => {
+    // Not offered at level 1.
+    expect(prompt(derive(build(WIZARD_2024, 1)), SCHOLAR_PICK)).toBeUndefined();
+
+    // At level 2 with Arcana & Investigation proficient (from class) + Nature from Hermit background:
+    const open = derive(
+      build(WIZARD_2024, 2, {
+        background: 'Hermit', // Nature + Medicine
+        choices: { [WIZARD_SKILLS]: ['Arcana', 'Insight'] }, // Insight is not in Scholar's list
+      }),
+    );
+    const p = prompt(open, SCHOLAR_PICK);
+    expect(p).toMatchObject({ kind: 'expertise', count: 1, label: 'Scholar: Expertise' });
+    // Offers ONLY proficient skills from [Arcana, History, Investigation, Medicine, Nature, Religion].
+    expect(p?.options.map((o) => o.id)).toEqual(['Arcana', 'Medicine', 'Nature']);
+    // Expertise prompt must not stamp "Already proficient" advisories on proficient skills.
+    expect(p?.options.every((o) => o.advisory === undefined)).toBe(true);
+    // Before Scholar is picked: INT 16 (+3) + PB (+2) = +5.
+    expect(total(open, 'Arcana')).toBe(5);
+
+    // Picking Arcana adds Expertise (+PB again: +5 -> +7 at levels 2 and 3).
+    for (const level of [2, 3]) {
+      const expert = derive(
+        build(WIZARD_2024, level, {
+          choices: { [WIZARD_SKILLS]: ['Arcana', 'History'], [SCHOLAR_PICK]: ['Arcana'] },
+        }),
+      );
+      expect(prof(expert, 'Arcana')).toBe(2);
+      expect(total(expert, 'Arcana')).toBe(7);
+      expect(prof(expert, 'History')).toBe(1);
+      expect(total(expert, 'History')).toBe(5);
+      expect(prompt(expert, SCHOLAR_PICK)).toBeUndefined();
+      expect(expert.warnings).toEqual([]);
+    }
+  });
+
+  it('falls back to all six Scholar skills when none are proficient yet', () => {
+    const open = derive(build(WIZARD_2024, 2));
+    expect(optionIds(open, SCHOLAR_PICK)).toEqual([
+      'Arcana',
+      'History',
+      'Investigation',
+      'Medicine',
+      'Nature',
+      'Religion',
+    ]);
+  });
+
+  it.each([
+    ['Evoker', 'Evocation Savant', 'V'],
+    ['Abjurer', 'Abjuration Savant', 'A'],
+    ['Diviner', 'Divination Savant', 'D'],
+    ['Illusionist', 'Illusion Savant', 'I'],
+  ] as const)('prompts 2024 %s at level 3 for 2 free level 1–2 Wizard %s spells', (subName, featureName, schoolCode) => {
+    const sub = { name: subName, source: 'XPHB' };
+    const pickId = `subclass:${subName.toLowerCase()}|xphb:pick-savant`;
+    // Not at level 2.
+    expect(prompt(derive(build(WIZARD_2024, 2, { subclass: sub })), pickId)).toBeUndefined();
+
+    const open = derive(build(WIZARD_2024, 3, { subclass: sub }));
+    const p = prompt(open, pickId);
+    expect(p).toMatchObject({
+      kind: 'spell',
+      count: 2,
+      label: `${featureName}: 2 free spells (levels 1–2)`,
+      spellQuery: { levels: [1, 2], classes: ['Wizard'], schools: [schoolCode] },
+    });
+
+    // Picking two spells grants them to the Wizard using INT and spell slots.
+    const picked = derive(
+      build(WIZARD_2024, 3, {
+        subclass: sub,
+        choices: { [pickId]: ['Magic Missile|XPHB', 'Scorching Ray|XPHB'] },
+      }),
+    );
+    expect(prompt(picked, pickId)).toBeUndefined();
+    expect(picked.grantedSpells).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Magic Missile',
+          source: 'XPHB',
+          ability: 'int',
+          usage: 'prepared',
+          origin: featureName,
+        }),
+        expect.objectContaining({
+          name: 'Scorching Ray',
+          source: 'XPHB',
+          ability: 'int',
+          usage: 'prepared',
+          origin: featureName,
+        }),
+      ]),
+    );
+  });
+
+  it('does not add a Savant spell picker to 2014 PHB School of Evocation', () => {
+    const sheet = derive(
+      build(WIZARD_2014, 3, { subclass: { name: 'School of Evocation', source: 'PHB' } }),
+    );
+    expect(sheet.pending.filter((p) => p.kind === 'spell')).toEqual([]);
   });
 });
 

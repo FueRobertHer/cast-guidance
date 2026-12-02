@@ -133,8 +133,12 @@ function SheetHeading({
   close?: boolean;
 }) {
   return (
-    <div className={`mb-3 flex items-baseline justify-between gap-2 ${close ? 'pr-10' : ''}`}>
-      <Drawer.Title className="min-w-0 font-display text-title-sheet">{children}</Drawer.Title>
+    <div
+      className={`mb-3 flex shrink-0 items-baseline justify-between gap-2 ${close ? 'pr-10' : ''}`}
+    >
+      <Drawer.Title className="min-w-0 font-display text-title-sheet break-words">
+        {children}
+      </Drawer.Title>
       {aside !== undefined && <span className="shrink-0 text-caption text-ink-muted">{aside}</span>}
     </div>
   );

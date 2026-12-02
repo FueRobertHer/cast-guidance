@@ -17,7 +17,14 @@
  * codes start showing up in the settings source list.
  */
 
-export type SourceGroup = 'core' | 'supplement' | 'setting' | 'adventure' | 'playtest' | 'other';
+export type SourceGroup =
+  | 'core'
+  | 'supplement'
+  | 'setting'
+  | 'adventure'
+  | 'partnered'
+  | 'playtest'
+  | 'other';
 
 /** Broad-to-narrow, which is also the order the settings list uses. */
 export const SOURCE_GROUPS: readonly SourceGroup[] = [
@@ -25,6 +32,7 @@ export const SOURCE_GROUPS: readonly SourceGroup[] = [
   'supplement',
   'setting',
   'adventure',
+  'partnered',
   'playtest',
   'other',
 ];
@@ -34,6 +42,7 @@ export const SOURCE_GROUP_LABELS: Record<SourceGroup, string> = {
   supplement: 'Rules supplements',
   setting: 'Campaign settings',
   adventure: 'Adventures',
+  partnered: 'Partnered & third-party',
   playtest: 'Playtest material',
   other: 'Everything else',
 };
@@ -68,7 +77,6 @@ const SOURCES: Record<string, readonly [name: string, group: SourceGroup]> = {
   OGA: ['One Grung Above', 'supplement'],
   // The underscore is how the book is published, not a placeholder.
   PL: ['Project_Lamordia', 'supplement'],
-  RMR: ['Dungeons & Dragons vs. Rick and Morty: Basic Rules', 'supplement'],
   TCE: ["Tasha's Cauldron of Everything", 'supplement'],
   TD: ['Tarot Deck', 'supplement'],
   VGM: ["Volo's Guide to Monsters", 'supplement'],
@@ -98,7 +106,6 @@ const SOURCES: Record<string, readonly [name: string, group: SourceGroup]> = {
   SCAG: ["Sword Coast Adventurer's Guide", 'setting'],
   SCC: ['Strixhaven: A Curriculum of Chaos', 'setting'],
   VRGR: ["Van Richten's Guide to Ravenloft", 'setting'],
-  WoW: ['D&D: World of Warcraft', 'setting'],
 
   // adventure
   AitFR: ['Adventures in the Forgotten Realms', 'adventure'],
@@ -139,11 +146,9 @@ const SOURCES: Record<string, readonly [name: string, group: SourceGroup]> = {
   GotSF: ['Giants of the Star Forge', 'adventure'],
   HBTD: ['Hold Back The Dead', 'adventure'],
   HFStCM: ["Heroes' Feast: Saving the Children's Menu", 'adventure'],
-  HftT: ['Hunt for the Thessalhydra', 'adventure'],
   HoL: ['The House of Lament', 'adventure'],
   HotB: ['Heroes of the Borderlands', 'adventure'],
   HotDQ: ['Hoard of the Dragon Queen', 'adventure'],
-  ICC: ['World of Warcraft: Icecrown Citadel', 'adventure'],
   IDRotF: ['Icewind Dale: Rime of the Frostmaiden', 'adventure'],
   IMR: ['Infernal Machine Rebuild', 'adventure'],
   JttRC: ['Journeys through the Radiant Citadel', 'adventure'],
@@ -154,21 +159,11 @@ const SOURCES: Record<string, readonly [name: string, group: SourceGroup]> = {
   LMoP: ['Lost Mine of Phandelver', 'adventure'],
   LoX: ['Light of Xaryxis', 'adventure'],
   LR: ['Locathah Rising', 'adventure'],
-  LRDT: ["Red Dragon's Tale: A LEGO Adventure", 'adventure'],
-  NRH: ['NERDS Restoring Harmony', 'adventure'],
-  'NRH-ASS': ['NERDS Restoring Harmony: A Sticky Situation', 'adventure'],
-  'NRH-AT': ['NERDS Restoring Harmony: Adventure Together', 'adventure'],
-  'NRH-AVitW': ['NERDS Restoring Harmony: A Voice in the Wilderness', 'adventure'],
-  'NRH-AWoL': ['NERDS Restoring Harmony: A Web of Lies', 'adventure'],
-  'NRH-CoI': ['NERDS Restoring Harmony: Circus of Illusions', 'adventure'],
-  'NRH-TCMC': ['NERDS Restoring Harmony: The Candy Mountain Caper', 'adventure'],
-  'NRH-TLT': ['NERDS Restoring Harmony: The Lost Tomb', 'adventure'],
   OotA: ['Out of the Abyss', 'adventure'],
   OoW: ['The Orrery of the Wanderer', 'adventure'],
   PaBTSO: ['Phandelver and Below: The Shattered Obelisk', 'adventure'],
   PiP: ['Peril in Pinebrook', 'adventure'],
   PotA: ['Princes of the Apocalypse', 'adventure'],
-  RMBRE: ['The Lost Dungeon of Rickedness: Big Rick Energy', 'adventure'],
   RoT: ['The Rise of Tiamat', 'adventure'],
   RoTOS: ['The Rise of Tiamat Online Supplement', 'adventure'],
   RtG: ['Return to Glory', 'adventure'],
@@ -201,8 +196,25 @@ const SOURCES: Record<string, readonly [name: string, group: SourceGroup]> = {
   WBtW: ['The Wild Beyond the Witchlight', 'adventure'],
   WDH: ['Waterdeep: Dragon Heist', 'adventure'],
   WDMM: ['Waterdeep: Dungeon of the Mad Mage', 'adventure'],
-  WttHC: ['Stranger Things: Welcome to the Hellfire Club', 'adventure'],
   XMtS: ['X Marks the Spot', 'adventure'],
+
+  // partnered
+  HftT: ['Hunt for the Thessalhydra', 'partnered'],
+  ICC: ['World of Warcraft: Icecrown Citadel', 'partnered'],
+  LRDT: ["Red Dragon's Tale: A LEGO Adventure", 'partnered'],
+  MCV3MC: ['Monstrous Compendium Volume 3: Minecraft Creatures', 'partnered'],
+  NRH: ['NERDS Restoring Harmony', 'partnered'],
+  'NRH-ASS': ['NERDS Restoring Harmony: A Sticky Situation', 'partnered'],
+  'NRH-AT': ['NERDS Restoring Harmony: Adventure Together', 'partnered'],
+  'NRH-AVitW': ['NERDS Restoring Harmony: A Voice in the Wilderness', 'partnered'],
+  'NRH-AWoL': ['NERDS Restoring Harmony: A Web of Lies', 'partnered'],
+  'NRH-CoI': ['NERDS Restoring Harmony: Circus of Illusions', 'partnered'],
+  'NRH-TCMC': ['NERDS Restoring Harmony: The Candy Mountain Caper', 'partnered'],
+  'NRH-TLT': ['NERDS Restoring Harmony: The Lost Tomb', 'partnered'],
+  RMBRE: ['The Lost Dungeon of Rickedness: Big Rick Energy', 'partnered'],
+  RMR: ['Dungeons & Dragons vs. Rick and Morty: Basic Rules', 'partnered'],
+  WoW: ['D&D: World of Warcraft', 'partnered'],
+  WttHC: ['Stranger Things: Welcome to the Hellfire Club', 'partnered'],
 
   // playtest
   UATheMysticClass: ['Unearthed Arcana: The Mystic Class', 'playtest'],
@@ -220,7 +232,6 @@ const SOURCES: Record<string, readonly [name: string, group: SourceGroup]> = {
   HFFotM: ["Heroes' Feast: Flavors of the Multiverse", 'other'],
   HFLotT: ["Heroes' Feast: Legends of the Table", 'other'],
   MCV2DC: ['Monstrous Compendium Volume 2: Dragonlance Creatures', 'other'],
-  MCV3MC: ['Monstrous Compendium Volume 3: Minecraft Creatures', 'other'],
   MFF: ["Mordenkainen's Fiendish Folio", 'other'],
   MisMV1: ['Misplaced Monsters: Volume 1', 'other'],
   PaF: ['Puncheons and Flagons', 'other'],
@@ -265,8 +276,9 @@ function entryFor(source: string): readonly [name: string, group: SourceGroup] |
 let homebrewNames: ReadonlyMap<string, string> = new Map();
 
 /**
- * Replace the known homebrew titles. Wholesale, so disabling or deleting a
- * file drops its title instead of leaving it to haunt a reused code.
+ * Replace the known homebrew titles, codes, and short badge abbreviations.
+ * Wholesale, so disabling or deleting a file drops its metadata instead of
+ * leaving it to haunt a reused code.
  */
 export function setHomebrewSourceNames(
   names: ReadonlyMap<string, string>,
@@ -291,14 +303,19 @@ function shownAbbreviations(
 ): ReadonlyMap<string, string> {
   const taken = new Map<string, number>();
   const count = (key: string) => taken.set(key, (taken.get(key) ?? 0) + 1);
-  for (const short of abbreviations.values()) count(short.toLowerCase());
+  for (const short of abbreviations.values()) {
+    const trimmed = short.trim();
+    if (trimmed !== '') count(trimmed.toLowerCase());
+  }
   const homebrewCode = new Set([...codes, ...abbreviations.keys()].map((c) => c.toLowerCase()));
   const out = new Map<string, string>();
   for (const [code, short] of abbreviations) {
-    const key = short.toLowerCase();
+    const trimmed = short.trim();
+    if (trimmed === '') continue;
+    const key = trimmed.toLowerCase();
     if (CANONICAL.has(key)) continue;
     if ((taken.get(key) ?? 0) > 1 || homebrewCode.has(key)) continue;
-    out.set(code, short);
+    out.set(code, trimmed);
   }
   return out;
 }

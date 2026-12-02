@@ -1,4 +1,4 @@
-import { Check, Info, Lightbulb, TriangleAlert } from 'lucide-react';
+import { Check, Dices, Info, Lightbulb, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { POINT_BUY_BUDGET, POINT_BUY_COSTS, STANDARD_ARRAY } from '@/engine/calc/abilities';
 import { ABILITIES, type Ability, type CharacterDoc, type DerivedAbility } from '@/engine/types';
@@ -11,26 +11,33 @@ import { cardClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 import {
   ABILITY_NAMES,
+  type AbilityRoll,
   allAt,
+  assignRolledForClass,
   holderOf,
   isStandardArray,
+  matchesPool,
   POINT_BUY_MAX,
   POINT_BUY_MIN,
   type PointBuyStatus,
   pointBuyStatus,
+  rollAbilitySet,
   type Scores,
   scoresLine,
   standardInOrder,
   stepCost,
+  swapRolled,
   swapStandard,
+  swapTarget,
 } from './abilityMethods';
 import { classAbilityHint, pointBuyFocusFor, standardArrayFor } from './pickerHints';
 
-export type ShownMethod = 'standard' | 'pointbuy' | 'manual';
+export type ShownMethod = CharacterDoc['abilities']['method'];
 
 const METHODS: ReadonlyArray<{ value: ShownMethod; label: string }> = [
   { value: 'standard', label: 'Standard array' },
   { value: 'pointbuy', label: 'Point buy' },
+  { value: 'roll', label: 'Roll' },
   { value: 'manual', label: 'Manual' },
 ];
 
@@ -38,6 +45,7 @@ const METHODS: ReadonlyArray<{ value: ShownMethod; label: string }> = [
 const METHOD_NOTES: Readonly<Record<ShownMethod, string>> = {
   standard: `Recommended: ${STANDARD_ARRAY.join(' ')}, each once.`,
   pointbuy: `${POINT_BUY_BUDGET} points to spend, every score from ${POINT_BUY_MIN} to ${POINT_BUY_MAX}.`,
+  roll: 'Roll 4d6, drop the lowest die, six times. Assign the totals to any abilities.',
   manual: 'Manual: rolled or house-rule scores. No budget or array checks.',
 };
 
@@ -94,15 +102,47 @@ export function AbilitiesStep({
   onScores: (base: Scores) => void;
   onReplace: (base: Scores, title: string) => void;
 }) {
-  const { base } = abilities;
-  // The doc type also allows "roll", which nothing offers: it reads as Manual.
-  const method: ShownMethod = abilities.method === 'roll' ? 'manual' : abilities.method;
+  const { base, method } = abilities;
   // Mounted empty, so each change is announced as it lands.
   const [announce, setAnnounce] = useState('');
+  const [rolledSet, setRolledSet] = useState<AbilityRoll[] | null>(null);
   const hint = className !== undefined ? classAbilityHint(className) : undefined;
   const autoArray = className !== undefined ? standardArrayFor(className) : undefined;
+  // Recover the class's priority order from its curated standard-array mapping.
+  const classOrder =
+    autoArray !== undefined
+      ? [...ABILITIES].sort((a, b) => autoArray[b] - autoArray[a])
+      : undefined;
   const focus = className !== undefined ? pointBuyFocusFor(className) : undefined;
   const status = method === 'pointbuy' ? pointBuyStatus(base) : undefined;
+
+  // Keep the rolled dice breakdown only while `base` still matches those totals
+  // (e.g. an Undo that restores earlier scores clears any stale dice display).
+  const shownRolls =
+    rolledSet !== null &&
+    matchesPool(
+      base,
+      rolledSet.map((r) => r.total),
+    )
+      ? rolledSet
+      : null;
+  const activePool =
+    shownRolls !== null
+      ? shownRolls.map((r) => r.total)
+      : !allAt(base, 10)
+        ? ABILITIES.map((a) => base[a]).sort((a, b) => b - a)
+        : null;
+
+  const rollScores = () => {
+    const next = rollAbilitySet();
+    setRolledSet(next);
+    const totals = next.map((r) => r.total);
+    const assigned = assignRolledForClass(totals, classOrder ?? ABILITIES);
+    onReplace(assigned, 'Rolled 4d6 (drop lowest)');
+    setAnnounce(
+      `Rolled ${totals.join(', ')}. ${ABILITIES.map((a) => `${a.toUpperCase()} ${assigned[a]}`).join(', ')}.`,
+    );
+  };
 
   const step = (a: Ability, delta: 1 | -1) => {
     const next = { ...base, [a]: Math.min(18, Math.max(3, base[a] + delta)) };
@@ -212,7 +252,46 @@ export function AbilitiesStep({
         </div>
       )}
 
-      {method !== 'standard' && (
+      {method === 'roll' && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={rollScores}>
+              <Dices size={18} aria-hidden />
+              {shownRolls !== null ? 'Roll again' : 'Roll 4d6 (drop lowest)'}
+            </Button>
+            {classOrder !== undefined && activePool !== null && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const assigned = assignRolledForClass(activePool, classOrder);
+                  onReplace(assigned, `Assigned rolled scores for a ${className}`);
+                  setAnnounce(ABILITIES.map((a) => `${a.toUpperCase()} ${assigned[a]}`).join(', '));
+                }}
+              >
+                Assign for a {className}
+              </Button>
+            )}
+          </div>
+          {shownRolls !== null && <RolledDiceGrid rolls={shownRolls} />}
+          {activePool !== null ? (
+            <RolledAllocator
+              base={base}
+              pool={activePool}
+              finals={finals}
+              onScores={onScores}
+              onAnnounce={setAnnounce}
+            />
+          ) : (
+            <p className="flex items-start gap-1.5 px-1 text-sm text-ink-muted">
+              <Info size={16} aria-hidden className="mt-0.5 shrink-0" />
+              Roll six sets of 4d6 (dropping the lowest die), then swap the totals into any
+              abilities.
+            </p>
+          )}
+        </div>
+      )}
+
+      {(method === 'pointbuy' || method === 'manual') && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {ABILITIES.map((a) => (
             <StepperCard
@@ -412,6 +491,136 @@ function StandardAllocator({
           </select>
           {/* No score yet, so no total to show under it. */}
           {!unassigned && <FinalLine score={base[a]} final={finals?.[a]} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const DIE_POSITIONS = [0, 1, 2, 3] as const;
+
+/** The six 4d6-drop-lowest rolls, showing every die with the lowest struck through. */
+function RolledDiceGrid({ rolls }: { rolls: readonly AbilityRoll[] }) {
+  const sum = rolls.reduce((acc, r) => acc + r.total, 0);
+  return (
+    <div className={`${cardClass} flex flex-col gap-2`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-overline text-ink-muted uppercase">Rolled set (4d6 drop lowest)</span>
+        <span className="text-caption text-ink-muted tabular-nums">Total {sum}</span>
+      </div>
+      <ul aria-label="Rolled ability scores" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+        {rolls.map((r, rollIdx) => (
+          <li
+            // biome-ignore lint/suspicious/noArrayIndexKey: six independent rolls in one rolled set
+            key={rollIdx}
+            className="flex items-center justify-between gap-1 rounded-control bg-surface-raised px-2.5 py-1.5 text-dice-small tabular-nums"
+          >
+            <span className="flex items-center gap-0.5">
+              {DIE_POSITIONS.map((di) => {
+                const d = r.dice[di];
+                return (
+                  <span key={di}>
+                    {di === r.droppedIndex ? (
+                      <del className="text-ink-muted line-through" title={`Dropped ${d}`}>
+                        <span className="sr-only">dropped </span>
+                        {d}
+                      </del>
+                    ) : (
+                      <span className="text-ink">{d}</span>
+                    )}
+                    {di < 3 && <span className="text-ink-muted">, </span>}
+                  </span>
+                );
+              })}
+            </span>
+            <span className="font-bold text-ink">
+              <span className="font-normal text-ink-muted">= </span>
+              {r.total}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * One select per ability for a rolled pool, listing each distinct total in
+ * descending order and swapping cleanly even when the pool contains duplicate
+ * totals (e.g. two 14s). Uses the same closed-select keyboard run handling as
+ * `StandardAllocator`.
+ */
+function RolledAllocator({
+  base,
+  pool,
+  finals,
+  onScores,
+  onAnnounce,
+}: {
+  base: Scores;
+  pool: readonly number[];
+  finals?: Record<Ability, DerivedAbility>;
+  onScores: (base: Scores) => void;
+  onAnnounce: (text: string) => void;
+}) {
+  const id = useId();
+  const snapshot = useRef<Scores | null>(null);
+  const [shown, setShown] = useState<Scores | null>(null);
+  const labels = shown ?? base;
+  const stepping = useRef(false);
+  const endRun = () => {
+    snapshot.current = null;
+    setShown(null);
+  };
+  const distinctValues = [...new Set(pool)].sort((a, b) => b - a);
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {ABILITIES.map((a) => (
+        <div key={a} className={`${SCORE_CARD} flex flex-col gap-1`}>
+          <label htmlFor={`${id}-${a}`} className="text-label text-ink-muted">
+            {ABILITY_NAMES[a]} ({a.toUpperCase()})
+          </label>
+          <select
+            id={`${id}-${a}`}
+            value={base[a]}
+            onKeyDown={(e) => {
+              if (!isNavigationKey(e)) return;
+              if (snapshot.current === null) {
+                snapshot.current = { ...base };
+                setShown(snapshot.current);
+              }
+              stepping.current = true;
+              setTimeout(() => {
+                stepping.current = false;
+              }, 0);
+            }}
+            onBlur={endRun}
+            onChange={(e) => {
+              const fromRun = stepping.current ? snapshot.current : null;
+              const from = fromRun ?? base;
+              const next = swapRolled(from, pool, a, Number(e.target.value));
+              if (fromRun === null) endRun();
+              onScores(next);
+              const moved = ABILITIES.filter((b) => next[b] !== base[b]);
+              onAnnounce(
+                (moved.length > 0 ? moved : [a])
+                  .map((b) => `${b.toUpperCase()} ${next[b]}`)
+                  .join(', '),
+              );
+            }}
+            className={`${fieldClass} font-bold tabular-nums`}
+          >
+            {distinctValues.map((v) => {
+              const target = swapTarget(labels, a, v);
+              return (
+                <option key={v} value={v}>
+                  {v}
+                  {target !== undefined ? ` (swap with ${target.toUpperCase()})` : ''}
+                </option>
+              );
+            })}
+          </select>
+          <FinalLine score={base[a]} final={finals?.[a]} />
         </div>
       ))}
     </div>

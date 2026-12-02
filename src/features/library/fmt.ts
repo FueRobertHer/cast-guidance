@@ -94,6 +94,15 @@ export function castingTime(time: unknown): string {
   return `${t.number ?? 1} ${t.unit ?? ''}`.trim();
 }
 
+/** Whether a spell carries the Ritual tag (`meta.ritual`). */
+export function spellIsRitual(e: Entity | undefined): boolean {
+  return (
+    typeof e?.meta === 'object' &&
+    e.meta !== null &&
+    (e.meta as { ritual?: unknown }).ritual === true
+  );
+}
+
 export function spellRange(range: unknown): string {
   if (typeof range !== 'object' || range === null) return '?';
   const r = range as { type?: string; distance?: { type?: string; amount?: number } };
@@ -140,8 +149,12 @@ export function spellDuration(duration: unknown): string {
     concentration?: boolean;
   };
   if (d.type === 'instant') return 'Instantaneous';
-  if (d.type === 'permanent') return 'Permanent';
-  if (d.type === 'special') return 'Special';
+  if (d.type === 'permanent') {
+    return d.concentration === true ? 'Concentration, permanent' : 'Permanent';
+  }
+  if (d.type === 'special') {
+    return d.concentration === true ? 'Concentration, special' : 'Special';
+  }
   const inner = d.duration;
   const base =
     inner !== undefined
@@ -325,14 +338,19 @@ export function headerFacts(
     if (value !== undefined && value !== '') facts.push([label, value]);
   };
   switch (type) {
-    case 'spell':
+    case 'spell': {
+      const time = castingTime(e.time);
       push('Level', spellLevel(e.level));
       push('School', typeof e.school === 'string' ? (SCHOOLS[e.school] ?? e.school) : undefined);
-      push('Casting time', castingTime(e.time));
+      push(
+        'Casting time',
+        spellIsRitual(e) ? (time === '?' ? 'Ritual' : `${time} (ritual)`) : time,
+      );
       push('Range', spellRange(e.range));
       push('Components', spellComponents(e.components, e.level));
       push('Duration', spellDuration(e.duration));
       break;
+    }
     case 'item':
     case 'baseitem':
       push('Rarity', typeof e.rarity === 'string' && e.rarity !== 'none' ? e.rarity : undefined);

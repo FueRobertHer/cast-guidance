@@ -378,7 +378,9 @@ describe('GettingStarted', () => {
 
   it('hides on "Got it", remembers it, and hands focus to the roster heading', () => {
     const { unmount } = renderCard();
-    fireEvent.click(screen.getByRole('button', { name: 'Got it, hide this' }));
+    const hide = screen.getByRole('button', { name: 'Got it, hide this' });
+    expect(hide.className).toContain('ring-line-strong');
+    fireEvent.click(hide);
     expect(screen.queryByRole('region', { name: CHECKLIST })).toBeNull();
     expect(localStorage.getItem(ONBOARDING_KEY)).not.toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Characters' }));

@@ -268,3 +268,31 @@ describe('what a short rest would give back', () => {
     expect(shortRestWouldRestore(p, sheet)).toEqual([]);
   });
 });
+
+describe('turn action economy on rest', () => {
+  const spentTurn = () => ({
+    action: true,
+    bonus: true,
+    reaction: true,
+    extra: ['Haste action'],
+    attacks: 2,
+    once: ['sneak-attack'],
+    surges: 1,
+    attackAction: true as const,
+    slotSpell: true as const,
+  });
+
+  it('resets This turn (action, bonus, reaction and per-turn trackers) on a short rest', () => {
+    const p = play();
+    p.turn = spentTurn();
+    shortRestRecovery(p, sheet);
+    expect(p.turn).toEqual({ action: false, bonus: false, reaction: false });
+  });
+
+  it('resets This turn (action, bonus, reaction and per-turn trackers) on a long rest', () => {
+    const p = play();
+    p.turn = spentTurn();
+    longRestRecovery(p, sheet, limits(), { rollTotal });
+    expect(p.turn).toEqual({ action: false, bonus: false, reaction: false });
+  });
+});

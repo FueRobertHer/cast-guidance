@@ -2,6 +2,7 @@ import { useOutletContext } from 'react-router';
 import { type D20Effects, type D20Test, d20Effects } from '@/engine/conditions';
 import { defensesInForce, rollEffects } from '@/engine/playRules';
 import { ABILITIES, type Ability } from '@/engine/types';
+import { quickRollFrom, useQuickRollHold } from '@/lib/quickRoll';
 import { signed } from '@/lib/signed';
 import { rollFrom } from '@/stores/heldRoll';
 import { BreakdownParts, BreakdownSheet } from '@/ui/BreakdownSheet';
@@ -28,6 +29,16 @@ import type { CharacterSheetState } from '../useCharacterSheet';
 
 /** A modifier for a dice expression, whose parser reads a hyphen; on screen, see `signed`. */
 const fmt = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
+
+/** Short category tokens from 5etools data rendered as readable labels on the Stats tab. */
+const WEAPON_PROF_LABELS: Readonly<Record<string, string>> = {
+  simple: 'Simple weapons',
+  martial: 'Martial weapons',
+};
+
+function formatWeaponProf(prof: string): string {
+  return WEAPON_PROF_LABELS[prof.trim().toLowerCase()] ?? prof;
+}
 
 /** A tile on `bg` (DS-001): `surface`, a `line` hairline, `shadow-card` in light. */
 const TILE = 'bg-surface shadow-card ring ring-line ring-inset';
@@ -79,9 +90,10 @@ function AbilityTile({
   /** The ones that lowered it, when none raised it: its edge in red. */
   lowered: readonly string[];
   /** Rolls from this control; `landed` plays the face's moment once the roll lands. */
-  onRoll: (from: HTMLElement, landed: () => void) => void;
+  onRoll: (from: HTMLElement, landed: () => void, promptOnly?: boolean) => void;
 }) {
   const moment = useRollMoment();
+  const quickHold = useQuickRollHold();
   return (
     <Lift
       on={lifted.length + lowered.length > 0}
@@ -101,6 +113,7 @@ function AbilityTile({
           <button
             type="button"
             onClick={(event) => onRoll(event.currentTarget, moment.rolled)}
+            {...quickHold((el) => onRoll(el, moment.rolled, true))}
             aria-label={`Roll ${name.toUpperCase()} check (${signed(check.total.value)})${
               lifted.length > 0 ? `, raised by ${lifted.join(', ')}` : ''
             }${lowered.length > 0 ? `, lowered by ${lowered.join(', ')}` : ''}`}
@@ -168,14 +181,16 @@ function SaveButton({
   /** The ones that lowered it: its edge in red. */
   lowered: readonly string[];
   /** Rolls from this control; `landed` plays the face's moment once the roll lands. */
-  onRoll: (from: HTMLElement, landed: () => void) => void;
+  onRoll: (from: HTMLElement, landed: () => void, promptOnly?: boolean) => void;
 }) {
   const moment = useRollMoment();
+  const quickHold = useQuickRollHold();
   // Its ring is the face's, so it moves as Paralyzed or Petrified moves the face.
   return (
     <button
       type="button"
       onClick={(event) => onRoll(event.currentTarget, moment.rolled)}
+      {...quickHold((el) => onRoll(el, moment.rolled, true))}
       className={`relative flex min-h-tap min-w-0 flex-1 rounded-control text-ink ${TILE} ${ROLLS}`}
     >
       <ChipFace
@@ -217,9 +232,11 @@ function SkillsCard({
     landed: () => void,
     name: string,
     skill: Sheet['skills'][string],
+    promptOnly?: boolean,
   ) => void;
 }) {
   const moment = useRollMoment();
+  const quickHold = useQuickRollHold();
   return (
     <div className={`relative ${listClass}`}>
       <ChipFace surface="card" wear={wear} rolls={moment.rolls} showing={moment.showing}>
@@ -229,6 +246,7 @@ function SkillsCard({
               key={name}
               type="button"
               onClick={(event) => onRoll(event.currentTarget, moment.rolled, name, s)}
+              {...quickHold((el) => onRoll(el, moment.rolled, name, s, true))}
               className={`flex min-h-tap items-center gap-3 pr-3 pl-4 text-left text-ink ${ROLLS}`}
             >
               <span className="flex min-w-0 flex-1 items-center gap-3">
@@ -299,8 +317,8 @@ export function Component() {
    */
   const rollTest =
     (label: string, modifier: number, group: RollGroup, effects: D20Effects, test: D20Test) =>
-    (from: HTMLElement, landed: () => void) =>
-      rollFrom(
+    (from: HTMLElement, landed: () => void, promptOnly = false) =>
+      (promptOnly ? rollFrom : quickRollFrom)(
         from,
         () =>
           d20Ask(`1d20${fmt(modifier)}`, {
@@ -381,14 +399,14 @@ export function Component() {
         <SkillsCard
           skills={sheet.skills}
           wear={rollWear(conditions, checkEffects('str'), ignore.armed('check'))}
-          onRoll={(from, landed, name, s) =>
+          onRoll={(from, landed, name, s, promptOnly) =>
             rollTest(`${name} check`, s.total.value, 'check', checkEffects(s.ability), {
               kind: 'check',
               ability: s.ability,
               skill: name,
               // Reliable Talent reaches a skill the character is proficient in.
               ...(s.prof > 0 ? { proficient: true } : {}),
-            })(from, landed)
+            })(from, landed, promptOnly)
           }
         />
       </section>
@@ -422,7 +440,11 @@ export function Component() {
           sheet.toolProfs.length > 0) && (
           <div className={ROW}>
             <span className="text-ink-muted">Proficiencies: </span>
-            {[...sheet.armorProfs, ...sheet.weaponProfs, ...sheet.toolProfs].join(', ')}
+            {[
+              ...sheet.armorProfs,
+              ...sheet.weaponProfs.map(formatWeaponProf),
+              ...sheet.toolProfs,
+            ].join(', ')}
           </div>
         )}
       </section>

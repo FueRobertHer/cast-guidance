@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { DataEntity } from '@/engine/types';
+import type { DataEntity, EquipmentEntry } from '@/engine/types';
 import {
   bundleGoldCp,
   bundleToEquipment,
   coinLabel,
   itemsForEquipmentType,
+  mergeEquipmentEntries,
+  parseGoldAlternative,
   parseStartingEquipment,
+  rollGoldAlternative,
 } from './startingEquipment';
 
 // A 2024-style class: option A is gear (+ a little gold), option B is "gold instead".
@@ -231,5 +234,128 @@ describe('startingEquipment, what the background says of its gear', () => {
     ]);
     expect(rations.label).toBe("Rations (3 days' worth), Torches ×5");
     expect(rations.items.map((i) => i.quantity)).toEqual([3, 5]);
+  });
+
+  it('resolves a special Spellbook entry to its canonical PHB compendium ref for 2024 and 2014', () => {
+    const wizard2024 = parseStartingEquipment({
+      source: 'XPHB',
+      startingEquipment: { defaultData: [{ a: [{ special: 'Spellbook' }] }] },
+    } as unknown as DataEntity)[0]?.[0];
+    expect(wizard2024?.items[0]?.uid).toBe('spellbook|phb');
+    expect(bundleToEquipment(wizard2024 ?? { key: '', label: '', items: [] })).toEqual([
+      expect.objectContaining({
+        ref: { name: 'spellbook', source: 'phb' },
+        qty: 1,
+      }),
+    ]);
+
+    const sourceless = kit([{ special: 'Spellbook' }]);
+    expect(bundleToEquipment(sourceless).map((g) => g.ref)).toEqual([
+      { name: 'spellbook', source: 'phb' },
+    ]);
+  });
+});
+
+describe('mergeEquipmentEntries', () => {
+  const refEntry = (
+    id: string,
+    name: string,
+    source: string,
+    qty = 1,
+    over: Partial<EquipmentEntry> = {},
+  ): EquipmentEntry => ({
+    id,
+    ref: { name, source },
+    qty,
+    equipped: false,
+    attuned: false,
+    ...over,
+  });
+
+  it('merges identical ref items by summing qty and keeps order without mutating inputs', () => {
+    const input: EquipmentEntry[] = [
+      refEntry('a', 'quarterstaff', 'xphb', 1),
+      refEntry('b', 'robe', 'xphb', 1),
+      refEntry('c', 'Quarterstaff', 'XPHB', 1),
+      refEntry('d', 'Robe', 'xphb', 2),
+      { id: 'e', custom: { name: 'Keepsake' }, qty: 1, equipped: false, attuned: false },
+    ];
+    const snapshot = structuredClone(input);
+
+    const merged = mergeEquipmentEntries(input);
+
+    expect(input).toEqual(snapshot);
+    expect(merged).toEqual([
+      refEntry('a', 'quarterstaff', 'xphb', 2),
+      refEntry('b', 'robe', 'xphb', 3),
+      { id: 'e', custom: { name: 'Keepsake' }, qty: 1, equipped: false, attuned: false },
+    ]);
+  });
+
+  it('keeps entries with different equipped, attuned, source, or custom states apart', () => {
+    const input: EquipmentEntry[] = [
+      refEntry('a', 'dagger', 'xphb', 1, { equipped: true }),
+      refEntry('b', 'dagger', 'xphb', 1, { equipped: false }),
+      refEntry('c', 'dagger', 'phb', 1, { equipped: true }),
+      refEntry('d', 'ring', 'dmg', 1, { attuned: true }),
+      refEntry('e', 'ring', 'dmg', 1, { attuned: false }),
+    ];
+
+    expect(mergeEquipmentEntries(input)).toHaveLength(5);
+  });
+});
+
+describe('parseGoldAlternative & rollGoldAlternative (2014 starting wealth)', () => {
+  const withAlt = (goldAlternative: string) =>
+    ({ startingEquipment: { goldAlternative } }) as unknown as DataEntity;
+
+  it('parses standard 2014 dice × multiplier formulas with expected averages', () => {
+    expect(parseGoldAlternative(withAlt('{@dice 4d4} × 10 gp'))).toEqual({
+      label: '4d4 × 10 gp',
+      diceCount: 4,
+      diceFaces: 4,
+      multiplier: 10,
+      averageGp: 100,
+    });
+    expect(parseGoldAlternative(withAlt('{@dice 5d4 × 10} gp'))).toEqual({
+      label: '5d4 × 10 gp',
+      diceCount: 5,
+      diceFaces: 4,
+      multiplier: 10,
+      averageGp: 125,
+    });
+    expect(parseGoldAlternative(withAlt('{@dice 4d4×10|4d4 × 10} gp'))).toEqual({
+      label: '4d4 × 10 gp',
+      diceCount: 4,
+      diceFaces: 4,
+      multiplier: 10,
+      averageGp: 100,
+    });
+  });
+
+  it('parses Monk-style formulas without a multiplier, rounding down average gp', () => {
+    expect(parseGoldAlternative(withAlt('{@dice 5d4} gp'))).toEqual({
+      label: '5d4 gp',
+      diceCount: 5,
+      diceFaces: 4,
+      multiplier: 1,
+      averageGp: 12,
+    });
+  });
+
+  it('returns undefined when a class has no goldAlternative (e.g. 2024 classes)', () => {
+    expect(parseGoldAlternative(classEntity)).toBeUndefined();
+    expect(parseGoldAlternative(undefined)).toBeUndefined();
+  });
+
+  it('rolls diceCount dice and multiplies by multiplier', () => {
+    const alt = parseGoldAlternative(withAlt('{@dice 4d4} × 10 gp'));
+    expect(alt).toBeDefined();
+    if (alt === undefined) return;
+    // rng returning 0.5 -> floor(0.5 * 4) + 1 = 3 on each die -> 4 * 3 * 10 = 120 gp.
+    expect(rollGoldAlternative(alt, () => 0.5)).toBe(120);
+    // rng returning 0 -> 1 on each die -> 40 gp; 0.99 -> 4 on each die -> 160 gp.
+    expect(rollGoldAlternative(alt, () => 0)).toBe(40);
+    expect(rollGoldAlternative(alt, () => 0.99)).toBe(160);
   });
 });

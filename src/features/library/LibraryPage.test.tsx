@@ -6,7 +6,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setHomebrewSourceNames } from '@/data5e/sourceNames';
 import { namelessControls } from '../../../tests-fixtures/a11y';
 
 type TestPolicy = { mode: 'all'; except: string[] } | { mode: 'only'; sources: string[] };
@@ -113,6 +112,7 @@ vi.mock('dexie-react-hooks', async () => {
   };
 });
 
+import { setHomebrewSourceNames } from '@/data5e/sourceNames';
 import { getAnnouncerState, resetAnnouncer } from '@/stores/announcer';
 import { dataStatusStore } from '@/stores/dataStatus';
 import { dbLifecycleStore } from '@/stores/dbLifecycle';
@@ -1603,5 +1603,137 @@ describe('searchSpeech', () => {
 
   it('says "or more" when the search stopped at its limit, however few rows that made', () => {
     expect(searchSpeech('fire', page(30), 18)).toBe('18 or more results');
+  });
+});
+
+describe('global search settle state and type labels', () => {
+  it('does not flash "No matches" on cold reload while the search is preparing or in flight', async () => {
+    let resolveSearch:
+      | ((res: {
+          hits: Array<{ id: string; type: string; uid: string; name: string; source: string }>;
+          hiddenCount: number;
+        }) => void)
+      | undefined;
+    searchAll.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSearch = resolve;
+        }),
+    );
+    search.current = { ...search.current, status: 'loading' };
+    const tree = () => (
+      <MemoryRouter initialEntries={['/library?q=Elf']}>
+        <Routes>
+          <Route path="/library/:type?/:uid?" element={<LibraryPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const view = render(tree());
+    expect(screen.getByText('Preparing search…')).toBeTruthy();
+    expect(screen.queryByText(/No matches for/)).toBeNull();
+
+    // Index becomes ready, debounce fires, worker query is still in flight.
+    search.current = { ...search.current, status: 'ready' };
+    view.rerender(tree());
+    expect(screen.getByText('Searching…')).toBeTruthy();
+    expect(screen.queryByText(/No matches for/)).toBeNull();
+
+    await waitFor(() => expect(searchAll).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/No matches for/)).toBeNull();
+
+    act(() => {
+      resolveSearch?.({
+        hits: [{ id: 'race:elf|xphb', type: 'race', uid: 'elf|xphb', name: 'Elf', source: 'XPHB' }],
+        hiddenCount: 0,
+      });
+    });
+    expect(await screen.findByRole('link', { name: /^Elf/ })).toBeTruthy();
+    expect(screen.queryByText('Searching…')).toBeNull();
+    expect(screen.queryByText(/No matches for/)).toBeNull();
+  });
+
+  it('shows "No matches" only after the query settles empty', async () => {
+    searchAll.mockResolvedValue({ hits: [], hiddenCount: 0 });
+    renderAt('/library?q=ZzzNothing');
+    expect(screen.getByText('Searching…')).toBeTruthy();
+    expect(screen.queryByText(/No matches for/)).toBeNull();
+
+    expect(await screen.findByText('No matches for “ZzzNothing”.')).toBeTruthy();
+    expect(screen.queryByText('Searching…')).toBeNull();
+  });
+
+  it('capitalizes Subrace and Status labels in search results', async () => {
+    searchAll.mockResolvedValue({
+      hits: [
+        {
+          id: 'subrace:high elf|phb',
+          type: 'subrace',
+          uid: 'high elf|phb',
+          name: 'High Elf',
+          source: 'PHB',
+        },
+        {
+          id: 'status:concentration|xphb',
+          type: 'status',
+          uid: 'concentration|xphb',
+          name: 'Concentration',
+          source: 'XPHB',
+        },
+      ],
+      hiddenCount: 0,
+    });
+    renderAt('/library?q=elf');
+    const subraceRow = await screen.findByRole('link', { name: /^High Elf/ });
+    expect(subraceRow.textContent).toContain('Subrace');
+    expect(subraceRow.textContent).not.toContain('subrace');
+    const statusRow = screen.getByRole('link', { name: /^Concentration/ });
+    expect(statusRow.textContent).toContain('Status');
+  });
+});
+
+describe('disambiguating duplicate book names in the category Source dropdown', () => {
+  afterEach(() => {
+    setHomebrewSourceNames(new Map());
+  });
+
+  it('qualifies books that share a display name with their badge and homebrew tag', () => {
+    setHomebrewSourceNames(
+      new Map([
+        ['FCPlayersHandbook', "Player's Handbook (2014)"],
+        ['BrewOne', 'Shared Homebrew'],
+        ['BrewTwo', 'Shared Homebrew'],
+      ]),
+      new Set(['FCPlayersHandbook', 'BrewOne', 'BrewTwo']),
+      new Map([
+        ['FCPlayersHandbook', 'FCPHB'],
+        ['BrewOne', 'SH'],
+        ['BrewTwo', 'SH'],
+      ]),
+    );
+    reg.current = {
+      ...reg.current,
+      registry: registryOfTypes({
+        spell: [
+          { name: 'Fireball', source: 'PHB' },
+          { name: 'Custom Fireball', source: 'FCPlayersHandbook' },
+          { name: 'Spell One', source: 'BrewOne' },
+          { name: 'Spell Two', source: 'BrewTwo' },
+          { name: 'Toll the Dead', source: 'XGE' },
+        ],
+      }),
+    };
+    renderAt('/library/spell');
+    const options = within(screen.getByRole('combobox', { name: 'Source' }))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+
+    expect(options).toEqual([
+      'All sources',
+      "Player's Handbook (2014) [PHB] (1)",
+      "Player's Handbook (2014) [FCPHB] · homebrew (1)",
+      'Shared Homebrew [BrewOne] · homebrew (1)',
+      'Shared Homebrew [BrewTwo] · homebrew (1)',
+      "Xanathar's Guide to Everything (1)",
+    ]);
   });
 });

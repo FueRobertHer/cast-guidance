@@ -126,7 +126,7 @@ function SpellInfoSheetContent({
           onOpenAutoFocus={footer === undefined ? undefined : focusPanel}
           className="flex max-h-[80dvh] flex-col"
         >
-          <Sheet.Heading aside={subtitle}>
+          <Sheet.Heading close aside={subtitle}>
             <span className="capitalize">{shown !== undefined ? String(shown.name) : name}</span>
             {record !== undefined && <ChangedBadge />}
           </Sheet.Heading>
@@ -178,6 +178,7 @@ function SpellInfoSheetContent({
             )}
           </div>
           {footer !== undefined && <div className="mt-3 shrink-0">{footer}</div>}
+          <Sheet.CloseButton />
         </Sheet.Panel>
       </Sheet.Portal>
     </Sheet.Root>

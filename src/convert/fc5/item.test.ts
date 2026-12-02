@@ -805,3 +805,66 @@ describe('what an item gives only under terms', () => {
     expect(rod.resist).toEqual(['fire', 'necrotic']);
   });
 });
+
+describe('weapon category inference', () => {
+  const category = (body: string) => item(body).entity.weaponCategory;
+
+  it('infers martial for standard martial weapons when property M is omitted', () => {
+    for (const [name, type, prop, detail] of [
+      ['Acheron Blade Double-Bladed Scimitar', 'M', 'S,2H', 'rare (requires attunement)'],
+      ['Silvered Morningstar', 'M', '', ''],
+      ['Acheron Blade Longsword', 'M', 'V', 'rare (requires attunement)'],
+      ['Acheron Blade Greatsword', 'M', 'H,2H', 'rare (requires attunement)'],
+      ['Acheron Blade Rapier', 'M', 'F', 'rare (requires attunement)'],
+      ['Acheron Blade Scimitar', 'M', 'F,L', 'rare (requires attunement)'],
+      ['Silvered Flail', 'M', '', ''],
+      ['Silvered War Pick', 'M', '', ''],
+      ['Oversized Longbow', 'R', 'A,H,2H', ''],
+      ['Ruinous Flail', 'M', '', 'rare (requires attunement)'],
+      ['Stonemaker War Pick', 'M', '', 'very rare (requires attunement)'],
+      ['Pistol', 'R', 'A,LD', ''],
+      ['Musket', 'R', 'A,LD,2H', ''],
+    ] as const) {
+      expect(
+        category(
+          `<name>${name}</name><type>${type}</type><property>${prop}</property><detail>${detail}</detail><dmg1>1d8</dmg1><dmgType>P</dmgType>`,
+        ),
+        name,
+      ).toBe('martial');
+    }
+  });
+
+  it('infers martial from detail naming a martial weapon or category', () => {
+    expect(
+      category(
+        '<name>Dawnbringer</name><type>M</type><detail>longsword, legendary (requires attunement)</detail><dmg1>1d8</dmg1><dmgType>S</dmgType>',
+      ),
+    ).toBe('martial');
+    expect(
+      category(
+        '<name>Obsidian Edge</name><type>M</type><detail>martial weapon, rare</detail><dmg1>1d8</dmg1><dmgType>S</dmgType>',
+      ),
+    ).toBe('martial');
+  });
+
+  it('keeps simple weapons and compound names ending in a simple weapon as simple', () => {
+    for (const [name, type, prop, detail] of [
+      ['Dagger', 'M', 'F,L,T', ''],
+      ['Quarterstaff', 'M', 'V', ''],
+      ['Light Hammer', 'M', 'L,T', ''],
+      ['Shortbow', 'R', 'A,2H', ''],
+      ['Light Crossbow', 'R', 'A,LD,2H', ''],
+      ['Mawling Maul Light Hammer (uncommon)', 'M', 'L,T', 'uncommon'],
+      ['Mawling Maul Light Hammer (Rare)', 'M', 'L,T', 'rare'],
+      ['Maul-Bane Club', 'M', 'L', 'simple weapon, uncommon'],
+      ['Ash Staff of the Whip', 'ST', '', 'rare'],
+    ] as const) {
+      expect(
+        category(
+          `<name>${name}</name><type>${type}</type><property>${prop}</property><detail>${detail}</detail><dmg1>1d4</dmg1><dmgType>B</dmgType>`,
+        ),
+        name,
+      ).toBe('simple');
+    }
+  });
+});

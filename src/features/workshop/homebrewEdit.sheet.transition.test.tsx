@@ -105,7 +105,7 @@ describe('a homebrew edit on a character that uses it (TEST-003)', () => {
     const sheet = await renderSheet(brewUser());
     // Dex 12 and the ring's +1.
     expect(armorClass()).toBe(12);
-    expect(screen.getByRole('button', { name: '2d6' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cast · 2d6' })).toBeTruthy();
 
     // The damage card's dice, and the ring's AC bonus.
     await edit(sheet, fileId, 'Ember Lance', 'Dice', '4d8');
@@ -126,8 +126,8 @@ describe('a homebrew edit on a character that uses it (TEST-003)', () => {
 
     await sheet.visit(`/c/${sheet.doc.id}`);
     expect(armorClass()).toBe(13);
-    expect(screen.getByRole('button', { name: '4d8' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '2d6' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cast · 4d8' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cast · 2d6' })).toBeNull();
 
     await sheet.tab('Spells');
     await chooseSpells();

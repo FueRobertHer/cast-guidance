@@ -552,6 +552,7 @@ const DOC: Walkers<CharacterDoc> = {
   createdAt: null,
   updatedAt: null,
   name: null,
+  avatar: null,
   rulesVersion: null,
   // Whole collections' sources: a moved entry follows its new collection's switch (D5).
   allowedSources: null,

@@ -3,6 +3,7 @@
  * deliberately NOT validated (tolerant parsing everywhere).
  */
 import type { HomebrewFileRow } from '@/db/db';
+import { isValidAvatarDataUrl } from './avatar';
 
 export class ValidationError extends Error {}
 
@@ -270,6 +271,18 @@ export interface CharacterExport {
 }
 
 /**
+ * Drop an invalid or oversized `avatar` from a character object instead of
+ * rejecting the whole character import. Returns `raw` unchanged when `avatar`
+ * is absent or valid.
+ */
+export function sanitizeCharacterAvatar<T extends Record<string, unknown>>(raw: T): T {
+  if (!Object.hasOwn(raw, 'avatar') || raw.avatar === undefined) return raw;
+  if (isValidAvatarDataUrl(raw.avatar)) return raw;
+  const { avatar: _, ...rest } = raw;
+  return rest as T;
+}
+
+/**
  * Structural shape check for a character document at the import boundary.
  * Deliberately shallow: it enforces the *types* of the known top-level fields
  * (so `classes: "drop table"` or a giant nested `choices` cannot slip through)
@@ -294,6 +307,11 @@ export function assertCharacterDoc(raw: unknown): void {
     if (c[f] !== undefined && typeof c[f] !== 'string') {
       throw new ValidationError(`character ${f} must be a string`);
     }
+  }
+  // An invalid or oversized portrait is dropped safely rather than blocking
+  // the rest of the character import.
+  if (Object.hasOwn(c, 'avatar') && c.avatar !== undefined && !isValidAvatarDataUrl(c.avatar)) {
+    if (!Object.isFrozen(c)) delete c.avatar;
   }
   for (const f of [
     'classes',
@@ -347,7 +365,8 @@ export function assertCharacterExport(raw: unknown): CharacterExport {
   if (obj.character === null || typeof obj.character !== 'object' || Array.isArray(obj.character)) {
     throw new ValidationError('this character file has no character in it');
   }
-  assertCharacterDoc(obj.character);
+  const character = sanitizeCharacterAvatar(obj.character as Record<string, unknown>);
+  assertCharacterDoc(character);
   let homebrew: HomebrewFileRow[] = [];
   if (obj.homebrew !== undefined) {
     if (!Array.isArray(obj.homebrew)) {
@@ -362,7 +381,7 @@ export function assertCharacterExport(raw: unknown): CharacterExport {
   }
   return {
     $format: CHARACTER_EXPORT_FORMAT,
-    character: obj.character,
+    character,
     homebrew,
   };
 }

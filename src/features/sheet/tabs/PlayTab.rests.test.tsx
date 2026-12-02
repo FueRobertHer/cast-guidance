@@ -122,6 +122,27 @@ describe('short rest (TEST-003)', () => {
     expect(notice()).toBe('Short rest: Restored 1 Test Dice (d8)');
     expect((await sheet.saved()).play.resources).toContainEqual({ key: 'dice', used: 2 });
   });
+
+  it('resets This turn action economy to Ready on a short rest', async () => {
+    const sheet = await renderSheet(sorcerer());
+    for (const label of ['Action', 'Bonus action', 'Reaction']) {
+      press(label);
+      expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('true');
+    }
+
+    await takeShortRest();
+
+    for (const label of ['Action', 'Bonus action', 'Reaction']) {
+      expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe(
+        'false',
+      );
+    }
+    expect((await sheet.saved()).play.turn).toEqual({
+      action: false,
+      bonus: false,
+      reaction: false,
+    });
+  });
 });
 
 describe('the short rest sheet', () => {
@@ -382,6 +403,28 @@ describe('long rest (TEST-003)', () => {
     const saved = await sheet.saved();
     expect(saved.play.hitDiceSpent).toEqual({ d6: 1 });
     expect(saved.play.slotsSpent.every((n) => n === 0)).toBe(true);
+  });
+
+  it('resets This turn action economy to Ready on a long rest', async () => {
+    const sheet = await renderSheet(sorcerer());
+    for (const label of ['Action', 'Bonus action', 'Reaction']) {
+      press(label);
+      expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('true');
+    }
+
+    press('Long rest');
+    await (await dialog('Long rest')).press('Rest');
+
+    for (const label of ['Action', 'Bonus action', 'Reaction']) {
+      expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe(
+        'false',
+      );
+    }
+    expect((await sheet.saved()).play.turn).toEqual({
+      action: false,
+      bonus: false,
+      reaction: false,
+    });
   });
 });
 

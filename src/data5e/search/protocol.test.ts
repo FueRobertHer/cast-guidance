@@ -9,6 +9,7 @@ import {
   MAX_QUERY_LIMIT,
   MAX_QUERY_TERMS,
   pageAllowedHits,
+  rankSearchHits,
   type SearchDoc,
 } from './protocol';
 
@@ -105,5 +106,70 @@ describe('clampDocs', () => {
     expect(out[0]?.uid).toBe(long.uid);
     // An unchanged doc is passed through as is.
     expect(out[1]).toBe(docs[0]);
+  });
+});
+
+describe('rankSearchHits', () => {
+  const hit = (name: string, source: string, type = 'race'): SearchDoc => ({
+    id: `${type}:${name}|${source}`.toLowerCase(),
+    type,
+    uid: `${name}|${source}`.toLowerCase(),
+    name,
+    source,
+  });
+
+  it('ranks exact core Elf (XPHB) ahead of prefix/lineage hits like Blood Elf and High Elf', () => {
+    const raw = [
+      hit('Elf; Blood Elf Lineage', 'WoW'),
+      hit('Elf; High Elf Lineage', 'XPHB'),
+      hit('Elf', 'XPHB'),
+    ];
+    const ranked = rankSearchHits(raw, 'Elf');
+    expect(ranked.map((h) => `${h.name} (${h.source})`)).toEqual([
+      'Elf (XPHB)',
+      'Elf; High Elf Lineage (XPHB)',
+      'Elf; Blood Elf Lineage (WoW)',
+    ]);
+  });
+
+  it('orders exact > prefix > substring > fuzzy matches case-insensitively', () => {
+    const raw = [
+      hit('Elk', 'MM'),
+      hit('Wood Elf', 'PHB'),
+      hit('Elfling', 'XGE'),
+      hit('Elf', 'PHB'),
+    ];
+    const ranked = rankSearchHits(raw, '  elf  ');
+    expect(ranked.map((h) => h.name)).toEqual(['Elf', 'Elfling', 'Wood Elf', 'Elk']);
+  });
+
+  it('prefers core books over supplements, settings, partnered, and homebrew within the same tier', () => {
+    const raw = [
+      hit('Shield', 'MyBrew', 'spell'),
+      hit('Shield', 'WoW', 'spell'),
+      hit('Shield', 'TCE', 'spell'),
+      hit('Shield', 'PHB', 'spell'),
+      hit('Shield', 'XPHB', 'spell'),
+    ];
+    const ranked = rankSearchHits(raw, 'shield');
+    expect(ranked.map((h) => h.source)).toEqual(['XPHB', 'PHB', 'TCE', 'MyBrew', 'WoW']);
+  });
+
+  it('preserves original MiniSearch order within the same match tier and source tier', () => {
+    const raw = [
+      hit('Fire Bolt', 'XPHB', 'spell'),
+      hit('Fireball', 'XPHB', 'spell'),
+      hit('Fire Storm', 'XPHB', 'spell'),
+    ];
+    const ranked = rankSearchHits(raw, 'fire');
+    expect(ranked.map((h) => h.name)).toEqual(['Fire Bolt', 'Fireball', 'Fire Storm']);
+    expect(ranked).not.toBe(raw);
+  });
+
+  it('returns a shallow copy unchanged for an empty query', () => {
+    const raw = [hit('Elf; Blood Elf Lineage', 'WoW'), hit('Elf', 'XPHB')];
+    const ranked = rankSearchHits(raw, '   ');
+    expect(ranked).toEqual(raw);
+    expect(ranked).not.toBe(raw);
   });
 });

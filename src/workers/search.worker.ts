@@ -10,6 +10,7 @@ import {
   clampLimit,
   clampQuery,
   pageAllowedHits,
+  rankSearchHits,
   SEARCH_FIELDS,
   STORE_FIELDS,
 } from '@/data5e/search/protocol';
@@ -39,10 +40,12 @@ self.onmessage = (ev: MessageEvent<SearchWorkerRequest>) => {
         post({ kind: 'ready', serialized: JSON.stringify(index) });
         break;
       case 'query': {
-        const ranked =
+        const q = clampQuery(msg.q);
+        const raw =
           index === null
             ? []
-            : (index.search(clampQuery(msg.q)) as unknown as Array<SearchDoc & { score: number }>);
+            : (index.search(q) as unknown as Array<SearchDoc & { score: number }>);
+        const ranked = rankSearchHits(raw, q);
         // Filters the whole ranked list before taking a page; see pageAllowedHits.
         const { hits, hiddenCount } = pageAllowedHits(ranked, msg.sources, clampLimit(msg.limit));
         post({ kind: 'results', id: msg.id, hits, hiddenCount });

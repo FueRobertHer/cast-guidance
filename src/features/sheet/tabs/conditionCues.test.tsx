@@ -345,11 +345,23 @@ describe('what a condition wears on the Play tab’s strip', () => {
     expect(worn()).toContain('cx-invisible');
   });
 
-  it('flashes Initiative as the roll lands, and tags 2024 exhaustion on it', () => {
+  it('shows 2024 exhaustion’s modified Initiative with the base struck through, and flashes on roll', () => {
     renderTab(<PlayTab />, [{ id: 'Exhaustion', level: 1 }], '2024');
-    expect(initiative().querySelector('.cx-tag')?.textContent).toBe('−2');
+    // DEX 12 (+1) with Exhaustion 1 (−2) shows −1 with +1 struck through, matching Speed, and no corner tag.
+    expect(initiative().querySelector('.cx-tag')).toBeNull();
+    expect(initiative().textContent).toContain('−1');
+    expect(initiative().textContent).toContain(', down from +1');
+    expect(initiative().querySelector('.line-through')?.textContent).toContain('+1');
+
+    // Rolling still applies the penalty once (base +1 with −2 from Exhaustion 1).
     rollOn(initiative());
+    expect(latest()?.expr).toBe('1d20+1-2');
     expect(initiative().querySelector('.cx-surge')).not.toBeNull();
+
+    // Ignore once restores the unmodified base on the tile while armed.
+    fireEvent.click(ignoreOnce('initiative roll')[0] as HTMLElement);
+    expect(initiative().querySelector('.line-through')).toBeNull();
+    expect(initiative().textContent).toContain('+1');
   });
 
   it('wears Grappled on Speed alone, as wrap claws', () => {

@@ -30,6 +30,7 @@ import {
 import { listsPick, OriginChoices } from '@/features/creator/OriginChoices';
 import {
   classBlurb,
+  collapseDragonbornVersions,
   makeBackgroundBlurb,
   makeSubclassBlurb,
   makeSubclassEntries,
@@ -37,6 +38,7 @@ import {
 } from '@/features/creator/pickerHints';
 import { RuleRow } from '@/features/settings/HouseRulesSection';
 import { choiceTitle, RULE_ORDER, RuleSheet } from '@/features/settings/RuleSheet';
+import { avatarInitials, isValidAvatarDataUrl, resizeAvatarFile } from '@/lib/avatar';
 import { classRemovalParts, firstClassShift, listJoin, picksCleared } from '@/lib/describeRemoval';
 import { scrollBehavior } from '@/lib/motion';
 import { pruneChoicesFor, pruneClass, pruneOrigin } from '@/lib/pruneChoices';
@@ -295,6 +297,9 @@ export function Component() {
   );
   // The table rule whose sheet is open, for this character or every one.
   const [ruleOpen, setRuleOpen] = useState<TableRuleId | null>(null);
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState<string>();
 
   if (sheet === null || doc === null || registry === null) {
     return <p className="text-body text-ink-muted">Loading…</p>;
@@ -313,7 +318,10 @@ export function Component() {
     );
   const subclassBlurb = makeSubclassBlurb(registry);
   const subclassEntries = makeSubclassEntries(registry);
-  const races = filterByRulesVersion([...registry.byType('race')], doc.rulesVersion);
+  const races = collapseDragonbornVersions(
+    filterByRulesVersion([...registry.byType('race')], doc.rulesVersion),
+    doc.race,
+  );
   const subraces =
     doc.race !== undefined ? subraceOptions(registry.byType('subrace'), doc.race, doc.subrace) : [];
   const backgrounds = filterByRulesVersion([...registry.byType('background')], doc.rulesVersion);
@@ -536,6 +544,23 @@ export function Component() {
     el?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
   };
 
+  const hasAvatar = isValidAvatarDataUrl(doc.avatar);
+
+  const pickAvatar = async (file: File) => {
+    setAvatarBusy(true);
+    setAvatarError(undefined);
+    try {
+      const dataUrl = await resizeAvatarFile(file);
+      update((d) => {
+        d.avatar = dataUrl;
+      });
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-3">
       {/* Sticks under the sheet header, but not on a short screen (a phone
@@ -570,6 +595,69 @@ export function Component() {
       <ContentSection doc={doc} update={update} registry={registry} />
 
       <Section title="Identity" summary={`${doc.rulesVersion} rules`} defaultOpen>
+        <div className="flex flex-wrap items-center gap-3">
+          {hasAvatar ? (
+            <img
+              src={doc.avatar}
+              alt={`${doc.name.trim() || 'Character'} portrait`}
+              className="size-14 shrink-0 rounded-full object-cover ring ring-line"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="flex size-14 shrink-0 items-center justify-center rounded-full bg-surface-raised font-display text-title-sheet ring ring-line ring-inset"
+            >
+              {avatarInitials(doc.name)}
+            </span>
+          )}
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-label text-ink-muted">Portrait</span>
+            <div className="-ml-1 flex flex-wrap items-center gap-1">
+              <Button
+                size="sm"
+                variant="outline"
+                aria-disabled={avatarBusy}
+                aria-busy={avatarBusy}
+                onClick={() => {
+                  if (!avatarBusy) avatarInput.current?.click();
+                }}
+              >
+                {avatarBusy ? 'Saving…' : 'Choose portrait'}
+              </Button>
+              {hasAvatar && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Remove portrait"
+                  onClick={() => {
+                    setAvatarError(undefined);
+                    update((d) => {
+                      delete d.avatar;
+                    });
+                  }}
+                >
+                  Remove
+                </Button>
+              )}
+            </div>
+            {avatarError !== undefined && (
+              <p role="alert" className="text-caption text-danger">
+                {avatarError}
+              </p>
+            )}
+          </div>
+          <input
+            ref={avatarInput}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file !== undefined) void pickAvatar(file);
+              e.target.value = '';
+            }}
+          />
+        </div>
         <TextField
           label="Name"
           value={doc.name}
