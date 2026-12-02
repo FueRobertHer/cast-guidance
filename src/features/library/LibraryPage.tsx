@@ -949,6 +949,12 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
         <option value={MY_SOURCES} className="bg-surface-raised text-ink">
           {hiddenBySettings > 0 ? 'My sources' : 'All sources'}
         </option>
+        {/* Before the books, so a picker never draws it inside More books. */}
+        {hiddenBySettings > 0 && (
+          <option value={EVERY_SOURCE} className="bg-surface-raised text-ink">
+            Everything, including {hiddenBySettings} hidden in settings
+          </option>
+        )}
         {sourceOptions
           .filter((o) => !o.more)
           .map(({ code, label }) => (
@@ -966,11 +972,6 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
                 </option>
               ))}
           </optgroup>
-        )}
-        {hiddenBySettings > 0 && (
-          <option value={EVERY_SOURCE} className="bg-surface-raised text-ink">
-            Everything, including {hiddenBySettings} hidden in settings
-          </option>
         )}
       </Select>
       {(filters.length > 0 || classOptions.length + moreClassOptions.length > 0) && (
