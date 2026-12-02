@@ -4,12 +4,14 @@ import {
   Cloud,
   CloudAlert,
   CloudCheck,
+  Copy,
   Download,
   Gauge,
   History,
   Info,
   LoaderCircle,
   Pencil,
+  Printer,
   ScrollText,
   Sparkles,
   Swords,
@@ -32,15 +34,18 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { useStickyHeight } from '@/lib/useStickyHeight';
 import { announce } from '@/stores/announcer';
 import { useCharacterSession } from '@/stores/characterSession';
-import { notifyFailure } from '@/stores/notices';
+import { diceTrayStore } from '@/stores/diceTray';
+import { notify, notifyFailure } from '@/stores/notices';
 import { RegistryViewProvider } from '@/stores/registryViewContext';
 import { Banner } from '@/ui/Banner';
 import { Button, ButtonCount, buttonClass } from '@/ui/Button';
+import { D20Icon } from '@/ui/D20Icon';
 import { GameDataProblem } from '@/ui/GameDataProblem';
 import { PackProblem } from '@/ui/PackProblem';
 import {
   confirmDeleteCharacter,
   deleteCharacter,
+  duplicateCharacter,
   exportCharacter,
 } from '../characters/characterActions';
 import { ConditionStrip } from './ConditionStrip';
@@ -76,14 +81,6 @@ export interface BuildFrom {
 }
 
 /**
- * Tabs that carry the floating dice cluster (advantage toggle above the tray
- * button). Play and Stats are where rolls actually start; everywhere else the
- * pair is two controls covering the content to reach a log of rolls you can't
- * make from that screen. `''` is the index route, Play.
- */
-const ROLLING_TABS = new Set(['', 'stats']);
-
-/**
  * Child segment of the sheet route ('' on Play, 'inventory', 'build', …).
  * Derived from the layout's own resolved path rather than a segment index, so
  * it survives the sheet being mounted somewhere other than `/c/:id`.
@@ -92,9 +89,13 @@ export function sheetTab(basePath: string, pathname: string): string {
   return pathname.slice(basePath.length).replaceAll(/^\/+|\/+$/g, '');
 }
 
-/** Whether the dice cluster belongs on a tab; see {@link ROLLING_TABS}. */
+/**
+ * Whether the header carries the dice tray trigger: every sheet tab (Play,
+ * Stats, Spells, Items, Features), and not Build, which edits the character
+ * rather than plays it (matching ConditionStrip).
+ */
 export function tabRolls(tab: string): boolean {
-  return ROLLING_TABS.has(tab);
+  return tabFor(tab) !== undefined;
 }
 
 function tabFor(tab: string) {
@@ -299,6 +300,27 @@ function Sheet({ id }: { id: string | undefined }) {
   const menu = [
     { label: 'History', icon: History, dialog: true, onSelect: () => setHistoryOpen(true) },
     {
+      label: 'Duplicate',
+      icon: Copy,
+      onSelect: async () => {
+        if (doc === null) return;
+        try {
+          const copy = await duplicateCharacter(doc);
+          notify({ title: `Duplicated as ${copy.name}`, tone: 'good' });
+          await navigate(`/c/${copy.id}`);
+        } catch (err) {
+          notifyFailure('Duplicate', err);
+        }
+      },
+    },
+    {
+      label: 'Print',
+      icon: Printer,
+      onSelect: () => {
+        window.print();
+      },
+    },
+    {
       label: 'Export',
       icon: Download,
       // The character as it is on screen, an edit still waiting to save included.
@@ -351,6 +373,14 @@ function Sheet({ id }: { id: string | undefined }) {
         >
           <ArrowLeft size={20} />
         </Link>
+        {typeof doc?.avatar === 'string' && doc.avatar.startsWith('data:image/') && (
+          <img
+            src={doc.avatar}
+            alt=""
+            aria-hidden="true"
+            className="size-8 shrink-0 rounded-full object-cover ring ring-line"
+          />
+        )}
         <div className="min-w-24 flex-1 px-1">
           {/* Focusable, so resolving a save conflict (SaveConflictBanner) can
               land here once the banner and its buttons go away. */}
@@ -363,7 +393,11 @@ function Sheet({ id }: { id: string | undefined }) {
           </h1>
           <p className="flex min-w-0 items-center gap-1 text-caption text-ink-muted">
             {who !== '' && <span className="truncate">{who}</span>}
-            {who !== '' && saveState !== null && <span aria-hidden="true">·</span>}
+            {who !== '' && saveState !== null && (
+              <span aria-hidden="true" className="print-hidden">
+                ·
+              </span>
+            )}
             {/* Visual only (A11Y-002). As a live region it said "Unsaved,
                 Saving, Saved" for every HP tap. A failure or a refused save
                 is announced by the app shell's banners, and the recovery after
@@ -381,11 +415,25 @@ function Sheet({ id }: { id: string | undefined }) {
             </span>
           </p>
         </div>
-        {/* Build's way in, from every tab. Its count keeps unmade choices in
-            sight wherever the player is ("Edit 2"). On Build it is the current
-            page, and passes Build's own state on: a link to the page it is on
-            replaces that history entry. */}
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        {/* Dice tray, Build's Edit, and the overflow menu. The dice trigger sits
+            in the sticky header on every play/reference tab rather than floating
+            in the bottom-right corner over row actions. Edit's count keeps
+            unmade choices in sight wherever the player is ("Edit 2"). On Build
+            Edit is the current page, and passes Build's own state on: a link to
+            the page it is on replaces that history entry. */}
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
+          {rollsHere && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Dice tray"
+              aria-haspopup="dialog"
+              title="Dice tray"
+              onClick={(event) => diceTrayStore.getState().show('roll', event.currentTarget)}
+            >
+              <D20Icon size={20} />
+            </Button>
+          )}
           <NavLink
             to={BUILD}
             state={onBuild ? location.state : ({ sheetFrom: tab } satisfies BuildFrom)}
@@ -398,7 +446,11 @@ function Sheet({ id }: { id: string | undefined }) {
             Edit
             {pending > 0 && <ButtonCount>{pending}</ButtonCount>}
           </NavLink>
-          <SheetMenu label="More: history, export, delete" items={menu} buttonRef={menuButton} />
+          <SheetMenu
+            label="More: history, duplicate, print, export, delete"
+            items={menu}
+            buttonRef={menuButton}
+          />
         </div>
         {/* Its own row, inside the header so it sticks with it and counts in
             the height the header publishes. Not on Build, which edits the
@@ -416,9 +468,11 @@ function Sheet({ id }: { id: string | undefined }) {
         )}
       </header>
       {openElsewhere && (
-        <Banner tone="neutral" icon={Info}>
-          {OPEN_ELSEWHERE_TEXT}
-        </Banner>
+        <div className="print-hidden">
+          <Banner tone="neutral" icon={Info}>
+            {OPEN_ELSEWHERE_TEXT}
+          </Banner>
+        </div>
       )}
       {/* Boxed as the app nav is (see AppNav). Before `main` in the page,
           though drawn at the bottom (or as the rail from `lg`): Tab and a
@@ -457,17 +511,7 @@ function Sheet({ id }: { id: string | undefined }) {
           </NavLink>
         ))}
       </nav>
-      {/* Where the dice button floats, the page ends far enough down that
-          the last row scrolls clear of it (DS-001 DiceDock): the spec's page
-          padding of tab bar, button and space-12, and from `lg`, where the
-          button sits 1.5rem up with no tab bar, space-12 above it. */}
-      <main
-        className={`flex-1 px-4 pt-1 lg:pl-40 ${
-          rollsHere
-            ? 'pb-[calc(var(--spacing-tabbar)+var(--spacing-dock)+3rem+env(safe-area-inset-bottom))] lg:pb-[calc(1.5rem+var(--spacing-dock)+3rem)]'
-            : 'pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-4'
-        }`}
-      >
+      <main className="flex-1 px-4 pt-1 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-4 lg:pl-40">
         {state.sheet === null && state.data.status === 'error' ? (
           // Every tab is derived from the game data, so none of them can draw
           // without it; the header above still names the character, which is
@@ -492,9 +536,10 @@ function Sheet({ id }: { id: string | undefined }) {
           </>
         )}
       </main>
-      {/* On every page of the sheet, so a tap on the roll toast can open its
-          history wherever the roll was made; its button only where rolls start. */}
-      <DiceTray dock={rollsHere} />
+      {/* On every page of the sheet, so both the header's dice button and a tap
+          on the roll toast can open it without a floating corner button covering
+          content. */}
+      <DiceTray />
     </div>
   );
 }

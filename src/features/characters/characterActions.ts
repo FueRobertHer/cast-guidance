@@ -26,6 +26,27 @@ export async function exportCharacter(doc: CharacterDoc): Promise<void> {
   downloadJson(doc.name.replaceAll(/[^\w-]+/g, '_') || 'character', payload);
 }
 
+/**
+ * Deep-clones a character under a fresh id with "(copy)" appended to its name,
+ * persists it as a new record via `characterRepo.save`, and returns the copy.
+ */
+export async function duplicateCharacter(doc: CharacterDoc): Promise<CharacterDoc> {
+  const now = new Date().toISOString();
+  const baseName = doc.name.trim() || 'Unnamed character';
+  const copy: CharacterDoc = {
+    ...structuredClone(doc),
+    id: crypto.randomUUID(),
+    name: `${baseName} (copy)`,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const saved = await characterRepo.save(copy, { kind: 'absent' });
+  if (saved.status !== 'saved') {
+    throw new Error('Could not save character copy.');
+  }
+  return copy;
+}
+
 /** Asks before a delete, which cannot be undone. Resolves true on Delete. */
 export function confirmDeleteCharacter(name: string): Promise<boolean> {
   return askConfirm({

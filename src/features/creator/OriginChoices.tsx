@@ -26,13 +26,14 @@ import { SpellInfoSheet } from '@/features/sheet/SpellInfoSheet';
 import { pruneAsiFeatPicks } from '@/lib/pruneChoices';
 import { useClassLookup } from '@/lib/useClassLookup';
 import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';
+import { Badge } from '@/ui/Badge';
 import { buttonClass } from '@/ui/Button';
 import { EntityInfoSheet } from '@/ui/EntityInfoSheet';
 import { FeatureInfoSheet } from '@/ui/FeatureInfoSheet';
 import { PackProblem } from '@/ui/PackProblem';
 import { cardClass } from '@/ui/surfaces';
 import { ChoicePromptRenderer, type StagedPick, stagedBase } from './ChoicePromptRenderer';
-import { fillSpellPrompt } from './spellPrompt';
+import { fillSpellPrompt, knownSpellBadge, knownSpellSources } from './spellPrompt';
 
 /**
  * Narrow an entity-backed prompt to what the player should be choosing from:
@@ -324,6 +325,21 @@ export function OriginChoices({
         </div>
       );
     }
+    const known =
+      prompt.kind === 'spell' ? knownSpellSources(doc, sheet, prompt.origin.label) : undefined;
+    const renderOptionBadge =
+      known !== undefined && known.size > 0
+        ? (o: ChoiceOption) => {
+            if (o.disabled !== undefined) return null;
+            const badgeText = knownSpellBadge(known.get(parseSpellRef(o.id).name.toLowerCase()));
+            if (badgeText === undefined) return null;
+            return (
+              <Badge tone="guide" className="h-auto py-0.5 whitespace-normal text-left">
+                {badgeText}
+              </Badge>
+            );
+          }
+        : undefined;
     return (
       <>
         {settling && <p className="mb-1 text-caption text-ink-muted">Loading spell list…</p>}
@@ -334,6 +350,7 @@ export function OriginChoices({
           onCancel={onCancel}
           staged={stage?.picks[prompt.id]}
           onStage={stage !== undefined ? (pick) => stage.set(prompt.id, pick) : undefined}
+          renderOptionBadge={renderOptionBadge}
           renderOptionInfo={
             prompt.kind === 'feat'
               ? featInfo

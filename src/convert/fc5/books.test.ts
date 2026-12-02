@@ -103,6 +103,31 @@ describe('readSourceLine', () => {
     expect(readSourceLine('SRD5.1 p. 3')).toEqual([{ title: 'SRD5.1', page: 3, reference: true }]);
     expect(readSourceLine('Ember Codex SRD')).toEqual([{ title: 'Ember Codex SRD' }]);
   });
+
+  it('strips a dangling page marker with no page number before looking up the book', () => {
+    expect(readSourceLine("Fizban's Treasury of Dragons p")).toEqual([
+      { title: "Fizban's Treasury of Dragons", code: 'FTD' },
+    ]);
+    expect(readSourceLine("Fizban's Treasury of Dragons p.")).toEqual([
+      { title: "Fizban's Treasury of Dragons", code: 'FTD' },
+    ]);
+    expect(readSourceLine("Fizban's Treasury of Dragons, pg. (Homebrew)")).toEqual([
+      { title: "Fizban's Treasury of Dragons", code: 'FTD' },
+    ]);
+    expect(readSourceLine("Fizban's Treasury of Dragons p., Ember Codex p. 3")).toEqual([
+      { title: "Fizban's Treasury of Dragons", code: 'FTD' },
+      { title: 'Ember Codex', page: 3 },
+    ]);
+  });
+
+  it('tidies the common Unearthead Arcana typo', () => {
+    expect(readSourceLine('Unearthead Arcana: Draconic Options p. 3')).toEqual([
+      { title: 'Unearthed Arcana: Draconic Options', page: 3 },
+    ]);
+    expect(readSourceLine('Unearthead Arcana: Wonders Of The Multiverse p. 1')).toEqual([
+      { title: 'Unearthed Arcana: Wonders Of The Multiverse', page: 1 },
+    ]);
+  });
 });
 
 describe('codeEdition', () => {
@@ -139,5 +164,18 @@ describe('bookSource', () => {
 
   it('gives the same book the same source every time', () => {
     expect(bookSource('Ember Codex', false)).toEqual(bookSource('Ember Codex', false));
+  });
+
+  it('maps punctuation-only differences on long titles to the same source id', () => {
+    const dash = bookSource(
+      "LaserLlama's Sorcerous Origins - Metamagics & Origin Spells v2.0.0",
+      false,
+    );
+    const comma = bookSource(
+      "LaserLlama's Sorcerous Origins, Metamagics & Origin Spells v2.0.0",
+      false,
+    );
+    expect(dash.json).toBe(comma.json);
+    expect(dash.abbreviation).toBe(comma.abbreviation);
   });
 });

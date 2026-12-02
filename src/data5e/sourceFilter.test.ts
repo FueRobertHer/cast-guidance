@@ -6,6 +6,7 @@ import {
   characterPolicy,
   characterSourceList,
   characterSourceSwitches,
+  DEFAULT_SOURCE_POLICY,
   hiddenSourcesLabel,
   isPolicyNarrowed,
   parsePolicy,
@@ -161,15 +162,33 @@ describe('sourcesInGroups ordering', () => {
   });
 });
 
+describe('DEFAULT_SOURCE_POLICY', () => {
+  it('hides playtest and partnered books while allowing official books and homebrew', () => {
+    expect(DEFAULT_SOURCE_POLICY.mode).toBe('all');
+    expect(policyAllows(DEFAULT_SOURCE_POLICY, 'XPHB')).toBe(true);
+    expect(policyAllows(DEFAULT_SOURCE_POLICY, 'PHB')).toBe(true);
+    expect(policyAllows(DEFAULT_SOURCE_POLICY, 'TCE')).toBe(true);
+    expect(policyAllows(DEFAULT_SOURCE_POLICY, 'ERLW')).toBe(true);
+    expect(policyAllows(DEFAULT_SOURCE_POLICY, 'CoS')).toBe(true);
+    // Block-list shape so newly imported homebrew or future books appear automatically.
+    expect(policyAllows(DEFAULT_SOURCE_POLICY, 'MyFreshHomebrew')).toBe(true);
+    expect(policyAllows(DEFAULT_SOURCE_POLICY, 'WoW')).toBe(false);
+    expect(policyAllows(DEFAULT_SOURCE_POLICY, 'ICC')).toBe(false);
+    expect(policyAllows(DEFAULT_SOURCE_POLICY, 'RMR')).toBe(false);
+    expect(policyAllows(DEFAULT_SOURCE_POLICY, 'UATheMysticClass')).toBe(false);
+  });
+});
+
 describe('parsePolicy', () => {
-  it('reads back what was written', () => {
+  it('reads back what was written, including explicit allow-all', () => {
     const p: SourcePolicy = { mode: 'only', sources: ['PHB', 'XGE'] };
     expect(parsePolicy(JSON.parse(JSON.stringify(p)))).toEqual(p);
+    expect(parsePolicy(JSON.parse(JSON.stringify(ALLOW_ALL)))).toEqual(ALLOW_ALL);
   });
 
-  it('falls back to allow-all for junk, so a corrupt setting cannot hide the app', () => {
+  it('falls back to the fresh-install default for missing or junk storage', () => {
     for (const junk of [undefined, null, 42, 'nope', {}, { mode: 'weird' }]) {
-      expect(parsePolicy(junk)).toEqual(ALLOW_ALL);
+      expect(parsePolicy(junk)).toEqual(DEFAULT_SOURCE_POLICY);
     }
   });
 
@@ -181,11 +200,11 @@ describe('parsePolicy', () => {
     expect(parsePolicy({ mode: 'all', except: 'PHB' })).toEqual({ mode: 'all', except: [] });
   });
 
-  it('reads an "only" policy with no list as allow-all, never as hide-everything', () => {
+  it('reads an "only" policy with no list as the default, never as hide-everything', () => {
     // An allow list with nothing on it would black out every screen in the app.
     // Corruption should degrade to the default, not to an unusable app.
-    expect(parsePolicy({ mode: 'only' })).toEqual(ALLOW_ALL);
-    expect(parsePolicy({ mode: 'only', sources: null })).toEqual(ALLOW_ALL);
+    expect(parsePolicy({ mode: 'only' })).toEqual(DEFAULT_SOURCE_POLICY);
+    expect(parsePolicy({ mode: 'only', sources: null })).toEqual(DEFAULT_SOURCE_POLICY);
 
     // An explicitly empty list is a real (if odd) user choice, so it survives.
     expect(parsePolicy({ mode: 'only', sources: [] })).toEqual({ mode: 'only', sources: [] });

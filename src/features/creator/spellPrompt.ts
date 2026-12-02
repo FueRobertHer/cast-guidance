@@ -10,7 +10,13 @@ import {
 } from '@/data5e/sourceFilter';
 import { parseSpellRef } from '@/engine/effects/additionalSpells';
 import { spellFitsQuery } from '@/engine/spellQuery';
-import type { ChoiceOption, ChoicePrompt } from '@/engine/types';
+import {
+  type CharacterDoc,
+  type ChoiceOption,
+  type ChoicePrompt,
+  type DerivedSheet,
+  refUid,
+} from '@/engine/types';
 import { findSpell } from '@/features/sheet/spellData';
 import { spellMeta } from '@/features/sheet/spellMeta';
 
@@ -18,6 +24,53 @@ const nameOf = (e: Entity) => String(e.name);
 const sourceOf = (e: Entity) => String(e.source);
 const uidOf = (e: Entity) => `${nameOf(e)}|${sourceOf(e)}`.toLowerCase();
 const levelOf = (e: Entity) => (typeof e.level === 'number' ? e.level : 0);
+
+const capitalized = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+
+/**
+ * Every spell the character already knows, prepares, or has granted from an
+ * origin other than `excludeOrigin`, keyed by lower-case spell name to the
+ * distinct source labels that provide it (e.g. "Wizard", "Elf", "Magic Initiate").
+ * Lets spell choice pickers badge already-held spells so players do not spend a
+ * pick on a duplicate by accident.
+ */
+export function knownSpellSources(
+  doc: Pick<CharacterDoc, 'classes' | 'spellcasting'>,
+  sheet: Pick<DerivedSheet, 'grantedSpells' | 'spellcasting'>,
+  excludeOrigin: string,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const add = (spellName: string, sourceLabel: string) => {
+    const key = spellName.trim().toLowerCase();
+    const label = sourceLabel.trim();
+    if (key === '' || label === '') return;
+    const list = out.get(key) ?? [];
+    if (!list.some((s) => s.toLowerCase() === label.toLowerCase())) {
+      list.push(label);
+      out.set(key, list);
+    }
+  };
+  for (const [classUid, sc] of Object.entries(doc.spellcasting ?? {})) {
+    const classLabel =
+      doc.classes?.find((c) => refUid(c.ref) === classUid)?.ref.name ??
+      sheet.spellcasting?.find((s) => s.classUid === classUid)?.className ??
+      capitalized(classUid.split('|')[0] ?? classUid);
+    for (const ref of [...(sc.known ?? []), ...(sc.prepared ?? [])]) {
+      add(ref.name, classLabel);
+    }
+  }
+  for (const grant of sheet.grantedSpells ?? []) {
+    if (grant.origin === excludeOrigin) continue;
+    add(grant.name, grant.origin);
+  }
+  return out;
+}
+
+/** Concise inline badge text for a spell the character already has: "Already known · Wizard". */
+export function knownSpellBadge(sources: readonly string[] | undefined): string | undefined {
+  if (sources === undefined || sources.length === 0) return undefined;
+  return `Already known · ${sources.join(', ')}`;
+}
 
 /** What a `spell` prompt's list is drawn from, for one character. */
 export interface SpellPool {

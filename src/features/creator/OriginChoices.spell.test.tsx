@@ -87,14 +87,23 @@ function harness(
     grantedSpells = [] as DerivedSheet['grantedSpells'],
     choices = {} as CharacterDoc['choices'],
     optionalClassFeatures = false,
+    classes = [] as CharacterDoc['classes'],
+    spellcasting = {} as CharacterDoc['spellcasting'],
   } = {},
 ) {
   const doc = {
     rulesVersion: '2024',
     choices,
+    classes,
+    spellcasting,
     ...(optionalClassFeatures && { optionalClassFeatures }),
   } as unknown as CharacterDoc;
-  const sheet = { pending, resolvedChoices, grantedSpells } as unknown as DerivedSheet;
+  const sheet = {
+    pending,
+    resolvedChoices,
+    grantedSpells,
+    spellcasting: [],
+  } as unknown as DerivedSheet;
   const update = vi.fn((recipe: (d: CharacterDoc) => void) => recipe(doc));
   const page = () => (
     <OriginChoices sheet={sheet} doc={doc} update={update} match={() => true} registry={registry} />
@@ -276,5 +285,27 @@ describe('OriginChoices with a spell pick', () => {
     const button = optionNamed('Fake Ward') as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(screen.getByText('Test Feat already gives you this spell')).toBeTruthy();
+  });
+
+  it('badges spells already known from class or another origin while keeping them selectable', () => {
+    const { doc } = harness([schoolPick], {
+      classes: [{ ref: { name: 'Wizard', source: 'XPHB' }, levels: 1, hp: ['avg'] }],
+      spellcasting: {
+        'wizard|xphb': {
+          known: [{ name: 'Fake Ward', source: 'HB' }],
+          prepared: [],
+        },
+      },
+      grantedSpells: [{ name: 'fake screen', source: 'hb', origin: 'Elf' }],
+    });
+    expect(screen.getByText('Already known · Wizard')).toBeTruthy();
+    expect(screen.getByText('Already known · Elf')).toBeTruthy();
+
+    // Guidance, not gatekeeping: still selectable if the player intentionally wants a 1/day cast.
+    const wardBtn = optionNamed('Fake Ward') as HTMLButtonElement;
+    expect(wardBtn.disabled).toBe(false);
+    fireEvent.click(wardBtn);
+    fireEvent.click(screen.getByRole('button', { name: `Confirm ${schoolPick.label}` }));
+    expect(doc.choices[schoolPick.id]).toEqual(['Fake Ward|HB']);
   });
 });

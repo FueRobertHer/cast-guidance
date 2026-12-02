@@ -415,6 +415,21 @@ describe('ChoicePromptRenderer group name', () => {
     expect(screen.getAllByText('Level 4: choose a feat')).toHaveLength(1);
     expect(group.querySelector('legend')).toBeNull();
   });
+
+  it('renders an optional inline badge beside detailed options', () => {
+    render(
+      <ChoicePromptRenderer
+        prompt={prompt}
+        value={undefined}
+        onChange={vi.fn()}
+        renderOptionBadge={(o) => (o.id === 'tough|phb' ? <span>Already known</span> : null)}
+      />,
+    );
+    const toughBtn = screen.getByRole('button', { name: /Tough/ });
+    expect(toughBtn.textContent).toContain('Already known');
+    const adeptBtn = screen.getByRole('button', { name: /Elemental Adept/ });
+    expect(adeptBtn.textContent).not.toContain('Already known');
+  });
 });
 
 // An ASI, a species' or a background's bonus said only "STR +1": what the

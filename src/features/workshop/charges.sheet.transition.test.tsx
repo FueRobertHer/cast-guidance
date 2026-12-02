@@ -114,7 +114,7 @@ describe("an item's charges from the Workshop to the sheet", () => {
       uses: '3/7 charges',
       usesTitle: 'charges from Rod of Mending',
     });
-    press('1d8');
+    press('Cast · 1d8');
     expect(castTiles()).toEqual([
       'Level 1 from Rod of Mending, 1 charge',
       'Level 2 from Rod of Mending, 2 charges',

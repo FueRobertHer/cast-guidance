@@ -207,12 +207,12 @@ function FeatureInfoSheetContent({ title, subtitle, entries, trigger }: FeatureI
           {/* The subtitle (where it comes from, what it costs) can run long,
               so it takes a line under the title rather than the heading's
               aside on its right. */}
-          <Sheet.Heading>
+          <Sheet.Heading close>
             {title}
             {change !== undefined && <ChangedBadge />}
           </Sheet.Heading>
           {subtitle !== undefined && (
-            <p className="-mt-2 mb-3 shrink-0 text-caption text-ink-muted">{subtitle}</p>
+            <p className="-mt-2 mb-3 shrink-0 pr-10 text-caption text-ink-muted">{subtitle}</p>
           )}
           {registry !== null && change !== undefined && (
             <ChangedVersions
@@ -226,6 +226,7 @@ function FeatureInfoSheetContent({ title, subtitle, entries, trigger }: FeatureI
           <div className="min-h-0 flex-1 overflow-y-auto text-body">
             <EntriesView entries={book && change !== undefined ? change.book : entries} />
           </div>
+          <Sheet.CloseButton />
         </Sheet.Panel>
       </Sheet.Portal>
     </Sheet.Root>

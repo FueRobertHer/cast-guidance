@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_AVATAR_DATA_URL_BYTES } from './avatar';
 import {
   assertCharacterDoc,
   assertCharacterExport,
@@ -7,6 +8,7 @@ import {
   CHARACTER_EXPORT_FORMAT,
   homebrewEntityCounts,
   IMPORT_LIMITS,
+  sanitizeCharacterAvatar,
   ValidationError,
   withReadableEntries,
 } from './guards';
@@ -185,6 +187,36 @@ describe('assertCharacterExport', () => {
     });
     expect(parsed.homebrew).toEqual([]);
   });
+
+  it('preserves a valid portrait data URL and strips invalid or oversized avatars safely', () => {
+    const validAvatar = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    const kept = assertCharacterExport({
+      $format: CHARACTER_EXPORT_FORMAT,
+      character: { id: 'x', schemaVersion: 1, name: 'Hero', avatar: validAvatar },
+    });
+    expect((kept.character as { avatar?: unknown }).avatar).toBe(validAvatar);
+
+    const oversized = `data:image/jpeg;base64,${'A'.repeat(MAX_AVATAR_DATA_URL_BYTES)}`;
+    for (const badAvatar of [
+      'data:image/svg+xml;base64,PHN2Zz4=',
+      'https://example.com/pic.png',
+      oversized,
+      123,
+      null,
+    ]) {
+      const frozenChar = Object.freeze({
+        id: 'x',
+        schemaVersion: 1,
+        name: 'Hero',
+        avatar: badAvatar,
+      });
+      const parsed = assertCharacterExport({
+        $format: CHARACTER_EXPORT_FORMAT,
+        character: frozenChar,
+      });
+      expect('avatar' in (parsed.character as Record<string, unknown>)).toBe(false);
+    }
+  });
 });
 
 describe('assertCharacterDoc', () => {
@@ -192,6 +224,26 @@ describe('assertCharacterDoc', () => {
     expect(() =>
       assertCharacterDoc({ id: 'abc', name: 'Hero', schemaVersion: 1, classes: [], play: {} }),
     ).not.toThrow();
+  });
+
+  it('keeps a valid avatar and strips an invalid one without failing validation', () => {
+    const good: Record<string, unknown> = {
+      id: 'abc',
+      name: 'Hero',
+      avatar: 'data:image/webp;base64,UklGRh4AAABXRUJQ',
+    };
+    assertCharacterDoc(good);
+    expect(good.avatar).toBe('data:image/webp;base64,UklGRh4AAABXRUJQ');
+
+    const bad: Record<string, unknown> = {
+      id: 'abc',
+      name: 'Hero',
+      avatar: 'data:image/svg+xml;base64,PHN2Zz4=',
+    };
+    expect(() => assertCharacterDoc(bad)).not.toThrow();
+    expect('avatar' in bad).toBe(false);
+
+    expect(sanitizeCharacterAvatar({ id: 'a', avatar: 'not-a-data-url' })).toEqual({ id: 'a' });
   });
 
   it('accepts collection switches, reading what is inside them later', () => {

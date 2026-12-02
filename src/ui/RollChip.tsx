@@ -2,6 +2,7 @@ import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { parseDice } from '@/dice/parse';
 import { roll } from '@/dice/roll';
 import type { RollKind, RollResult } from '@/dice/types';
+import { quickRollFrom, useQuickRollHold } from '@/lib/quickRoll';
 import {
   attackInPlay,
   castFrom,
@@ -203,6 +204,7 @@ export function RollChip({
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const button = useRef<HTMLButtonElement | null>(null);
   const valid = useRef<boolean | null>(null);
+  const quickHold = useQuickRollHold();
 
   if (valid.current === null) valid.current = isDice(expr);
 
@@ -231,8 +233,12 @@ export function RollChip({
     down: lowered,
     tone: FACE_TONE[variant],
   };
+  const isPlainD20 =
+    cast === undefined &&
+    damagePrompt === undefined &&
+    (roller !== undefined || (variant === 'd20' && PLAIN_D20.test(expr)));
   const onRoll = (event: MouseEvent<HTMLButtonElement>) => open(event.currentTarget);
-  const open = (from: HTMLElement | null) => {
+  const open = (from: HTMLElement | null, promptOnly = false) => {
     // A spell with no d20 waits in the prompt with its ways to cast.
     if (cast !== undefined && roller === undefined) {
       castFrom(from, cast(), landed, { face });
@@ -243,7 +249,7 @@ export function RollChip({
       damageFrom(from, damagePrompt, landed, { face, of: withAttack?.of, label });
       return;
     }
-    rollFrom(
+    (promptOnly ? rollFrom : quickRollFrom)(
       from,
       () =>
         roller?.() ??
@@ -295,6 +301,7 @@ export function RollChip({
       ref={button}
       type="button"
       onClick={onRoll}
+      {...quickHold((el) => open(el, true), isPlainD20)}
       data-inline-target={inline ? '' : undefined}
       className={`${
         inline

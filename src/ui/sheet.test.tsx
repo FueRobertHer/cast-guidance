@@ -8,7 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const Root = vi.fn((_props: Record<string, unknown>) => null);
 const NestedRoot = vi.fn((_props: Record<string, unknown>) => null);
-const Title = () => null;
+const Title = ({ className, children }: { className?: string; children?: unknown }) => (
+  <h2 className={className}>{String(children ?? '')}</h2>
+);
 vi.mock('vaul', () => ({ Drawer: { Root, NestedRoot, Title } }));
 
 const { Sheet } = await import('./sheet');
@@ -70,6 +72,14 @@ describe('Sheet.NestedRoot', () => {
 describe('Sheet', () => {
   it('passes the rest of the Drawer namespace through untouched', () => {
     expect(Sheet.Title).toBe(Title);
+  });
+
+  it('keeps Sheet.Heading non-shrinking and word-wrapping inside flex-column panels', () => {
+    const { container } = render(<Sheet.Heading>Very_Long_Unbroken_Filename.xml</Sheet.Heading>);
+    const wrapper = container.firstElementChild;
+    const heading = container.querySelector('h2');
+    expect(wrapper?.className).toContain('shrink-0');
+    expect(heading?.className).toContain('break-words');
   });
 });
 

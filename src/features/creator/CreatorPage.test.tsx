@@ -982,7 +982,10 @@ describe('changes that take something away', () => {
       d.choices = { 'feat:skilled|tst:kit sage|tst:skill:0': ['stealth', 'arcana', 'history'] };
     });
     tap('(B) Dagger, 5 gp');
-    expect(saved().equipment.map((i) => i.ref?.name)).toEqual(['dagger', 'dagger', 'pouch']);
+    expect(saved().equipment.map((i) => [i.ref?.name, i.qty])).toEqual([
+      ['dagger', 2],
+      ['pouch', 1],
+    ]);
     // The class's 5 gp and the 10 in the pouch.
     expect(saved().play.currency.gp).toBe(15);
 
@@ -1001,7 +1004,8 @@ describe('changes that take something away', () => {
     expect(saved().choices).toEqual({
       'feat:skilled|tst:kit sage|tst:skill:0': ['stealth', 'arcana', 'history'],
     });
-    expect(saved().equipment).toHaveLength(3);
+    expect(saved().equipment).toHaveLength(2);
+    expect(saved().equipment.find((i) => i.ref?.name === 'dagger')?.qty).toBe(2);
     expect(saved().play.currency.gp).toBe(15);
   });
 
@@ -1120,6 +1124,20 @@ describe('changes that take something away', () => {
       // A method switch that leaves every score where it was has nothing to undo.
       tap('Manual');
       expect(saved().abilities.method).toBe('manual');
+      expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+    });
+
+    it('dismisses the Abilities step undo offer when navigating to another step', async () => {
+      renderDraft('abilities', monk);
+      tap(/^Auto-assign the standard array/);
+      expect(
+        screen.getByRole('button', { name: 'Undo: Applied the standard array for a Monk' }),
+      ).toBeTruthy();
+
+      tap(/^Next:/);
+      await waitFor(() =>
+        expect(screen.getByRole('heading', { level: 1, name: 'Background' })).toBeTruthy(),
+      );
       expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
     });
   });
@@ -1382,6 +1400,41 @@ describe('changes that take something away', () => {
         );
       });
     });
+
+    describe('roll 4d6 drop lowest', () => {
+      it('rolls six 4d6-drop-lowest scores, saves method roll, swaps cleanly, and supports undo', () => {
+        // First set totals: [16, 15, 14, 14, 11, 9]; second set totals: [17, 13, 12, 11, 10, 8].
+        const faces = [
+          6, 5, 5, 2, 6, 5, 4, 1, 5, 5, 4, 2, 6, 4, 4, 3, 4, 4, 3, 1, 4, 3, 2, 1, 6, 6, 5, 1, 5, 4,
+          4, 2, 4, 4, 4, 1, 4, 4, 3, 2, 4, 3, 3, 1, 3, 3, 2, 1,
+        ];
+        renderDraft('abilities', monk);
+        tap('Roll');
+        expect(saved().abilities.method).toBe('roll');
+
+        let idx = 0;
+        vi.spyOn(Math, 'random').mockImplementation(() => {
+          const face = faces[idx % faces.length] ?? 1;
+          idx += 1;
+          return (face - 1) / 6 + 0.01;
+        });
+
+        tap('Roll 4d6 (drop lowest)');
+        // Monk priority: DEX 16, WIS 15, CON 14, STR 14, CHA 11, INT 9
+        expect(scores()).toBe('14/16/14/9/15/11');
+        expect(screen.getByRole('button', { name: 'Roll again' })).toBeTruthy();
+
+        // Swap STR (14) onto 16 -> STR becomes 16, DEX becomes 14.
+        pick('Strength (STR)', 16);
+        expect(scores()).toBe('16/14/14/9/15/11');
+
+        // Re-roll and verify Undo restores the previous spread.
+        tap('Roll again');
+        expect(scores()).toBe('11/17/12/8/13/10');
+        tap('Undo: Rolled 4d6 (drop lowest)');
+        expect(scores()).toBe('16/14/14/9/15/11');
+      });
+    });
   });
 
   describe('switching rules version', () => {
@@ -1562,5 +1615,94 @@ describe('the class step without its download', () => {
     const alert = panelOf("You're offline, so the class list can't be downloaded yet.");
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     expect(registry.classRetry).toHaveBeenCalledOnce();
+  });
+});
+
+describe('2014 starting gold alternative & Dragonborn species collapse', () => {
+  it('offers Take starting gold instead of gear on Step 6, updates gp, and clears Review warning', async () => {
+    const base = makeTestContext();
+    const warrior = base.get('class', 'Warrior', 'TST') as Record<string, unknown>;
+    const warlock2014 = {
+      ...warrior,
+      name: 'Warlock',
+      source: 'PHB',
+      startingEquipment: {
+        goldAlternative: '{@dice 4d4} × 10 gp',
+        defaultData: [{ a: ['Dagger|TST'], b: ['Longsword|TST'] }],
+      },
+    };
+    registry.current = {
+      get: (type: string, name: string, source?: string) =>
+        type === 'class' && name.toLowerCase() === 'warlock'
+          ? warlock2014
+          : base.get(type as never, name, source),
+      byType: (type: string) =>
+        type === 'class' ? [warlock2014, ...base.byType('class')] : base.byType(type as never),
+    };
+
+    const doc = newCharacterDoc('gold-1', 'Vex', 't');
+    doc.rulesVersion = '2014';
+    doc.classes = [{ ref: { name: 'Warlock', source: 'PHB' }, levels: 1, hp: ['avg'] }];
+    seedDoc(doc);
+
+    renderCreator(['/', { pathname: '/create', search: '?step=equipment', state: wizardState(1) }]);
+
+    const goldBtn = screen.getByRole('button', { name: /Take starting gold instead of gear/ });
+    expect(goldBtn.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(goldBtn);
+
+    expect(goldBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(saved().equipment).toEqual([]);
+    expect(saved().play.currency.gp).toBe(100);
+    // Gear bundle rows are hidden while gold mode is selected.
+    expect(screen.queryByRole('button', { name: /\(A\) Dagger/ })).toBeNull();
+
+    // Rolling starting gold updates gp and reveals the "Use average" reset button.
+    vi.spyOn(Math, 'random').mockReturnValue(0.75); // 4 × 4 × 10 = 160 gp
+    fireEvent.click(screen.getByRole('button', { name: 'Roll 4d4 × 10 gp' }));
+    expect(saved().play.currency.gp).toBe(160);
+    fireEvent.click(screen.getByRole('button', { name: 'Use average (100 gp)' }));
+    expect(saved().play.currency.gp).toBe(100);
+
+    // Review recognizes starting gold as valid starting wealth (no "No starting equipment" issue).
+    cleanup();
+    renderCreator(['/', { pathname: '/create', search: '?step=review', state: wizardState(2) }]);
+    expect(screen.queryByText('No starting equipment')).toBeNull();
+    expect(screen.getByText('Starting gold: 100 gp')).toBeTruthy();
+
+    // Switching back to gear bundles restores starting gear.
+    cleanup();
+    renderCreator(['/', { pathname: '/create', search: '?step=equipment', state: wizardState(1) }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Starting equipment bundles' }));
+    expect(saved().equipment.map((i) => i.ref?.name)).toEqual(['dagger']);
+    expect(saved().play.currency.gp).toBe(0);
+  });
+
+  it('collapses 2024 Dragonborn colour _versions into one Dragonborn card on Step 3', () => {
+    const base = makeTestContext();
+    const dragonborn = { name: 'Dragonborn', source: 'XPHB', edition: 'one' };
+    const versions = ['Black', 'Blue', 'Red', 'White'].map((c) => ({
+      name: `Dragonborn (${c})`,
+      source: 'XPHB',
+      edition: 'one',
+      _versionOf: 'dragonborn|xphb',
+    }));
+    const races = [dragonborn, ...versions];
+    registry.current = {
+      get: (type: string, name: string, source?: string) =>
+        type === 'race'
+          ? races.find((r) => r.name.toLowerCase() === name.toLowerCase())
+          : base.get(type as never, name, source),
+      byType: (type: string) => (type === 'race' ? races : base.byType(type as never)),
+    };
+
+    const doc = newCharacterDoc('db-1', 'Kael', 't');
+    doc.rulesVersion = '2024';
+    seedDoc(doc);
+    renderCreator(['/', { pathname: '/create', search: '?step=species', state: wizardState(1) }]);
+
+    expect(screen.getByRole('button', { name: 'Dragonborn' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Dragonborn \(Black\)/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Dragonborn \(Red\)/ })).toBeNull();
   });
 });

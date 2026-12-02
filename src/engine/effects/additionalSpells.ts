@@ -294,6 +294,132 @@ function spellTitle(name: string): string {
   return name.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** Short English prepositions/articles kept lowercase inside a spell preview title. */
+const MINOR_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'at',
+  'by',
+  'for',
+  'from',
+  'in',
+  'of',
+  'on',
+  'or',
+  'the',
+  'to',
+  'with',
+  'without',
+]);
+
+/** Readable title case for a spell preview: "pass without trace" -> "Pass without Trace". */
+function previewSpellTitle(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((word, idx) => {
+      const lower = word.toLowerCase();
+      if (idx > 0 && MINOR_WORDS.has(lower)) return lower;
+      return lower.replace(
+        /(^|[-/])([a-z])/g,
+        (_, sep: string, c: string) => sep + c.toUpperCase(),
+      );
+    })
+    .join(' ');
+}
+
+/** Sort key for an additionalSpells level map key: "_" first, then numeric/sN levels in order. */
+function levelSortKey(key: string): number {
+  if (key === '_') return 0;
+  const spellLevel = /^s(\d+)$/i.exec(key)?.[1];
+  if (spellLevel !== undefined) return Number(spellLevel);
+  const n = Number.parseInt(key, 10);
+  return Number.isNaN(n) ? Number.MAX_SAFE_INTEGER : n;
+}
+
+/**
+ * Concise 1-line spell preview for one named `additionalSpells` branch (such as
+ * Elf's Drow / High Elf / Wood Elf or Magic Initiate's Cleric / Druid / Wizard),
+ * ordered by unlock level: "Dancing Lights · Faerie Fire · Darkness".
+ */
+export function summarizeSpellBranch(entries: readonly DataEntity[]): string | undefined {
+  const collectFromMaps = (
+    keys: ReadonlyArray<'known' | 'innate' | 'prepared' | 'expanded'>,
+  ): string[] => {
+    const items: Array<{ level: number; order: number; text: string }> = [];
+    let seq = 0;
+    for (const entry of entries) {
+      for (const mapKey of keys) {
+        const map = entry[mapKey];
+        if (map === null || typeof map !== 'object' || Array.isArray(map)) continue;
+        for (const [levelKey, val] of Object.entries(map)) {
+          const level = levelSortKey(levelKey);
+          const names: string[] = [];
+          const chooses: DataEntity[] = [];
+          collectStrings(val, names, chooses);
+          for (const rawName of names) {
+            const name = parseSpellRef(rawName).name;
+            if (name !== '') items.push({ level, order: seq++, text: previewSpellTitle(name) });
+          }
+          for (const rawChoose of chooses) {
+            const read = readChoose(rawChoose);
+            if (read === undefined) continue;
+            if (read.spellQuery !== undefined) {
+              const desc = describeSpellQuery(read.spellQuery, read.count);
+              const text = read.count > 1 ? `${read.count} ${desc}` : desc;
+              items.push({ level, order: seq++, text });
+            } else if (read.options.length > 0) {
+              const list = read.options
+                .map((o) => previewSpellTitle(parseSpellRef(o.id).name))
+                .join(' or ');
+              items.push({ level, order: seq++, text: list });
+            }
+          }
+        }
+      }
+    }
+    items.sort((a, b) => a.level - b.level || a.order - b.order);
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of items) {
+      const key = item.text.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(item.text);
+    }
+    return out;
+  };
+
+  let preview = collectFromMaps(['known', 'innate', 'prepared']);
+  if (preview.length === 0) preview = collectFromMaps(['expanded']);
+  if (preview.length === 0) return undefined;
+  return preview.length > 5 ? `${preview.slice(0, 4).join(' · ')} · …` : preview.join(' · ');
+}
+
+/**
+ * Find the single branch name that an origin's "; option" qualifier locks to
+ * (e.g. Sage's "wizard" -> Magic Initiate's "Wizard Spells", Strixhaven's
+ * "lorehold" -> "Lorehold"). Returns undefined when none or more than one match.
+ */
+function matchLockedBranch(order: readonly string[], locked: string): string | undefined {
+  const want = locked.trim().toLowerCase();
+  if (want === '') return undefined;
+  const exact = order.find((n) => n.toLowerCase() === want);
+  if (exact !== undefined) return exact;
+  const prefix = order.filter((n) => {
+    const lower = n.toLowerCase();
+    return (
+      lower.startsWith(`${want} `) || lower.startsWith(`${want}:`) || lower.startsWith(`${want} (`)
+    );
+  });
+  if (prefix.length === 1) return prefix[0];
+  const escaped = want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const wordRe = new RegExp(`\\b${escaped}\\b`, 'i');
+  const byWord = order.filter((n) => wordRe.test(n));
+  return byWord.length === 1 ? byWord[0] : undefined;
+}
+
 /** A prompt for one `{choose}`, without what depends on the character. */
 function readChoose(
   raw: DataEntity,
@@ -691,6 +817,10 @@ export function settleInheritedAbilities(col: Collector): void {
  *   level). A class or subclass passes levels in that class: a one-level dip must
  *   not open its high keys however high the character is.
  * @param inherit where an entry written `ability: "inherit"` gets its ability.
+ * @param lockedBranch optional "; option" qualifier from a granting origin (such
+ *   as Sage's "magic initiate; wizard|xphb") that pre-binds the matching branch
+ *   instead of asking the player to pick among branches.
+ * @returns the matched branch name when `lockedBranch` bound a branch, else undefined.
  */
 export function collectAdditionalSpells(
   col: Collector,
@@ -700,9 +830,10 @@ export function collectAdditionalSpells(
   idBase?: string,
   gateLevel: number = totalLevelOf(col),
   inherit?: SpellInheritance,
-): void {
+  lockedBranch?: string,
+): string | undefined {
   const entries = asEntityArray(raw);
-  if (entries.length === 0) return;
+  if (entries.length === 0) return undefined;
   const base = idBase ?? `spells:${origin.uid}`;
 
   // Entries carrying a distinct `name` are mutually-exclusive branches (the
@@ -769,7 +900,21 @@ export function collectAdditionalSpells(
     for (const name of order) {
       applyEntries(branches.get(name) ?? [], `b:${name.toLowerCase()}`, name.toLowerCase());
     }
-    return;
+    return lockedBranch !== undefined && order.length === 1
+      ? matchLockedBranch(order, lockedBranch)
+      : undefined;
+  }
+
+  // When a granting origin locks this feat to one branch (e.g. Sage ->
+  // "magic initiate; wizard|xphb" -> "Wizard Spells"), apply that branch
+  // directly under its canonical groupKey instead of prompting for a branch.
+  const locked =
+    lockedBranch !== undefined && lockedBranch !== ''
+      ? matchLockedBranch(order, lockedBranch)
+      : undefined;
+  if (locked !== undefined) {
+    applyEntries(branches.get(locked) ?? [], `b:${locked.toLowerCase()}`, locked.toLowerCase());
+    return locked;
   }
 
   col.choice(
@@ -779,7 +924,14 @@ export function collectAdditionalSpells(
       kind: 'generic',
       label: `${origin.label}: choose a spell option`,
       count: 1,
-      options: order.map((name) => ({ id: name.toLowerCase(), label: name })),
+      options: order.map((name) => {
+        const description = summarizeSpellBranch(branches.get(name) ?? []);
+        return {
+          id: name.toLowerCase(),
+          label: name,
+          ...(description === undefined ? {} : { description }),
+        };
+      }),
     },
     (selected) => {
       const pick = selected[0];
@@ -788,4 +940,5 @@ export function collectAdditionalSpells(
       applyEntries(branches.get(name) ?? [], `b:${name.toLowerCase()}`, name.toLowerCase());
     },
   );
+  return undefined;
 }

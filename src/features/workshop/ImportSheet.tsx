@@ -367,7 +367,7 @@ export default function ImportSheet({
             <input
               ref={fileInput}
               type="file"
-              accept=".json,application/json,.xml,text/xml,application/xml"
+              accept=".json,.xml,application/json,text/xml,application/xml"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];

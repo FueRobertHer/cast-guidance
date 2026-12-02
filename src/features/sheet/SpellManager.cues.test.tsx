@@ -205,8 +205,8 @@ describe('granted spells on the Play tab (TEST-003)', () => {
     });
 
     // The chip opens the roll prompt on the wand's use; tapped again, it casts.
-    press('2d6');
-    press('2d6');
+    press('Cast · 2d6');
+    press('Cast · 2d6');
 
     expect(grantedSpell('searing bolt')).toMatchObject({
       uses: '0/1 per day',

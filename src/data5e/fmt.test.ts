@@ -11,6 +11,7 @@ import {
   speedSummary,
   spellComponents,
   spellDuration,
+  spellIsRitual,
   spellLevel,
   spellRange,
   weaponMastery,
@@ -148,9 +149,59 @@ describe('spellDuration', () => {
         { type: 'timed', duration: { type: 'minute', amount: 10 }, concentration: true },
       ]),
     ).toBe('Concentration, up to 10 minutes');
+    expect(spellDuration([{ type: 'special', concentration: true }])).toBe(
+      'Concentration, special',
+    );
+    expect(spellDuration([{ type: 'permanent', concentration: true }])).toBe(
+      'Concentration, permanent',
+    );
   });
   it('is tolerant of empty input', () => {
     expect(spellDuration([])).toBe('?');
+  });
+});
+
+describe('spellIsRitual and spell headerFacts', () => {
+  it('detects the ritual tag from meta.ritual', () => {
+    expect(spellIsRitual({ name: 'Alarm', meta: { ritual: true } })).toBe(true);
+    expect(spellIsRitual({ name: 'Shield', meta: { ritual: false } })).toBe(false);
+    expect(spellIsRitual({ name: 'Shield' })).toBe(false);
+    expect(spellIsRitual(undefined)).toBe(false);
+  });
+
+  it('calls out Ritual on Casting time and Concentration on Duration', () => {
+    const detectMagic: Entity = {
+      name: 'Detect Magic',
+      level: 1,
+      school: 'D',
+      time: [{ number: 1, unit: 'action' }],
+      meta: { ritual: true },
+      range: { distance: { type: 'self' } },
+      components: { v: true, s: true },
+      duration: [{ type: 'timed', duration: { type: 'minute', amount: 10 }, concentration: true }],
+    };
+    expect(headerFacts('spell', detectMagic)).toEqual([
+      ['Level', '1st level'],
+      ['School', 'Divination'],
+      ['Casting time', '1 action (ritual)'],
+      ['Range', 'Self'],
+      ['Components', 'V, S'],
+      ['Duration', 'Concentration, up to 10 minutes'],
+    ]);
+
+    const alarm: Entity = {
+      name: 'Alarm',
+      level: 1,
+      school: 'A',
+      time: [{ number: 1, unit: 'minute' }],
+      meta: { ritual: true },
+    };
+    expect(headerFacts('spell', alarm)).toContainEqual(['Casting time', '1 minute (ritual)']);
+
+    // Ritual with missing time still announces Ritual rather than "? (ritual)".
+    expect(headerFacts('spell', { name: 'Rite', level: 1, meta: { ritual: true } })).toContainEqual(
+      ['Casting time', 'Ritual'],
+    );
   });
 });
 

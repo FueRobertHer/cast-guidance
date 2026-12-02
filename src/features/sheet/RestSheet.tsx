@@ -178,7 +178,7 @@ function RestEnds({
     });
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto text-body">
+      <Sheet.Body className="text-body">
         {detail !== undefined && <p className="mb-3 text-ink-muted">{detail}</p>}
         {/* With nothing back by itself, a recovery pool below still gives slots back. */}
         {restores !== undefined && (restores.length > 0 || recoveries.length === 0) && (
@@ -242,16 +242,17 @@ function RestEnds({
             <p className="mt-2 text-caption text-ink-muted">Untick what your table says stays.</p>
           </>
         )}
+      </Sheet.Body>
+      <div className="mt-2 shrink-0 border-line border-t bg-surface pt-3">
+        <Button
+          variant="brand"
+          size="lg"
+          block
+          onClick={() => onRest(rest, ends, picks, rest === 'short' ? picked() : NO_SHORT_PICKS)}
+        >
+          {rest === 'short' ? 'Take the short rest' : 'Take the long rest'}
+        </Button>
       </div>
-      <Button
-        variant="brand"
-        size="lg"
-        block
-        className="mt-4 shrink-0"
-        onClick={() => onRest(rest, ends, picks, rest === 'short' ? picked() : NO_SHORT_PICKS)}
-      >
-        {rest === 'short' ? 'Take the short rest' : 'Take the long rest'}
-      </Button>
     </>
   );
 }
@@ -278,7 +279,7 @@ function HitDiceSpend({
     return n > 0 ? [`${String(n)}${die}`] : [];
   });
   return (
-    <section aria-labelledby={id} className="mb-4">
+    <section aria-labelledby={id} className="mb-3">
       <h3 id={id} className="mb-1 text-heading">
         Hit Dice
       </h3>
@@ -486,7 +487,7 @@ function SlotRecoveryPick({
     [...picks].reduce((sum, [key, p]) => sum + (key === pool.key ? 0 : (p[level] ?? 0)), 0);
   const cap = pool.below < 10 ? `, none ${ordinal(pool.below)} level or higher` : '';
   return (
-    <section aria-labelledby={id} className="mb-4">
+    <section aria-labelledby={id} className="mb-3">
       <h3 id={id} className="mb-1 text-heading">
         {pool.label}
       </h3>

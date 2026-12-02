@@ -39,8 +39,10 @@ import { cardClass, listRowClass, openListClass } from '@/ui/surfaces';
 import { PERSIST_DENIED_TEXT, PersistStatus, STORAGE_DETAILS_ID } from '../onboarding/Status';
 import { BOOKS_PATH } from '../workshop/collections';
 import { analyticsEnabled } from './analytics';
+import { BackupSection } from './BackupSection';
 import { ConditionMotionSwitch } from './ConditionMotionSwitch';
 import { houseRulesWords, useAppRules } from './HouseRulesSection';
+import { QuickRollSwitch } from './QuickRollSwitch';
 import { booksShownWords, useBooksShown } from './SourcesSection';
 import { ThemeFiles } from './ThemeFiles';
 import { ThemePicker } from './ThemePicker';
@@ -320,6 +322,9 @@ function RulesAndContent() {
         own on its Build tab. The books decide what you pick from and what the Library and search
         show.
       </p>
+      <div className={cardClass}>
+        <QuickRollSwitch />
+      </div>
     </section>
   );
 }
@@ -715,6 +720,10 @@ export function Component() {
           {/* Unclipped, like the Workshop rows: the summary spans the card, and
               a clipping card would cut its focus ring off at the sides. */}
           <div className={openListClass}>
+            <div className="flex flex-col gap-2 px-4 py-3">
+              <span className="text-body-strong">Full-device backup</span>
+              <BackupSection />
+            </div>
             <div className="flex flex-col gap-2 px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">

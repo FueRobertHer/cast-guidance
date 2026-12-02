@@ -3,7 +3,7 @@
 // time, range) without opening it, marks a spell the character already has
 // from elsewhere (a species' cantrip), and counts a spellbook against its size.
 import 'fake-indexeddb/auto';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DataEntity } from '@/engine/types';
 import {
@@ -30,7 +30,7 @@ vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 afterEach(resetSheetHarness);
 
 describe('spellRowFacts', () => {
-  it('says school, casting time, range and concentration, as far as the data goes', () => {
+  it('says school, casting time, range, ritual and concentration, as far as the data goes', () => {
     expect(
       spellRowFacts({
         name: 'Bolt',
@@ -40,7 +40,30 @@ describe('spellRowFacts', () => {
         range: { type: 'point', distance: { type: 'feet', amount: 120 } },
         duration: [{ type: 'timed', concentration: true }],
       }),
-    ).toBe('Evocation · 1 bonus action · 120 feet · concentration');
+    ).toBe('Evocation · 1 bonus action · 120 feet · Concentration');
+    expect(
+      spellRowFacts({
+        name: 'Alarm',
+        source: 'TST',
+        school: 'A',
+        time: [{ number: 1, unit: 'minute' }],
+        range: { type: 'point', distance: { type: 'feet', amount: 30 } },
+        meta: { ritual: true },
+      }),
+    ).toBe('Abjuration · 1 minute · 30 feet · Ritual');
+    expect(
+      spellRowFacts({
+        name: 'Detect Magic',
+        source: 'TST',
+        school: 'D',
+        time: [{ number: 1, unit: 'action' }],
+        range: { distance: { type: 'self' } },
+        meta: { ritual: true },
+        duration: [
+          { type: 'timed', duration: { type: 'minute', amount: 10 }, concentration: true },
+        ],
+      }),
+    ).toBe('Divination · 1 action · Self · Ritual · Concentration');
     expect(spellRowFacts({ name: 'Bare', source: 'TST', school: 'D' })).toBe('Divination');
     // Units read as a phrase, and a range's word is capitalized like Self.
     expect(
@@ -87,29 +110,80 @@ const scribe: DataEntity = {
 };
 
 describe('the spell list rows', () => {
-  it('give each spell its facts, and mark one the species already gives', async () => {
+  it('gives each spell its facts (including Ritual and Concentration) and guards granted cantrips', async () => {
     const doc = sorcerer(1);
     doc.race = { name: 'Testfolk', source: 'TST' };
     // Testfolk's grant written with no book, as real data often has it.
     const testfolk = {
       name: 'Testfolk',
       source: 'TST',
-      additionalSpells: [{ ability: 'wis', known: { _: ['guidance'] } }],
+      additionalSpells: [
+        {
+          ability: 'wis',
+          known: { _: ['guidance'] },
+          innate: { _: { daily: { '1': ['searing bolt'] } } },
+        },
+      ],
+    };
+    const detectMagic: DataEntity = {
+      name: 'Detect Magic',
+      source: 'TST',
+      level: 1,
+      school: 'D',
+      time: [{ number: 1, unit: 'action' }],
+      range: { distance: { type: 'self' } },
+      meta: { ritual: true },
+      duration: [{ type: 'timed', duration: { type: 'minute', amount: 10 }, concentration: true }],
+      entries: ['You sense the presence of magic.'],
     };
     doc.spellcasting = { 'sorcerer|tst': { known: [], prepared: [] } };
     await renderSheet(doc, {
       path: 'spells',
-      extra: { race: [testfolk] },
-      lists: { 'Guidance|TST': ['Sorcerer'], 'Searing Bolt|TST': ['Sorcerer'] },
+      extra: { race: [testfolk], spell: [detectMagic] },
+      lists: {
+        'Guidance|TST': ['Sorcerer'],
+        'Searing Bolt|TST': ['Sorcerer'],
+        'Detect Magic|TST': ['Sorcerer'],
+      },
     });
     await chooseSpells();
 
     expect(screen.getByText('Evocation · 1 action')).toBeTruthy();
-    // Testfolk know Guidance already; Learn is still there, as a choice.
-    const badge = screen.getByText('From Testfolk');
-    expect(badge.getAttribute('title')).toMatch(/^Already yours from Testfolk\./);
-    expect(screen.getByRole('button', { name: 'Learn Guidance' })).toBeTruthy();
-    expect(screen.queryAllByText('From Testfolk')).toHaveLength(1);
+    expect(screen.getByText('Divination · 1 action · Self · Ritual · Concentration')).toBeTruthy();
+    // Granted cantrip: From Testfolk explains it is already yours, and Learn is hidden
+    // so the player cannot accidentally burn a cantrip pick on a duplicate.
+    const badges = screen.getAllByText('From Testfolk');
+    expect(badges).toHaveLength(2);
+    expect(badges[0]?.getAttribute('title')).toMatch(/^Already yours from Testfolk\./);
+    expect(screen.queryByRole('button', { name: 'Learn Guidance' })).toBeNull();
+    // Granted leveled spell still offers Learn so the player can cast it with class slots.
+    expect(screen.getByRole('button', { name: 'Learn Searing Bolt' })).toBeTruthy();
+  });
+
+  it('keeps Known enabled on a granted cantrip already in known so it can be unlearned', async () => {
+    const doc = sorcerer(1);
+    doc.race = { name: 'Testfolk', source: 'TST' };
+    const testfolk = {
+      name: 'Testfolk',
+      source: 'TST',
+      additionalSpells: [{ ability: 'wis', known: { _: ['guidance'] } }],
+    };
+    doc.spellcasting = {
+      'sorcerer|tst': { known: [{ name: 'Guidance', source: 'TST' }], prepared: [] },
+    };
+    await renderSheet(doc, {
+      path: 'spells',
+      extra: { race: [testfolk] },
+      lists: { 'Guidance|TST': ['Sorcerer'] },
+    });
+    await chooseSpells();
+
+    const toggle = screen.getByRole('button', { name: 'Learn Guidance' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.textContent).toBe('Known');
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('button', { name: 'Learn Guidance' })).toBeNull();
+    expect(screen.getByText('From Testfolk')).toBeTruthy();
   });
 
   it('counts a spellbook against what it holds at the class level', async () => {
@@ -124,5 +198,68 @@ describe('the spell list rows', () => {
     });
     await chooseSpells();
     expect(spellBlock('Scribe').counters).toContain('spellbook 1/10');
+  });
+
+  it('shows only Learn for known and 2014 pact casters, never Prepare', async () => {
+    const doc = testCharacter('Hex', [classEntry('Sorcerer', 1), classEntry('Pactcaster', 1)], {
+      cha: 16,
+    });
+    await renderSheet(doc, {
+      path: 'spells',
+      lists: {
+        'Searing Bolt|TST': ['Sorcerer'],
+        'Quick Bolt|TST': ['Pactcaster'],
+      },
+    });
+    await chooseSpells();
+
+    expect(screen.getByRole('button', { name: 'Learn Searing Bolt' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Prepare Searing Bolt' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Learn Quick Bolt' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Prepare Quick Bolt' })).toBeNull();
+  });
+
+  it('shows only Prepare for prepared casters on leveled spells, keeping Known only to unlearn an unprepared spell', async () => {
+    const doc = testCharacter('Cleric', [classEntry('Mage', 1)], { int: 14 });
+    await renderSheet(doc, {
+      path: 'spells',
+      lists: { 'Guidance|TST': ['Mage'], 'Searing Bolt|TST': ['Mage'] },
+    });
+    await chooseSpells();
+
+    // Cantrip still uses Learn alone.
+    expect(screen.getByRole('button', { name: 'Learn Guidance' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Prepare Guidance' })).toBeNull();
+
+    // Unpicked leveled spell: only Prepare, no redundant Learn.
+    expect(screen.getByRole('button', { name: 'Prepare Searing Bolt' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Learn Searing Bolt' })).toBeNull();
+
+    // Preparing it keeps a single Prepared button.
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare Searing Bolt' }));
+    expect(
+      screen.getByRole('button', { name: 'Prepare Searing Bolt' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Learn Searing Bolt' })).toBeNull();
+
+    // Unpreparing leaves it in known, so Known appears so it can be unlearned.
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare Searing Bolt' }));
+    expect(screen.getByRole('button', { name: 'Learn Searing Bolt' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Prepare Searing Bolt' })).toBeTruthy();
+  });
+
+  it('keeps both Learn and Prepare on leveled spells for spellbook casters', async () => {
+    const doc = testCharacter('Quill', [classEntry('Scribe', 1)], { int: 14 });
+    await renderSheet(doc, {
+      extra: { class: [scribe] },
+      path: 'spells',
+      lists: { 'Guidance|TST': ['Scribe'], 'Searing Bolt|TST': ['Scribe'] },
+    });
+    await chooseSpells();
+
+    expect(screen.getByRole('button', { name: 'Learn Guidance' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Prepare Guidance' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Learn Searing Bolt' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Prepare Searing Bolt' })).toBeTruthy();
   });
 });

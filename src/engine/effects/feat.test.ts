@@ -4,7 +4,7 @@ import { deriveSheet } from '../derive';
 import { type DataEntity, newCharacterDoc } from '../types';
 import { asEntityArray, Collector } from './base';
 import { collectClasses } from './class';
-import { collectFeatEntity, collectFeats } from './feat';
+import { collectFeatEntity, collectFeats, readFeatGrants } from './feat';
 
 function collect(feat: DataEntity) {
   const col = new Collector(newCharacterDoc('c', 'H', 't'), makeTestContext());
@@ -465,5 +465,90 @@ describe('non-repeatable feat dedup (FIX-004)', () => {
     expect(prompt).toBeDefined();
     const alert = prompt?.options.find((o) => o.id === 'alert|phb');
     expect(alert?.disabled?.reason).toMatch(/already taken/i);
+  });
+});
+
+describe('locked origin feats (2024 Sage / Acolyte / Guide Magic Initiate)', () => {
+  const magicInitiate: DataEntity = {
+    name: 'Magic Initiate',
+    source: 'XPHB',
+    repeatable: true,
+    additionalSpells: [
+      {
+        name: 'Cleric Spells',
+        ability: { choose: ['int', 'wis', 'cha'] },
+        known: { _: [{ choose: 'level=0|class=Cleric', count: 2 }] },
+        prepared: { _: { daily: { 1: [{ choose: 'level=1|class=Cleric' }] } } },
+      },
+      {
+        name: 'Druid Spells',
+        ability: { choose: ['int', 'wis', 'cha'] },
+        known: { _: [{ choose: 'level=0|class=Druid', count: 2 }] },
+        prepared: { _: { daily: { 1: [{ choose: 'level=1|class=Druid' }] } } },
+      },
+      {
+        name: 'Wizard Spells',
+        ability: { choose: ['int', 'wis', 'cha'] },
+        known: { _: [{ choose: 'level=0|class=Wizard', count: 2 }] },
+        prepared: { _: { daily: { 1: [{ choose: 'level=1|class=Wizard' }] } } },
+      },
+    ],
+    entries: ['Origin feat text.'],
+  };
+  const base = makeTestContext();
+  const ctx = {
+    get: (type: string, name: string, source?: string) =>
+      type === 'feat' && name.toLowerCase() === 'magic initiate'
+        ? magicInitiate
+        : base.get(type, name, source),
+    byType: (type: string) => base.byType(type),
+  };
+
+  it.each([
+    ['Sage', 'sage|xphb', 'magic initiate; wizard|xphb', 'Wizard Spells', 'Wizard'],
+    ['Acolyte', 'acolyte|xphb', 'magic initiate; cleric|xphb', 'Cleric Spells', 'Cleric'],
+    ['Guide', 'guide|xphb', 'magic initiate; druid|xphb', 'Druid Spells', 'Druid'],
+  ] as const)('pre-binds %s’s %s without asking for Cleric/Druid/Wizard branch', (bgLabel, bgUid, featKey, expectedBranch, expectedClass) => {
+    const doc = newCharacterDoc('c', 'H', 't');
+    const col = new Collector(doc, ctx);
+    const origin = { label: bgLabel, uid: bgUid, type: 'background' as const };
+    readFeatGrants(col, [{ [featKey]: true }], origin, `background:${bgUid}`, bgUid);
+
+    // No branch picker — jumps straight to spellcasting ability for the locked branch.
+    expect(col.pending.map((p) => p.id)).toEqual([
+      `feat:magic initiate|xphb:${bgUid}:ability:b:${expectedBranch.toLowerCase()}:0`,
+    ]);
+    // No redundant fallback "locked to" note once bound automatically.
+    expect(col.effects.some((e) => e.kind === 'note')).toBe(false);
+    // Feature card reflects the locked branch.
+    expect(col.features.map((f) => f.name)).toContain(`Magic Initiate (${expectedBranch})`);
+
+    // Once ability is picked, Wizard/Cleric/Druid spell picks surface immediately.
+    doc.choices[`feat:magic initiate|xphb:${bgUid}:ability:b:${expectedBranch.toLowerCase()}:0`] = [
+      'int',
+    ];
+    const col2 = new Collector(doc, ctx);
+    readFeatGrants(col2, [{ [featKey]: true }], origin, `background:${bgUid}`, bgUid);
+    expect(col2.pending.map((p) => p.spellQuery?.classes)).toEqual([
+      [expectedClass],
+      [expectedClass],
+    ]);
+  });
+
+  it('still asks for branch when a second repeatable instance has no lock', () => {
+    const doc = newCharacterDoc('c', 'H', 't');
+    const col = new Collector(doc, ctx);
+    readFeatGrants(
+      col,
+      [{ 'magic initiate; wizard|xphb': true }],
+      { label: 'Sage', uid: 'sage|xphb', type: 'background' },
+      'background:sage|xphb',
+      'sage|xphb',
+    );
+    collectFeatEntity(col, magicInitiate, 'magic initiate|xphb', 'race:human|xphb');
+    expect(col.pending.map((p) => p.id)).toEqual([
+      'feat:magic initiate|xphb:sage|xphb:ability:b:wizard spells:0',
+      'feat:magic initiate|xphb:race:human|xphb:branch',
+    ]);
   });
 });

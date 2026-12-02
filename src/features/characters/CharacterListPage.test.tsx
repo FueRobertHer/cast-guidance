@@ -13,7 +13,10 @@ import { askChoice } from '@/ui/dialogs';
 import { namelessControls } from '../../../tests-fixtures/a11y';
 
 const live = vi.hoisted(() => ({ characters: [] as unknown[] }));
-const repo = vi.hoisted(() => ({ put: vi.fn(() => Promise.resolve()) }));
+const repo = vi.hoisted(() => ({
+  put: vi.fn(() => Promise.resolve()),
+  save: vi.fn(async () => ({ status: 'saved' as const, revision: 'r1' })),
+}));
 
 vi.mock('dexie-react-hooks', () => ({
   useLiveQuery: () => ({ characters: live.characters, errors: [] }),
@@ -30,6 +33,7 @@ vi.mock('@/ui/dialogs', () => ({
 }));
 
 import { readDraft, writeDraft } from '@/features/creator/draft';
+import { noticeStore } from '@/stores/notices';
 import { Component as CharacterListPage } from './CharacterListPage';
 
 afterEach(() => {
@@ -38,6 +42,8 @@ afterEach(() => {
   live.characters = [];
   vi.mocked(askChoice).mockReset();
   repo.put.mockClear();
+  repo.save.mockClear();
+  noticeStore.setState({ notice: null, seq: 0 });
   vi.useRealTimers();
 });
 
@@ -116,6 +122,14 @@ describe('New character', () => {
     expect(repo.put).not.toHaveBeenCalled();
     expect(router.state.location.pathname).toBe('/');
   });
+
+  it('filters character imports to JSON files and labels the Import button clearly', () => {
+    renderRoster();
+    const importBtn = screen.getByRole('button', { name: 'Import a character file' });
+    expect(importBtn.textContent).toContain('Import');
+    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(fileInput?.getAttribute('accept')).toBe('.json,application/json');
+  });
 });
 
 describe('a character card', () => {
@@ -176,6 +190,91 @@ describe('a character card', () => {
     fireEvent.pointerUp(link);
     fireEvent.click(link, { detail: 1 });
     expect(router.state.location.pathname).toBe('/c/hero-1');
+  });
+
+  it('duplicates a character from its overflow menu and announces the copy', async () => {
+    live.characters = [ARIA];
+    renderRoster();
+    vi.mocked(askChoice).mockResolvedValueOnce('duplicate');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Aria' }));
+    await waitFor(() => expect(repo.save).toHaveBeenCalledOnce());
+    expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Aria (copy)' }), {
+      kind: 'absent',
+    });
+    expect(noticeStore.getState().notice?.title).toBe('Duplicated as Aria (copy)');
+  });
+
+  it('renders an avatar image instead of initials when avatar is a data:image/ URL', () => {
+    const avatar = 'data:image/png;base64,iVBORw0KGgo=';
+    live.characters = [
+      { ...ARIA, id: 'with-avatar', name: 'Aria', avatar },
+      { ...ARIA, id: 'bad-avatar', name: 'Bram', avatar: 'https://example.com/evil.png' },
+    ];
+    renderRoster();
+    const ariaLink = screen.getByRole('link', { name: /^Aria\b/ });
+    const img = ariaLink.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('src')).toBe(avatar);
+    expect(img?.getAttribute('alt')).toBe('');
+
+    const bramLink = screen.getByRole('link', { name: /^Bram\b/ });
+    expect(bramLink.querySelector('img')).toBeNull();
+    expect(bramLink.textContent).toContain('B');
+  });
+});
+
+describe('roster filter', () => {
+  function hero(id: string, name: string, race: string, cls: string, subrace?: string) {
+    const doc = newCharacterDoc(id, name, 't');
+    doc.race = { name: race, source: 'TST' };
+    if (subrace !== undefined) doc.subrace = { name: subrace, source: 'TST' };
+    doc.classes = [{ ref: { name: cls, source: 'TST' }, levels: 2, hp: ['avg'] }];
+    return doc;
+  }
+
+  const THREE = [
+    hero('h1', 'Aria', 'Elf', 'Fighter', 'High'),
+    hero('h2', 'Bram', 'Dwarf', 'Cleric', 'Hill'),
+    hero('h3', 'Cora', 'Halfling', 'Rogue'),
+  ];
+
+  it('stays hidden with fewer than 3 characters', () => {
+    live.characters = THREE.slice(0, 2);
+    renderRoster();
+    expect(screen.queryByPlaceholderText('Filter characters…')).toBeNull();
+  });
+
+  it('filters by name, species, and class when 3+ characters exist, with clear and empty status', () => {
+    live.characters = THREE;
+    renderRoster();
+    expect(namelessControls()).toEqual([]);
+
+    const input = screen.getByPlaceholderText('Filter characters…') as HTMLInputElement;
+    expect(screen.queryByRole('button', { name: 'Clear filter' })).toBeNull();
+
+    // Filter by species/subrace
+    fireEvent.change(input, { target: { value: 'hill dwarf' } });
+    expect(screen.getByRole('link', { name: /^Bram\b/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Aria\b/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Cora\b/ })).toBeNull();
+
+    // Filter by class
+    fireEvent.change(input, { target: { value: 'rogue' } });
+    expect(screen.getByRole('link', { name: /^Cora\b/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Bram\b/ })).toBeNull();
+
+    // Filter with no matches shows accessible status
+    fireEvent.change(input, { target: { value: 'wizard' } });
+    expect(screen.queryByRole('link', { name: /^Aria\b/ })).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('No characters match "wizard".');
+
+    // Clear button resets filter, restores all cards, and refocuses input
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByRole('link', { name: /^Aria\b/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Bram\b/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Cora\b/ })).toBeTruthy();
   });
 });
 

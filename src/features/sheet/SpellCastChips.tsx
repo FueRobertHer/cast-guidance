@@ -36,10 +36,14 @@ import type { SpellRollAction } from './spellRolls';
  * from Cast and rolls nothing; its dice chip only rolls, and its hits' damage
  * comes from the damage prompt.
  *
- * The casting chip shows the dice at the level the prompt starts on. The
- * row's other dice, an attack spell's damage among them, keep the level last
- * cast, so closing the result loses nothing; a running concentration spell's
- * roll at the level it was cast with, and spend nothing more.
+ * The casting chip shows the dice at the level the prompt starts on, prefixed
+ * with `Cast · ` when tapping it opens the cast prompt (spending a slot, charge
+ * or limited use) so slot-spending damage/healing spells never read like free
+ * weapon dice. Cantrips, running concentration spells and used-up grants keep
+ * their bare dice. The row's other dice, an attack spell's damage among them,
+ * keep the level last cast, so closing the result loses nothing; a running
+ * concentration spell's roll at the level it was cast with, and spend nothing
+ * more.
  */
 export function SpellCastChips({
   cast,
@@ -137,11 +141,13 @@ export function SpellCastChips({
       {rolls.map((action, index) => {
         const first = attack === undefined && index === 0 && !later;
         const shown = first ? (castingRolls[0] ?? action) : action;
+        const castsFromChip = first && casts && prompts;
         return (
           <RollChip
             // biome-ignore lint/suspicious/noArrayIndexKey: a spell's rolls keep their order at every level
             key={`${index}:${action.label}`}
             expr={shown.expr}
+            display={castsFromChip ? `Cast · ${shown.expr}` : undefined}
             label={shown.label}
             variant={shown.variant}
             withAttack={withAttack}

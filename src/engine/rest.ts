@@ -62,6 +62,11 @@ export function shortRestRecovery(play: PlayState, sheet: RestSheet): string[] {
     restored.push('pact slots');
     play.pactSlotsSpent = 0;
   }
+  // A short rest ends any combat turn: action, bonus action, reaction and
+  // per-turn trackers come back ready.
+  if (play.turn !== undefined) {
+    play.turn = { action: false, bonus: false, reaction: false };
+  }
   return restored;
 }
 
@@ -157,6 +162,11 @@ export function longRestRecovery(
   delete play.arcanumUsed;
   play.resources = kept;
   play.deathSaves = { success: 0, fail: 0 };
+  // A long rest ends any combat turn: action, bonus action, reaction and
+  // per-turn trackers come back ready.
+  if (play.turn !== undefined) {
+    play.turn = { action: false, bonus: false, reaction: false };
+  }
   // A foretelling pool's d20s are rolled again, one a use, and those not used
   // are lost (Portent): "Portent (17 and 4)".
   const foretold: Record<string, number[]> = {};

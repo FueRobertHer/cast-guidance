@@ -224,6 +224,10 @@ describe('the Import sheet', () => {
     expect(readIt.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(readIt);
     expect(document.querySelector('[data-import-status] p')).toBeNull();
+    const fileInput = s.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(fileInput?.getAttribute('accept')).toBe(
+      '.json,.xml,application/json,text/xml,application/xml',
+    );
     expect(namelessControls()).toEqual([]);
   });
 

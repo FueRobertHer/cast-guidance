@@ -4191,6 +4191,58 @@
           "shortRest": true
         }
       ]
+    },
+    {
+      "part": "curated",
+      "keys": ["scholar|wizard|xphb"],
+      "effects": [
+        {
+          "kind": "pick",
+          "id": "scholar",
+          "ask": "skill",
+          "afterBuild": true,
+          "from": ["Arcana", "History", "Investigation", "Medicine", "Nature", "Religion"],
+          "label": "Scholar: Expertise",
+          "gives": [
+            {
+              "kind": "skillProf",
+              "skill": "{pick}",
+              "level": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": [
+        "abjuration savant|abjurer|xphb",
+        "divination savant|diviner|xphb",
+        "evocation savant|evoker|xphb",
+        "illusion savant|illusionist|xphb"
+      ],
+      "effects": [
+        {
+          "kind": "pick",
+          "id": "savant",
+          "ask": "spell",
+          "count": 2,
+          "label": "{feature}: 2 free spells (levels 1–2)",
+          "spells": {
+            "levels": [1, 2],
+            "classes": ["Wizard"]
+          },
+          "gives": [
+            {
+              "kind": "grantSpell",
+              "spell": "{pick}",
+              "ability": "int",
+              "usage": "prepared",
+              "slotsOnly": true
+            }
+          ]
+        }
+      ]
     }
   ]
 }

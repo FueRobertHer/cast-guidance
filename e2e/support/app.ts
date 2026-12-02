@@ -380,9 +380,9 @@ export function editLink(page: Page): Locator {
   return page.getByRole('banner').getByRole('link', { name: /^Edit character/ });
 }
 
-/** The sheet header's overflow menu button (History, Export, Delete). */
+/** The sheet header's overflow menu button (History, Duplicate, Print, Export, Delete). */
 export function sheetMenuButton(page: Page): Locator {
-  return page.getByRole('button', { name: 'More: history, export, delete' });
+  return page.getByRole('button', { name: 'More: history, duplicate, print, export, delete' });
 }
 
 /** Text that means a page is still waiting; none of it may outlast the state it resolves to. */

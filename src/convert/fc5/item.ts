@@ -451,6 +451,44 @@ const NEXT_TERMS =
 const MASTERIES = ['Cleave', 'Graze', 'Nick', 'Push', 'Sap', 'Slow', 'Topple', 'Vex'];
 
 /**
+ * Standard 5e martial weapons whose `<property>M</property>` Fight Club often
+ * omits on magic and silvered variants.
+ */
+const MARTIAL_WEAPON =
+  /\b(?:battleaxe|blowgun|double[- ]bladed scimitar|flail|glaive|greataxe|greatsword|halberd|hand crossbow|heavy crossbow|lance|longbow|longsword|maul|morningstar|musket|net|pike|pistol|rapier|scimitar|shortsword|trident|war pick|warhammer|whip)\b/gi;
+
+/**
+ * Standard 5e simple weapons, so a compound name ending in one ("Mawling Maul
+ * Light Hammer") or a detail naming one stays simple.
+ */
+const SIMPLE_WEAPON =
+  /\b(?:club|dagger|dart|greatclub|handaxe|javelin|light crossbow|light hammer|mace|quarterstaff|shortbow|sickle|sling|spear)\b/gi;
+
+function lastMatchIndex(pattern: RegExp, text: string): number {
+  pattern.lastIndex = 0;
+  let at = -1;
+  for (let m = pattern.exec(text); m !== null; m = pattern.exec(text)) at = m.index;
+  return at;
+}
+
+/**
+ * Infer martial proficiency from a weapon's `<detail>` or name when Fight Club
+ * leaves `<property>M</property>` off a variant. A simple weapon appearing in
+ * `<detail>` or later in the name wins, so "Mawling Maul Light Hammer" stays simple.
+ */
+function inferMartialWeapon(name: string, detail: string): boolean {
+  const detailBase = detail.replace(/\([^()]*\)/g, '');
+  if (/\bmartial weapon\b/i.test(detailBase)) return true;
+  if (/\bsimple weapon\b/i.test(detailBase)) return false;
+  const detailMartial = lastMatchIndex(MARTIAL_WEAPON, detailBase);
+  const detailSimple = lastMatchIndex(SIMPLE_WEAPON, detailBase);
+  if (detailMartial !== -1 || detailSimple !== -1) return detailMartial > detailSimple;
+  const nameMartial = lastMatchIndex(MARTIAL_WEAPON, name);
+  if (nameMartial === -1) return false;
+  return nameMartial > lastMatchIndex(SIMPLE_WEAPON, name);
+}
+
+/**
  * Fight Club types every tool, instrument, mount and trade good as plain gear
  * (`G`) and says what it is in `<detail>`; 5etools has a type for each, which
  * the sheet's tool proficiencies and labels read.
@@ -581,7 +619,8 @@ export function convertItem(el: XmlElement, ctx: Fc5Context): Fc5Result {
     // a named entry there, and its colon is gone.
     const martial =
       codes.includes('M') ||
-      childTexts(el, 'text').some((t) => /\bProficiency:\s*martial\b/i.test(t));
+      childTexts(el, 'text').some((t) => /\bProficiency:\s*martial\b/i.test(t)) ||
+      (item.staff !== true && inferMartialWeapon(named.name, rawDetail));
     item.weaponCategory = martial ? 'martial' : 'simple';
     // A 2024 staff is a Quarterstaff, whose mastery is Topple.
     const mastery =

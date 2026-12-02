@@ -71,6 +71,7 @@ import {
 import { pendingSteps, stepForOrigin, withExtraPending } from './pendingSteps';
 import {
   classBlurb,
+  collapseDragonbornVersions,
   makeBackgroundBlurb,
   makeSubclassBlurb,
   makeSubclassEntries,
@@ -81,10 +82,14 @@ import { shortfallWords, spellShortfalls, subraceMissing } from './shortfalls';
 import {
   bundleGoldCp,
   bundleToEquipment,
+  coinLabel,
   defaultStrings,
   type EquipmentBundle,
   itemsForEquipmentType,
+  mergeEquipmentEntries,
+  parseGoldAlternative,
   parseStartingEquipment,
+  rollGoldAlternative,
 } from './startingEquipment';
 import { normalizeStep, STEP_LABELS, type Step, stepsFor, wizardDepth, wizardState } from './steps';
 
@@ -99,6 +104,12 @@ const sameDraft = (a: Draft, b: Draft) =>
   rowsKey(a.slotPicks) === rowsKey(b.slotPicks);
 
 const hasCoin = (doc: CharacterDoc) => Object.values(doc.play.currency).some((v) => v !== 0);
+
+const currencyCp = (c: CharacterDoc['play']['currency']) =>
+  c.pp * 1000 + c.gp * 100 + c.ep * 50 + c.sp * 10 + c.cp;
+
+/** `bundleChoices` key storing the player's 2014 starting-gold amount (gp) when chosen over gear. */
+const GOLD_ALT_KEY = 'class:goldAlt';
 
 /**
  * Take back the kit when the class or background it was granted for changes
@@ -278,6 +289,10 @@ export function Component() {
   // The step a Start over took the draft from, so its undo puts back the
   // step to resume as well as the draft.
   const stepBeforeStartOver = useRef<{ id: string; step: Step | undefined } | null>(null);
+  // Step-scoped undo offers (such as Abilities presets/resets) dismiss when
+  // the player leaves that step; cross-step offers (class, background, start
+  // over) stay null so they survive navigation.
+  const undoScopedStep = useRef<Step | null>(null);
   const undo = useUndoOffer<Draft>({
     current: draft,
     same: sameDraft,
@@ -288,6 +303,14 @@ export function Component() {
       if (kept?.id === before.doc.id && kept.step !== undefined) saveDraftStep(kept.step);
     },
   });
+  const dismissUndo = useRef(undo.dismiss);
+  dismissUndo.current = undo.dismiss;
+  useEffect(() => {
+    if (undoScopedStep.current !== null && undoScopedStep.current !== step) {
+      undoScopedStep.current = null;
+      dismissUndo.current();
+    }
+  }, [step]);
   // Bumped when a change's own control goes away with it, so focus moves to
   // the Undo button instead of falling to the page body.
   const [undoFocus, setUndoFocus] = useState(0);
@@ -463,10 +486,12 @@ export function Component() {
     recipe: (d: Draft) => void,
     describe: (before: Draft, after: Draft) => UndoNotice,
     worthUndo: (before: Draft, after: Draft) => boolean = (b, a) => !sameDraft(b, a),
+    scopeStep?: Step,
   ) => {
     const { before, after } = change(recipe);
     if (!worthUndo(before, after)) return;
     const { title, detail } = describe(before, after);
+    undoScopedStep.current = scopeStep ?? null;
     undo.offer(before, after, title, detail);
   };
 
@@ -582,7 +607,10 @@ export function Component() {
           basedOn(classEntity),
         )
       : [];
-  const races = filterByRulesVersion([...registry.byType('race')], doc.rulesVersion);
+  const races = collapseDragonbornVersions(
+    filterByRulesVersion([...registry.byType('race')], doc.rulesVersion),
+    doc.race,
+  );
   const subraces =
     doc.race !== undefined ? subraceOptions(registry.byType('subrace'), doc.race, doc.subrace) : [];
   const backgrounds = filterByRulesVersion([...registry.byType('background')], doc.rulesVersion);
@@ -592,6 +620,7 @@ export function Component() {
     doc.background !== undefined
       ? registry.get('background', doc.background.name, doc.background.source)
       : undefined;
+  const goldAlt = parseGoldAlternative(classEntity);
   const allEqGroups: Array<{ source: string; groupIdx: number; bundles: EquipmentBundle[] }> = [
     ...parseStartingEquipment(classEntity).map((bundles, groupIdx) => ({
       source: 'class',
@@ -607,6 +636,14 @@ export function Component() {
 
   /** Rebuild doc.equipment from the draft's bundle + slot selections. */
   const grantKit = ({ doc: d, bundleChoices: choices, slotPicks: picks }: Draft) => {
+    const goldAltPick = choices[GOLD_ALT_KEY];
+    if (goldAlt !== undefined && goldAltPick !== undefined) {
+      const parsedGp = Number.parseInt(goldAltPick, 10);
+      const gp = Number.isFinite(parsedGp) && parsedGp > 0 ? parsedGp : goldAlt.averageGp;
+      d.equipment = [];
+      d.play.currency = { cp: 0, sp: 0, ep: 0, gp, pp: 0 };
+      return;
+    }
     const chosen: (typeof d.equipment)[number][] = [];
     let goldCp = 0;
     for (const g of allEqGroups) {
@@ -622,7 +659,7 @@ export function Component() {
       chosen.push(...bundleToEquipment(bundle, slotForBundle));
       goldCp += bundleGoldCp(bundle);
     }
-    d.equipment = chosen;
+    d.equipment = mergeEquipmentEntries(chosen);
     // A "gold instead of gear" pick becomes real starting currency to spend.
     d.play.currency = {
       cp: goldCp % 10,
@@ -661,6 +698,21 @@ export function Component() {
       d.slotPicks[slotKey] = uid;
       grantKit(d);
     });
+  const setGoldAltMode = (useGold: boolean) => {
+    if (goldAlt === undefined) return;
+    change((d) => {
+      if (useGold) d.bundleChoices[GOLD_ALT_KEY] = String(goldAlt.averageGp);
+      else delete d.bundleChoices[GOLD_ALT_KEY];
+      grantKit(d);
+    });
+  };
+  const setGoldAltAmount = (gp: number) => {
+    if (goldAlt === undefined) return;
+    change((d) => {
+      d.bundleChoices[GOLD_ALT_KEY] = String(gp);
+      grantKit(d);
+    });
+  };
 
   /**
    * Step navigation that never loses work: walking on past the equipment step
@@ -676,7 +728,13 @@ export function Component() {
     // another step stays. Going back keeps them held (and an undo offered for
     // the change being fixed): they wait on their cards.
     if (forward) applyStaged(new Set(order.slice(stepIdx, order.indexOf(s))));
-    if (forward && step === 'equipment' && doc.equipment.length === 0 && allEqGroups.length > 0) {
+    if (
+      forward &&
+      step === 'equipment' &&
+      doc.equipment.length === 0 &&
+      !hasCoin(doc) &&
+      allEqGroups.length > 0
+    ) {
       change(grantKit);
     }
     goto(s);
@@ -933,6 +991,7 @@ export function Component() {
         detail: `was ${scoresText(before.doc)}`,
       }),
       (before, after) => scoresChanged(before, after) && !allAt(before.doc.abilities.base, 10),
+      'abilities',
     );
 
   /**
@@ -1183,6 +1242,7 @@ export function Component() {
                 (d) => void (d.doc.abilities.base = { ...base }),
                 (before) => ({ title, detail: `was ${scoresText(before.doc)}` }),
                 scoresChanged,
+                'abilities',
               )
             }
           />
@@ -1228,96 +1288,168 @@ export function Component() {
           parseStartingEquipment(classEntity).length === 0 ? defaultStrings(classEntity) : [];
         const baseitems = registry.byType('baseitem');
         const itemEntities = registry.byType('item');
+        const usingGoldAlt = goldAlt !== undefined && bundleChoices[GOLD_ALT_KEY] !== undefined;
+        const currentGoldAltGp =
+          goldAlt !== undefined && bundleChoices[GOLD_ALT_KEY] !== undefined
+            ? (() => {
+                const n = Number.parseInt(bundleChoices[GOLD_ALT_KEY] ?? '', 10);
+                return Number.isFinite(n) && n > 0 ? n : goldAlt.averageGp;
+              })()
+            : (goldAlt?.averageGp ?? 0);
+        const startCoinCp = currencyCp(doc.play.currency);
         return (
           <div className="flex flex-col gap-4">
-            {allEqGroups.length > 0 && (
-              <p className="text-body text-ink-muted">
-                Pick one option per row. It's added to your inventory and equipped automatically.
-              </p>
-            )}
-            {allEqGroups.map((g) => {
-              const key = `${g.source}:${g.groupIdx}`;
-              const current = bundleChoices[key] ?? g.bundles[0]?.key;
-              const currentBundle = g.bundles.find((b) => b.key === current);
-              return (
-                <fieldset key={key} className={`${cardClass} flex flex-col gap-2`}>
-                  <legend className="sr-only">Equipment option</legend>
-                  <span className="text-overline text-ink-muted uppercase">
-                    {g.source === 'class' ? 'Class equipment' : 'Background equipment'}
+            {goldAlt !== undefined && (
+              <fieldset className={`${cardClass} flex flex-col gap-2`}>
+                <legend className="sr-only">Starting gear or gold</legend>
+                <span className="text-overline text-ink-muted uppercase">Starting wealth</span>
+                <button
+                  type="button"
+                  aria-pressed={!usingGoldAlt}
+                  onClick={() => setGoldAltMode(false)}
+                  className={`${OPTION_IN_CARD} text-body`}
+                >
+                  <span className="min-w-0">Starting equipment bundles</span>
+                  <OptionCheck on={!usingGoldAlt} />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={usingGoldAlt}
+                  onClick={() => setGoldAltMode(true)}
+                  className={`${OPTION_IN_CARD} text-body`}
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <span>Take starting gold instead of gear</span>
+                    <span className="text-caption text-ink-muted">
+                      {goldAlt.label} · average {goldAlt.averageGp} gp
+                    </span>
                   </span>
-                  {g.bundles.map((b) => (
-                    <button
-                      key={b.key}
-                      type="button"
-                      aria-pressed={current === b.key}
-                      onClick={() => pickBundle(key, b.key)}
-                      className={`${OPTION_IN_CARD} text-body`}
-                    >
-                      <span className="min-w-0">{b.label}</span>
-                      <OptionCheck on={current === b.key} />
-                    </button>
-                  ))}
-                  {/* Open slots ("any martial weapon") get a concrete picker. */}
-                  {currentBundle?.items.map((item, idx) => {
-                    if (item.equipmentType === undefined) return null;
-                    const slotKey = `${key}:${idx}`;
-                    const options = itemsForEquipmentType(
-                      item.equipmentType,
-                      baseitems,
-                      itemEntities,
-                      doc.rulesVersion,
-                    ).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-                    if (options.length === 0) return null;
-                    return (
-                      // biome-ignore lint/a11y/noLabelWithoutControl: the Select inside is its control
-                      <label key={slotKey} className="flex items-center gap-2">
-                        <span className="shrink-0 text-caption text-ink-muted">
-                          {item.label}: pick one
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <Select
-                            value={slotPicks[slotKey] ?? ''}
-                            onChange={(e) => pickSlot(slotKey, e.target.value)}
-                          >
-                            <option value="" disabled>
-                              Choose…
-                            </option>
-                            {options.map((o) => (
-                              <option
-                                key={String(o.name)}
-                                value={`${String(o.name)}|${String(o.source ?? '')}`.toLowerCase()}
-                              >
-                                {String(o.name)}
-                              </option>
-                            ))}
-                          </Select>
-                        </div>
-                      </label>
-                    );
-                  })}
-                </fieldset>
-              );
-            })}
-            {fallback.length > 0 && (
-              <div className={`${cardClass} text-sm text-ink-muted`}>
-                <p className="mb-1 font-semibold text-ink">
-                  Starting equipment (add manually in Inventory):
-                </p>
-                {fallback.map((s) => (
-                  <p key={s}>• {s}</p>
-                ))}
-              </div>
+                  <OptionCheck on={usingGoldAlt} />
+                </button>
+              </fieldset>
             )}
-            {doc.equipment.length > 0 && (
+            {usingGoldAlt && goldAlt !== undefined ? (
+              <div className={`${cardClass} flex flex-col gap-3`}>
+                <div>
+                  <p className="font-display text-title-card tabular-nums">{currentGoldAltGp} gp</p>
+                  <p className="text-caption text-ink-muted">
+                    Replaces your class and background starting gear so you can buy equipment in
+                    Inventory.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setGoldAltAmount(rollGoldAlternative(goldAlt))}
+                  >
+                    Roll {goldAlt.label}
+                  </Button>
+                  {currentGoldAltGp !== goldAlt.averageGp && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setGoldAltAmount(goldAlt.averageGp)}
+                    >
+                      Use average ({goldAlt.averageGp} gp)
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                {allEqGroups.length > 0 && (
+                  <p className="text-body text-ink-muted">
+                    Pick one option per row. It's added to your inventory and equipped
+                    automatically.
+                  </p>
+                )}
+                {allEqGroups.map((g) => {
+                  const key = `${g.source}:${g.groupIdx}`;
+                  const current = bundleChoices[key] ?? g.bundles[0]?.key;
+                  const currentBundle = g.bundles.find((b) => b.key === current);
+                  return (
+                    <fieldset key={key} className={`${cardClass} flex flex-col gap-2`}>
+                      <legend className="sr-only">Equipment option</legend>
+                      <span className="text-overline text-ink-muted uppercase">
+                        {g.source === 'class' ? 'Class equipment' : 'Background equipment'}
+                      </span>
+                      {g.bundles.map((b) => (
+                        <button
+                          key={b.key}
+                          type="button"
+                          aria-pressed={current === b.key}
+                          onClick={() => pickBundle(key, b.key)}
+                          className={`${OPTION_IN_CARD} text-body`}
+                        >
+                          <span className="min-w-0">{b.label}</span>
+                          <OptionCheck on={current === b.key} />
+                        </button>
+                      ))}
+                      {/* Open slots ("any martial weapon") get a concrete picker. */}
+                      {currentBundle?.items.map((item, idx) => {
+                        if (item.equipmentType === undefined) return null;
+                        const slotKey = `${key}:${idx}`;
+                        const options = itemsForEquipmentType(
+                          item.equipmentType,
+                          baseitems,
+                          itemEntities,
+                          doc.rulesVersion,
+                        ).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+                        if (options.length === 0) return null;
+                        return (
+                          // biome-ignore lint/a11y/noLabelWithoutControl: the Select inside is its control
+                          <label key={slotKey} className="flex items-center gap-2">
+                            <span className="shrink-0 text-caption text-ink-muted">
+                              {item.label}: pick one
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <Select
+                                value={slotPicks[slotKey] ?? ''}
+                                onChange={(e) => pickSlot(slotKey, e.target.value)}
+                              >
+                                <option value="" disabled>
+                                  Choose…
+                                </option>
+                                {options.map((o) => (
+                                  <option
+                                    key={String(o.name)}
+                                    value={`${String(o.name)}|${String(o.source ?? '')}`.toLowerCase()}
+                                  >
+                                    {String(o.name)}
+                                  </option>
+                                ))}
+                              </Select>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </fieldset>
+                  );
+                })}
+                {fallback.length > 0 && (
+                  <div className={`${cardClass} text-sm text-ink-muted`}>
+                    <p className="mb-1 font-semibold text-ink">
+                      Starting equipment (add manually in Inventory):
+                    </p>
+                    {fallback.map((s) => (
+                      <p key={s}>• {s}</p>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {(doc.equipment.length > 0 || startCoinCp > 0) && (
               <div className="rounded-control bg-heal-soft p-4 text-sm">
                 <p className="mb-1 text-overline text-heal uppercase">You'll start with</p>
                 <p className="text-ink-muted">
-                  {doc.equipment
-                    .map(
+                  {[
+                    ...doc.equipment.map(
                       (i) =>
                         `${i.ref?.name ?? i.custom?.name ?? '?'}${i.qty > 1 ? ` ×${i.qty}` : ''}`,
-                    )
-                    .join(' · ')}
+                    ),
+                    ...(startCoinCp > 0 ? [coinLabel(startCoinCp)] : []),
+                  ].join(' · ')}
                 </p>
               </div>
             )}
@@ -1436,7 +1568,7 @@ export function Component() {
         if (abilityProblem !== undefined) {
           issues.push({ key: 'abilities', text: abilityProblem, step: 'abilities' });
         }
-        if (allEqGroups.length > 0 && doc.equipment.length === 0) {
+        if (allEqGroups.length > 0 && doc.equipment.length === 0 && !hasCoin(doc)) {
           issues.push({ key: 'equipment', text: 'No starting equipment', step: 'equipment' });
         }
         if (
@@ -1508,8 +1640,16 @@ export function Component() {
                 {doc.equipment.length > 0 && (
                   <p>
                     Gear:{' '}
-                    {doc.equipment.map((i) => i.ref?.name ?? i.custom?.name ?? '?').join(', ')}
+                    {doc.equipment
+                      .map(
+                        (i) =>
+                          `${i.ref?.name ?? i.custom?.name ?? '?'}${i.qty > 1 ? ` ×${i.qty}` : ''}`,
+                      )
+                      .join(', ')}
                   </p>
+                )}
+                {currencyCp(doc.play.currency) > 0 && (
+                  <p>Starting gold: {coinLabel(currencyCp(doc.play.currency))}</p>
                 )}
               </div>
             </div>

@@ -27,7 +27,14 @@ const LOOKOUT: DataEntity = {
   skillProficiencies: [{ perception: true }],
 };
 
-const BACKGROUNDS = [COURTIER, LOOKOUT];
+/** A 2024 Sage-shaped background whose fixed Arcana collides with Mage's Arcana. */
+const SAGE: DataEntity = {
+  name: 'Sage',
+  source: 'TST',
+  skillProficiencies: [{ arcana: true, history: true }],
+};
+
+const BACKGROUNDS = [COURTIER, LOOKOUT, SAGE];
 
 const ctx: EngineContext = {
   get: (type, name, source) =>
@@ -143,7 +150,7 @@ describe('skill picks name what already grants an option', () => {
   });
 });
 
-describe('a skill granted twice, under the 2014 rules', () => {
+describe('a skill granted twice (2014 and 2024 rules)', () => {
   const OVERLAP = 'skill:overlap:perception';
   /** Testfolk (Perception) whose Sneak class took Perception too. */
   const twice = (rulesVersion: CharacterDoc['rulesVersion'] = '2014') => {
@@ -224,9 +231,48 @@ describe('a skill granted twice, under the 2014 rules', () => {
     expect(pending.filter((id) => id.startsWith('skill:overlap:'))).toEqual([]);
   });
 
-  it('offers nothing under the 2024 rules, which have no such swap', () => {
-    const pending = deriveSheet(twice('2024'), ctx).pending.map((p) => p.id);
-    expect(pending).not.toContain(OVERLAP);
+  it('offers the same replacement skill picker under the 2024 rules too', () => {
+    const doc = twice('2024');
+    const prompt = deriveSheet(doc, ctx).pending.find((p) => p.id === OVERLAP);
+    expect(prompt).toMatchObject({
+      id: OVERLAP,
+      kind: 'skill',
+      count: 1,
+      origin: { type: 'race', label: 'Testfolk' },
+    });
+    expect(prompt?.options).toHaveLength(17);
+    expect(prompt?.options.map((o) => o.id)).not.toContain('Perception');
+    expect(advisoryOf(prompt, 'Stealth')).toBe('Already proficient from Sneak (class).');
+
+    doc.choices[OVERLAP] = ['Investigation'];
+    const sheet = deriveSheet(doc, ctx);
+    expect(sheet.pending.map((p) => p.id)).not.toContain(OVERLAP);
+    expect(sheet.skills.Investigation?.prof).toBe(1);
+    expect(sheet.skills.Investigation?.sources.map((o) => o.label)).toEqual(['Testfolk']);
+  });
+
+  it('replaces a 2024 Class + Background skill collision on the Background step', () => {
+    // Models a 2024 Wizard who picked Arcana and then Sage (fixed Arcana + History).
+    const doc = newCharacterDoc('w1', 'Lyra', 'test-tag');
+    doc.rulesVersion = '2024';
+    doc.classes = [{ ref: { name: 'Mage', source: 'TST' }, levels: 1, hp: ['avg'] }];
+    doc.background = { name: 'Sage', source: 'TST' };
+    doc.choices['class:mage|tst:skill:0'] = ['Arcana'];
+    const before = deriveSheet(doc, ctx);
+    const prompt = before.pending.find((p) => p.id === 'skill:overlap:arcana');
+    expect(prompt).toMatchObject({
+      kind: 'skill',
+      count: 1,
+      origin: { type: 'background', label: 'Sage' },
+    });
+    expect(advisoryOf(prompt, 'History')).toBe('Already proficient from Sage (background).');
+
+    doc.choices['skill:overlap:arcana'] = ['Investigation'];
+    const after = deriveSheet(doc, ctx);
+    expect(after.pending.map((p) => p.id)).not.toContain('skill:overlap:arcana');
+    expect(after.skills.Arcana?.prof).toBe(1);
+    expect(after.skills.History?.prof).toBe(1);
+    expect(after.skills.Investigation?.prof).toBe(1);
   });
 });
 

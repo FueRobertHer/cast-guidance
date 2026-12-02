@@ -11,7 +11,7 @@ import { fieldClass } from './TextField';
 export function Select(props: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'className'>) {
   return (
     <div className="relative">
-      <select {...props} className={`${fieldClass} appearance-none pr-9`} />
+      <select {...props} className={`${fieldClass} appearance-none py-0 pr-9 leading-12`} />
       <ChevronDown
         aria-hidden
         className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
