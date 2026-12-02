@@ -1,5 +1,6 @@
 import { Component, lazy, type ReactNode, Suspense, useState } from 'react';
 import { rollLogStore } from '@/stores/rollLog';
+import type { CritRuleSheet } from './RollToast';
 
 /**
  * The roll toast, out of the entry chunk: it and its chip faces (with their
@@ -44,12 +45,12 @@ class WithoutToast extends Component<
  * render: a roll made while the toast's code was still loading shows once it
  * lands, as it would have with the toast in the entry chunk.
  */
-export function LazyRollToast() {
+export function LazyRollToast({ ruleSheet }: { ruleSheet?: CritRuleSheet } = {}) {
   const [since] = useState(() => rollLogStore.getState().seq);
   return (
     <WithoutToast>
       <Suspense fallback={null}>
-        <RollToast since={since} />
+        <RollToast since={since} ruleSheet={ruleSheet} />
       </Suspense>
     </WithoutToast>
   );

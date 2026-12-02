@@ -31,10 +31,7 @@ const sources = srcKeyed(
 );
 
 /** Crossings on main when the rule was added (2026-12-01): `file -> specifier`. */
-const KNOWN = new Set([
-  // The roll toast opens the table rule sheet from Settings, loaded lazily.
-  'ui/RollToast.tsx -> @/features/settings/RuleSheet',
-]);
+const KNOWN = new Set<string>([]);
 
 function crossings(): string[] {
   const found: string[] = [];
