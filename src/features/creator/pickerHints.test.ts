@@ -5,6 +5,7 @@ import {
   collapseDragonbornVersions,
   makeBackgroundBlurb,
   makeSubclassBlurb,
+  raceBlurb,
   subclassBlurbText,
 } from './pickerHints';
 
@@ -169,5 +170,12 @@ describe('makeSubclassBlurb', () => {
     expect(makeSubclassBlurb(registry)(sub)).toBe(
       'Awake to the psionic power within, you strike with your mind.',
     );
+  });
+});
+
+describe('raceBlurb', () => {
+  it('signs a lowered score with a minus, not "+-"', () => {
+    const skeleton = { name: 'Skeleton', source: 'DMG', ability: [{ dex: 2, int: -4 }] } as Entity;
+    expect(raceBlurb(skeleton)).toBe('+2 DEX, −4 INT');
   });
 });

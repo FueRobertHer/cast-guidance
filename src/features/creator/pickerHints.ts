@@ -9,6 +9,7 @@ import { ancestryDragons, namedDragon } from '@/engine/curated/draconicAncestry'
 import { originList } from '@/engine/effects/skillSources';
 import { summarizeEntries } from '@/engine/summarize';
 import { ABILITIES, type Ability, type EffectOrigin, SKILLS } from '@/engine/types';
+import { signed } from '@/lib/signed';
 
 const nameOf = (e: Entity) => String(e.name ?? '?');
 
@@ -201,7 +202,7 @@ const RACE_BLURBS: Record<string, string> = {
   orc: 'Powerful and unstoppable: dash toward enemies, tough.',
 };
 
-/** "+2 STR, +1 CHA" from a race's ability block (2014-style data). */
+/** "+2 STR, +1 CHA" (or "−4 INT") from a race's ability block (2014-style data). */
 function abilityBonusText(e: Entity): string | undefined {
   const arr = Array.isArray(e.ability) ? e.ability : [];
   const parts: string[] = [];
@@ -209,7 +210,7 @@ function abilityBonusText(e: Entity): string | undefined {
     if (typeof entry !== 'object' || entry === null) continue;
     for (const a of ABILITIES) {
       const v = (entry as Record<string, unknown>)[a];
-      if (typeof v === 'number') parts.push(`+${v} ${a.toUpperCase()}`);
+      if (typeof v === 'number') parts.push(`${signed(v)} ${a.toUpperCase()}`);
     }
     if ('choose' in entry) parts.push('+ your choice');
   }
