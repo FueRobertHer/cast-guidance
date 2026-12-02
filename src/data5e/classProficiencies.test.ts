@@ -83,3 +83,60 @@ describe('classProficienciesPlain', () => {
     ]);
   });
 });
+
+describe('homebrew shapes the review found', () => {
+  it('leaves a tagged skill as written, so it still links', () => {
+    expect(
+      classProficiencies({
+        name: 'X',
+        startingProficiencies: {
+          skills: [{ choose: { from: ['{@skill sleight of hand|XPHB}', 'arcana'], count: 1 } }],
+        },
+      }),
+    ).toEqual([['Skills', 'Choose 1 from {@skill sleight of hand|XPHB}, Arcana']]);
+  });
+
+  it('capitalizes words, not letters after an apostrophe', () => {
+    expect(
+      classProficiencies({
+        name: 'X',
+        startingProficiencies: { skills: [{ "beast's lore": true }] },
+      }),
+    ).toEqual([['Skills', "Beast's Lore"]]);
+  });
+
+  it('reads only true keys of an object with no proficiency, with its optional mark', () => {
+    expect(
+      classProficiencies({
+        name: 'X',
+        startingProficiencies: {
+          armor: [{ optional: true }, { proficiency: 5, optional: true }, { light: true }],
+          tools: [{ "thieves' tools": true, optional: true }],
+        },
+      }),
+    ).toEqual([
+      ['Armor', 'Light armor'],
+      ['Tools', "Thieves' tools (optional rule)"],
+    ]);
+  });
+
+  it('keeps named skills beside a choice', () => {
+    expect(
+      classProficiencies({
+        name: 'X',
+        startingProficiencies: {
+          skills: [{ stealth: true, choose: { from: ['arcana'], count: 1 } }],
+        },
+      }),
+    ).toEqual([['Skills', 'Stealth, Choose 1 from Arcana']]);
+  });
+
+  it('starts a plain row with a capital when it starts with a tag', () => {
+    expect(
+      classProficienciesPlain({
+        name: 'X',
+        startingProficiencies: { tools: ["{@item thieves' tools|PHB}"] },
+      }),
+    ).toEqual([['Tools', "Thieves' tools"]]);
+  });
+});

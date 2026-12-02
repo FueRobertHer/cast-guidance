@@ -28,9 +28,17 @@ const SKILL_WORDS: Readonly<Record<string, string>> = {
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** "sleight of hand" -> "Sleight of Hand", "arcana" -> "Arcana". */
+/**
+ * "sleight of hand" -> "Sleight of Hand", "arcana" -> "Arcana". A tagged name
+ * is left as written, so the page can still render it as a link.
+ */
 const skillName = (s: string) =>
-  SKILL_WORDS[s.toLowerCase()] ?? s.replace(/\b\w/g, (c) => c.toUpperCase());
+  s.includes('{@')
+    ? s
+    : (SKILL_WORDS[s.toLowerCase()] ?? s.replace(/(^|\s)\w/g, (c) => c.toUpperCase()));
+
+/** Keys a proficiency object uses for itself, never names of what it grants. */
+const RESERVED = new Set(['proficiency', 'full', 'optional']);
 
 /** A tool object: `{ "thieves' tools": true }`, or the 2024 `{ anyMusicalInstrument: 3 }`. */
 function toolObjectText(value: object): string[] {
@@ -65,25 +73,31 @@ function proficiencyText(value: unknown, words: Readonly<Record<string, string>>
       : typeof proficiency === 'string'
         ? (words[proficiency.toLowerCase()] ?? capitalized(proficiency))
         : undefined;
-  if (text === undefined) return toolObjectText(value);
-  return [optional === true ? `${text} (optional rule)` : text];
+  const mark = (t: string) => (optional === true ? `${t} (optional rule)` : t);
+  if (text !== undefined) return [mark(text)];
+  // `{ "thieves' tools": true }`: each name it switches on.
+  return Object.entries(value)
+    .filter(([name, on]) => on === true && !RESERVED.has(name))
+    .map(([name]) => mark(words[name.toLowerCase()] ?? capitalized(name)));
 }
 
-/** A skill list entry: a choice from named skills, any skills, or named skills outright. */
+/**
+ * A skill list entry, key by key in the data's order: a choice from named
+ * skills, any skills, and named skills outright (which can sit beside a choice).
+ */
 function skillText(value: unknown): string[] {
   if (typeof value !== 'object' || value === null) return [];
-  const v = value as { choose?: { from?: unknown; count?: unknown }; any?: unknown };
-  if (v.choose !== undefined) {
-    const from = Array.isArray(v.choose.from) ? v.choose.from.map(String) : [];
-    const count = typeof v.choose.count === 'number' ? v.choose.count : 1;
-    if (from.length === 0) return [];
-    return [`Choose ${count} from ${from.map(skillName).join(', ')}`];
-  }
-  if (typeof v.any === 'number') return [`Any ${v.any} skill${v.any === 1 ? '' : 's'}`];
-  const named = Object.entries(v)
-    .filter(([, on]) => on === true)
-    .map(([name]) => skillName(name));
-  return named.length > 0 ? [named.join(', ')] : [];
+  return Object.entries(value).flatMap(([key, v]): string[] => {
+    if (key === 'choose') {
+      if (typeof v !== 'object' || v === null) return [];
+      const choose = v as { from?: unknown; count?: unknown };
+      const from = Array.isArray(choose.from) ? choose.from.map(String) : [];
+      const count = typeof choose.count === 'number' ? choose.count : 1;
+      return from.length > 0 ? [`Choose ${count} from ${from.map(skillName).join(', ')}`] : [];
+    }
+    if (key === 'any') return typeof v === 'number' ? [`Any ${v} skill${v === 1 ? '' : 's'}`] : [];
+    return v === true ? [skillName(key)] : [];
+  });
 }
 
 /**
@@ -113,7 +127,10 @@ export function classProficiencies(e: Entity): Array<[string, string]> {
     .map(([label, parts]) => [label, parts.join(', ')]);
 }
 
-/** The same rows with the inline tags read as plain words, for a page that shows text. */
+/**
+ * The same rows with the inline tags read as plain words, for a page that
+ * shows text. A row that starts with a tag still starts with a capital.
+ */
 export function classProficienciesPlain(e: Entity): Array<[string, string]> {
-  return classProficiencies(e).map(([label, text]) => [label, plainEntryText(text)]);
+  return classProficiencies(e).map(([label, text]) => [label, capitalized(plainEntryText(text))]);
 }
