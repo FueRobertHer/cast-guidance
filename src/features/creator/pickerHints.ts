@@ -4,6 +4,7 @@
  * (ability bonuses, granted skills) cover everything the curated maps miss.
  */
 import type { Entity } from '@/data5e/copyMod';
+import { plainEntryText } from '@/data5e/entries/plainText';
 import { ancestryDragons, namedDragon } from '@/engine/curated/draconicAncestry';
 import { originList } from '@/engine/effects/skillSources';
 import { summarizeEntries } from '@/engine/summarize';
@@ -15,13 +16,19 @@ interface RegistryLike {
   byType(type: string): readonly Entity[];
 }
 
-/** The lowest-level (identity) feature of a subclass, or undefined. */
+/**
+ * A subclass's identity feature: the one at its lowest level named for the
+ * subclass, which holds its introduction. A subclass whose first level also
+ * grants others (Psi Warrior's Protective Field) lists them beside it, in no
+ * order to rely on. The lowest-level feature when none is named so.
+ */
 function subclassIdentityFeature(registry: RegistryLike, sub: Entity): Entity | undefined {
   const shortName = String(sub.shortName ?? '').toLowerCase();
   const className = String(sub.className ?? '').toLowerCase();
   const source = String(sub.source ?? '').toLowerCase();
   if (shortName === '') return undefined;
-  return registry
+  const level = (f: Entity) => Number(f.level) || 0;
+  const features = registry
     .byType('subclassFeature')
     .filter(
       (f) =>
@@ -29,19 +36,65 @@ function subclassIdentityFeature(registry: RegistryLike, sub: Entity): Entity | 
         String(f.className ?? '').toLowerCase() === className &&
         String(f.subclassSource ?? '').toLowerCase() === source,
     )
-    .sort((a, b) => (Number(a.level) || 0) - (Number(b.level) || 0))[0];
+    .sort((a, b) => level(a) - level(b));
+  const first = features[0];
+  if (first === undefined) return undefined;
+  const own = new Set([shortName, nameOf(sub).toLowerCase()]);
+  return (
+    features.find((f) => level(f) === level(first) && own.has(nameOf(f).toLowerCase())) ?? first
+  );
+}
+
+/** A printing's "{@i 3rd-level Psi Warrior feature}" line: where it sits, not what it is. */
+const LEVEL_LINE = /^\{@i [^{}]*\blevel\b[^{}]*\bfeature\}$/i;
+/** A 2024 subclass's italic tagline: "{@i Augment Physical Might with Psionic Power}". */
+const TAGLINE = /^\{@i [^{}]+\}$/;
+/** The longest blurb, as {@link summarizeEntries} cuts one. */
+const BLURB_MAX = 160;
+/** A first sentence shorter than this says too little on its own. */
+const SHORT_SENTENCE = 60;
+
+/**
+ * One line on what a subclass is, from its identity feature's text: its
+ * tagline where it has one (the 2024 books), else the first sentence of its
+ * introduction, cut at a word only when that one sentence runs past
+ * {@link BLURB_MAX}. Either way a card reads as a line about the subclass,
+ * never half of a paragraph.
+ */
+export function subclassBlurbText(entries: unknown): string | undefined {
+  const lines = (Array.isArray(entries) ? entries : [entries]).filter(
+    (e): e is string => typeof e === 'string' && e.trim() !== '' && !LEVEL_LINE.test(e.trim()),
+  );
+  const first = lines[0]?.trim();
+  if (first === undefined) {
+    const summary = summarizeEntries(entries, BLURB_MAX);
+    return summary !== '' ? summary : undefined;
+  }
+  const plain = plainEntryText(first).replace(/\s+/g, ' ').trim();
+  if (TAGLINE.test(first)) return plain;
+  // A short first sentence takes the next while they fit, so "War has many
+  // manifestations." is not the whole card.
+  const sentences = plain.match(/.+?[.!?](?=\s|$)/g) ?? [plain];
+  let sentence = sentences[0] ?? plain;
+  for (const next of sentences.slice(1)) {
+    if (sentence.length >= SHORT_SENTENCE) break;
+    const longer = `${sentence} ${next.trim()}`;
+    if (longer.length > BLURB_MAX) break;
+    sentence = longer;
+  }
+  if (sentence.length <= BLURB_MAX) return sentence;
+  const cut = sentence.slice(0, BLURB_MAX - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > BLURB_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, '')}…`;
 }
 
 /**
- * Describe a subclass by summarizing its lowest-level (identity) feature, so a
- * picker can answer "what makes this subclass different" without curating the
- * hundreds of subclasses. Returns a `describe` fn bound to the registry.
+ * Describe a subclass by its identity feature, so a picker can answer "what
+ * makes this subclass different" without curating the hundreds of subclasses.
+ * Returns a `describe` fn bound to the registry.
  */
 export function makeSubclassBlurb(registry: RegistryLike): (sub: Entity) => string | undefined {
-  return (sub) => {
-    const summary = summarizeEntries(subclassIdentityFeature(registry, sub)?.entries);
-    return summary !== '' ? summary : undefined;
-  };
+  return (sub) => subclassBlurbText(subclassIdentityFeature(registry, sub)?.entries);
 }
 
 /** Full entries of a subclass's identity feature — for the info drawer. */

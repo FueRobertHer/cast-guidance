@@ -550,6 +550,9 @@ work:
   opt-in, minimal, documented telemetry.
 - Make data endpoints configurable for mirrors/self-hosting and add incremental
   search/registry updates only after measurement shows the need.
+- Library monsters: stat blocks, and the sheet uses that need them (Wild Shape
+  forms, familiars, summons). Deferred by the owner on 2026-12-01. The app
+  downloads no bestiary data today, so this starts with the data pipeline.
 
 ## Release-readiness evidence
 
