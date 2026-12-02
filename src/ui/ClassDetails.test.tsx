@@ -3,7 +3,8 @@
 // saves and caster type, so a player could not see what a class gives.
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ClassDetails, classFeaturesByLevel, classProficiencies } from './ClassDetails';
+import { classProficienciesPlain } from '@/data5e/classProficiencies';
+import { ClassDetails, classFeaturesByLevel } from './ClassDetails';
 
 afterEach(cleanup);
 
@@ -41,25 +42,25 @@ const fighter = {
   },
 };
 
-describe('classProficiencies', () => {
+describe('classProficienciesPlain', () => {
   it('lists armor, weapons, tools and skills in words, tags read as text', () => {
-    expect(classProficiencies(fighter)).toEqual([
-      ['Armor', 'light, medium, heavy, shields'],
-      ['Weapons', 'simple, martial'],
-      ['Tools', "thieves' tools"],
-      ['Skills', 'Choose 2: Athletics, Animal Handling'],
+    expect(classProficienciesPlain(fighter)).toEqual([
+      ['Armor', 'Light armor, Medium armor, Heavy armor, shields'],
+      ['Weapons', 'Simple weapons, Martial weapons'],
+      ['Tools', "Thieves' tools"],
+      ['Skills', 'Choose 2 from Athletics, Animal Handling'],
     ]);
   });
 
   it('leaves out what a class does not have, and reads "any" skills', () => {
     expect(
-      classProficiencies({
+      classProficienciesPlain({
         name: 'Bard',
         source: 'PHB',
         startingProficiencies: { skills: [{ any: 3 }] },
       }),
-    ).toEqual([['Skills', 'Any 3']]);
-    expect(classProficiencies({ name: 'Nothing', source: 'X' })).toEqual([]);
+    ).toEqual([['Skills', 'Any 3 skills']]);
+    expect(classProficienciesPlain({ name: 'Nothing', source: 'X' })).toEqual([]);
   });
 });
 
@@ -77,7 +78,7 @@ describe('classFeaturesByLevel', () => {
 describe('read from the data', () => {
   it('takes a qualified line whole, and says which ones are optional', () => {
     expect(
-      classProficiencies({
+      classProficienciesPlain({
         name: 'Druid',
         source: 'PHB',
         startingProficiencies: {
@@ -87,9 +88,9 @@ describe('read from the data', () => {
         },
       }),
     ).toEqual([
-      ['Armor', 'light, shields (druids will not wear metal)'],
-      ['Weapons', 'simple, firearms (optional)'],
-      ['Skills', 'Choose 1: Nature; Any 1'],
+      ['Armor', 'Light armor, Shields (druids will not wear metal)'],
+      ['Weapons', 'Simple weapons, Firearms (optional rule)'],
+      ['Skills', 'Choose 1 from Nature, Any 1 skill'],
     ]);
   });
 

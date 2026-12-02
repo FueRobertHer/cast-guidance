@@ -46,7 +46,7 @@ describe('a class info sheet', () => {
     const sheet = await screen.findByRole('dialog');
     expect(screen.getByRole('heading', { name: 'Proficiencies' })).toBeTruthy();
     expect(screen.getByText('Cantrip Formulas (optional)')).toBeTruthy();
-    expect(sheet.textContent).toContain('daggers');
+    expect(sheet.textContent).toContain('Weapons: Daggers');
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
