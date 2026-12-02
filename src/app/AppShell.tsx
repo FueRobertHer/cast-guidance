@@ -18,13 +18,13 @@ import { DataBanner } from '@/ui/DataBanner';
 import { DataUpdateToast } from '@/ui/DataUpdateToast';
 import { DbLifecycleBanner } from '@/ui/DbLifecycleBanner';
 import { DialogHost } from '@/ui/dialogs';
-import { LazyRollToast } from '@/ui/LazyRollToast';
 import { LiveAnnouncer } from '@/ui/LiveAnnouncer';
 import { NoticeToast } from '@/ui/NoticeToast';
 import { PwaUpdateToast } from '@/ui/PwaUpdateToast';
 import { SaveConflictBanner } from '@/ui/SaveConflictBanner';
 import { SkipLink } from '@/ui/SkipLink';
 import { ThemeKeepBanner } from '@/ui/ThemeKeepBanner';
+import { RollToastMount } from './RollToastMount';
 
 /** What a screen reader hears when saving works again after a failure. */
 export const SAVE_RECOVERED_TEXT = 'Changes saved';
@@ -159,7 +159,7 @@ export function AppShell() {
       <Outlet />
       <DialogHost />
       <NoticeToast />
-      <LazyRollToast />
+      <RollToastMount />
       <OfflineReadyNotice />
       <AnalyticsMount />
     </div>

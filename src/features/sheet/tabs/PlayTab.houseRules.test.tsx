@@ -9,6 +9,7 @@ import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterDoc, DataEntity } from '@/engine/types';
+import { RuleSheet } from '@/features/settings/RuleSheet';
 import { announcerStore, THROTTLE_MS } from '@/stores/announcer';
 import { heldRollStore, rollHeld } from '@/stores/heldRoll';
 import { noticeStore } from '@/stores/notices';
@@ -134,7 +135,7 @@ describe('the rest card', () => {
 describe('a crit’s rule on the roll toast', () => {
   it('names the rule the damage was counted under, and changes it for the character there', async () => {
     const sheet = await renderSheet(fighter());
-    render(<RollToast />);
+    render(<RollToast ruleSheet={RuleSheet} />);
     nextFaces(20);
     rollOn(screen.getByTitle('Longsword attack'));
     nextFaces(3, 5);
@@ -167,7 +168,7 @@ describe('a crit’s rule on the roll toast', () => {
   /** A crit's damage rolled from a focused button, and the toast's rule chip. */
   const critChip = async () => {
     await renderSheet(fighter());
-    render(<RollToast />);
+    render(<RollToast ruleSheet={RuleSheet} />);
     nextFaces(20);
     rollOn(screen.getByTitle('Longsword attack'));
     nextFaces(3, 5);
@@ -214,7 +215,7 @@ describe('a crit’s rule on the roll toast', () => {
         (d as { tableRules: unknown }).tableRules = { critDamage: 'triple' };
       }),
     );
-    render(<RollToast />);
+    render(<RollToast ruleSheet={RuleSheet} />);
     nextFaces(20);
     rollOn(screen.getByTitle('Longsword attack'));
     nextFaces(3, 5);
@@ -224,7 +225,7 @@ describe('a crit’s rule on the roll toast', () => {
 
   it('shows no rule on a hit that did not crit', async () => {
     await renderSheet(fighter());
-    render(<RollToast />);
+    render(<RollToast ruleSheet={RuleSheet} />);
     nextFaces(12);
     rollOn(screen.getByTitle('Longsword attack'));
     nextFaces(4);

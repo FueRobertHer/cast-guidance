@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import {
-  lazy,
+  type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -39,7 +39,11 @@ import type { CharacterDoc } from '@/engine/types';
 import { RULE_WORDS } from '@/lib/docDiff';
 import { signed } from '@/lib/signed';
 import { announce } from '@/stores/announcer';
-import { characterSessionStore, useCharacterSession } from '@/stores/characterSession';
+import {
+  characterSessionStore,
+  type DocUpdater,
+  useCharacterSession,
+} from '@/stores/characterSession';
 import { diceTrayStore, useDiceTray } from '@/stores/diceTray';
 import {
   addHeldDamage,
@@ -366,8 +370,22 @@ function keyboardFocus(el: HTMLElement): boolean {
  * it lands. Damage tapped while the attack waits lands with it, and the two
  * show together; a hit with nothing joined offers its damage instead.
  */
+/**
+ * The sheet a critical hit's rule chip opens: the table rule sheet, which
+ * belongs to Settings, so the app hands it in (`AppShell`) rather than the
+ * toast reaching into features for it. Without one, the chip is not shown.
+ */
+export type CritRuleSheet = ComponentType<{
+  rule: 'critDamage' | null;
+  onClose: () => void;
+  character: { doc: CharacterDoc; update: DocUpdater } | null;
+  mine: boolean;
+  returnFocus: HTMLElement | null;
+}>;
+
 export function RollToast({
   since,
+  ruleSheet: RuleSheet,
 }: {
   /**
    * The roll log's `seq` when the app's shell mounted, where this loads after
@@ -375,6 +393,8 @@ export function RollToast({
    * Absent, only rolls made after this mounts do.
    */
   since?: number;
+  /** The sheet a crit's rule chip opens; the chip shows only with one. */
+  ruleSheet?: CritRuleSheet | undefined;
 } = {}) {
   // The critical hit rule's sheet, opened from a crit's chip: loaded only then,
   // so the entry chunk carries none of it.
@@ -389,9 +409,11 @@ export function RollToast({
       <RollResultToast
         sheetDoc={doc}
         since={since}
-        onRule={(mine, back) => setRule({ open: true, mine, back })}
+        onRule={
+          RuleSheet === undefined ? undefined : (mine, back) => setRule({ open: true, mine, back })
+        }
       />
-      {rule !== null && (
+      {rule !== null && RuleSheet !== undefined && (
         <Suspense fallback={null}>
           <RuleSheet
             rule={rule.open ? 'critDamage' : null}
@@ -408,10 +430,6 @@ export function RollToast({
   );
 }
 
-const RuleSheet = lazy(() =>
-  import('@/features/settings/RuleSheet').then((m) => ({ default: m.RuleSheet })),
-);
-
 /** The rule a critical roll was counted under, and whether it is the open character's own. */
 function critRuleOf(rolls: readonly RollResult[]): CritDamage | undefined {
   const crit = rolls.find((r) => r.meta?.critical === true);
@@ -425,8 +443,11 @@ function RollResultToast({
 }: {
   /** The open character, whose rule a crit's chip names when it is their own. */
   sheetDoc: CharacterDoc | null;
-  /** Open the rule's sheet; `back` takes focus as it closes, since the toast is gone by then. */
-  onRule: (mine: boolean, back: HTMLElement | null) => void;
+  /**
+   * Open the rule's sheet; `back` takes focus as it closes, since the toast is
+   * gone by then. Absent, there is no sheet to open, so no chip.
+   */
+  onRule: ((mine: boolean, back: HTMLElement | null) => void) | undefined;
   /** Rolls after this `seq` are new (`RollToast`'s `since`). */
   since: number | undefined;
 }) {
@@ -1042,6 +1063,7 @@ function RollResultToast({
   const ownCrit = ownValue !== undefined && Object.hasOwn(RULE_WORDS.critDamage, ownValue);
   const rolledBy = [current, ...joined].find((r) => r.meta?.attack !== undefined)?.meta?.attack?.by;
   const ruleRow = critRule !== undefined &&
+    onRule !== undefined &&
     sheetDoc !== null &&
     (rolledBy === undefined || rolledBy === sheetDoc.id) && (
       <div className="mt-2 flex flex-wrap items-center gap-1.5 border-line border-t pt-2">
