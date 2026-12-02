@@ -55,6 +55,14 @@ const BLURB_MAX = 160;
 /** A first sentence shorter than this says too little on its own. */
 const SHORT_SENTENCE = 60;
 
+/** A quote entry's first line of text; anything else as it is. */
+function quoteText(entry: unknown): unknown {
+  if (typeof entry !== 'object' || entry === null) return entry;
+  const { type, entries } = entry as { type?: unknown; entries?: unknown };
+  if (type !== 'quote' || !Array.isArray(entries)) return entry;
+  return entries.find((e) => typeof e === 'string');
+}
+
 /**
  * One line on what a subclass is, from its identity feature's text: its
  * tagline where it has one (the 2024 books), else the first sentence of its
@@ -63,9 +71,13 @@ const SHORT_SENTENCE = 60;
  * never half of a paragraph.
  */
 export function subclassBlurbText(entries: unknown): string | undefined {
-  const lines = (Array.isArray(entries) ? entries : [entries]).filter(
-    (e): e is string => typeof e === 'string' && e.trim() !== '' && !LEVEL_LINE.test(e.trim()),
-  );
+  // A leading quote counts as a line: the text after it often picks up from
+  // the quote mid-thought ("Bontu has fully embraced this dictum").
+  const lines = (Array.isArray(entries) ? entries : [entries])
+    .map(quoteText)
+    .filter(
+      (e): e is string => typeof e === 'string' && e.trim() !== '' && !LEVEL_LINE.test(e.trim()),
+    );
   const first = lines[0]?.trim();
   if (first === undefined) {
     const summary = summarizeEntries(entries, BLURB_MAX);

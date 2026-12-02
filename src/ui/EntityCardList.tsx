@@ -342,8 +342,16 @@ export function EntityCardList({
   const blurbId = useId();
   const [showAll, setShowAll] = useState(false);
   const [showHiddenSources, setShowHiddenSources] = useState(false);
-  // Null until the player opens or closes More books themselves.
+  // Null until the player opens or closes More books themselves, and again
+  // once a search starts or ends or the pick changes: each of those says
+  // where More books should be (see `moreShown`), over an older tap.
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
+  const moreContext = `${filter.trim() !== ''}|${selectedUid ?? ''}`;
+  const [seenMoreContext, setSeenMoreContext] = useState(moreContext);
+  if (seenMoreContext !== moreContext) {
+    setSeenMoreContext(moreContext);
+    setMoreOpen(null);
+  }
   const moreId = useId();
   const { policy, scope } = usePickSourcePolicy(sources, switches);
   // The printing each switched card shows, by title key. Only what the

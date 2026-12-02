@@ -115,6 +115,18 @@ describe('subclassBlurbText', () => {
     ).toBe('Barbarians who walk this path draw on the primal forces of giants.');
   });
 
+  it('takes a leading quote, so the text after it does not start mid-thought', () => {
+    expect(
+      subclassBlurbText([
+        {
+          type: 'quote',
+          entries: ['The worthy shall hone a strong body that can withstand the afterlife.'],
+        },
+        'It falls to Rhonas to instill this teaching in those who would enter the afterlife.',
+      ]),
+    ).toBe('The worthy shall hone a strong body that can withstand the afterlife.');
+  });
+
   it('lets a short first sentence take the next', () => {
     expect(
       subclassBlurbText([

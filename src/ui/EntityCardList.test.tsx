@@ -595,6 +595,41 @@ describe('EntityCardList More books (W2-E)', () => {
     expect(screen.queryByRole('button', { name: 'Oath of the Holy' })).toBeNull();
   });
 
+  it('opens on a search started after the player folded the row', () => {
+    // Long enough for the filter box.
+    const many: Entity[] = Array.from({ length: 11 }, (_, i) => ({
+      name: `Oath ${i}`,
+      source: 'PHB',
+    }));
+    render(<EntityCardList entities={[...many, ...oaths]} onSelect={vi.fn()} />);
+    fireEvent.click(moreRow());
+    fireEvent.click(moreRow());
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+    const box = screen.getByRole('textbox', { name: 'Filter the list' });
+    fireEvent.change(box, { target: { value: 'oath' } });
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+    // Folding it again holds while the search goes on.
+    fireEvent.click(moreRow());
+    fireEvent.change(box, { target: { value: 'oath o' } });
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+    // Clearing the search goes back to folded.
+    fireEvent.click(moreRow());
+    fireEvent.change(box, { target: { value: '' } });
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens on a new pick from those books after the player folded the row', () => {
+    const { rerender } = render(
+      <EntityCardList entities={oaths} selectedUid="oath of the holy|wow" onSelect={vi.fn()} />,
+    );
+    fireEvent.click(moreRow());
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+    rerender(
+      <EntityCardList entities={oaths} selectedUid="oath of the crown|scag" onSelect={vi.fn()} />,
+    );
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('keeps homebrew with the main books', () => {
     render(
       <EntityCardList
