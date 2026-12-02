@@ -31,7 +31,7 @@ default-src 'self';
 base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self';
 img-src 'self' data:;
 font-src 'self';
-style-src 'self' 'unsafe-inline';   /* vaul injects a <style> element */
+style-src 'self' 'unsafe-inline';   /* index.html boot splash and vaul's runtime <style> */
 script-src 'self';
 worker-src 'self';                   /* the search worker and the service worker */
 manifest-src 'self';
@@ -54,7 +54,8 @@ What each directive was checked against in the built `dist/`:
 - **Workers:** the search worker is `/assets/search.worker-*.js` and the
   service worker is `/sw.js`, which imports `/workbox-*.js`. Nothing builds a
   worker from a `blob:` URL, so `blob:` is gone from `worker-src`.
-- **Styles:** vaul inserts a `<style>` element at runtime, which needs
+- **Styles:** `index.html` carries an inline `<style>` for the pre-hydration
+  boot splash, and vaul inserts a `<style>` element at runtime; both need
   `'unsafe-inline'`. React `style={}` props go through the CSSOM and do not.
 - **Fonts and images:** the two typefaces (Literata and Atkinson Hyperlegible
   Next, DS-001) are self-hosted from `@fontsource`: the CSS's only `url()`s

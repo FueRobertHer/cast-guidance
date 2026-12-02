@@ -55,6 +55,7 @@ import { getAnnouncerState, resetAnnouncer } from '@/stores/announcer';
 import { dataStatusStore } from '@/stores/dataStatus';
 import { OFFLINE_ANNOUNCED_KEY } from '@/stores/offlineReady';
 import { onboardingStore } from '@/stores/onboarding';
+import { swStatusStore } from '@/stores/swStatus';
 import { DataBanner } from '@/ui/DataBanner';
 import { listenForAnnouncements } from '../../../tests-fixtures/announcements';
 import { quotaExceeded } from '../../../tests-fixtures/idbFaults';
@@ -727,5 +728,71 @@ describe('SettingsPage layout', () => {
     if (details === null) throw new Error('no Storage details disclosure');
     const terms = Array.from(details.querySelectorAll('dt'), (dt) => dt.textContent);
     expect(terms).toEqual(['Game data', 'Browser storage used']);
+  });
+
+  it('shows Offline app status separately from Offline compendium across readiness states', async () => {
+    const stubSw = (value: unknown) =>
+      Object.defineProperty(navigator, 'serviceWorker', { value, configurable: true });
+    const offlineAppValue = () =>
+      screen.getByText('Offline app', { selector: 'dt' }).nextElementSibling?.textContent;
+
+    try {
+      // 1. Ready (controlled + active worker + full compendium)
+      vi.stubEnv('DEV', false);
+      stubSw({ controller: {}, getRegistration: () => Promise.resolve({ active: {} }) });
+      swStatusStore.setState({ state: 'ready' });
+      loader.verifyFullOffline.mockResolvedValue({ cached: 48, total: 48 });
+      dataStatusStore.setState({ phase: 'done' });
+      render(<SettingsPage />);
+      const compendium = screen.getByText('Offline compendium', { selector: 'dt' });
+      await waitFor(() => expect(compendium.nextElementSibling?.textContent).toBe('Ready'));
+      expect(offlineAppValue()).toBe('Ready to open offline');
+      cleanup();
+
+      // 2. Ready after reload (active worker, tab not yet controlled)
+      stubSw({ controller: null, getRegistration: () => Promise.resolve({ active: {} }) });
+      swStatusStore.setState({ state: 'ready' });
+      dataStatusStore.setState({ phase: 'done' });
+      render(<SettingsPage />);
+      expect(offlineAppValue()).toBe('Ready after reload');
+      cleanup();
+
+      // 3. Pending shell + complete compendium -> Installing offline app…
+      stubSw({ controller: null, getRegistration: () => Promise.resolve(undefined) });
+      swStatusStore.setState({ state: 'pending' });
+      dataStatusStore.setState({ phase: 'done' });
+      render(<SettingsPage />);
+      await waitFor(() => expect(offlineAppValue()).toBe('Installing offline app…'));
+      cleanup();
+
+      // 4. Stopped download -> Download stopped
+      stubSw({ controller: {}, getRegistration: () => Promise.resolve({ active: {} }) });
+      swStatusStore.setState({ state: 'ready' });
+      dataStatusStore.setState({ phase: 'error', error: 'offline', failedTag: undefined });
+      render(<SettingsPage />);
+      expect(offlineAppValue()).toBe('Download stopped');
+      cleanup();
+
+      // 5. Unsupported in dev build
+      vi.stubEnv('DEV', true);
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+      swStatusStore.setState({ state: 'pending' });
+      dataStatusStore.setState({ phase: 'done' });
+      render(<SettingsPage />);
+      expect(offlineAppValue()).toBe('Unavailable in dev build (needs a connection to open)');
+      cleanup();
+
+      // 6. Unsupported in non-dev browser without serviceWorker
+      vi.stubEnv('DEV', false);
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+      swStatusStore.setState({ state: 'pending' });
+      dataStatusStore.setState({ phase: 'done' });
+      render(<SettingsPage />);
+      expect(offlineAppValue()).toBe('Unavailable in this browser (needs a connection to open)');
+    } finally {
+      vi.unstubAllEnvs();
+      swStatusStore.setState({ state: 'pending' });
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
   });
 });

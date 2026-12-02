@@ -251,12 +251,20 @@ describe('GettingStarted', () => {
     expect(within(offlineItem()).queryByRole('button')).toBeNull();
   });
 
-  it('treats a dev build as having no worker, whatever the store says', () => {
+  it('treats a dev build as having no worker, whatever the store says, both during and after download', () => {
     vi.stubEnv('DEV', true);
-    dataStatusStore.setState({ phase: 'done' });
+    dataStatusStore.setState({ phase: 'working' });
     renderCard();
     expect(state(offlineItem())).toBe('todo');
-    expect(within(offlineItem()).getByText(/needs a connection to open/)).toBeTruthy();
+    expect(
+      within(offlineItem()).getByText(/This dev build needs a connection to open/),
+    ).toBeTruthy();
+
+    act(() => dataStatusStore.setState({ phase: 'done' }));
+    expect(state(offlineItem())).toBe('todo');
+    expect(
+      within(offlineItem()).getByText(/This dev build needs a connection to open/),
+    ).toBeTruthy();
   });
 
   it('suggests a reload when the worker fails or never finishes installing', () => {

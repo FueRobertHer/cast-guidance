@@ -2,6 +2,10 @@
 import type { CharacterDoc } from '@/engine/types';
 import {
   addedSpellNames,
+  bioFieldChanges,
+  campaignLogChanges,
+  campaignText,
+  containerChanges,
   effectChanges,
   firstWithMore,
   humanKey,
@@ -12,6 +16,41 @@ import {
   spellNames,
   variantRuleWords,
 } from './docDiff';
+
+function containersLabel(prev: CharacterDoc, next: CharacterDoc): string | undefined {
+  const c = containerChanges(prev, next);
+  if (c.added.length > 0 && c.removed.length > 0)
+    return `Containers: +${c.added[0]} −${c.removed[0]}`;
+  if (c.added.length > 0) return `Added container ${firstWithMore(c.added)}`;
+  if (c.removed.length > 0) return `Removed container ${firstWithMore(c.removed)}`;
+  if (c.renamed.length > 0) return `Renamed container ${firstWithMore(c.renamed.map((r) => r.to))}`;
+  const firstToggled = c.toggled[0];
+  if (firstToggled !== undefined)
+    return `${firstToggled.name} ${firstToggled.weightless ? 'weightless' : 'carried'}`;
+  if (c.other.length > 0 || c.reordered) return 'Containers';
+  return undefined;
+}
+
+function bioLabel(prev: CharacterDoc, next: CharacterDoc): string | undefined {
+  const { fields, other } = bioFieldChanges(prev, next);
+  if (fields.length === 1 && !other) {
+    const only = fields[0];
+    if (only !== undefined) return `Bio: ${only.label}`;
+  }
+  if (fields.length > 0 || other) return 'Bio';
+  return undefined;
+}
+
+function campaignLogLabel(prev: CharacterDoc, next: CharacterDoc): string | undefined {
+  const log = campaignLogChanges(prev, next);
+  if (log.added.length > 0 && log.removed.length > 0)
+    return `Campaign log: +${log.added[0]} −${log.removed[0]}`;
+  if (log.added.length > 0) return `Added log: ${firstWithMore(log.added)}`;
+  if (log.removed.length > 0) return `Removed log: ${firstWithMore(log.removed)}`;
+  if (log.updated.length > 0) return `Updated log: ${firstWithMore(log.updated)}`;
+  if (log.reordered) return 'Campaign log';
+  return undefined;
+}
 
 function equipmentLabel(prev: CharacterDoc, next: CharacterDoc): string | undefined {
   const nameOf = (e: CharacterDoc['equipment'][number]) => e.ref?.name ?? e.custom?.name ?? 'item';
@@ -232,6 +271,12 @@ export function historyLabel(prev: CharacterDoc | undefined, next: CharacterDoc)
   const labels: string[] = [];
 
   if (prev.name !== next.name) labels.push(`Renamed to ${next.name}`);
+  const prevCampaign = campaignText(prev);
+  const nextCampaign = campaignText(next);
+  if (prevCampaign !== nextCampaign)
+    labels.push(nextCampaign !== '' ? `Campaign: ${nextCampaign}` : 'Campaign cleared');
+  if ((prev.pinned === true) !== (next.pinned === true))
+    labels.push(next.pinned === true ? 'Pinned' : 'Unpinned');
   if (prev.rulesVersion !== next.rulesVersion) labels.push(`Rules → ${next.rulesVersion}`);
 
   // Classes: level changes / additions / removals / subclass
@@ -270,6 +315,8 @@ export function historyLabel(prev: CharacterDoc | undefined, next: CharacterDoc)
 
   const eq = equipmentLabel(prev, next);
   if (eq !== undefined) labels.push(eq);
+  const cont = containersLabel(prev, next);
+  if (cont !== undefined) labels.push(cont);
   const sp = spellsLabel(prev, next);
   if (sp !== undefined) labels.push(sp);
   const addedSp = addedSpellsLabel(prev, next);
@@ -279,6 +326,10 @@ export function historyLabel(prev: CharacterDoc | undefined, next: CharacterDoc)
   if (JSON.stringify(prev.customEffects) !== JSON.stringify(next.customEffects))
     labels.push('Modifiers');
   if (prev.notes !== next.notes) labels.push('Notes');
+  const bio = bioLabel(prev, next);
+  if (bio !== undefined) labels.push(bio);
+  const log = campaignLogLabel(prev, next);
+  if (log !== undefined) labels.push(log);
 
   // Play state: most frequent, so it stays the most specific.
   if (prev.play.currentHp !== next.play.currentHp)

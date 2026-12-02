@@ -277,12 +277,45 @@ export interface RollFilter {
   save?: 'death' | 'concentration';
 }
 
+/** Structured roleplay bio fields; all optional, alongside freeform `notes`. */
+export interface CharacterBio {
+  appearance?: string;
+  personality?: string;
+  ideals?: string;
+  bonds?: string;
+  flaws?: string;
+  backstory?: string;
+}
+
+export type CampaignLogKind = 'session' | 'npc' | 'quest' | 'location';
+
+/** One structured campaign journal entry (session recap, NPC, quest, location). */
+export interface CampaignLogEntry {
+  id: string;
+  kind: CampaignLogKind;
+  title: string;
+  body?: string;
+  createdAt: string;
+}
+
+/** A named inventory container (e.g. Bag of Holding, Saddlebags, Cart). */
+export interface InventoryContainer {
+  id: string;
+  name: string;
+  /** When true, items inside do not count toward carried encumbrance. */
+  weightless: boolean;
+}
+
 export interface CharacterDoc {
   id: string;
   schemaVersion: number;
   createdAt: string;
   updatedAt: string;
   name: string;
+  /** Optional campaign or table tag for grouping and filtering the roster. */
+  campaign?: string;
+  /** Pin this character to the top of the roster. */
+  pinned?: boolean;
   /** Optional small local portrait data URL (JPEG/WebP/PNG), shown on the roster and sheet header. */
   avatar?: string;
   rulesVersion: '2014' | '2024';
@@ -347,6 +380,8 @@ export interface CharacterDoc {
   choices: Record<string, string[] | string | number>;
 
   equipment: EquipmentEntry[];
+  /** Named inventory containers (e.g. Bag of Holding, Saddlebags). Optional; absent uses Backpack + legacy `stored`. */
+  containers?: InventoryContainer[];
   spellcasting: Record<string, { known: EntityRef[]; prepared: EntityRef[] }>;
   /**
    * Spells the player added that nothing in the build grants: a gift or a curse
@@ -361,6 +396,10 @@ export interface CharacterDoc {
   play: PlayState;
   homebrewDeps: string[];
   notes: string;
+  /** Structured roleplay bio fields (appearance, traits, ideals, bonds, flaws, backstory). */
+  bio?: CharacterBio;
+  /** Structured campaign journal entries (sessions, NPCs, quests, locations). */
+  campaignLog?: CampaignLogEntry[];
 }
 
 /** A spell the player added outside the build (`CharacterDoc.addedSpells`). */

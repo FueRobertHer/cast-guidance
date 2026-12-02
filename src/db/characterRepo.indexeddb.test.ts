@@ -450,6 +450,130 @@ describe('characterRepo revisions (IndexedDB-backed)', () => {
   });
 });
 
+describe('characterRepo.patchMeta (IndexedDB-backed)', () => {
+  const OLD_STAMP = '2020-01-01T00:00:00.000Z';
+
+  async function seedCharacter(id = 'c1') {
+    const doc = newCharacterDoc(id, 'Wren', 'tag');
+    await db.characters.put({ ...doc, updatedAt: OLD_STAMP, revision: 'rev-0' });
+    const row = await db.characters.get(id);
+    if (row === undefined) throw new Error('expected seeded row');
+    return row;
+  }
+
+  it('sets and clears pinned, bumping revision while preserving updatedAt', async () => {
+    const before = await seedCharacter();
+    const listener = vi.fn();
+    const stop = characterRepo.onChange(listener);
+
+    try {
+      expect(await characterRepo.patchMeta('c1', { pinned: true })).toBe(true);
+      const pinned = await db.characters.get('c1');
+      expect(pinned?.pinned).toBe(true);
+      expect(pinned?.revision).not.toBe(before.revision);
+      expect(pinned?.updatedAt).toBe(OLD_STAMP);
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      expect(await characterRepo.patchMeta('c1', { pinned: false })).toBe(true);
+      const unpinned = await db.characters.get('c1');
+      expect(unpinned).toBeDefined();
+      expect('pinned' in (unpinned ?? {})).toBe(false);
+      expect(unpinned?.revision).not.toBe(pinned?.revision);
+      expect(unpinned?.updatedAt).toBe(OLD_STAMP);
+      expect(listener).toHaveBeenCalledTimes(2);
+    } finally {
+      stop();
+    }
+  });
+
+  it('sets, trims, and clears campaign, bumping both revision and updatedAt', async () => {
+    const before = await seedCharacter();
+
+    expect(await characterRepo.patchMeta('c1', { campaign: '  Curse of Strahd  ' })).toBe(true);
+    const tagged = await db.characters.get('c1');
+    expect(tagged?.campaign).toBe('Curse of Strahd');
+    expect(tagged?.revision).not.toBe(before.revision);
+    expect(tagged?.updatedAt).not.toBe(OLD_STAMP);
+
+    // Stamp an earlier updatedAt before clearing so the bump is deterministic.
+    if (tagged === undefined) throw new Error('expected row');
+    await db.characters.put({ ...tagged, updatedAt: OLD_STAMP });
+
+    expect(await characterRepo.patchMeta('c1', { campaign: '   ' })).toBe(true);
+    const cleared = await db.characters.get('c1');
+    expect(cleared).toBeDefined();
+    expect('campaign' in (cleared ?? {})).toBe(false);
+    expect(cleared?.revision).not.toBe(tagged.revision);
+    expect(cleared?.updatedAt).not.toBe(OLD_STAMP);
+  });
+
+  it('preserves concurrent edits to other fields in the stored row', async () => {
+    const row = await seedCharacter();
+    // Another tab updates HP and notes before the roster patches metadata.
+    await db.characters.put({
+      ...row,
+      notes: 'from another tab',
+      play: { ...row.play, currentHp: 7 },
+    });
+
+    expect(await characterRepo.patchMeta('c1', { pinned: true, campaign: 'Icewind Dale' })).toBe(
+      true,
+    );
+    const after = await db.characters.get('c1');
+    expect(after?.pinned).toBe(true);
+    expect(after?.campaign).toBe('Icewind Dale');
+    expect(after?.notes).toBe('from another tab');
+    expect(after?.play.currentHp).toBe(7);
+  });
+
+  it('skips writing on a no-op, leaving revision, updatedAt, and onChange untouched', async () => {
+    const doc = newCharacterDoc('c1', 'Wren', 'tag');
+    await db.characters.put({
+      ...doc,
+      pinned: true,
+      campaign: 'Curse of Strahd',
+      updatedAt: OLD_STAMP,
+      revision: 'rev-keep',
+    });
+
+    const listener = vi.fn();
+    const stop = characterRepo.onChange(listener);
+    try {
+      expect(await characterRepo.patchMeta('c1', { pinned: true })).toBe(true);
+      expect(await characterRepo.patchMeta('c1', { campaign: '  Curse of Strahd  ' })).toBe(true);
+      expect(await characterRepo.patchMeta('c1', {})).toBe(true);
+
+      const after = await db.characters.get('c1');
+      expect(after?.revision).toBe('rev-keep');
+      expect(after?.updatedAt).toBe(OLD_STAMP);
+      expect(listener).not.toHaveBeenCalled();
+
+      // Also a no-op when clearing fields that are already unset.
+      await db.characters.put({ ...doc, updatedAt: OLD_STAMP, revision: 'rev-clean' });
+      listener.mockClear();
+      expect(await characterRepo.patchMeta('c1', { pinned: false, campaign: '   ' })).toBe(true);
+      const clean = await db.characters.get('c1');
+      expect(clean?.revision).toBe('rev-clean');
+      expect(clean?.updatedAt).toBe(OLD_STAMP);
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
+  it('returns false without writing or firing onChange when the character is missing', async () => {
+    const listener = vi.fn();
+    const stop = characterRepo.onChange(listener);
+    try {
+      expect(await characterRepo.patchMeta('missing', { pinned: true })).toBe(false);
+      expect(await db.characters.get('missing')).toBeUndefined();
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+});
+
 describe('a character export carrying part of a book', () => {
   const META = {
     sources: [{ json: 'FCEmber', full: 'Ember Codex' }],

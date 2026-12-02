@@ -663,6 +663,27 @@ export function Component() {
           value={doc.name}
           onChange={(e) => update((d) => void (d.name = e.target.value))}
         />
+        <TextField
+          label="Campaign"
+          value={doc.campaign ?? ''}
+          placeholder="For example, Curse of Strahd"
+          onChange={(e) =>
+            update((d) => {
+              const next = e.target.value;
+              if (next.trim() === '') delete d.campaign;
+              else d.campaign = next;
+            })
+          }
+          onBlur={() => {
+            if (doc.campaign === undefined) return;
+            const trimmed = doc.campaign.trim();
+            if (trimmed === doc.campaign) return;
+            update((d) => {
+              if (trimmed === '') delete d.campaign;
+              else d.campaign = trimmed;
+            });
+          }}
+        />
         <fieldset className="min-w-0">
           <legend className="mb-1.5 text-caption text-ink-muted">
             Rules version: switching re-derives everything and keeps every pick. You get a preview

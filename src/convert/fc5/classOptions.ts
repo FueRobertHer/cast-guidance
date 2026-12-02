@@ -34,7 +34,16 @@ import {
   type Placement,
   placeEntity,
 } from './context';
-import { countWord, type Entry, entryName, lastGroup, ownerKey, plainText, readText } from './text';
+import {
+  countWord,
+  dropMarkers,
+  type Entry,
+  entryName,
+  lastGroup,
+  ownerKey,
+  plainText,
+  readText,
+} from './text';
 
 /** One option as the class lists it. */
 export interface OptionChoice {
@@ -63,6 +72,8 @@ export interface OptionHost {
   classFixed?: readonly { name: string; level: number; entries: Entry[] }[];
   /** Its counters, by lowercased name. */
   counters: ReadonlyMap<string, FileCounter>;
+  /** A class host's own subclass names, so it does not claim a subclass's colon-less option list. */
+  subclasses?: readonly string[];
 }
 
 /** An option part, the label it is listed under, and the official list that label maps to, if any. */
@@ -186,23 +197,29 @@ function namesList(
   return false;
 }
 
-/** `learn two`, `you know one`, `unlock an`: a number of picks, before what is picked. */
+/** `learn two`, `you know one`, `unlock an`, `craft two`, `inoculate your bloodstream with three`. */
 const PICKS_OF =
-  /\b(gain|choose|learn|pick|select|adopt|master|know|unlock)s? (one|two|three|four|\d{1,2}|an?)\b/gi;
+  /\b(gain|choose|learn|pick|select|adopt|master|know|unlock|craft|enlist|discover|prepare|bind)s? (one|two|three|four|\d{1,2}|an?)\b|\b(inoculate)s?(?: [a-z']{1,16}){1,3} with (one|two|three|four|\d{1,2}|an?)\b/gi;
 /** Verbs that pick at the opening, but later name a pick made already (`choose one mutagen affecting you`). */
 const CHOOSE = /^(?:choose|pick|select)$/i;
 /** How far after the number the picked thing's name may start, in words. */
-const PICKS_REACH = 4;
+const PICKS_REACH = 5;
+/** Words between a count and a list's name that count uses, charges, or dice rather than picks. */
+const NON_PICK = new Set(['use', 'uses', 'time', 'times', 'charge', 'charges', 'die', 'dice']);
 /** How much of a sentence on either side of a `learn two` is read: a long run with no full stop costs no more. */
 const SENTENCE = 300;
-/** `Whenever you learn a new trick shot`: a condition, not a pick. */
-const SWAP = /\b(?:whenever|each time)\b/i;
+/** `Whenever you learn a new trick shot`: a condition, not a pick (`Whenever you finish a long rest, you can prepare two` IS a pick). */
+const SWAP = /\b(?:whenever|each time)\b(?! you finish a (?:short or )?long rest\b)/i;
 /** `you can replace one formula you know with a new one`: a swap, not a pick. */
 const REPLACE = /\breplace/i;
 /** `additional`, `more`, `another`: picks on top of some, at the levels the sentence lists. */
 const EXTRA = /^(?:additional|more|another)$/;
-/** `at 13th, 15th, and 17th level`. */
-const LEVELS_AT = /\bat ((?:\d{1,2}(?:st|nd|rd|th),? (?:and )?){0,9}\d{1,2}(?:st|nd|rd|th)) level/i;
+const ORD = '\\d{1,2}(?:st|nd|rd|th)';
+/** `at 13th, 15th, and 17th level`, `when you reach 7th, 11th, and 15th level`, `at 6th level, 11th level, and 17th level`. */
+const LEVELS_AT = new RegExp(
+  `\\b(?:at|when you reach) ((?:${ORD}(?: level)?,? (?:and (?:again )?(?:at |when you reach )?)?){0,9}${ORD}) levels?\\b`,
+  'i',
+);
 /** `at Psion levels 5, 10, 13, and 17`. */
 const AT_LEVELS = /\bat (?:[a-z]{1,20} )?levels? ((?:\d{1,2},? (?:and )?){0,9}\d{1,2})\b/i;
 /**
@@ -264,14 +281,15 @@ function picksOf(
     const picked = (k: number) =>
       k < PICKS_REACH &&
       roots.some((r) => next[k]?.startsWith(r) === true) &&
+      !next.slice(0, k).some((w) => NON_PICK.has(w)) &&
       !longer.some((l) => rootsAt(next, l, k + 1 - l.length)) &&
       (full === undefined || rootsAt(next, full, k + 1 - full.length));
     if (!next.some((_, k) => picked(k)) || next[0] === 'number') continue;
-    const verb = (m[1] ?? '').toLowerCase();
+    const verb = (m[1] ?? m[3] ?? '').toLowerCase();
     if (!opening && CHOOSE.test(verb)) continue;
     const behind = text.slice(Math.max(0, at - SENTENCE), at);
     if (SWAP.test(behind.slice(behind.lastIndexOf('.') + 1)) || REPLACE.test(rest)) continue;
-    const word = (m[2] ?? '').toLowerCase();
+    const word = (m[2] ?? m[4] ?? '').toLowerCase();
     const n = word === 'a' || word === 'an' ? 1 : countWord(word);
     if (n === undefined) continue;
     const listed = LEVELS_AT.exec(rest)?.[1] ?? AT_LEVELS.exec(rest)?.[1];
@@ -285,9 +303,10 @@ function picksOf(
     first = false;
     const restWords = wordsOf(rest);
     const given = granted.filter((g) => namesList(restWords, g, [])).length;
+    const isTotalVerb = verb === 'know' || verb === 'prepare' || verb === 'bind';
     out.push({
       n: Math.max(0, n - given),
-      ...(!opening && verb === 'know' && !extra && { total: true }),
+      ...(!opening && isTotalVerb && !extra && { total: true }),
     });
     const more = MORE_AT.exec(rest);
     if (more !== null) {
@@ -407,12 +426,22 @@ function linkTextLists(
   progression: Record<string, unknown>[],
 ): string[] {
   const stems = new Set<string>();
-  for (const p of progression) if (typeof p.name === 'string') stems.add(stem(p.name));
+  const offered = new Set<string>();
+  for (const p of progression) {
+    if (typeof p.name === 'string') stems.add(stem(p.name));
+    for (const t of Array.isArray(p.featureType) ? p.featureType : []) {
+      if (typeof t === 'string') offered.add(t.toLowerCase());
+    }
+  }
+  const mineLists = new Set(mine.map((m) => m.list.toLowerCase()));
   const own = readFeatures(host.fixed);
   const ofClass = host.classFixed === undefined ? undefined : readFeatures(host.classFixed);
   // Each label's roots, and the longer labels it is the tail of.
   const labels = [...mine.map((m) => m.label)];
-  for (const list of host.ctx.optionLists ?? []) if (!list.includes(': ')) labels.push(list);
+  for (const list of host.ctx.optionLists ?? []) {
+    const key = list.toLowerCase();
+    if (!list.includes(': ') && !mineLists.has(key) && !offered.has(key)) labels.push(list);
+  }
   const rootsOf = new Map(labels.map((l) => [l, listRoots(l)]));
   const tailOf = (tail: readonly string[], roots: readonly string[]) =>
     tail.every((r, k) => roots[roots.length - tail.length + k] === r);
@@ -434,7 +463,8 @@ function linkTextLists(
   };
   const candidates: { list: string; label: string }[] = [...mine];
   for (const list of host.ctx.optionLists ?? []) {
-    if (list.includes(': ')) continue;
+    const key = list.toLowerCase();
+    if (list.includes(': ') || mineLists.has(key) || offered.has(key)) continue;
     const want = rootsOf.get(list) ?? [];
     if (!mayName(own, want)) continue;
     if (ofClass !== undefined && mayName(ofClass, want)) {
@@ -445,7 +475,7 @@ function linkTextLists(
   const counted: string[] = [];
   for (const { list, label } of candidates) {
     const want = rootsOf.get(label) ?? [];
-    if (stems.has(stem(label)) || !mayName(own, want)) continue;
+    if (stems.has(stem(label)) || offered.has(list.toLowerCase()) || !mayName(own, want)) continue;
     const longer = longerThan(label);
     const features = naming(own, want, longer);
     if (features.length === 0) continue;
@@ -458,8 +488,20 @@ function linkTextLists(
     const full = hasShorter(label) ? want : undefined;
     const counts = countsFromText(features, label, granted, longer, full);
     if (counts === undefined) continue;
-    progression.push({ name: label, featureType: [list], progression: counts });
+    const extraLists = mineLists.has(list.toLowerCase())
+      ? mine
+          .filter(
+            (m) =>
+              m.list !== list &&
+              stem(m.label) === stem(label) &&
+              !offered.has(m.list.toLowerCase()),
+          )
+          .map((m) => m.list)
+      : [];
+    const featureTypes = [...new Set([list, ...extraLists])];
+    progression.push({ name: label, featureType: featureTypes, progression: counts });
     stems.add(stem(label));
+    for (const ft of featureTypes) offered.add(ft.toLowerCase());
     counted.push(label);
   }
   return counted;
@@ -472,52 +514,290 @@ function isLabelFeature(name: string, label: string): boolean {
   return n === l || (n.startsWith(l) && /^(?: options?)? \([^()]{1,9}\)$/.test(n.slice(l.length)));
 }
 
-const KNOWN = /^(.{1,60}?) (?:known|options known)$/i;
+const KNOWN = /^(.{1,60}?) (known|options known|bound|prepared)$/i;
+const SPELLS_COUNTER = /^(?:spells|cantrips) (?:known|prepared)$/i;
+
+/** Standard D&D subclass title prefixes that spell-list owners often omit (`Barbarian (Alchemical Brute)` for `Path of the Alchemical Brute`). */
+export const SUBCLASS_PREFIX =
+  /^(?:path|college|oath|circle|way|order|school|domain) of (?:the )?/i;
+
+/** Fold `"of the "` -> `"of "` (case-insensitively) so `Order of the Alchemists` and `Order of Alchemists` match. */
+export function foldOwner(key: string): string {
+  return key.replace(/\bof the\b/gi, 'of');
+}
+
+/**
+ * Normalize an owner key by folding `"of the"` and stripping any standard
+ * subclass title prefix inside its final parentheses (`barbarian (path of the
+ * alchemical brute)` -> `barbarian (alchemical brute)`), symmetrically for
+ * hosts and lists alike.
+ */
+export function normalizeOwnerKey(key: string): string {
+  const folded = foldOwner(key);
+  const g = lastGroup(folded);
+  if (g === undefined) return folded;
+  const stripped = g.inner.replace(SUBCLASS_PREFIX, '').trim();
+  return stripped !== '' && stripped !== g.inner ? `${g.base} (${stripped})` : folded;
+}
+
+/** Explicit quoted spell-list citation in feature prose (`in the "..." spell list`, straight or curly quotes). */
+const QUOTED_SPELL_LIST = /["“]([^"”]{3,120})["”]\s+spell list/gi;
+const BOOK_TAG = / ?\((?:ua|tp|hb|legacy)\)/gi;
+const DOUBLE_BRACKET = /\(\s*\(([^()]{1,120})\)\s*\)/g;
+
+/** The last bracketed group's inner text after dropping edition markers, book tags, and double brackets. */
+function cleanInner(raw: string): string | undefined {
+  const cleaned = dropMarkers(raw)
+    .replace(BOOK_TAG, '')
+    .replace(DOUBLE_BRACKET, '($1)')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return lastGroup(cleaned)?.inner;
+}
+
+/** Normalize a quoted spell-list reference (`(Third Party)` -> `(TP)`, tags stripped) for matching. */
+function normalizedListKey(raw: string): string {
+  const norm = raw.replace(/\(\s*third party\s*\)/gi, '(TP)');
+  const colon = norm.indexOf(': ');
+  if (colon > 0) {
+    return `${foldOwner(ownerKey(norm.slice(0, colon)).key)}: ${norm
+      .slice(colon + 2)
+      .trim()
+      .toLowerCase()}`;
+  }
+  return foldOwner(ownerKey(norm).key);
+}
+
+/** Whether `list` matches any quoted spell-list citation, full or unwrapped (`Sub: Label` / `Sub`). */
+function isCited(list: string, cited: ReadonlySet<string>): boolean {
+  if (cited.size === 0) return false;
+  if (cited.has(normalizedListKey(list))) return true;
+  const norm = list.replace(/\(\s*third party\s*\)/gi, '(TP)');
+  const colon = norm.indexOf(': ');
+  if (colon > 0) {
+    const owner = ownerKey(norm.slice(0, colon)).key;
+    const group = lastGroup(owner);
+    if (group !== undefined) {
+      const label = norm
+        .slice(colon + 2)
+        .trim()
+        .toLowerCase();
+      if (cited.has(`${foldOwner(group.inner)}: ${label}`)) return true;
+    }
+  } else {
+    const owner = ownerKey(norm).key;
+    const group = lastGroup(owner);
+    if (group !== undefined && cited.has(foldOwner(group.inner))) return true;
+  }
+  return false;
+}
 
 /**
  * The option lists the file stores as spells for this host (`Warmage (Valda):
- * Tricks`), with their labels. The list's owner names the host as
- * {@link ownerKey} reads it, and in the host's edition when it marks one
- * (`Ranger (Trapper (Legacy))`).
+ * Tricks`), with their labels. Matches:
+ * 1. `Owner: Label` whose owner matches the host (or, for a subclass, an
+ *    unoffered parent-class list that the parent class itself does not name).
+ * 2. Colon-less `Class (Subclass)` matching the host, using its options' common
+ *    name prefix as the label (`Monk (Way of the Four Elements Remastered)`).
+ * 3. Colon-less `Class (Label)` on a class host whose `Label` is named by the
+ *    class's own features (`Vessel (LaserLlama) (Unsealed Aspects)`).
+ * 4. Lists explicitly cited by name in the host's feature prose (`"..." spell list`).
  */
 function storedLists(host: OptionHost): { list: string; label: string }[] {
-  const owners = new Set(ownerKeys(host.owner, host.className, host.ctx.classes));
+  const owners = new Set(
+    ownerKeys(host.owner, host.className, host.ctx.classes).flatMap((k) => [
+      foldOwner(k),
+      normalizeOwnerKey(k),
+    ]),
+  );
+  const isSubclass = host.owner !== host.className;
+  const classOwners = isSubclass
+    ? new Set(ownerKeys(host.className, host.className, host.ctx.classes).map(foldOwner))
+    : undefined;
+  const hostSubclasses = new Set<string>();
+  if (!isSubclass) {
+    for (const s of host.subclasses ?? []) {
+      const subKey = foldOwner(ownerKey(s).key);
+      hostSubclasses.add(subKey);
+      const stripped = subKey.replace(SUBCLASS_PREFIX, '').trim();
+      if (stripped !== '') hostSubclasses.add(stripped);
+    }
+    if (host.ctx.classSubclasses !== undefined) {
+      for (const o of owners) {
+        const subs = host.ctx.classSubclasses.get(o);
+        if (subs !== undefined) {
+          for (const s of subs) hostSubclasses.add(s);
+        }
+      }
+    }
+  }
+  const ownRead = readFeatures(host.fixed);
+  const classRead = host.classFixed === undefined ? undefined : readFeatures(host.classFixed);
   const edition = host.edition ?? host.placement.edition;
+
+  // Quoted spell-list names cited directly in this host's fixed features.
+  const cited = new Set<string>();
+  for (const f of ownRead.features) {
+    for (const m of f.text.matchAll(QUOTED_SPELL_LIST)) {
+      const q = m[1]?.trim();
+      if (q !== undefined && q !== '') cited.add(normalizedListKey(q));
+    }
+  }
+
   const mine: { list: string; label: string }[] = [];
+  const seen = new Set<string>();
+  const push = (list: string, label: string) => {
+    if (label === '' || seen.has(list)) return;
+    seen.add(list);
+    mine.push({ list, label });
+  };
+
+  const parentCandidates: { list: string; label: string }[] = [];
   for (const list of host.ctx.optionLists ?? []) {
     const colon = list.indexOf(': ');
-    if (colon <= 0) continue;
-    const named = ownerKey(list.slice(0, colon));
-    if (!owners.has(named.key) || (named.edition !== undefined && named.edition !== edition))
+    if (colon > 0) {
+      const named = ownerKey(list.slice(0, colon));
+      const folded = foldOwner(named.key);
+      const normalized = normalizeOwnerKey(named.key);
+      const label = list.slice(colon + 2).trim();
+      const editionOk = named.edition === undefined || named.edition === edition;
+      if (editionOk && (owners.has(folded) || owners.has(normalized))) {
+        push(list, label);
+        continue;
+      }
+      // Explicit quoted citation in this host's prose (catches author typos
+      // like `College of Adventures` vs `College of Adventurers`).
+      if (editionOk && isCited(list, cited)) {
+        push(list, label);
+        continue;
+      }
+      // A subclass feature naming a parent-class list the base class itself does not mention
+      // (e.g. `Alchemist (Valda): Monstrous Grafts` for `Xenoalchemist`).
+      if (
+        editionOk &&
+        classRead !== undefined &&
+        classOwners?.has(folded) === true &&
+        label !== ''
+      ) {
+        parentCandidates.push({ list, label });
+      }
       continue;
-    const label = list.slice(colon + 2).trim();
-    if (label !== '') mine.push({ list, label });
+    }
+
+    // Colon-less option lists: `Monk (Way of the Four Elements Remastered (HB))`
+    // or `Vessel (LaserLlama) (Unsealed Aspects)`.
+    const named = ownerKey(list);
+    if (named.edition !== undefined && named.edition !== edition) continue;
+    const folded = foldOwner(named.key);
+    const normalized = normalizeOwnerKey(named.key);
+    const matchedOwner = owners.has(folded) || owners.has(normalized);
+    const matchedCited = isCited(list, cited);
+    if (matchedOwner || matchedCited) {
+      const label =
+        host.ctx.optionListLabels?.get(list) ??
+        (matchedCited
+          ? (cleanInner(list) ?? dropMarkers(list).replace(BOOK_TAG, '').trim())
+          : undefined);
+      if (label !== undefined) push(list, label);
+      continue;
+    }
+    if (!isSubclass) {
+      const group = lastGroup(named.key);
+      if (group !== undefined && owners.has(foldOwner(group.base))) {
+        const inner = cleanInner(list);
+        if (inner !== undefined && mayName(ownRead, listRoots(inner))) {
+          const prefix = host.ctx.optionListLabels?.get(list);
+          const prefixMismatch =
+            prefix !== undefined &&
+            stem(prefix) !== stem(inner) &&
+            stem(prefix) !== stem(inner.replace(/ options?$/i, ''));
+          const innerKey = foldOwner(ownerKey(inner).key);
+          const innerBare = innerKey.replace(SUBCLASS_PREFIX, '').trim();
+          const isOwnSubclass =
+            hostSubclasses.has(innerKey) || (innerBare !== '' && hostSubclasses.has(innerBare));
+          if (!prefixMismatch && !isOwnSubclass) push(list, inner);
+        }
+      }
+    }
+  }
+  if (parentCandidates.length > 0 && classRead !== undefined) {
+    const relevant = parentCandidates.filter(({ label }) => mayName(ownRead, listRoots(label)));
+    if (relevant.length > 0) {
+      const allRoots = new Map<string, string[]>();
+      for (const { label } of [...mine, ...parentCandidates]) {
+        if (!allRoots.has(label)) allRoots.set(label, listRoots(label));
+      }
+      for (const list of host.ctx.optionLists ?? []) {
+        if (list.includes(': ') || allRoots.has(list)) continue;
+        const roots = listRoots(list);
+        if (mayName(classRead, roots) || mayName(ownRead, roots)) allRoots.set(list, roots);
+      }
+      const longerFor = (label: string): (readonly string[])[] => {
+        const want = allRoots.get(label) ?? [];
+        const out: (readonly string[])[] = [];
+        for (const [other, roots] of allRoots) {
+          if (other === label || roots.length <= want.length) continue;
+          if (want.every((r, k) => roots[roots.length - want.length + k] === r)) out.push(roots);
+        }
+        return out;
+      };
+      for (const { list, label } of relevant) {
+        const want = allRoots.get(label) ?? [];
+        const longer = longerFor(label);
+        if (
+          naming(ownRead, want, longer).length > 0 &&
+          naming(classRead, want, longer).length === 0
+        ) {
+          push(list, label);
+        }
+      }
+    }
   }
   return mine;
 }
 
 /**
  * The keys an option list's owner may name a host by: its own name as
- * {@link ownerKey} reads it and, for a class the file names with an author's
- * qualifier (`Madwalker (Tanares)`), its name without it (`Madwalker`,
- * `Madwalker (Arachnid Trail)` for its subclass), when no other class in the
- * file or the rules goes by that name. The owner is the class's name, or the
- * class's name and the subclass's in brackets, as hosts name themselves.
+ * {@link ownerKey} reads it, normalized subclass title variants (`Barbarian
+ * (Alchemical Brute)` for `Barbarian (Path of the Alchemical Brute)`, `Order of
+ * Alchemists` for `Order of the Alchemists`), and for a class the file names
+ * with an author's qualifier (`Madwalker (Tanares)`), its name without it
+ * (`Madwalker`, `Madwalker (Arachnid Trail)` for its subclass), when no other
+ * class in the file or the rules goes by that name.
  */
 export function ownerKeys(
   owner: string,
   className: string,
   classes: FileClasses | undefined,
 ): string[] {
-  const keys = [ownerKey(owner).key];
+  const out = new Set<string>();
+  const add = (raw: string) => {
+    const k = ownerKey(raw).key;
+    out.add(k);
+    out.add(foldOwner(k));
+  };
+  add(owner);
+  // Subclass host: `ClassName (SubclassName)` -> also emit without standard
+  // subclass title prefixes (`Path of the `, `College of the `, etc.).
+  const addSubVariants = (cls: string, suffix: string) => {
+    const m = /^ \((.+)\)$/.exec(suffix);
+    if (m === null) return;
+    const sub = m[1] ?? '';
+    const stripped = sub.replace(SUBCLASS_PREFIX, '').trim();
+    if (stripped !== '' && stripped !== sub) add(`${cls} (${stripped})`);
+  };
+  const suffix = owner.slice(className.length);
+  if (suffix.startsWith(' (')) addSubVariants(className, suffix);
+
   const bare = lastGroup(className)?.base;
-  if (bare === undefined || classes === undefined) return keys;
-  const key = ownerKey(bare).key;
-  if (BASE_CLASSES.has(key)) return keys;
-  if (bareNames(classes).get(key) === 1) {
-    keys.push(ownerKey(`${bare}${owner.slice(className.length)}`).key);
+  if (bare !== undefined && classes !== undefined) {
+    const key = ownerKey(bare).key;
+    if (!BASE_CLASSES.has(key) && bareNames(classes).get(key) === 1) {
+      add(`${bare}${suffix}`);
+      if (suffix.startsWith(' (')) addSubVariants(bare, suffix);
+    }
   }
-  return keys;
+  return [...out];
 }
 
 /** Each file class's name, qualifier off, with how many classes go by it; counted once a map. */
@@ -534,13 +814,17 @@ function bareNames(classes: FileClasses): Map<string, number> {
   return counts;
 }
 
-/** A host's `X Known` counters (not its spells known), each with the label words it names. */
+/** A host's `X Known` counters (not its spells/cantrips known or prepared), each with the label words it names. */
 function knownOf(counters: Iterable<FileCounter>): { counter: FileCounter; words: string }[] {
   const out: { counter: FileCounter; words: string }[] = [];
   for (const counter of counters) {
-    if (isSpellsKnown(counter)) continue;
+    if (isSpellsKnown(counter) || SPELLS_COUNTER.test(counter.name)) continue;
     const m = KNOWN.exec(counter.name);
-    if (m !== null) out.push({ counter, words: (m[1] ?? '').trim() });
+    if (m === null) continue;
+    if (m[2]?.toLowerCase() === 'bound' && counter.rows.some((r) => r.reset !== undefined)) {
+      continue;
+    }
+    out.push({ counter, words: (m[1] ?? '').trim() });
   }
   return out;
 }
@@ -604,25 +888,28 @@ function linkStoredLists(
       if (typeof t === 'string') offered.add(t.toLowerCase());
     }
   }
-  const offer = (counter: FileCounter, list: string, label: string) => {
+  const offer = (counter: FileCounter, featureTypes: readonly string[], label: string) => {
     const key = counter.name.toLowerCase();
-    if (countersRead.has(key) || offered.has(list.toLowerCase())) return;
+    const fresh = featureTypes.filter((t) => !offered.has(t.toLowerCase()));
+    if (countersRead.has(key) || fresh.length === 0) return;
     const counts = countsByLevel(counter);
     if (counts === undefined) return;
-    progression.push({ name: label, featureType: [list], progression: counts });
-    offered.add(list.toLowerCase());
+    progression.push({ name: label, featureType: [...new Set(fresh)], progression: counts });
+    for (const t of fresh) offered.add(t.toLowerCase());
     countersRead.add(key);
   };
   for (const { list, label } of mine) {
     const counter = knownFor.get(label.toLowerCase());
-    if (counter !== undefined) offer(counter, list, label);
+    if (counter === undefined) continue;
+    const sameStem = mine.filter((m) => stem(m.label) === stem(label)).map((m) => m.list);
+    offer(counter, [list, ...sameStem], label);
   }
   const edition = host.edition ?? host.placement.edition;
   for (const { counter, words } of known) {
     const want = stem(words);
     if (labels.some((l) => stem(l).endsWith(want))) continue;
     const official = officialType(words, host.className, edition);
-    if (official !== undefined) offer(counter, official, words);
+    if (official !== undefined) offer(counter, [official], words);
   }
 }
 
@@ -654,8 +941,14 @@ export function convertOptions(choices: readonly OptionChoice[], host: OptionHos
     if (byName.size >= 2) lists.push({ label, options, byName });
   }
   // A Known counter counts one label, of the host's own lists or those the file stores as spells.
+  // Exclude stored labels whose stem matches an inline list's stem, since those merge into the
+  // inline list's progression below and would otherwise create duplicate stems in `knownCounters`.
   const mine = storedLists(host);
-  const labels = [...lists.map((l) => l.label), ...mine.map((l) => l.label)];
+  const inlineStems = new Set(lists.map((l) => stem(l.label)));
+  const labels = [
+    ...lists.map((l) => l.label),
+    ...mine.filter((m) => !inlineStems.has(stem(m.label))).map((m) => m.label),
+  ];
   const known = knownOf(host.counters.values());
   const knownFor = knownCounters(labels, known);
   for (const { label, options, byName } of lists) {
@@ -686,9 +979,15 @@ export function convertOptions(choices: readonly OptionChoice[], host: OptionHos
         counts[String(f.level)] = total;
       }
     }
+    // Any stored spell-list of the same stemmed label (`Arcane Fighting Styles`
+    // beside inline `Arcane Fighting Style`) joins this progression too.
+    const storedTypes = mine.filter((m) => stem(m.label) === stem(label)).map((m) => m.list);
+    const featureTypes = [
+      ...new Set([featureType, ...storedTypes, ...(official === undefined ? [] : [official])]),
+    ];
     progression.push({
       name: label,
-      featureType: official === undefined ? [featureType] : [featureType, official],
+      featureType: featureTypes,
       progression: counts,
     });
 

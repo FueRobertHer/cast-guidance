@@ -31,38 +31,103 @@ vi.mock('@/stores/sourcePolicy', async () => {
   return { useSourcePolicy: () => device.current ?? ALLOW_ALL };
 });
 
+const dialogs = vi.hoisted(() => ({
+  askChoice: vi.fn<(...args: unknown[]) => Promise<string | null>>(() => Promise.resolve(null)),
+  askText: vi.fn<(...args: unknown[]) => Promise<string | null>>(() => Promise.resolve(null)),
+}));
+vi.mock('@/ui/dialogs', () => dialogs);
+
 // vaul renders through a portal with animation; a pass-through keeps the test
-// about the drawer's own states rather than the library's.
+// about the drawer's own states rather than the library's. Controlled sheets
+// (Add container) honor `open`, `Close`, and `onCloseAutoFocus`; uncontrolled
+// sheets (AddItemDrawer) stay open on mount so their tests can drive search
+// directly.
 vi.mock('vaul', async () => {
-  const { useEffect, useRef } = await import('react');
+  const { cloneElement, createContext, isValidElement, useContext, useEffect, useRef } =
+    await import('react');
+  const SheetCtx = createContext<{
+    open: boolean;
+    close: () => void;
+    registerOnCloseFocus: (fn?: (event: Event) => void) => void;
+  }>({
+    open: true,
+    close: () => undefined,
+    registerOnCloseFocus: () => undefined,
+  });
   const Pass = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
   return {
     Drawer: {
       Root: ({
         children,
+        open,
         onOpenChange,
       }: {
         children?: React.ReactNode;
+        open?: boolean;
         onOpenChange?: (open: boolean) => void;
       }) => {
-        // Exactly one open transition, which is what real vaul does. A per-render
-        // call would re-run the component's open handler after every state change
-        // that handler causes, undoing it. `onOpenChange` is an inline arrow, so
-        // a dependency array cannot express "once" here.
+        const controlled = open !== undefined;
+        const isOpen = controlled ? open : true;
+        const onCloseFocus = useRef<((event: Event) => void) | undefined>(undefined);
+        const wasOpen = useRef(isOpen);
         const opened = useRef(false);
         useEffect(() => {
+          if (controlled) {
+            if (wasOpen.current && !isOpen) {
+              onCloseFocus.current?.(new Event('closeAutoFocus', { cancelable: true }));
+            }
+            wasOpen.current = isOpen;
+            return;
+          }
+          // Exactly one open transition, which is what real vaul does.
           if (opened.current) return;
           opened.current = true;
           onOpenChange?.(true);
         });
-        return <div>{children}</div>;
+        return (
+          <SheetCtx
+            value={{
+              open: isOpen,
+              close: () => onOpenChange?.(false),
+              registerOnCloseFocus: (fn) => {
+                onCloseFocus.current = fn;
+              },
+            }}
+          >
+            <div>{children}</div>
+          </SheetCtx>
+        );
       },
       Trigger: Pass,
-      Portal: Pass,
+      Portal: ({ children }: { children?: React.ReactNode }) => {
+        const { open } = useContext(SheetCtx);
+        return open ? <div>{children}</div> : null;
+      },
       Overlay: Pass,
-      Content: Pass,
+      Content: ({
+        children,
+        onCloseAutoFocus,
+      }: {
+        children?: React.ReactNode;
+        onCloseAutoFocus?: (event: Event) => void;
+      }) => {
+        const { registerOnCloseFocus } = useContext(SheetCtx);
+        registerOnCloseFocus(onCloseAutoFocus);
+        return <div>{children}</div>;
+      },
       Title: Pass,
-      Close: Pass,
+      Close: ({ children, asChild }: { children?: React.ReactNode; asChild?: boolean }) => {
+        const { close } = useContext(SheetCtx);
+        if (asChild && isValidElement<{ onClick?: () => void }>(children)) {
+          return cloneElement(children, {
+            onClick: () => {
+              children.props.onClick?.();
+              close();
+            },
+          });
+        }
+        return <div>{children}</div>;
+      },
     },
   };
 });
@@ -87,6 +152,10 @@ const search = () => screen.getByPlaceholderText('Search items…');
 beforeEach(() => {
   ensureTypePacks.mockClear();
   ensureTypePacks.mockResolvedValue(undefined);
+  dialogs.askChoice.mockReset();
+  dialogs.askChoice.mockResolvedValue(null);
+  dialogs.askText.mockReset();
+  dialogs.askText.mockResolvedValue(null);
 });
 afterEach(cleanup);
 
@@ -646,19 +715,30 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
     Rations: { name: 'Rations', source: 'PHB', type: 'G', rarity: 'none', weight: 2 },
   } as unknown as Record<string, Entity>;
 
-  function renderStateful(initial: CharacterDoc['equipment']) {
+  function renderStateful(
+    initial: CharacterDoc['equipment'],
+    containers?: CharacterDoc['containers'],
+  ) {
     registryRef.current = {
       byType: () => [],
       get: (_type: string, name: string) => pool[name],
     } as unknown as typeof registryRef.current;
     const doc = newCharacterDoc('bag-1', 'Hero', 't');
     doc.equipment = initial;
+    if (containers !== undefined) doc.containers = containers;
     let current = doc;
+    const updateCalls = vi.fn();
     const update = (recipe: (d: CharacterDoc) => void) => {
+      updateCalls();
       const d = structuredClone(current);
       recipe(d);
       current = d;
       view.rerender(<RouterProvider router={router()} />);
+    };
+    const restore = (prev: CharacterDoc) => {
+      current = structuredClone(prev);
+      view.rerender(<RouterProvider router={router()} />);
+      return Promise.resolve(true);
     };
     const router = () =>
       createMemoryRouter([
@@ -671,6 +751,7 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
                   doc: current,
                   sheet: deriveSheet(current, makeTestContext()),
                   update,
+                  restore,
                 } as unknown as CharacterSheetState
               }
             />
@@ -679,7 +760,16 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
         },
       ]);
     const view = render(<RouterProvider router={router()} />);
-    return { getDoc: () => current };
+    return {
+      getDoc: () => current,
+      updateCalls,
+      mutateDoc: (recipe: (d: CharacterDoc) => void) => {
+        const d = structuredClone(current);
+        recipe(d);
+        current = d;
+        view.rerender(<RouterProvider router={router()} />);
+      },
+    };
   }
 
   it('excludes stored items from carried weight and shows Stored / Bag of Holding', () => {
@@ -777,5 +867,251 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
     expect(
       screen.queryByRole('button', { name: 'Store Longsword (Bag of Holding / weightless)' }),
     ).toBeNull();
+  });
+
+  it('creates named containers, moves items between them, tracks weights, and returns items on delete', async () => {
+    const { getDoc } = renderStateful([
+      {
+        id: 'rope',
+        ref: { name: 'Hempen Rope', source: 'PHB' },
+        qty: 1,
+        equipped: false,
+        attuned: false,
+      },
+      {
+        id: 'rations',
+        ref: { name: 'Rations', source: 'PHB' },
+        qty: 5,
+        equipped: false,
+        attuned: false,
+      },
+    ]);
+
+    // Quick-add Bag of Holding (weightless) and custom carried Belt Pouch.
+    fireEvent.click(screen.getByRole('button', { name: 'Add container' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bag of Holding' }));
+    expect(getDoc().containers).toHaveLength(1);
+    const bagId = getDoc().containers?.[0]?.id ?? '';
+    expect(getDoc().containers?.[0]).toMatchObject({ name: 'Bag of Holding', weightless: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add container' }));
+    fireEvent.change(screen.getByLabelText('Custom container name'), {
+      target: { value: 'Satchel' },
+    });
+    fireEvent.click(screen.getByLabelText(/Weightless/));
+    fireEvent.click(screen.getByRole('button', { name: 'Create container' }));
+    expect(getDoc().containers).toHaveLength(2);
+    const satchelId = getDoc().containers?.[1]?.id ?? '';
+    expect(getDoc().containers?.[1]).toMatchObject({ name: 'Satchel', weightless: false });
+
+    // Move Hempen Rope (10 lb) into weightless Bag of Holding -> carried drops from 20 lb to 10 lb.
+    dialogs.askChoice.mockResolvedValueOnce(bagId);
+    fireEvent.click(screen.getByRole('button', { name: 'Move Hempen Rope' }));
+    await vi.waitFor(() =>
+      expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBe(bagId),
+    );
+    expect(screen.getByText('carrying 10 lb · 10 lb stored')).toBeTruthy();
+
+    // Move Rations (10 lb) into carried Satchel -> still counts toward carried weight (10 lb).
+    dialogs.askChoice.mockResolvedValueOnce(satchelId);
+    fireEvent.click(screen.getByRole('button', { name: 'Move Rations' }));
+    await vi.waitFor(() =>
+      expect(getDoc().equipment.find((e) => e.id === 'rations')?.location).toBe(satchelId),
+    );
+    expect(screen.getByText('carrying 10 lb · 10 lb stored')).toBeTruthy();
+
+    // Delete Bag of Holding -> Hempen Rope moves safely back to Backpack, Undo restores both.
+    dialogs.askChoice.mockResolvedValueOnce('delete');
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Bag of Holding' }));
+    await vi.waitFor(() => expect(getDoc().containers).toHaveLength(1));
+    expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBeUndefined();
+    expect(screen.getByText('carrying 20 lb')).toBeTruthy();
+
+    const undoBtn = screen.getByRole('button', { name: 'Undo: Deleted Bag of Holding' });
+    expect(document.activeElement).toBe(undoBtn);
+    fireEvent.click(undoBtn);
+    expect(getDoc().containers).toHaveLength(2);
+    expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBe(bagId);
+    expect(screen.getByText('carrying 10 lb · 10 lb stored')).toBeTruthy();
+  });
+
+  it('tracks legacy stored weight separately from named weightless containers', () => {
+    renderStateful(
+      [
+        {
+          id: 'armor',
+          ref: { name: 'Chain Mail', source: 'PHB' },
+          qty: 1,
+          equipped: true,
+          attuned: false,
+        },
+        {
+          id: 'rope',
+          ref: { name: 'Hempen Rope', source: 'PHB' },
+          qty: 1,
+          equipped: false,
+          attuned: false,
+          location: 'stored',
+        },
+        {
+          id: 'rations',
+          ref: { name: 'Rations', source: 'PHB' },
+          qty: 5,
+          equipped: false,
+          attuned: false,
+          location: 'bag-1',
+        },
+      ],
+      [{ id: 'bag-1', name: 'Saddlebags', weightless: true }],
+    );
+
+    // Total excluded on Backpack summary = 10 lb (legacy) + 10 lb (Saddlebags) = 20 lb.
+    expect(screen.getByText('carrying 55 lb · 20 lb stored')).toBeTruthy();
+    // Legacy Stored / Bag of Holding header reports only its own 10 lb, not 20 lb.
+    const storedSection = screen
+      .getByRole('heading', { name: /Stored \/ Bag of Holding/ })
+      .closest('section');
+    if (storedSection === null) throw new Error('missing Stored section');
+    expect(within(storedSection).getByText('10 lb excluded')).toBeTruthy();
+    expect(within(storedSection).queryByText('20 lb excluded')).toBeNull();
+  });
+
+  it('renames containers, toggles weightless/carried, and keeps controls named', async () => {
+    const { getDoc } = renderStateful(
+      [
+        {
+          id: 'rope',
+          ref: { name: 'Hempen Rope', source: 'PHB' },
+          qty: 1,
+          equipped: false,
+          attuned: false,
+          location: 'bag-1',
+        },
+      ],
+      [{ id: 'bag-1', name: 'Saddlebags', weightless: true }],
+    );
+    expect(namelessControls()).toEqual([]);
+    expect(screen.getByText('carrying 0 lb · 10 lb stored')).toBeTruthy();
+
+    // Rename container.
+    dialogs.askChoice.mockResolvedValueOnce('rename');
+    dialogs.askText.mockResolvedValueOnce('Pack Mule');
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Saddlebags' }));
+    await vi.waitFor(() => expect(getDoc().containers?.[0]?.name).toBe('Pack Mule'));
+    expect(screen.getByRole('heading', { name: 'Pack Mule' })).toBeTruthy();
+
+    // Toggle weightless -> carried (weight moves into carried).
+    dialogs.askChoice.mockResolvedValueOnce('weightless');
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Pack Mule' }));
+    await vi.waitFor(() => expect(getDoc().containers?.[0]?.weightless).toBe(false));
+    expect(screen.getByText('carrying 10 lb')).toBeTruthy();
+  });
+
+  it('shows orphaned item locations in Backpack with Current hint, skips no-op moves, and guards concurrent container deletion', async () => {
+    const { getDoc, updateCalls, mutateDoc } = renderStateful(
+      [
+        {
+          id: 'rope',
+          ref: { name: 'Hempen Rope', source: 'PHB' },
+          qty: 1,
+          equipped: false,
+          attuned: false,
+          location: 'missing-container-id',
+        },
+      ],
+      [{ id: 'bag-1', name: 'Bag of Holding', weightless: true }],
+    );
+
+    // Orphaned item renders inside Backpack.
+    const backpackSection = screen.getByRole('heading', { name: /Backpack/ }).closest('section');
+    if (backpackSection === null) throw new Error('missing Backpack section');
+    expect(within(backpackSection).getByText('Hempen Rope')).toBeTruthy();
+
+    // Move dialog labels Backpack as Current · carried, and re-picking it is a no-op.
+    dialogs.askChoice.mockResolvedValueOnce('__backpack__');
+    fireEvent.click(screen.getByRole('button', { name: 'Move Hempen Rope' }));
+    await vi.waitFor(() => expect(dialogs.askChoice).toHaveBeenCalledOnce());
+    const callArg = dialogs.askChoice.mock.calls[0]?.[0] as {
+      options: Array<{ id: string; hint?: string }>;
+    };
+    expect(callArg.options.find((o) => o.id === '__backpack__')?.hint).toBe('Current · carried');
+    expect(updateCalls).not.toHaveBeenCalled();
+
+    // If the picked container disappears before the move resolves, fall back to Backpack cleanly.
+    let resolveMove: (v: string | null) => void = () => undefined;
+    dialogs.askChoice.mockImplementationOnce(
+      () => new Promise<string | null>((r) => (resolveMove = r)),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Move Hempen Rope' }));
+    mutateDoc((d) => {
+      delete d.containers;
+    });
+    resolveMove('bag-1');
+    await vi.waitFor(() =>
+      expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBeUndefined(),
+    );
+  });
+
+  it('resets the Add container form and returns focus on sheet close, and has zero nameless controls while open', () => {
+    renderStateful([
+      {
+        id: 'rope',
+        ref: { name: 'Hempen Rope', source: 'PHB' },
+        qty: 1,
+        equipped: false,
+        attuned: false,
+      },
+    ]);
+
+    const addBtn = screen.getByRole('button', { name: 'Add container' });
+    fireEvent.click(addBtn);
+    expect(namelessControls()).toEqual([]);
+
+    const nameInput = screen.getByLabelText('Custom container name') as HTMLInputElement;
+    const weightlessBox = screen.getByLabelText(/Weightless/) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Draft Bag' } });
+    fireEvent.click(weightlessBox);
+    expect(nameInput.value).toBe('Draft Bag');
+    expect(weightlessBox.checked).toBe(false);
+
+    // Closing the sheet restores focus to Add container and resets draft form state.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(document.activeElement).toBe(addBtn);
+
+    fireEvent.click(addBtn);
+    expect((screen.getByLabelText('Custom container name') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText(/Weightless/) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('defensively ignores malformed containers including null and reserved ids', () => {
+    const malformed = [
+      null,
+      { id: 'stored', name: 'Hijack Stored', weightless: true },
+      { id: '__backpack__', name: 'Hijack Backpack', weightless: true },
+      { id: '', name: 'Empty ID', weightless: true },
+      { id: 'valid-1', name: 'Handy Haversack', weightless: 'yes' },
+      { id: 'valid-1', name: 'Duplicate ID', weightless: true },
+    ] as unknown as CharacterDoc['containers'];
+
+    renderStateful(
+      [
+        {
+          id: 'rope',
+          ref: { name: 'Hempen Rope', source: 'PHB' },
+          qty: 1,
+          equipped: false,
+          attuned: false,
+          location: 'valid-1',
+        },
+      ],
+      malformed,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Handy Haversack' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Hijack Stored' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Hijack Backpack' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Duplicate ID' })).toBeNull();
+    // Non-boolean `weightless: 'yes'` is treated strictly as carried (false).
+    expect(screen.getByText('carrying 10 lb')).toBeTruthy();
   });
 });

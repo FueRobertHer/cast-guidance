@@ -37,6 +37,7 @@ import { askConfirm } from '@/ui/dialogs';
 import { Select } from '@/ui/Select';
 import { cardClass, listRowClass, openListClass } from '@/ui/surfaces';
 import { PERSIST_DENIED_TEXT, PersistStatus, STORAGE_DETAILS_ID } from '../onboarding/Status';
+import { useOfflineReadiness } from '../onboarding/useOfflineReadiness';
 import { BOOKS_PATH } from '../workshop/collections';
 import { analyticsEnabled } from './analytics';
 import { BackupSection } from './BackupSection';
@@ -359,6 +360,7 @@ export function Component() {
   const [resetMsg, setResetMsg] = useState<string>();
   const { estimate, cachedBytes } = useStorageUsage(phase);
   const persist = usePersistentStorage();
+  const appOffline = useOfflineReadiness();
   const [guideShown, setGuideShown] = useState(false);
   // Opened by a link to it: on arrival, and on a jump to it with the page
   // already open (Back or Forward, or the address bar), which keeps the page
@@ -565,6 +567,25 @@ export function Component() {
                     : offlineReady
                       ? 'Ready'
                       : `${offline.cached}/${offline.total} files`}
+              </Fact>
+              <Fact label="Offline app">
+                {!appOffline.settled
+                  ? '…'
+                  : appOffline.offline === 'now'
+                    ? 'Ready to open offline'
+                    : appOffline.offline === 'next-launch'
+                      ? 'Ready after reload'
+                      : appOffline.shell === 'unsupported'
+                        ? import.meta.env.DEV
+                          ? 'Unavailable in dev build (needs a connection to open)'
+                          : 'Unavailable in this browser (needs a connection to open)'
+                        : appOffline.shell === 'error' || appOffline.shell === 'stalled'
+                          ? 'Could not install (reload to try again)'
+                          : appOffline.compendium === 'stopped'
+                            ? 'Download stopped'
+                            : appOffline.compendium === 'complete'
+                              ? 'Installing offline app…'
+                              : 'Waiting for download'}
               </Fact>
             </dl>
 
