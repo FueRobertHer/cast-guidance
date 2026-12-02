@@ -49,19 +49,11 @@ import {
 } from '@/features/homebrew/spellGrant';
 import { DMG_TYPES, ITEM_TYPES } from '@/features/library/fmt';
 import { Button } from '@/ui/Button';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { EffectCards, guidanceWith, type SpellOption } from '../EffectCards';
 import type { EditorProps, EditorSpec, Json } from '../editorTypes';
-import {
-  ChipPicks,
-  everyPrinting,
-  Field,
-  Kept,
-  NumberField,
-  Section,
-  Select,
-  TextBlocks,
-} from '../fields';
+import { ChipPicks, everyPrinting, Field, Kept, NumberField, Section, TextBlocks } from '../fields';
 import { OnSheet, SpellsAttached } from '../originFields';
 import { printingOf, SpellPicker } from '../SpellPicker';
 

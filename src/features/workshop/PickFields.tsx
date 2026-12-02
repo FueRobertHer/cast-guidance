@@ -25,8 +25,9 @@ import {
 import { SKILLS } from '@/engine/types';
 import { orList, weaponKinds } from '@/features/homebrew/pickWords';
 import { Chip } from '@/ui/Chip';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
-import { ABILITY_WORDS, ChipPicks, Field, Kept, Select } from './fields';
+import { ABILITY_WORDS, ChipPicks, Field, Kept } from './fields';
 import { EntryVersions, optionIdsIn } from './pickIds';
 
 type Eff = StoredEffect;

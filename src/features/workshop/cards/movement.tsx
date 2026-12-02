@@ -1,8 +1,9 @@
 /** Board 4's speed, senses and initiative. */
 
 import { useState } from 'react';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
-import { Field, Select } from '../fields';
+import { Field } from '../fields';
 import type { Eff, KindSpec, Options } from './kit/types';
 import { amount, amountField, offering, omit, word } from './kit/words';
 

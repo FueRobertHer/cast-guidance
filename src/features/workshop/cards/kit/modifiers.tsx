@@ -17,8 +17,9 @@ import {
 import { readStoredEffects } from '@/engine/effects/mechanics';
 import { readMoments } from '@/engine/moments';
 import { Chip } from '@/ui/Chip';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
-import { Field, Select } from '../../fields';
+import { Field } from '../../fields';
 import type { Eff, KindSpec, Options } from './types';
 import { editionBox, isByLevel, offering, omit, STATES, stateBox } from './words';
 

@@ -4,8 +4,9 @@
  * natural weapon and a bigger unarmed strike.
  */
 import { useState } from 'react';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
-import { Field, Select } from '../fields';
+import { Field } from '../fields';
 import type { Eff, KindSpec, Options } from './kit/types';
 import { ABILITY, amount, amountField, asWritten, omit, word } from './kit/words';
 

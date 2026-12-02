@@ -52,6 +52,7 @@ import { SKILLS } from '@/engine/types';
 import { Button } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Select } from '@/ui/Select';
 import { listClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 import type { TableColumn } from '../ClassTable';
@@ -84,7 +85,7 @@ import {
 } from '../EffectCards';
 import type { EditorProps, EditorSpec, Json, WriteContext, Written } from '../editorTypes';
 import { FeatureRow, type FeatureStatus } from '../FeatureRow';
-import { ABILITY_WORDS, ChipPicks, Field, Kept, Section, Select } from '../fields';
+import { ABILITY_WORDS, ChipPicks, Field, Kept, Section } from '../fields';
 import { HeldNumber, NamesBox, OnSheet } from '../originFields';
 
 export { asByLevel, bookAt, byLevelValues, LEVELS, setFrom };

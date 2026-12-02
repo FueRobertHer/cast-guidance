@@ -10,11 +10,12 @@ import { useState } from 'react';
 import { isRecord } from '@/engine/castGuidance';
 import { isLanguageOrToolMix, toolOptions } from '@/engine/effects/readers';
 import { SKILLS } from '@/engine/types';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { HeldCount } from '../classFields';
 import { EntryEffects } from '../EffectCards';
 import type { EditorProps, EditorSpec, Json } from '../editorTypes';
-import { ABILITY_WORDS, ChipPicks, Field, Kept, Section, Select, TextBlocks } from '../fields';
+import { ABILITY_WORDS, ChipPicks, Field, Kept, Section, TextBlocks } from '../fields';
 import { OnSheet, SpellsGiven } from '../originFields';
 import { PartList } from '../PartList';
 

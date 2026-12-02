@@ -11,8 +11,9 @@ import { HIT_DIE_COST, SLOT_COST, type SlotPrice } from '@/engine/types';
 import { pickWords } from '@/features/homebrew/pickWords';
 import { slotPriceWords } from '@/features/sheet/slotCost';
 import { Chip } from '@/ui/Chip';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
-import { Field, Select } from '../fields';
+import { Field } from '../fields';
 import { KEPT_ASKS, NEW_PICK, PickFields } from '../PickFields';
 import type { Eff, KindSpec, MakeAt, Options } from './kit/types';
 import {
