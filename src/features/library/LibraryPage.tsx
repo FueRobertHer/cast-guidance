@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, GitFork, Hammer, Pencil, Plus, Search, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, GitFork, Hammer, Pencil, Plus, Search, X } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { bookShelf, entityShelf, MORE_BOOKS, MORE_BOOKS_DETAIL } from '@/data5e/bookShelf';
 import { classProficiencies } from '@/data5e/classProficiencies';
 import type { Entity } from '@/data5e/copyMod';
 import { EntriesView, InlineText } from '@/data5e/entries/renderEntries';
@@ -196,8 +197,12 @@ const REFINE = { replace: true, preventScrollReset: true, state: { refine: true 
 const isRefine = (state: unknown) =>
   typeof state === 'object' && state !== null && (state as { refine?: unknown }).refine === true;
 
-/** One search parameter as a text box's state, written to the URL as {@link REFINE}. */
-function useParam(key: string): [string, (next: string) => void] {
+/**
+ * One search parameter as a text box's state, written to the URL as {@link REFINE}.
+ * `resets` names a parameter dropped when the box goes from empty to filled or
+ * back, as a search starting or ending decides it anew.
+ */
+function useParam(key: string, resets?: string): [string, (next: string) => void] {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   // The box reads its own state, seeded from the URL: read from the URL, keys
@@ -214,6 +219,8 @@ function useParam(key: string): [string, (next: string) => void] {
     setValue(next);
     setParams((prev) => {
       const out = new URLSearchParams(prev);
+      const was = (prev.get(key) ?? '').trim() !== '';
+      if (resets !== undefined && was !== (next.trim() !== '')) out.delete(resets);
       if (next === '') out.delete(key);
       else out.set(key, next);
       return out;
@@ -670,7 +677,8 @@ const EVERY_SOURCE = '*';
 let lookupRead: SpellClassLookup | null = null;
 
 function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
-  const [filter, setFilter] = useParam('q');
+  // A search starting or ending decides More books anew, over an older tap.
+  const [filter, setFilter] = useParam('q', 'more');
   // In the URL rather than in state, so a book's index can link straight to
   // "the spells in this book" and so that scope survives a reload or a share.
   const [params, setParams] = useSearchParams();
@@ -775,7 +783,11 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
         ? ` [${dupBadge ? code : sourceAbbreviation(code)}]${isHomebrewSource(code) ? ' · homebrew' : ''}`
         : '';
       const hidden = code === hiddenPick ? ' · hidden in settings' : '';
-      return { code, label: `${name}${qualifier} (${count})${hidden}` };
+      return {
+        code,
+        label: `${name}${qualifier} (${count})${hidden}`,
+        more: bookShelf(code) === 'more',
+      };
     });
 
     const scoped =
@@ -812,19 +824,24 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
     () => (lookup === null ? null : classListCheck(lookup, registry?.byType('spell') ?? [])),
     [lookup, registry],
   );
-  const classOptions = useMemo(() => {
-    if (type !== 'spell') return [];
+  const { classOptions, moreClassOptions } = useMemo(() => {
+    if (type !== 'spell') return { classOptions: [], moreClassOptions: [] };
     const spells = registry?.byType('spell') ?? [];
-    const names = new Set(
-      applySourcePolicy(registry?.byType('class') ?? [], policy, sourceOf).map(nameOf),
-    );
+    const allowed = applySourcePolicy(registry?.byType('class') ?? [], policy, sourceOf);
+    const names = new Set(allowed.map(nameOf));
+    // A name is with the main books when any of its printings is.
+    const main = new Set(allowed.filter((c) => entityShelf(c) === 'main').map(nameOf));
     // Only the classes with a list: a Fighter would filter to nothing. Every
     // class while the lists are not in hand.
-    return [...names]
+    const offered = [...names]
       .filter(
         (name) => onList === null || classesFailed || spells.some((sp) => onList(name, uidOf(sp))),
       )
       .sort((a, b) => a.localeCompare(b));
+    return {
+      classOptions: offered.filter((name) => main.has(name)),
+      moreClassOptions: offered.filter((name) => !main.has(name)),
+    };
   }, [registry, type, policy, onList, classesFailed]);
   const clearFilters = () =>
     setParams((prev) => {
@@ -862,6 +879,22 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
         ),
     );
   }, [titles, filter, picks, classPick, onList]);
+  // Titles from the main books first; the rest under a More books row that
+  // opens a second list below (see `bookShelf.ts`). A title printed in both
+  // is with the main books. With nothing from the main books (one partner
+  // book's list), the rest is the list, with no row.
+  const { mainItems, moreItems } = useMemo(() => {
+    const onMain = (t: Title) => t.printings.some((p) => entityShelf(p) === 'main');
+    const main = items.filter(onMain);
+    const more = items.filter((t) => !onMain(t));
+    return main.length > 0
+      ? { mainItems: main, moreItems: more }
+      : { mainItems: more, moreItems: [] };
+  }, [items]);
+  // In the URL, so Back from an entry under the row finds it open again.
+  const moreParam = params.get('more');
+  const moreShown = moreParam === null ? filter.trim() !== '' : moreParam === '1';
+  const moreId = useId();
   const readingClasses = classPick !== '' && onList === null;
   const printings = useMemo(() => titles.flatMap((t) => t.printings), [titles]);
 
@@ -916,22 +949,37 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
         <option value={MY_SOURCES} className="bg-surface-raised text-ink">
           {hiddenBySettings > 0 ? 'My sources' : 'All sources'}
         </option>
-        {sourceOptions.map(({ code, label }) => (
-          <option key={code} value={code} className="bg-surface-raised text-ink">
-            {label}
-          </option>
-        ))}
+        {/* Before the books, so a picker never draws it inside More books. */}
         {hiddenBySettings > 0 && (
           <option value={EVERY_SOURCE} className="bg-surface-raised text-ink">
             Everything, including {hiddenBySettings} hidden in settings
           </option>
         )}
+        {sourceOptions
+          .filter((o) => !o.more)
+          .map(({ code, label }) => (
+            <option key={code} value={code} className="bg-surface-raised text-ink">
+              {label}
+            </option>
+          ))}
+        {sourceOptions.some((o) => o.more) && (
+          <optgroup label={MORE_BOOKS}>
+            {sourceOptions
+              .filter((o) => o.more)
+              .map(({ code, label }) => (
+                <option key={code} value={code} className="bg-surface-raised text-ink">
+                  {label}
+                </option>
+              ))}
+          </optgroup>
+        )}
       </Select>
-      {(filters.length > 0 || classOptions.length > 0) && (
+      {(filters.length > 0 || classOptions.length + moreClassOptions.length > 0) && (
         <ListFilterBar
           filters={filters}
           entries={printings}
           classOptions={classOptions}
+          moreClassOptions={moreClassOptions}
           value={(key) => params.get(key) ?? ''}
           onPick={setPick}
           onClear={anyPicked ? clearFilters : undefined}
@@ -965,15 +1013,53 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
         </p>
       )}
       {/* The card only around rows: an empty one would draw an empty frame. */}
-      <div className={items.length > 0 ? ROWS : undefined}>
+      <div className={mainItems.length > 0 ? ROWS : undefined}>
         <VirtualList
-          items={items}
+          items={mainItems}
           estimateSize={entityRowHeight}
           getKey={keyOfTitle}
           labelledBy={headingId}
           renderRow={(t) => <TitleRow type={type} title={t} />}
         />
       </div>
+      {moreItems.length > 0 && (
+        <>
+          <button
+            type="button"
+            aria-expanded={moreShown}
+            aria-controls={moreId}
+            aria-describedby={`${moreId}-detail`}
+            onClick={() => setPick('more', moreShown ? '0' : '1')}
+            className="flex min-h-tap items-center gap-2 rounded-control bg-surface px-3 py-2 text-left text-body-strong ring ring-line ring-inset hover:bg-surface-hover"
+          >
+            <ChevronRight
+              aria-hidden
+              size={14}
+              className={`shrink-0 text-ink-muted transition-transform ${moreShown ? 'rotate-90' : ''}`}
+            />
+            <span id={`${moreId}-label`} className="min-w-0 flex-1 break-words">
+              {MORE_BOOKS}
+            </span>
+            <span className="shrink-0 font-normal text-caption text-ink-muted tabular-nums">
+              {moreItems.length}
+            </span>
+          </button>
+          <p id={`${moreId}-detail`} className="-mt-2 px-3 text-caption text-ink-muted">
+            {MORE_BOOKS_DETAIL}
+          </p>
+          <div id={moreId} hidden={!moreShown} className={moreShown ? ROWS : undefined}>
+            {moreShown && (
+              <VirtualList
+                items={moreItems}
+                estimateSize={entityRowHeight}
+                getKey={keyOfTitle}
+                labelledBy={`${moreId}-label`}
+                renderRow={(t) => <TitleRow type={type} title={t} />}
+              />
+            )}
+          </div>
+        </>
+      )}
     </main>
   );
 }
@@ -983,19 +1069,22 @@ function FilterSelect({
   label,
   any,
   options,
+  more = [],
   value,
   onChange,
 }: {
   label: string;
   any: string;
   options: ReadonlyArray<readonly [string, string]>;
+  /** Options from the books off the main shelf, under a "More books" group after the rest. */
+  more?: ReadonlyArray<readonly [string, string]>;
   value: string;
   onChange: (next: string) => void;
 }) {
   // A link or a change of source can leave a pick no entry has: it stays
   // offered, so the dropdown never reads blank over a list it is narrowing.
   const shown =
-    value === '' || options.some(([v]) => v === value)
+    value === '' || options.some(([v]) => v === value) || more.some(([v]) => v === value)
       ? options
       : [...options, [value, value] as const];
   return (
@@ -1009,6 +1098,15 @@ function FilterSelect({
             {text}
           </option>
         ))}
+        {more.length > 0 && (
+          <optgroup label={MORE_BOOKS}>
+            {more.map(([v, text]) => (
+              <option key={v} value={v} className="bg-surface-raised text-ink">
+                {text}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </Select>
     </div>
   );
@@ -1024,6 +1122,7 @@ function ListFilterBar({
   filters,
   entries,
   classOptions,
+  moreClassOptions,
   value,
   onPick,
   onClear,
@@ -1031,6 +1130,8 @@ function ListFilterBar({
   filters: readonly ListFilter[];
   entries: readonly Entity[];
   classOptions: readonly string[];
+  /** Classes printed only off the main shelf (a partner book's), grouped after the rest. */
+  moreClassOptions: readonly string[];
   value: (key: string) => string;
   onPick: (key: string, value: string) => void;
   onClear: (() => void) | undefined;
@@ -1056,11 +1157,12 @@ function ListFilterBar({
           onChange={(next) => onPick(f.key, next)}
         />
       ))}
-      {classOptions.length > 0 && (
+      {classOptions.length + moreClassOptions.length > 0 && (
         <FilterSelect
           label="Class"
           any="Any class"
           options={classOptions.map((c) => [c, c] as const)}
+          more={moreClassOptions.map((c) => [c, c] as const)}
           value={value('class')}
           onChange={(next) => onPick('class', next)}
         />
@@ -1086,8 +1188,25 @@ function ListFilterBar({
   );
 }
 
-/** A subclass chip: its name and the books it is printed in. */
+/** Subclass chips: each its name and the books it is printed in. */
 function SubclassChips({ titles }: { titles: readonly Title[] }) {
+  // The main books' first; the rest after a "More books" label, as the
+  // pickers group them (`bookShelf.ts`).
+  const onMain = (t: Title) => t.printings.some((p) => entityShelf(p) === 'main');
+  const main = titles.filter(onMain);
+  const more = titles.filter((t) => !onMain(t));
+  if (main.length === 0 || more.length === 0) return <ChipLinks titles={titles} />;
+  return (
+    <>
+      <ChipLinks titles={main} />
+      <p className="text-label text-ink-muted">{MORE_BOOKS}</p>
+      <ChipLinks titles={more} />
+    </>
+  );
+}
+
+/** Subclass chips in a wrapping row. */
+function ChipLinks({ titles }: { titles: readonly Title[] }) {
   return (
     <div className="flex flex-wrap gap-2">
       {titles.map((t) => (

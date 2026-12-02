@@ -52,7 +52,7 @@ import { SKILLS } from '@/engine/types';
 import { Button } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
 import { SegmentedControl } from '@/ui/SegmentedControl';
-import { Select } from '@/ui/Select';
+import { Select, ShelvedOptions } from '@/ui/Select';
 import { listClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 import type { TableColumn } from '../ClassTable';
@@ -1930,14 +1930,17 @@ function StartFrom({ registry }: { registry: EntityRegistry }) {
         }}
       >
         <option value="">A blank class</option>
-        {classes.map((c) => {
-          const uid = `${String(c.name)}|${String(c.source)}`;
-          return (
-            <option key={uid} value={uid}>
-              A copy of {String(c.name)}, {String(c.source)}
-            </option>
-          );
-        })}
+        <ShelvedOptions
+          entries={classes}
+          option={(c) => {
+            const uid = `${String(c.name)}|${String(c.source)}`;
+            return (
+              <option key={uid} value={uid}>
+                A copy of {String(c.name)}, {String(c.source)}
+              </option>
+            );
+          }}
+        />
       </Select>
     </Field>
   );
