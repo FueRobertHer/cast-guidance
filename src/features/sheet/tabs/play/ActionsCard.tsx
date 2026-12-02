@@ -1,0 +1,313 @@
+import { AlertTriangle } from 'lucide-react';
+import type { RefObject } from 'react';
+import { applyEffect, endEffect, setConcentration } from '@/engine/effectLife';
+import type { CharacterDoc, DerivedSheet, PlayState } from '@/engine/types';
+import { actionUse } from '@/features/sheet/actionUse';
+import { capabilityKey } from '@/features/sheet/combatCapabilities';
+import { entriesText, oncePerTurn } from '@/features/sheet/damageAdds';
+import { answersTo, namedStart } from '@/features/sheet/namedStarts';
+import { randomId } from '@/lib/randomId';
+import type { DocUpdater } from '@/stores/characterSession';
+import { Button } from '@/ui/Button';
+import { askChoice } from '@/ui/dialogs';
+import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
+import { Tip, type useTip } from '@/ui/Hint';
+import { RollChip } from '@/ui/RollChip';
+import type { AttackRolls } from './attackRolls';
+import type { AttackTurn } from './attackTurn';
+import type { InForce } from './inForce';
+import type { Payments } from './payments';
+import { FLUSH, H2, RULES } from './styles';
+
+/** The actions, each with its Use, its roll, and what it spends. */
+export function ActionsCard({
+  sheet,
+  doc,
+  play,
+  update,
+  hpTip,
+  rulesTip,
+  startedAt,
+  hpNow,
+  inPlay,
+  limits,
+  attackDamage,
+  triggerAction,
+  restoreUse,
+  paying,
+  payWithSlot,
+  payWithHitDie,
+  restoreWithSlot,
+  usedOf,
+  markSurge,
+  opportunityInPlay,
+  markOnce,
+}: {
+  sheet: DerivedSheet;
+  doc: CharacterDoc;
+  play: PlayState;
+  update: DocUpdater;
+  hpTip: ReturnType<typeof useTip>;
+  rulesTip: ReturnType<typeof useTip>;
+  startedAt: RefObject<Map<string, number>>;
+} & Pick<InForce, 'hpNow' | 'inPlay' | 'limits'> &
+  Pick<AttackRolls, 'attackDamage'> &
+  Pick<
+    Payments,
+    | 'triggerAction'
+    | 'restoreUse'
+    | 'paying'
+    | 'payWithSlot'
+    | 'payWithHitDie'
+    | 'restoreWithSlot'
+    | 'usedOf'
+  > &
+  Pick<AttackTurn, 'markSurge' | 'opportunityInPlay' | 'markOnce'>) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h2 className={H2}>Actions</h2>
+      {/* One tip at a time: this one waits for the HP card's to go. */}
+      {rulesTip.shown && !hpTip.shown && (
+        <Tip onDismiss={rulesTip.dismiss}>Tap a name for its rules.</Tip>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        {sheet.actions.map((a) => {
+          const info = findFeatureInfo(sheet.features, a.label, a.origin);
+          // Damage added to a hit once a turn (Sneak Attack): rolled here,
+          // it is marked used for the turn, as the damage prompt marks it.
+          const once = a.roll !== undefined && oncePerTurn(entriesText(info?.entries));
+          // Action Surge: one more action, so one more Attack action's attacks.
+          const surges = capabilityKey(a.label) === 'action surge';
+          // What it spends: a use of the pool sharing its name, and the pool
+          // its cost names. See `actionUse`.
+          const use = actionUse(a, sheet.resources, usedOf, paying);
+          // What its Use puts in play (Rage, Innate Sorcery), and that
+          // effect while it lasts, when the Use button becomes End.
+          const starts = namedStart(a, doc);
+          const started =
+            starts === undefined
+              ? undefined
+              : inPlay.find((e) => e.mine === true && answersTo(e, starts.name));
+          const rowKey = `${a.origin}:${a.label}:${a.economy}`;
+          const recent = () => Date.now() - (startedAt.current.get(rowKey) ?? 0) < 1000;
+          const stamp = () => startedAt.current.set(rowKey, Date.now());
+          // Using it marks the right slice of the turn and spends the pips,
+          // and puts in play what it starts, in the same update.
+          const trigger = async (from: HTMLElement | null = null) => {
+            if (use.slot !== undefined) {
+              payWithSlot(from, a.label, a.economy, use.spends, use.slot, rowKey);
+              return;
+            }
+            if (use.hitDie !== undefined) {
+              payWithHitDie(from, a.label, a.economy, use.spends, use.hitDie, rowKey);
+              return;
+            }
+            if (starts === undefined) {
+              triggerAction(a.economy, use.spends, a.label, use.regains, (d) => {
+                if (once) markOnce(d, rowKey, opportunityInPlay());
+                if (surges) markSurge(d);
+              });
+              return;
+            }
+            if (recent()) return;
+            const focus = play.concentratingOn?.label;
+            if (starts.endsConcentration && focus !== undefined) {
+              // It names what you would lose, and only asks when there is something.
+              const pick = await askChoice({
+                title: `Start ${a.label}?`,
+                detail: `You cannot concentrate while raging, so this ends ${focus}.`,
+                options: [
+                  { id: 'start', label: `${a.label} and end ${focus}` },
+                  { id: 'keep', label: 'Keep concentrating' },
+                ],
+              });
+              if (pick !== 'start') return;
+            }
+            stamp();
+            triggerAction(a.economy, use.spends, a.label, use.regains, (d) => {
+              if (starts.endsConcentration) setConcentration(d.play, undefined, hpNow);
+              applyEffect(d.play, starts.build(randomId()), hpNow);
+            });
+          };
+          const end = () => {
+            if (started === undefined || recent()) return;
+            stamp();
+            update((d) => void endEffect(d.play, started.id, hpNow), `Ended ${started.name}`);
+          };
+          // A named start with no uses left says so, rather than a dead Use.
+          const noneLeft = starts !== undefined && use.disabled;
+          const useWord = noneLeft ? 'None left' : 'Use';
+          const useVerb = noneLeft ? 'None left of' : 'Use';
+          // Incapacitating conditions stop actions/bonus actions/reactions.
+          // A rider takes none of those.
+          const blocked = a.economy === 'none' ? [] : limits.noActions;
+          const economyLabel =
+            a.economy === 'bonus'
+              ? 'bonus action'
+              : a.economy === 'reaction'
+                ? 'reaction'
+                : 'action';
+          // A feature with a chip per slot (summon with an action, command with a
+          // bonus action) shows the same name twice, so each says its slot.
+          const sharesName =
+            sheet.actions.filter((b) => b.origin === a.origin && b.label === a.label).length > 1;
+          const slot = sharesName
+            ? economyLabel.charAt(0).toUpperCase() + economyLabel.slice(1)
+            : undefined;
+          const mechanics = [
+            slot,
+            a.note,
+            a.save !== undefined
+              ? `${a.save.dc === undefined ? '' : `DC ${a.save.dc} `}${a.save.targetAbility.toUpperCase()} save`
+              : undefined,
+            ...use.caption,
+          ]
+            .filter((s) => s !== undefined)
+            .join(' · ');
+          const name =
+            info !== undefined ? (
+              <FeatureInfoSheet
+                title={info.title}
+                subtitle={[a.origin, mechanics].filter((s) => s !== '').join(' · ')}
+                entries={info.entries}
+                trigger={
+                  <button type="button" className={`min-h-6 text-left ${RULES} underline-offset-4`}>
+                    {a.label}
+                  </button>
+                }
+              />
+            ) : (
+              a.label
+            );
+          return (
+            <span
+              key={rowKey}
+              // Ink, whatever the economy: green and blue outlines read as
+              // statuses, and colour alone is no way to say which slot an
+              // action spends (DS-001 TurnTracker). The Use button's
+              // title says it.
+              className={`flex flex-col ${FLUSH} px-3 py-1.5`}
+            >
+              {/* With large text, Use or the roll wraps under the name. */}
+              <span className="flex flex-wrap items-center gap-1.5">
+                {name}
+                {blocked.length > 0 && (
+                  <span
+                    className="text-guide"
+                    title={`${blocked.join(', ')}: you normally can't take ${
+                      a.economy === 'action' ? 'an' : 'a'
+                    } ${economyLabel}`}
+                  >
+                    <AlertTriangle size={14} />
+                    {/* lucide hides the icon, so without this nothing is read. */}
+                    <span className="sr-only">
+                      {`${blocked.join(', ')}: you normally can't take ${
+                        a.economy === 'action' ? 'an' : 'a'
+                      } ${economyLabel}`}
+                    </span>
+                  </span>
+                )}
+                {a.roll !== undefined ? (
+                  <RollChip
+                    expr={a.roll}
+                    label={a.label}
+                    variant={a.heals === true ? 'heal' : a.plainDice === true ? 'dice' : 'damage'}
+                    // The dice still roll; only a use it can pay for is recorded.
+                    // A once-a-turn one is marked used either way, as the damage
+                    // prompt marks it: on an opportunity attack's turn when one is
+                    // in play.
+                    onRolled={
+                      use.noButton || use.disabled
+                        ? once
+                          ? () =>
+                              update(
+                                (d) => markOnce(d, rowKey, opportunityInPlay()),
+                                `Used ${a.label}`,
+                              )
+                          : undefined
+                        : () => void trigger()
+                    }
+                    // Damage with no save is added to a hit (Sneak Attack, a
+                    // smite), so a crit doubles it; a save's (Breath Weapon)
+                    // is no attack's.
+                    withAttack={a.save === undefined ? attackDamage() : undefined}
+                  />
+                ) : started !== undefined ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`End ${a.label}`}
+                    onClick={end}
+                    className="-my-1.5"
+                    title={`End ${started.name}: what it does stops, and the use stays spent`}
+                  >
+                    End
+                  </Button>
+                ) : use.noButton ? null : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    // Its name starts with what it shows (WCAG 2.5.3).
+                    aria-label={
+                      slot === undefined
+                        ? `${useVerb} ${a.label}`
+                        : `${useVerb} ${a.label}, ${economyLabel}`
+                    }
+                    onClick={(event) => void trigger(event.currentTarget)}
+                    disabled={use.disabled}
+                    className="-my-1.5"
+                    title={use.title}
+                  >
+                    {useWord}
+                  </Button>
+                )}
+                {use.paid !== undefined && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={use.paid.ariaLabel}
+                    onClick={() =>
+                      use.paid !== undefined && triggerAction(a.economy, use.paid.spends, a.label)
+                    }
+                    disabled={use.paid.disabled}
+                    className="-my-1.5"
+                    title={use.paid.title}
+                  >
+                    {use.paid.label}
+                  </Button>
+                )}
+                {use.restore !== undefined && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={use.restore.ariaLabel}
+                    onClick={(event) => {
+                      const { restore } = use;
+                      if (restore === undefined) return;
+                      if (restore.slot !== undefined) {
+                        restoreWithSlot(event.currentTarget, restore, rowKey);
+                      } else restoreUse(restore);
+                    }}
+                    disabled={use.restore.disabled}
+                    className="-my-1.5"
+                    title={use.restore.title}
+                  >
+                    Restore
+                  </Button>
+                )}
+              </span>
+              {mechanics !== '' && <span className="text-caption text-ink-muted">{mechanics}</span>}
+              {/* Rage in heavy armor: said, never stopped. */}
+              {starts?.inHeavyArmor !== undefined && sheet.heavyArmor !== undefined && (
+                <span className="flex gap-1.5 text-caption text-guide">
+                  <AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
+                  {`${sheet.heavyArmor}: ${starts.inHeavyArmor}`}
+                </span>
+              )}
+            </span>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
