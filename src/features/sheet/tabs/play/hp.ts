@@ -2,8 +2,15 @@ import type { RollResult } from '@/dice/types';
 import { concentrationDc, type HpLimits, setConcentration } from '@/engine/effectLife';
 import type { PlayState } from '@/engine/types';
 import { andList } from '@/features/sheet/effectsInPlay';
+import { cancelHeld, heldRollStore } from '@/stores/heldRoll';
 import type { Notice } from '@/stores/notices';
 import { rollLogStore } from '@/stores/rollLog';
+
+/** Drop an orphaned death-save roll prompt once the character is healed above 0 HP. */
+export function cancelHeldDeathSave(): void {
+  const label = heldRollStore.getState().held?.ask?.label;
+  if (label !== undefined && /^death save\b/i.test(label)) cancelHeld();
+}
 
 /**
  * How long HP has to stay put before it is said (A11Y-002). A run of taps on

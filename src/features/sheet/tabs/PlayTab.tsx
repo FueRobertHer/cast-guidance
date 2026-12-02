@@ -11,75 +11,21 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
-import { parseDice } from '@/dice/parse';
-import type { RollResult } from '@/dice/types';
-import { attacksPerAction } from '@/engine/calc/attacksPerAction';
 import type { TableRuleId } from '@/engine/castGuidance';
-import {
-  attacksAgainst,
-  conditionMaxHp,
-  conditionSpeed,
-  type D20Test,
-  d20Effects,
-} from '@/engine/conditions';
-import { idleChargePools } from '@/engine/curated/itemCharges';
-import {
-  applyEffect,
-  endEffect,
-  endEffects,
-  knockedOut,
-  setConcentration,
-} from '@/engine/effectLife';
-import { defensesInForce, rollEffects } from '@/engine/playRules';
-import type { RestDone } from '@/engine/rest';
-import { sheetRules } from '@/engine/rules';
-import type {
-  ActionCost,
-  ActionEconomy,
-  AttackRow,
-  CharacterDoc,
-  DamageRider,
-  DerivedSheet,
-  PlayState,
-  SlotPrice,
-  SpellcastingBlock,
-  WeaponExtra,
-} from '@/engine/types';
+import { applyEffect, endEffect, setConcentration } from '@/engine/effectLife';
+import { rollEffects } from '@/engine/playRules';
 import { RuleSheet } from '@/features/settings/RuleSheet';
 import { quickRollFrom, useQuickRollHold } from '@/lib/quickRoll';
 import { randomId } from '@/lib/randomId';
 import { signed } from '@/lib/signed';
-import { announce, cancelAnnouncement } from '@/stores/announcer';
-import { characterSessionStore } from '@/stores/characterSession';
-import {
-  attackInPlay,
-  cancelHeld,
-  castFrom,
-  type DamageAsk,
-  type DamageExtra,
-  type HeldCast,
-  heldRollStore,
-  type OwnDamage,
-  rollFrom,
-} from '@/stores/heldRoll';
-import { type Notice, notify } from '@/stores/notices';
-import { rollLogStore } from '@/stores/rollLog';
-import { rollOffersStore } from '@/stores/rollOffers';
+import { cancelAnnouncement } from '@/stores/announcer';
+import { rollFrom } from '@/stores/heldRoll';
 import { Badge, badgeClass } from '@/ui/Badge';
 import { BreakdownSheet } from '@/ui/BreakdownSheet';
 import { Button, buttonClass } from '@/ui/Button';
 import { ChipFace, NOT_WORN, useRollMoment } from '@/ui/ChipFace';
 import { D20Icon } from '@/ui/D20Icon';
-import {
-  conditionWear,
-  d20Ask,
-  effectLines,
-  noteLines,
-  rollD20Test,
-  rollWear,
-  type TurnExtra,
-  useIgnoreOnce,
-} from '@/ui/d20Tests';
+import { conditionWear, d20Ask, effectLines, noteLines, useIgnoreOnce } from '@/ui/d20Tests';
 import { askChoice, askConfirm, askText } from '@/ui/dialogs';
 import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
 import { Tip, useTip } from '@/ui/Hint';
@@ -88,55 +34,27 @@ import { PackProblem } from '@/ui/PackProblem';
 import { RollChip } from '@/ui/RollChip';
 import { cardClass, openListClass } from '@/ui/surfaces';
 import { RemoveAddedSpell } from '../AddSpellSheet';
+import { actionUse } from '../actionUse';
 import {
-  type ActionRestore,
-  type ActionSpend,
-  type ActionUse,
-  actionUse,
-  applyRestore,
-} from '../actionUse';
-import {
-  castDiceAt,
-  castPlan,
   grantBadgeTitle,
   grantCast,
   grantLimitWords,
-  grantNumbersKey,
   grantRowKey,
   grantUsedUp,
   ritualWay,
-  type SpellCast,
 } from '../castPlan';
-import { castingEconomy, isConcentratingOn, type SlotSpent, spendSlot } from '../castResources';
-import { capabilityKey, collectCapabilityCards } from '../combatCapabilities';
-import { conditionLimits } from '../conditionEffects';
+import { isConcentratingOn } from '../castResources';
+import { capabilityKey } from '../combatCapabilities';
 import { DefensesChip } from '../Defenses';
+import { entriesText, oncePerTurn } from '../damageAdds';
 import {
-  type DamageAdd,
-  damageAdds,
-  damageParts,
-  entriesText,
-  featReaches,
-  hitSpell,
-  oncePerTurn,
-  weaponFeats,
-} from '../damageAdds';
-import {
-  andList,
   attackDrop,
   attackLift,
-  conditionsInForce,
   defendedTypes,
-  defensesRaisedBy,
   defenseView,
-  effectsInPlay,
-  hpLimits,
-  immunityTo,
-  loweredBy,
   raisedBy,
   saveDcLoweredBy,
   saveDcRaisedBy,
-  withMoments,
 } from '../effectsInPlay';
 import {
   BloomCue,
@@ -150,40 +68,38 @@ import {
   useHpCues,
 } from '../HpCues';
 import { type HpMode, HpSheet } from '../HpSheet';
-import { restExtras, rollHitDie, rollRestExtras } from '../hitDieHeal';
+import { restExtras } from '../hitDieHeal';
 import { hpBand } from '../hpChange';
-import { answersTo, namedStart, recklessStart } from '../namedStarts';
-import { detectPlayStateOverages } from '../playStateLimits';
-import { NO_SHORT_PICKS, type RecoveryPicks, RestSheet, type ShortRestPicks } from '../RestSheet';
+import { answersTo, namedStart } from '../namedStarts';
+import { RestSheet } from '../RestSheet';
 import { RollEffectCue } from '../RollEffectCue';
-import {
-  giveBack,
-  recoverSlots,
-  restWith,
-  shortRestWouldRestore,
-  slotRecoveries,
-  spendHitDie,
-  spentSlots,
-} from '../rest';
+import { shortRestWouldRestore, slotRecoveries, spentSlots } from '../rest';
 import { pricedRollEffects } from '../rollPrice';
 import { SpellCastChips } from '../SpellCastChips';
 import { SpellInfoSheet } from '../SpellInfoSheet';
-import { spellNeedsConcentration } from '../SpellManager';
 import { SpellSlots } from '../SpellSlots';
-import { hitDiceLeft, hitDiePlan, slotLeft, slotPlan, slotsLeftFor } from '../slotCost';
 import { NoSpellsCue, SaveDcBadge } from '../spellcastingMarks';
-import { findSpell, useSpellData } from '../spellData';
+import { useSpellData } from '../spellData';
 import { spellSaves } from '../spellMeta';
 import type { CharacterSheetState } from '../useCharacterSheet';
 import { useConditionEntry } from '../useConditionEntry';
 import { attackSubtitle, damageLabel, weaponInfoEntries } from '../weaponInfo';
+import { attackRolls } from './play/attackRolls';
+import { attackTurn } from './play/attackTurn';
 import { CombatOptions } from './play/CombatOptions';
+import { casting } from './play/casting';
 import { DeathSaves } from './play/DeathSaves';
-import { applyHp, HP_SETTLE_MS, hpSpeech, rollConcentration } from './play/hp';
+import { fmt } from './play/fmt';
+import { cancelHeldDeathSave, HP_SETTLE_MS, hpSpeech } from './play/hp';
+import { hpActions } from './play/hpActions';
+import { inForce } from './play/inForce';
 import { OveragesAlert } from './play/OveragesAlert';
 import { PendingSpellRow } from './play/PendingSpellRow';
+import { payments } from './play/payments';
 import { ResourcesCard } from './play/ResourcesCard';
 import { longRestDetail, NONE, RestRule } from './play/RestRule';
+import { restActions } from './play/restActions';
+import { spellLookups } from './play/spellLookups';
 import {
   BAND_FILL,
   CUE_TONE,
@@ -209,32 +125,6 @@ import { TurnCard } from './play/TurnCard';
 
 // Tests read these from the tab.
 export { HP_SETTLE_MS, hpSpeech };
-
-/** A modifier for a dice expression, whose parser reads a hyphen; on screen, see `signed`. */
-const fmt = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
-
-/** The sides of the first die a damage expression adds ("1d8+3" is 8), if it has one. */
-function firstDieSides(expr: string): number | undefined {
-  try {
-    const die = parseDice(expr).terms.find((t) => t.kind === 'dice' && t.sign > 0);
-    return die?.kind === 'dice' ? die.sides : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * What a melee weapon's attack prompt offers to claim for an opportunity
- * attack: the attack takes the reaction, and its damage is on another
- * creature's turn.
- */
-const OPPORTUNITY = 'Opportunity attack';
-
-/** Drop an orphaned death-save roll prompt once the character is healed above 0 HP. */
-function cancelHeldDeathSave(): void {
-  const label = heldRollStore.getState().held?.ask?.label;
-  if (label !== undefined && /^death save\b/i.test(label)) cancelHeld();
-}
 
 export function Component() {
   const { sheet, built: builtSheet, doc, update } = useOutletContext<CharacterSheetState>();
@@ -287,1321 +177,131 @@ export function Component() {
   const conditionEntry = useConditionEntry(registry, doc?.rulesVersion ?? '2024');
   if (sheet === null || doc === null) return <p className="text-body text-ink-muted">Deriving…</p>;
 
-  const spellEntity = (name: string, source: string) =>
-    findSpell(registry, name, source, doc.rulesVersion);
-  const spellLevelOf = (name: string, source: string): number => {
-    const e = spellEntity(name, source);
-    return typeof e?.level === 'number' ? e.level : 1;
-  };
-  const spellConcentrationOf = (name: string, source: string): boolean =>
-    spellNeedsConcentration(spellEntity(name, source));
-  const spellCastEconomy = (name: string, source: string) =>
-    castingEconomy(spellEntity(name, source));
+  const {
+    spellEntity,
+    spellLevelOf,
+    spellConcentrationOf,
+    spellCastEconomy,
+    hasSpellAttack,
+    spellRange,
+    spellHasVerbal,
+  } = spellLookups({ registry, doc });
 
   const play = doc.play;
-  const rules = sheetRules(sheet, doc.rulesVersion);
-  // What ending or switching effects needs, to keep current HP within the maximum.
-  const hpNow = hpLimits(sheet, doc.rulesVersion, conditionEntry);
-  const inPlay = effectsInPlay(play);
-  /**
-   * Take a rest, ending the effects ticked first, so Aid's +5 does not outlive
-   * it, then the rest's moments (H9), once its recovery is done.
-   */
-  const finishRest = (
-    rest: 'short' | 'long',
-    ends: ReadonlySet<string>,
-    recover: RecoveryPicks = new Map(),
-    picks: ShortRestPicks = NO_SHORT_PICKS,
-  ) => {
-    let done: RestDone | undefined;
-    let full = true;
-    let currentAfterRest = play.currentHp;
-    const recovered: string[] = [];
-    const healed: string[] = [];
-    update(
-      (d) => {
-        done = restWith(d.play, sheet, rest, doc.rulesVersion, {
-          before: endEffects(d.play, ends, hpNow),
-          idle: idleChargePools(d, sheet.resources, entities),
-          conditionEntry,
-        });
-        // Slots picked back as the short rest ends (Arcane Recovery), each pool's use spent.
-        if (rest === 'short') {
-          for (const [key, picks] of recover) {
-            const said = recoverSlots(d.play, sheet, key, picks);
-            if (said !== undefined) recovered.push(said);
-          }
-        }
-        if (rest === 'short') {
-          // The Hit Dice picked, spent and rolled as the rest ends, then what
-          // heals once more (Song of Rest). Each is said as
-          // what it healed, which the maximum may hold below the roll.
-          // The maximum the HP card heals up to, as the rest leaves it: what
-          // the effects it ended took off, then 2014 Exhaustion's halving.
-          const max = conditionMaxHp(
-            hpNow.maxHp + done.change.maxHpChange,
-            conditionsInForce(d.play.conditions, sheet.conditionImmunities),
-            doc.rulesVersion,
-            { immune: sheet.conditionImmunities },
-          ).value;
-          const heal = (rolls: readonly RollResult[], said: string) => {
-            if (rolls.length === 0) return;
-            const was = d.play.currentHp;
-            let rolled = 0;
-            for (const r of rolls) {
-              rollLogStore.getState().append(r);
-              rolled += Math.max(0, r.total);
-              applyHp(d.play, Math.max(0, r.total), max);
-            }
-            const gained = d.play.currentHp - was;
-            healed.push(
-              `${said} healed ${String(gained)}${gained < rolled ? ` of ${String(rolled)}` : ''}`,
-            );
-          };
-          const dice = Object.entries(picks.hitDice).flatMap(([die, n]) =>
-            Array.from({ length: n }, () =>
-              spendHitDie(d.play, sheet.hitDice, die, sheet.abilities.con.mod, {
-                rules: sheet.hitDieRules,
-              }),
-            ).filter((r) => r !== undefined),
-          );
-          heal(dice, dice.length === 1 ? 'Hit Die' : 'Hit Dice');
-          // A die picked that was gone by now (spent in another tab) is said, not lost unseen.
-          const picked = Object.values(picks.hitDice).reduce((sum, n) => sum + n, 0);
-          if (dice.length < picked) {
-            const gone = picked - dice.length;
-            healed.push(
-              `${String(gone)} Hit ${gone === 1 ? 'Die was' : 'Dice were'} already spent`,
-            );
-          }
-          // Each one checked heals: by the rules only with a die spent, which
-          // the sheet says, but the tick is the player's table's call.
-          for (const r of rollRestExtras(picks.extras)) heal([r], r.label ?? r.expr);
-        }
-        currentAfterRest = d.play.currentHp;
-        // A table that heals less on a long rest can leave it short of full.
-        full = d.play.currentHp >= hpNow.maxHp + done.change.maxHpChange;
-      },
-      rest === 'short' ? 'Short rest' : 'Long rest',
-    );
-    if (currentAfterRest > 0) cancelHeldDeathSave();
-    const restored = done?.restored ?? [];
-    const ended = done?.change.ended ?? [];
-    const said = [
-      ...healed,
-      ...(restored.length > 0 ? [`Restored ${restored.join(', ')}`] : []),
-      ...recovered,
-      ...(ended.length > 0 ? [`Ended ${andList(ended)}`] : []),
-    ];
-    const notice: Notice =
-      rest === 'short'
-        ? {
-            title: 'Short rest',
-            detail: said.length > 0 ? said.join(' · ') : 'Nothing to restore',
-            tone: said.length > 0 ? 'good' : 'info',
-          }
-        : {
-            title: 'Long rest complete',
-            detail:
-              said.length > 0 ? said.join(' · ') : full ? 'Already at full' : 'Nothing to restore',
-            tone: 'good',
-          };
-    notify(withMoments(notice, done?.change.moments) ?? notice);
-  };
-
-  // What the character's conditions do to their own rolls, speed and hit
-  // point maximum (engine/conditions.ts): applied, said in a cue where each
-  // roll starts, and never more than guidance (see RollEffectCue). One the
-  // character is immune to is held off, as one switched off is.
-  const immune = { immune: sheet.conditionImmunities };
-  const conditions = conditionsInForce(play.conditions, sheet.conditionImmunities);
-  const effectsFor = (test: Parameters<typeof d20Effects>[2]) =>
-    d20Effects(conditions, doc.rulesVersion, test, immune);
-  const maxHp = conditionMaxHp(sheet.maxHp.value, conditions, doc.rulesVersion, immune);
-  /**
-   * Spend one hit die of a size to heal, from the HP card's chip or the short
-   * rest sheet: rolled, logged and healed by, up to the maximum the card shows.
-   */
-  const healWithHitDie = (die: string) => {
-    let healedTo = play.currentHp;
-    update((d) => {
-      const r = spendHitDie(d.play, sheet.hitDice, die, sheet.abilities.con.mod, {
-        rules: sheet.hitDieRules,
-      });
-      if (r === undefined) return;
-      rollLogStore.getState().append(r);
-      applyHp(d.play, Math.max(0, r.total), maxHp.value);
-      healedTo = d.play.currentHp;
-    });
-    if (healedTo > 0) cancelHeldDeathSave();
-  };
-  // Haste doubles what is left once exhaustion has taken its share.
-  const speed = conditionSpeed(sheet.speedWalk.value, conditions, doc.rulesVersion, {
-    ...immune,
-    multiplier: sheet.speedMultiplier,
-  });
-  const attackEffects = effectsFor({ kind: 'attack' });
-  const initiativeEffects = effectsFor({ kind: 'initiative' });
-  const initiativeIgnored = ignore.armed('initiative');
-  const initiativeWear = rollWear(conditions, initiativeEffects, initiativeIgnored);
-  // Display the condition-modified initiative modifier prominently with the
-  // unmodified base struck through (matching Speed), rather than a corner tag.
-  const initiativePenalty = initiativeIgnored ? 0 : (initiativeEffects.penalty?.amount ?? 0);
-  const effectiveInitiative = sheet.initiative.value + initiativePenalty;
-  const { penalty: _initiativeShownInValue, ...initiativeTileWear } = initiativeWear;
-  const deathEffects = effectsFor({ kind: 'save' });
-  const against = attacksAgainst(conditions, doc.rulesVersion, immune);
-
-  // The same numbers for the build alone, without the effects in play, so the
-  // ones an effect raised wear its ring (the buffs canvas, Wear A).
-  const built = builtSheet ?? sheet;
-  const builtImmune = { immune: built.conditionImmunities };
-  const builtConditions = conditionsInForce(play.conditions, built.conditionImmunities);
-  const builtSpeed = conditionSpeed(built.speedWalk.value, builtConditions, doc.rulesVersion, {
-    ...builtImmune,
-    multiplier: built.speedMultiplier,
-  });
-  const builtMaxHp = conditionMaxHp(
-    built.maxHp.value,
-    builtConditions,
-    doc.rulesVersion,
-    builtImmune,
-  );
-  const acUp = raisedBy(sheet.ac, built.ac);
-  const initiativeUp = raisedBy(sheet.initiative, built.initiative);
-  // And the ones an effect lowered wear the same edge in red (a homebrew
-  // condition's -2 to AC).
-  const acDown = loweredBy(sheet.ac, built.ac);
-  const initiativeDown = loweredBy(sheet.initiative, built.initiative);
-  // A condition on that only an effect holds off (Freedom of Movement while
-  // grappled): what raised the number when no part of it says so.
-  const heldOffBy = [
-    ...new Set(
-      play.conditions
-        .filter((c) => c.ignored !== true)
-        .flatMap((c) =>
-          immunityTo(c.id, built.conditionImmunities).length > 0
-            ? []
-            : immunityTo(c.id, sheet.conditionImmunities),
-        ),
-    ),
-  ];
-  const orHeldOff = (names: string[]) => (names.length > 0 ? names : heldOffBy);
-  const speedUp =
-    speed.value > builtSpeed.value
-      ? orHeldOff(
-          raisedBy(sheet.speedWalk, built.speedWalk).concat(
-            sheet.speedMultiplier.factor > 1 ? sheet.speedMultiplier.sources : [],
-          ),
-        )
-      : [];
-  // Only the largest multiplier counts, and it starts at 1, so none slows.
-  const speedDown =
-    speed.value < builtSpeed.value ? loweredBy(sheet.speedWalk, built.speedWalk) : [];
-  const maxHpUp =
-    maxHp.value > builtMaxHp.value ? orHeldOff(raisedBy(sheet.maxHp, built.maxHp)) : [];
-  const maxHpDown = maxHp.value < builtMaxHp.value ? loweredBy(sheet.maxHp, built.maxHp) : [];
-  // What could change the damage the character takes: theirs, and their conditions'.
-  const defenses = defensesInForce(sheet, conditions, doc.rulesVersion);
-  const builtDefenses = defensesInForce(built, builtConditions, doc.rulesVersion);
-  const defensesUp = defensesRaisedBy(
-    defenses,
-    builtDefenses,
-    sheet.conditionImmunities,
-    built.conditionImmunities,
-  );
-  // Features whose crit rules live in prose, found as the capability cards
-  // find them. Savage Attacks (the 2014 half-orc's): a melee crit with a
-  // weapon rolls one of its damage dice once more. Brutal Critical (the 2014
-  // barbarian's): one more for each of its cards, at 9th, 13th and 17th level.
-  // The Champion's Improved and Superior Critical: weapon attacks crit on 19,
-  // then 18.
-  const capabilities = new Set(collectCapabilityCards(sheet.features).map((c) => c.key));
-  const savage = capabilities.has('savage attacks');
-  const brutal = sheet.features.filter((f) => capabilityKey(f.name) === 'brutal critical').length;
-  const weaponCritFrom = capabilities.has('superior critical')
-    ? 18
-    : capabilities.has('improved critical')
-      ? 19
-      : 20;
-  /**
-   * What the roll prompt offers to declare for the turn on this attack:
-   * Reckless Attack on a barbarian's first, put in play as the roll lands.
-   */
-  const turnExtras = (test: D20Test): TurnExtra[] => {
-    const start = recklessStart(doc, capabilities.has('reckless attack'), inPlay, test);
-    if (start === undefined) return [];
-    const declare = () =>
-      update(
-        (d) => void applyEffect(d.play, start.build(randomId()), hpNow),
-        `Declared ${start.name}`,
-      );
-    return [{ source: start.name, mode: start.mode, cost: start.cost, declare }];
-  };
-  /**
-   * A d20 test in the attack group: the weapon and spell attack chips, with
-   * what the effects in play bring to that attack (Bless, Bardic Inspiration)
-   * and what may be declared for the turn on it (Reckless Attack).
-   * It is marked as the attack `of` (a weapon's or a spell's name) and whether
-   * it crit, inside the character's crit range: the damage that goes with it
-   * (`attackDamage`) reads that to roll its dice twice.
-   */
-  const rollAttack =
-    (
-      modifier: number,
-      label: string,
-      test: D20Test,
-      of: string,
-      claims: readonly TurnExtra[] = [],
-    ) =>
-    () =>
-      d20Ask(`1d20${fmt(modifier)}`, {
-        label,
-        effects: attackEffects,
-        ignored: ignore.take('attack', attackEffects),
-        riders: pricedRollEffects(rollEffects(sheet, test), sheet, doc.play),
-        settlesOnNatural: true,
-        thisTurn: [...turnExtras(test), ...claims],
-        attack: {
-          by: doc.id,
-          of,
-          critFrom: Math.min(
-            sheet.critRange?.min ?? 20,
-            test.kind === 'attack' && test.attack === 'weapon' ? weaponCritFrom : 20,
-          ),
-        },
-      });
-  /** Damage that goes with the attack `of`, or with any of this character's attacks. */
-  const attackDamage = (of?: string, critDice?: { dice: string; source: string }) => ({
-    by: doc.id,
-    ...(of === undefined ? {} : { of }),
-    ...(critDice === undefined ? {} : { critDice }),
-  });
-  /** What a weapon row's attack is, as an effect's filter reads it. */
-  const weaponTest = (a: AttackRow): D20Test => ({
-    kind: 'attack',
-    attack: 'weapon',
-    ...(a.ranged === undefined ? {} : { range: a.ranged ? 'ranged' : 'melee' }),
-    ...(a.ability === undefined ? {} : { ability: a.ability }),
-  });
-  /**
-   * The extra crit dice for a carried melee weapon's damage `expr`, of its first
-   * die: one for Savage Attacks, and one for each Brutal Critical card.
-   */
-  const extraCritDice = (a: AttackRow, expr: string) => {
-    const count = (savage ? 1 : 0) + brutal;
-    if (count === 0 || a.ranged !== false || a.weaponId === undefined) return undefined;
-    const sides = firstDieSides(expr);
-    const source = [savage ? 'Savage Attacks' : '', brutal > 0 ? 'Brutal Critical' : '']
-      .filter((s) => s !== '')
-      .join(' and ');
-    return sides === undefined ? undefined : { dice: `${count}d${sides}`, source };
-  };
-  /** The attack rolls' cue: over the attack list, and again over spells with attack rolls. */
-  const attackCue = (heading?: string) => (
-    <RollEffectCue
-      heading={heading}
-      lines={effectLines(attackEffects)}
-      notes={noteLines(attackEffects)}
-      rolls="attack roll"
-      ignored={ignore.armed('attack')}
-      onIgnore={() => ignore.toggle('attack')}
-    />
-  );
-  const hasSpellAttack = (entity: ReturnType<typeof spellEntity>) =>
-    Array.isArray(entity?.spellAttack) && entity.spellAttack.length > 0;
-  // A spell attack's range when the spell makes only the one kind (`M` melee,
-  // `R` ranged): a melee spell attack is a melee attack (flanking, a melee rider).
-  const spellRange = (entity: ReturnType<typeof spellEntity>) => {
-    const kinds = new Set(Array.isArray(entity?.spellAttack) ? entity.spellAttack : []);
-    if (kinds.size !== 1) return {};
-    return kinds.has('M')
-      ? { range: 'melee' as const }
-      : kinds.has('R')
-        ? { range: 'ranged' as const }
-        : {};
-  };
-
-  // After a build change lowers a limit, stored play state can hold values above
-  // the new maxima — surface them and offer a non-destructive clamp (GAME-007).
-  // Exhaustion's halved maximum (2014) is one more such limit. A class whose
-  // data has not landed yet derives no slots or pools at all, so there is
-  // nothing to compare with: the warning would call every spent slot over a
-  // limit of 0, and its button would wipe them. So too a tab just opened,
-  // whose registry lands a moment after the sheet: until then it finds no
-  // put-away item's charges (`idleChargePools`).
-  const overages =
-    sheet.classDataMissing || registry === null
-      ? []
-      : detectPlayStateOverages(
-          play,
-          sheet,
-          idleChargePools(doc, sheet.resources, entities),
-          maxHp.value,
-        );
-
-  /**
-   * Trigger an action: mark its slice of the turn used (a rider has none) AND
-   * spend what it costs, in a single update so the sheet stays honest.
-   */
-  const triggerAction = (
-    economy: ActionEconomy,
-    spends: readonly ActionSpend[],
-    label?: string,
-    regains?: ActionUse['regains'],
-    then?: (d: CharacterDoc) => void,
-  ) =>
-    update(
-      (d) => {
-        const entryOf = (key: string) => d.play.resources.find((r) => r.key === key);
-        // All of it or none: a tap that beat the last render must not take half a cost,
-        // or the use of something with nothing left to refill.
-        if (spends.some((s) => (entryOf(s.key)?.used ?? 0) + s.amount > s.max)) return;
-        const refilled = regains !== undefined ? entryOf(regains.key) : undefined;
-        if (regains !== undefined && (refilled === undefined || refilled.used <= 0)) return;
-        if (economy !== 'none') {
-          const turn = d.play.turn ?? { action: false, bonus: false, reaction: false };
-          turn[economy] = true;
-          d.play.turn = turn;
-        }
-        for (const { key, amount } of spends) {
-          const entry = entryOf(key);
-          if (entry !== undefined) entry.used += amount;
-          else d.play.resources.push({ key, used: amount });
-        }
-        if (regains !== undefined && refilled !== undefined) {
-          giveBack(refilled, regains.max, regains.amount);
-        }
-        then?.(d);
-      },
-      label !== undefined ? `Used ${label}` : undefined,
-    );
-  /** Buy a use back. It takes nothing from the turn: "no action required". */
-  const restoreUse = (restore: ActionRestore) =>
-    update((d) => void applyRestore(d.play.resources, restore), `Restored ${restore.label}`);
-  /** What is left to pay a spell slot or Hit Point Die price with. */
-  const paying = {
-    slotsLeft: (price: SlotPrice) => slotsLeftFor(sheet, play, price),
-    hitDiceLeft: hitDiceLeft(sheet, play).reduce((n, s) => n + s.left, 0),
-  };
-  /** A slot as the history names it. */
-  const slotWords = (r: SlotSpent) =>
-    r.kind === 'pact' ? 'a pact slot' : `a level ${String(r.level)} slot`;
-  /**
-   * Spend what Use takes beside a slot or a die, in the update that spends that:
-   * the slice of the turn and the uses. False, spending nothing, when a use is gone.
-   */
-  const spendUses = (d: CharacterDoc, economy: ActionEconomy, spends: readonly ActionSpend[]) => {
-    const entryOf = (key: string) => d.play.resources.find((r) => r.key === key);
-    if (spends.some((x) => (entryOf(x.key)?.used ?? 0) + x.amount > x.max)) return false;
-    if (economy !== 'none') {
-      const turn = d.play.turn ?? { action: false, bonus: false, reaction: false };
-      turn[economy] = true;
-      d.play.turn = turn;
-    }
-    for (const { key, amount } of spends) {
-      const entry = entryOf(key);
-      if (entry !== undefined) entry.used += amount;
-      else d.play.resources.push({ key, used: amount });
-    }
-    return true;
-  };
-  /**
-   * Use paid with a spell slot (Divine Smite, Song of Defense): the prompt offers
-   * the slots that pay as tiles, and rolls what the level picked buys. Paying
-   * marks the turn, spends the uses and the slot, and refills the pool a slot
-   * turns into (Font of Magic), all in one update or none of it.
-   */
-  const payWithSlot = (
-    from: HTMLElement | null,
-    label: string,
-    economy: ActionEconomy,
-    spends: readonly ActionSpend[],
-    cost: ActionCost,
-    rowKey: string,
-  ) => castFrom(from, slotUse(label, economy, spends, cost, rowKey));
-  /** What paying with a slot offers and does, as tiles: for its own prompt, or a hit's damage. */
-  const slotUse = (
-    label: string,
-    economy: ActionEconomy,
-    spends: readonly ActionSpend[],
-    cost: ActionCost,
-    rowKey: string,
-  ): HeldCast =>
-    slotPlan({
-      id: `${doc.id}|slot|${rowKey}`,
-      title: label,
-      verb: 'Use',
-      sheet,
-      play,
-      price: cost,
-      dice: cost.slotDice,
-      crit: () => {
-        const attack = attackInPlay();
-        return attack?.crit === true && attack.by === doc.id;
-      },
-      pay: (r) =>
-        update(
-          (d) => {
-            // A slot turned into points needs points spent to come back (Font of Magic),
-            // checked here too: the pool may have refilled behind the waiting prompt.
-            const refill = sheet.resources.find((x) => x.key === cost.slotRefills);
-            const entry = d.play.resources.find((x) => x.key === refill?.key);
-            if (cost.slotRefills !== undefined && (entry === undefined || entry.used <= 0)) return;
-            if (!slotLeft(sheet, d.play, r) || !spendUses(d, economy, spends)) return;
-            spendSlot(d.play, r);
-            if (refill !== undefined && entry !== undefined) giveBack(entry, refill.max, r.level);
-          },
-          `Used ${label} with ${slotWords(r)}`,
-        ),
-    });
-  /**
-   * Use paid with a Hit Point Die, which heals as the HP card's chip does: at once
-   * with one size of die, else the prompt offers a tile a size.
-   */
-  const payWithHitDie = (
-    from: HTMLElement | null,
-    label: string,
-    economy: ActionEconomy,
-    spends: readonly ActionSpend[],
-    cost: ActionCost,
-    rowKey: string,
-  ) => {
-    const heals = cost.hitDieHeals ?? 'roll';
-    const conMod = sheet.abilities.con.mod;
-    // Under the character's Hit Point Die rules, as an action's die: not a short rest's.
-    const rollDie = (die: string, as: string) =>
-      rollHitDie(die, sheet.hitDieRules, {
-        plusCon: heals === 'rollPlusCon',
-        conMod,
-        shortRest: false,
-        ...(cost.hitDieAtLeast === undefined
-          ? {}
-          : { atLeast: { at: cost.hitDieAtLeast, source: label } }),
-        label: as,
-      });
-    const spendDie = (die: string, rolled?: number) => {
-      let healedTo = play.currentHp;
-      update((d) => {
-        const spent = d.play.hitDiceSpent[die] ?? 0;
-        if (spent >= (sheet.hitDice[die] ?? 0) || !spendUses(d, economy, spends)) return;
-        d.play.hitDiceSpent[die] = spent + 1;
-        let total = rolled;
-        if (total === undefined) {
-          const r = rollDie(die, `${label} (${die})`);
-          rollLogStore.getState().append(r);
-          total = r.total;
-        }
-        applyHp(d.play, Math.max(0, total), maxHp.value);
-        healedTo = d.play.currentHp;
-      }, `Used ${label} (${die})`);
-      if (healedTo > 0) cancelHeldDeathSave();
-    };
-    const sizes = hitDiceLeft(sheet, play).filter((x) => x.left > 0);
-    const only = sizes.length === 1 ? sizes[0] : undefined;
-    if (only !== undefined) {
-      spendDie(only.die);
-      return;
-    }
-    // The roll lands before the die is paid: the heal waits for the payment's update.
-    let rolled: number | undefined;
-    castFrom(
-      from,
-      hitDiePlan({
-        id: `${doc.id}|hit-die|${rowKey}`,
-        title: label,
-        sheet,
-        play,
-        heals,
-        conMod,
-        pay: (die) => spendDie(die, rolled),
-        roll: (die) => rollDie(die, label),
-      }),
-      (r) => {
-        rolled = r.total;
-      },
-    );
-  };
-  /** Buy a use back with a spell slot, picked in the prompt. */
-  const restoreWithSlot = (from: HTMLElement | null, restore: ActionRestore, rowKey: string) =>
-    castFrom(
-      from,
-      slotPlan({
-        id: `${doc.id}|restore|${rowKey}`,
-        title: restore.label,
-        verb: 'Restore',
-        sheet,
-        play,
-        price: restore.slot ?? {},
-        pay: (r) =>
-          update(
-            (d) => {
-              if (!slotLeft(sheet, d.play, r) || !applyRestore(d.play.resources, restore)) return;
-              spendSlot(d.play, r);
-            },
-            `Restored ${restore.label} with ${slotWords(r)}`,
-          ),
-      }),
-    );
-  // What the active conditions stop you doing — shown as warnings, never blocks.
-  const limits = conditionLimits(conditions, doc.rulesVersion);
-  /** The conditions on the attack chips, as the cue over them says them. */
-  const attackChipWear = rollWear(
+  const {
+    rules,
+    hpNow,
+    inPlay,
     conditions,
+    maxHp,
+    speed,
     attackEffects,
-    ignore.armed('attack'),
-    limits.noActions,
-  );
-  /** On Cast and the dice chip that casts: only what stops casting. */
-  const castWear = conditionWear(conditions, limits.noActions);
-  const spellHasVerbal = (name: string, source: string): boolean => {
-    const e = spellEntity(name, source);
-    return (e?.components as { v?: boolean } | undefined)?.v === true;
-  };
-  /** A `guide` "you normally can't do this" line for a condition limit. */
-  const limitWarning = (text: string, reasons: readonly string[]) =>
-    reasons.length > 0 ? (
-      <span className="flex items-center gap-1 px-1 text-caption text-guide">
-        <AlertTriangle size={14} className="shrink-0" /> {text} ({reasons.join(', ')})
-      </span>
-    ) : null;
-
-  const dying = play.currentHp === 0 && maxHp.value > 0;
-
-  const concentrationEffects = effectsFor({ kind: 'save', ability: 'con' });
-  // The build's advantage on these saves (War Caster on concentration, 2024
-  // Durable on death saves), which the character's conditions combine with
-  // and can cancel, and which their cues name.
-  const concentrationRiders = rollEffects(sheet, {
-    kind: 'save',
-    ability: 'con',
-    purpose: 'concentration',
+    initiativeEffects,
+    initiativePenalty,
+    effectiveInitiative,
+    initiativeTileWear,
+    deathEffects,
+    against,
+    built,
+    acUp,
+    initiativeUp,
+    acDown,
+    initiativeDown,
+    speedUp,
+    speedDown,
+    maxHpUp,
+    maxHpDown,
+    defenses,
+    defensesUp,
+    overages,
+    limits,
+    attackChipWear,
+    castWear,
+    limitWarning,
+    dying,
+    concentrationEffects,
+    concentrationRiders,
+    deathRiders,
+    rollConcentrationSave,
+  } = inForce({ sheet, builtSheet, doc, play, conditionEntry, ignore, registry, entities });
+  const { finishRest, healWithHitDie } = restActions({
+    sheet,
+    doc,
+    update,
+    entities,
+    conditionEntry,
+    hpNow,
+    maxHp,
   });
-  const deathRiders = rollEffects(sheet, { kind: 'save', purpose: 'death' });
-  const rollConcentrationSave = (label: string) =>
-    rollD20Test(`1d20${fmt(sheet.saves.con.total.value)}`, {
-      label,
-      effects: concentrationEffects,
-      ignored: ignore.take('concentration', concentrationEffects),
-      // Settled on the spot, so nothing is offered after it.
-      riders: { ...concentrationRiders, offers: [] },
-    });
-
-  const usedOf = (key: string) => play.resources.find((r) => r.key === key)?.used ?? 0;
-
-  /**
-   * The character's play state as it stands now, for what is asked after an
-   * update this render has not seen (an attack counted, a coating put on).
-   */
-  const playNow = (): PlayState => {
-    const fresh = characterSessionStore.getState().doc;
-    return fresh?.id === doc.id ? fresh.play : play;
-  };
-  /** Attacks one Attack action gives (Extra Attack), the most any feature gives. */
-  const perAction = attacksPerAction(sheet.features);
-  /**
-   * Weapon attacks the turn's Attack actions give: one action's, and as many
-   * again after Action Surge (once a turn, even with two uses).
-   */
-  /**
-   * The action an effect adds that allows one attack (Haste's: "one weapon
-   * attack only" in 2014, "one attack only" in 2024), if the character has one.
-   */
-  const hasteBox = sheet.extraActions.find((x) =>
-    /\bone (?:weapon )?attack only\b/i.test(x.note ?? ''),
-  );
-  /**
-   * The attacks the turn's Attack actions give: the action's, unless it went to
-   * something else (a spell, a Dash), and as many again after Action Surge (once
-   * a turn, even with two uses).
-   */
-  const mainAttacks = (turn: PlayState['turn']) =>
-    perAction *
-    ((turn?.action !== true || turn.attackAction === true ? 1 : 0) +
-      Math.min(1, turn?.surges ?? 0));
-  /**
-   * Weapon attacks allowed this turn: the Attack actions', and one more with an
-   * action that allows one (Haste's), while it is not spent on something else.
-   * Action Surge never doubles that one.
-   */
-  const attacksAllowed = (p: PlayState) => {
-    const hasteFree =
-      hasteBox !== undefined &&
-      (p.turn?.hasted === true || !(p.turn?.extra ?? []).includes(hasteBox.label));
-    return mainAttacks(p.turn) + (hasteFree ? 1 : 0);
-  };
-  /** The feats that change a weapon's damage (Great Weapon Master, Savage Attacker). */
-  const feats = weaponFeats(sheet.features);
-  /** Action Surge used: one more action this turn, and with it one more Attack action. */
-  const markSurge = (d: CharacterDoc) => {
-    const turn = d.play.turn ?? { action: false, bonus: false, reaction: false };
-    turn.surges = Math.min(1, (turn.surges ?? 0) + 1);
-    d.play.turn = turn;
-  };
-  /**
-   * What the attack prompt offers to claim for a weapon's roll alone: a −5 to
-   * hit for +10 damage (2014 Great Weapon Master, Sharpshooter), which its
-   * damage then adds.
-   */
-  const powerClaims = (a: AttackRow): TurnExtra[] => [
-    ...feats
-      .filter((f) => f.kind === 'power' && featReaches(f, a))
-      .map((f) => ({
-        source: f.source,
-        bonus: -5,
-        cost: '+10 damage if it hits',
-        declare: () => undefined,
-        thisRoll: true,
-      })),
-    // An opportunity attack, with a melee weapon: the reaction, on another's turn.
-    ...(a.ranged === true
-      ? []
-      : [
-          {
-            source: OPPORTUNITY,
-            cost: 'Uses your reaction, not your action, and is no attack of your Attack action',
-            declare: () => undefined,
-            thisRoll: true,
-          },
-        ]),
-  ];
-  /**
-   * Is the attack in play this character's opportunity attack (claimed in its
-   * prompt), with `of` when given? Its damage is on another creature's turn.
-   */
-  const opportunityInPlay = (of?: string): boolean => {
-    const struck = attackInPlay();
-    return (
-      struck?.by === doc.id &&
-      (of === undefined || struck.of === of) &&
-      struck.claimed?.includes(OPPORTUNITY) === true
-    );
-  };
-  /** The once-a-turn extras used on the turn the damage is on: this one's, or another's. */
-  const usedOnce = (now: PlayState, off: boolean) =>
-    (off ? now.turn?.offOnce : now.turn?.once) ?? [];
-  /**
-   * A weapon attack made: the first of the turn takes the action as the Attack
-   * action, and Extra Attack's later ones only count, so they spend nothing more
-   * of the turn. One past what the Attack actions give (or with the action gone
-   * to something else) takes the action Haste adds, when it is free.
-   */
-  const markAttack = (label: string) => {
-    // An opportunity attack takes the reaction alone, and starts that turn's once afresh.
-    if (opportunityInPlay()) {
-      update((d) => {
-        const turn = d.play.turn ?? { action: false, bonus: false, reaction: false };
-        turn.reaction = true;
-        turn.offOnce = [];
-        d.play.turn = turn;
-      }, `Opportunity attack with ${label}`);
-      return;
-    }
-    update(
-      (d) => {
-        const turn = d.play.turn ?? { action: false, bonus: false, reaction: false };
-        if (turn.action !== true) {
-          turn.action = true;
-          turn.attackAction = true;
-        }
-        const made = turn.attacks ?? 0;
-        const extra = turn.extra ?? [];
-        if (
-          made >= mainAttacks(turn) &&
-          hasteBox !== undefined &&
-          !extra.includes(hasteBox.label)
-        ) {
-          turn.extra = [...extra, hasteBox.label];
-          turn.hasted = true;
-        }
-        turn.attacks = made + 1;
-        d.play.turn = turn;
-      },
-      (d) => {
-        const made = d.play.turn?.attacks ?? 1;
-        const allowed = attacksAllowed(d.play);
-        if (d.play.turn?.hasted === true && made === allowed && hasteBox !== undefined)
-          return `Attacked with ${label} (${hasteBox.label})`;
-        return made > 1 && allowed > 1 && made <= allowed
-          ? `Attacked with ${label} (${String(made)} of ${String(allowed)})`
-          : `Attacked with ${label}`;
-      },
-    );
-  };
-  /** The Attack action's next attack, in words, while Extra Attack leaves one: "Attack 2 of 2". */
-  const nextAttack = (): string | undefined => {
-    // An opportunity attack is no attack of the Attack action: nothing follows it.
-    if (opportunityInPlay()) return undefined;
-    const now = playNow();
-    const made = now.turn?.attacks ?? 0;
-    const allowed = attacksAllowed(now);
-    return allowed > 1 && made > 0 && made < allowed
-      ? `Attack ${String(made + 1)} of ${String(allowed)}`
-      : undefined;
-  };
-  /**
-   * Marks a once-a-turn extra used (Sneak Attack), by its row key: on this turn,
-   * or with `off` on the turn of an opportunity attack.
-   */
-  const markOnce = (d: CharacterDoc, key: string, off = false) => {
-    const turn = d.play.turn ?? { action: false, bonus: false, reaction: false };
-    const list = (off ? turn.offOnce : turn.once) ?? [];
-    if (!list.includes(key)) {
-      if (off) turn.offOnce = [...list, key];
-      else turn.once = [...list, key];
-    }
-    d.play.turn = turn;
-  };
-  /** Where a weapon's own extras are kept: its equipment entry, else the attack's name. */
-  const weaponKey = (a: AttackRow) => a.weaponId ?? a.label;
-  /** Takes the player's extra `id` off the weapon. */
-  const dropOwn = (a: AttackRow, id: string, label: string) =>
-    update((d) => {
-      const all = d.play.weaponExtras ?? {};
-      const kept = (all[weaponKey(a)] ?? []).filter((w) => w.id !== id);
-      if (kept.length > 0) all[weaponKey(a)] = kept;
-      else delete all[weaponKey(a)];
-      if (Object.keys(all).length > 0) d.play.weaponExtras = all;
-      else delete d.play.weaponExtras;
-    }, label);
-  /** A damage roll's type is the weapon's when it says none, so it rolls in the weapon's roll. */
-  const sameType = (a: AttackRow, type: string | undefined) =>
-    type === undefined || type === a.damageType;
-  /** What the player put on the weapon, as the damage prompt offers it: on, and removable. */
-  const ownExtra = (a: AttackRow, w: WeaponExtra): DamageExtra => ({
-    key: `own:${w.id}`,
-    dice: w.dice,
-    source: w.source,
-    damageType: w.damageType,
-    label: w.damageType === undefined ? `${w.source} damage` : `${w.source} ${w.damageType} damage`,
-    kind: 'own',
-    folds: sameType(a, w.damageType),
-    tag: w.once === true ? 'next hit' : 'every hit',
-    note: w.note,
-    ...(w.noCrit === true ? { noCrit: true } : {}),
-    // A coating is gone once the hit it was for lands.
-    ...(w.once === true
-      ? {
-          pay: () => {
-            dropOwn(a, w.id, `Used ${w.source}`);
-            return true;
-          },
-        }
-      : {}),
-    remove: () => dropOwn(a, w.id, `Took ${w.source} off ${a.label}`),
+  const { rollAttack, attackDamage, weaponTest, extraCritDice, attackCue } = attackRolls({
+    sheet,
+    doc,
+    update,
+    ignore,
+    inPlay,
+    hpNow,
+    attackEffects,
   });
-  /** Puts what the player typed on the weapon, and offers it. */
-  const keepOwn = (a: AttackRow, own: OwnDamage): DamageExtra => {
-    const w: WeaponExtra = {
-      id: randomId(),
-      source: own.source,
-      dice: own.dice,
-      ...(own.damageType === undefined ? {} : { damageType: own.damageType }),
-      ...(own.once ? { once: true as const } : {}),
-      ...(own.crit ? {} : { noCrit: true as const }),
-      ...(own.note === undefined ? {} : { note: own.note }),
-    };
-    update((d) => {
-      const all = d.play.weaponExtras ?? {};
-      all[weaponKey(a)] = [...(all[weaponKey(a)] ?? []), w];
-      d.play.weaponExtras = all;
-    }, `Put ${own.source} on ${a.label}`);
-    return ownExtra(a, w);
-  };
-  /**
-   * What the character may add, as the damage prompt offers it: off, priced as
-   * its Use is. A damage action spends its uses and marks a once-a-turn one;
-   * one paid with a slot brings its tiles; Bardic Inspiration spends the effect.
-   */
-  /** An add's extras: itself, and with it what it adds against some creatures (Divine Smite's d8). */
-  const addExtras = (
-    add: DamageAdd,
-    usedThisTurn: readonly string[],
-    off = false,
-  ): DamageExtra[] => {
-    const own = addExtra(add, usedThisTurn, off);
-    const { against } = add;
-    return against === undefined ? [own] : [own, againstExtra(own, against)];
-  };
-  /** Dice an extra adds against some creatures, which roll only with it: the player says. */
-  const againstExtra = (of: DamageExtra, against: { dice: string; who: string }): DamageExtra => ({
-    key: `${of.key}:against`,
-    dice: against.dice,
-    source: `${of.source} vs ${against.who}`,
-    damageType: of.damageType,
-    label: `${of.source} damage vs ${against.who}`,
-    kind: 'add',
-    tag: 'if it is one',
-    needs: of.key,
+  const {
+    triggerAction,
+    restoreUse,
+    paying,
+    payWithSlot,
+    slotUse,
+    payWithHitDie,
+    restoreWithSlot,
+    usedOf,
+    setUsed,
+  } = payments({ sheet, doc, play, update, maxHp });
+  const { alwaysPrepared, classSpellCast, grantSpellCast, castableSpells } = casting({
+    sheet,
+    doc,
+    update,
+    entities,
+    hpNow,
+    usedOf,
+    spellEntity,
+    spellLevelOf,
+    spellConcentrationOf,
+    spellCastEconomy,
+    hasSpellAttack,
   });
-  const addExtra = (add: DamageAdd, usedThisTurn: readonly string[], off = false): DamageExtra => {
-    const base = {
-      key: `add:${add.key}`,
-      dice: add.dice ?? '',
-      source: add.source,
-      label: add.source,
-      kind: 'add' as const,
-      note: add.note,
-      usedThisTurn: add.oncePerTurn && usedThisTurn.includes(add.key),
-    };
-    const { action, effectId } = add;
-    if (add.kind === 'effect' && effectId !== undefined) {
-      return {
-        ...base,
-        // Its die is the weapon's damage, so it rolls in the weapon's roll.
-        folds: true,
-        tag: 'once',
-        pay: () => {
-          rollOffersStore.getState().spend?.(effectId, true);
-          return true;
-        },
-      };
-    }
-    if (action === undefined) return { ...base, tag: 'add' };
-    const use = actionUse(action, sheet.resources, usedOf, paying);
-    if (add.kind === 'slot' && use.slot !== undefined) {
-      const cost = use.slot;
-      return {
-        ...base,
-        tag: 'slot',
-        slot: () => slotUse(action.label, action.economy, use.spends, cost, add.key),
-      };
-    }
-    const paid = !use.noButton && !use.disabled;
-    return {
-      ...base,
-      tag: add.oncePerTurn ? 'once a turn' : use.disabled ? 'none left' : paid ? 'paid' : 'add',
-      // The dice still roll; only a use it can pay for is spent, as its chip does.
-      pay: () => {
-        if (paid) {
-          triggerAction(action.economy, use.spends, action.label, use.regains, (d) => {
-            if (add.oncePerTurn) markOnce(d, add.key, off);
-          });
-        } else if (add.oncePerTurn)
-          update((d) => markOnce(d, add.key, off), `Used ${action.label}`);
-        return true;
-      },
-    };
-  };
-  /** Spells a grant keeps prepared (a domain's), by name: their grant's row casts them. */
-  const alwaysPrepared = new Set(
-    sheet.grantedSpells.filter((g) => g.usage === 'prepared').map((g) => g.name.toLowerCase()),
-  );
-  /** A class spell's cast, as its row and a hit's damage prompt (a smite) both make it. */
-  const classSpellCast = (
-    sc: SpellcastingBlock,
-    ref: { name: string; source: string },
-  ): SpellCast => {
-    const entity = spellEntity(ref.name, ref.source);
-    return {
-      doc,
-      sheet,
-      update,
-      hp: hpNow,
-      info: {
-        name: ref.name,
-        source: ref.source,
-        concentration: spellConcentrationOf(ref.name, ref.source),
-        economy: spellCastEconomy(ref.name, ref.source),
-      },
-      entity,
-      level: spellLevelOf(ref.name, ref.source),
-      block: sc,
-      abilityModifier: sheet.abilities[sc.ability].mod,
-      attack: hasSpellAttack(entity),
-      entities,
-    };
-  };
-  /**
-   * A granted spell's cast, and the uses its own pool has left ("1/day"). An
-   * always-prepared grant casts with class slots, as a class spell does; an
-   * innate grant spends its own pool, or an item's charges, through the same
-   * prompt.
-   */
-  const grantSpellCast = (
-    g: DerivedSheet['grantedSpells'][number],
-  ): {
-    cast: SpellCast;
-    remaining: number | undefined;
-    limited: DerivedSheet['resources'][number] | undefined;
-  } => {
-    const entity = spellEntity(g.name, g.source);
-    const block =
-      sheet.spellcasting.find((sc) => sc.ability === g.ability) ??
-      (g.usage === 'prepared' ? sheet.spellcasting[0] : undefined);
-    const numbers = grantCast(g, sheet);
-    // "1/day" grants carry their own pool; casting spends from it.
-    const limited =
-      g.resourceKey !== undefined
-        ? sheet.resources.find((r) => r.key === g.resourceKey)
-        : undefined;
-    const remaining = limited !== undefined ? limited.max - usedOf(limited.key) : undefined;
-    const cast: SpellCast = {
-      doc,
-      sheet,
-      update,
-      hp: hpNow,
-      info: {
-        name: g.name,
-        source: g.source,
-        concentration: spellConcentrationOf(g.name, g.source),
-        economy: spellCastEconomy(g.name, g.source),
-      },
-      entity,
-      level: spellLevelOf(g.name, g.source),
-      block: g.usage === 'prepared' ? block : undefined,
-      // Always prepared, so a ritual casts as one where its class's would.
-      ritual:
-        g.usage === 'prepared' && block !== undefined
-          ? ritualWay(sheet, block, entity, doc.rulesVersion, true)
-          : undefined,
-      className: g.className,
-      abilityModifier: numbers.mod,
-      grantPool:
-        limited === undefined ? undefined : { key: limited.key, label: g.origin, max: limited.max },
-      numbers: grantNumbersKey(g),
-      attack: numbers.attack !== undefined && hasSpellAttack(entity),
-      entities,
-    };
-    return { cast, remaining, limited };
-  };
-  /**
-   * The spells the character can cast now, each as its row casts it: a
-   * granted one first (it may carry a free use, as Paladin's Smite does), then
-   * each class's prepared spells, or its known ones where it prepares none.
-   */
-  const castableSpells = (): SpellCast[] => {
-    const out = sheet.grantedSpells.map((g) => grantSpellCast(g).cast);
-    for (const sc of sheet.spellcasting) {
-      const state = doc.spellcasting[sc.classUid];
-      if (state === undefined) continue;
-      const prepared = new Set(state.prepared.map((r) => `${r.name}|${r.source}`.toLowerCase()));
-      const prepares = sc.mode === 'prepared' || sc.mode === 'spellbook';
-      for (const ref of state.known) {
-        if (prepares && !prepared.has(`${ref.name}|${ref.source}`.toLowerCase())) continue;
-        out.push(classSpellCast(sc, ref));
-      }
-    }
-    return out;
-  };
-  /**
-   * What a smite cast as the hit lands would go past this turn: the bonus action
-   * it takes, used already, and (2024) the one spell slot a turn, expended.
-   */
-  const castWarning = (now: PlayState): string =>
-    [
-      now.turn?.bonus === true ? 'It takes your bonus action, which is used this turn' : '',
-      doc.rulesVersion === '2024' && now.turn?.slotSpell === true
-        ? 'A spell slot was expended on a spell this turn already'
-        : '',
-    ]
-      .filter((w) => w !== '')
-      .join('. ');
-  /** Marks the spell concentrated on as having dealt its next hit's damage (a 2014 smite). */
-  const markSpent = (name: string) =>
-    update((d) => {
-      const focus = d.play.concentratingOn;
-      if (focus !== undefined && focus.label.toLowerCase() === name.toLowerCase())
-        d.play.concentratingOn = { ...focus, spent: true };
-    }, `Used ${name}`);
-  /**
-   * The spells that add damage to a hit with `a`, as the damage prompt offers
-   * them (`hitSpell`). One cast as the hit lands (a 2024 smite) brings its ways
-   * to cast as tiles, and Roll casts it: the slot, the bonus action, and
-   * concentration where it needs it. One the character concentrates on adds
-   * its dice at the level it was cast: on to start when it runs on them or on
-   * the target they marked (Hex), else theirs to put on; a 2014 smite's is for
-   * the next hit alone. One whose damage an effect in play already rolls (a
-   * rider of its name) is left to that.
-   */
-  const spellExtras = (
-    a: AttackRow,
-    now: PlayState,
-    riders: readonly DamageRider[],
-    off = false,
-  ): DamageExtra[] => {
-    const focus = now.concentratingOn;
-    const rolled = new Set([
-      ...riders.flatMap((r) => (r.label === undefined ? [] : [r.label.toLowerCase()])),
-      ...inPlay.map((e) => e.name.toLowerCase()),
-    ]);
-    const seen = new Set<string>();
-    const out: DamageExtra[] = [];
-    for (const c of castableSpells()) {
-      const name = c.info.name;
-      const lower = name.toLowerCase();
-      if (seen.has(lower) || rolled.has(lower)) continue;
-      const running = focus !== undefined && focus.label.toLowerCase() === lower;
-      const spell = hitSpell(c.entity, running);
-      if (spell === undefined) continue;
-      if (spell.need === 'melee' && a.ranged === true) continue;
-      if (spell.need === 'ranged' && a.ranged !== true) continue;
-      seen.add(lower);
-      const type = spell.damageType;
-      const label = `${name}${type === undefined ? '' : ` ${type}`} damage`;
-      const key = `spell:${lower}`;
-      let extra: DamageExtra;
-      if (spell.how === 'cast') {
-        extra = {
-          key,
-          dice: spell.dice,
-          source: name,
-          damageType: type,
-          label,
-          kind: 'add',
-          tag: 'spell',
-          diceLabel: label,
-          slot: () => castPlan(c),
-          // A bonus action is the character's own turn's: an opportunity attack has none.
-          ...(off
-            ? { note: 'It takes a bonus action, which is only yours on your own turn' }
-            : castWarning(now) === ''
-              ? {}
-              : { note: castWarning(now) }),
-        };
-      } else {
-        const spent = !spell.every && focus?.spent === true;
-        extra = {
-          key,
-          dice: castDiceAt(c, focus?.level ?? c.level, label)?.expr ?? spell.dice,
-          source: name,
-          damageType: type,
-          label,
-          kind: spell.on ? 'rider' : 'add',
-          tag: spell.every ? 'concentrating' : spent ? 'dealt already' : 'next hit',
-          note: spell.note,
-          ...(spent ? { on: false } : {}),
-          ...(spell.every
-            ? {}
-            : {
-                pay: () => {
-                  markSpent(name);
-                  return true;
-                },
-              }),
-        };
-      }
-      out.push(extra);
-      if (spell.against !== undefined) out.push(againstExtra(extra, spell.against));
-    }
-    return out;
-  };
-  /**
-   * What the character's feats add to a hit with `a`: the +10 a −5 claim on
-   * its attack bought (on; offered off when no attack of it is in play), the
-   * Proficiency Bonus with a Heavy weapon in the turn's Attack actions (on
-   * while attacks are left, else off), and Savage Attacker's weapon dice twice
-   * (on while unused this turn). Flat damage never doubles on a crit.
-   */
-  const featExtras = (a: AttackRow, now: PlayState): DamageExtra[] => {
-    const attack = attackInPlay();
-    const ofThis = attack !== undefined && attack.by === doc.id && attack.of === a.label;
-    const off = opportunityInPlay(a.label);
-    const used = usedOnce(now, off);
-    const out: DamageExtra[] = [];
-    for (const f of feats) {
-      if (!featReaches(f, a)) continue;
-      const key = `feat:${f.source.toLowerCase()}`;
-      if (f.kind === 'power') {
-        const claimed = ofThis && attack.claimed?.includes(f.source) === true;
-        if (ofThis && !claimed) continue;
-        out.push({
-          key,
-          dice: '10',
-          source: f.source,
-          label: f.source,
-          kind: claimed ? 'rider' : 'add',
-          folds: true,
-          noCrit: true,
-          tag: claimed ? 'claimed' : 'if claimed',
-          ...(claimed ? {} : { note: 'Only if you took the −5 to hit' }),
-        });
-      } else if (f.kind === 'heavyMastery') {
-        // Only in the Attack action on the character's turn: no opportunity attack's.
-        const within = !off && (now.turn?.attacks ?? 0) <= attacksAllowed(now);
-        out.push({
-          key,
-          dice: String(sheet.profBonus.value),
-          source: f.source,
-          label: f.source,
-          kind: within ? 'rider' : 'add',
-          folds: true,
-          noCrit: true,
-          tag: 'heavy weapon',
-          ...(within ? {} : { note: 'Only as part of the Attack action on your turn' }),
-        });
-      } else if (f.after !== true) {
-        const spent = used.includes(key);
-        out.push({
-          key,
-          dice: '',
-          source: f.source,
-          label: f.source,
-          kind: 'add',
-          best: true,
-          on: !spent,
-          usedThisTurn: spent,
-          tag: 'once a turn',
-          note: 'Rolls the weapon’s dice twice and keeps the higher',
-          pay: () => {
-            update((d) => markOnce(d, key, off), `Used ${f.source}`);
-            return true;
-          },
-        });
-      }
-    }
-    return out;
-  };
-  /** The effects in play whose riders (Enlarge's d4) roll with a weapon's damage chip. */
-  const riderLift = (a: AttackRow, raised: readonly boolean[]) => [
-    ...new Set(
-      a.extraDamage.flatMap((x, i) => (raised[i] === true ? [x.label ?? 'an effect in play'] : [])),
-    ),
-  ];
-  /**
-   * A weapon's damage as the damage prompt asks it: its dice and what is in
-   * them, twice on a crit of this attack, its riders (on), what the player put
-   * on it (on), and what the character may add (off). Built as the chip is
-   * tapped, from what is left then.
-   */
-  const weaponDamage =
-    (a: AttackRow, expr: string, label: string, riders: readonly DamageRider[]) =>
-    (): DamageAsk => {
-      const attack = attackInPlay();
-      const crit = attack?.crit === true && attack.by === doc.id && attack.of === a.label;
-      const now = playNow();
-      // The damage of an opportunity attack is on another creature's turn, whose once is its own.
-      const off = opportunityInPlay(a.label);
-      const used = usedOnce(now, off);
-      const offers = rollEffects(sheet, weaponTest(a)).offers;
-      const extras: DamageExtra[] = [
-        ...riders.map(
-          (x, i): DamageExtra => ({
-            key: `rider:${String(i)}`,
-            dice: x.dice,
-            source: x.label ?? a.label,
-            damageType: x.damageType,
-            label: damageLabel(a.label, x.damageType),
-            kind: 'rider',
-            folds: sameType(a, x.damageType),
-            tag: 'rolls in',
-          }),
-        ),
-        ...(now.weaponExtras?.[weaponKey(a)] ?? []).map((w) => ownExtra(a, w)),
-        ...damageAdds(sheet, a, offers).flatMap((add) => addExtras(add, used, off)),
-        ...spellExtras(a, now, riders, off),
-        ...featExtras(a, now),
-      ];
-      const critDice = extraCritDice(a, expr);
-      // 2014 Savage Attacker: a reroll the result offers once the damage shows, once a turn.
-      const savage = feats.find(
-        (f) => f.kind === 'savage' && f.after === true && featReaches(f, a),
-      );
-      const savageKey = savage === undefined ? '' : `feat:${savage.source.toLowerCase()}`;
-      return {
-        kind: 'damage',
-        label,
-        expr,
-        damageType: a.damageType,
-        parts: damageParts(a, expr, sheet.abilities),
-        crit,
-        ...(critDice === undefined ? {} : { critDice }),
-        extras,
-        addOwn: (own) => keepOwn(a, own),
-        keeps: true,
-        // Offered once used too, said so: the sheet cannot see whose turn it is.
-        ...(savage === undefined
-          ? {}
-          : {
-              reroll: {
-                source: savage.source,
-                used: used.includes(savageKey),
-                pay: () => update((d) => markOnce(d, savageKey, off), `Used ${savage.source}`),
-              },
-            }),
-      };
-    };
-
-  /** Say where HP ended up, once the taps stop; see {@link HP_SETTLE_MS}. */
-  const sayHp = (after: Pick<PlayState, 'currentHp' | 'tempHp'>) =>
-    announce(hpSpeech(after, maxHp.value), { key: hpKey, settleMs: HP_SETTLE_MS });
-  const hpDelta = async (delta: number) => {
-    const after = { currentHp: play.currentHp, tempHp: play.tempHp };
-    // Healing is a plain apply; damage may force a concentration save.
-    if (delta >= 0) {
-      update((d) => {
-        applyHp(d.play, delta, maxHp.value);
-        after.currentHp = d.play.currentHp;
-        after.tempHp = d.play.tempHp;
-      });
-      if (after.currentHp > 0) cancelHeldDeathSave();
-      sayHp(after);
-      return;
-    }
-    // Relentless Endurance: when the hit would drop to 0, offer 1 HP instead.
-    const dmgToHp = Math.max(0, -delta - play.tempHp);
-    const wouldDrop = play.currentHp > 0 && play.currentHp - dmgToHp <= 0;
-    const relentless = sheet.resources.find((r) => r.key === 'relentless-endurance');
-    const useRelentless =
-      wouldDrop &&
-      relentless !== undefined &&
-      usedOf('relentless-endurance') < relentless.max &&
-      (await askConfirm({
-        title: 'Relentless Endurance',
-        detail: 'Drop to 1 HP instead of 0? Once per long rest.',
-        confirmLabel: 'Stay at 1 HP',
-      }));
-    let notice: Notice | null = null;
-    let out: ReturnType<typeof knockedOut> | undefined;
-    update((d) => {
-      applyHp(d.play, delta, maxHp.value);
-      if (useRelentless && d.play.currentHp === 0) {
-        d.play.currentHp = 1; // never actually hit 0, so concentration holds
-        const entry = d.play.resources.find((r) => r.key === 'relentless-endurance');
-        if (entry !== undefined) entry.used += 1;
-        else d.play.resources.push({ key: 'relentless-endurance', used: 1 });
-      }
-      // Dropping to 0 knocks the character out: concentration and what it
-      // held end, and Rage with them.
-      if (d.play.currentHp === 0) out = knockedOut(d.play, hpNow);
-      notice = rollConcentration(d.play, -delta, rollConcentrationSave, hpNow);
-      after.currentHp = d.play.currentHp;
-      after.tempHp = d.play.tempHp;
-    });
-    sayHp(after);
-    // What dropping to 0 set off (a moment's cue, an effect it ended), with the
-    // concentration save's notice when there is one: the toast shows one at a time.
-    const said = withMoments(notice, out?.moments);
-    if (said !== null) notify(said);
-    else if (useRelentless) {
-      notify({
-        title: 'Relentless Endurance',
-        detail: 'Dropped to 1 HP instead of 0, used for the day',
-        tone: 'good',
-      });
-    }
-  };
-  /** The card's ways into the HP sheet: each opens it on its own mode. */
-  const openHpSheet = (mode: HpMode, from: HTMLElement) => {
-    hpSheetFrom.current = from;
-    setHpSheet({ open: true, mode });
-  };
-  const applyFromHpSheet = (mode: HpMode, amount: number) => {
-    if (mode === 'damage') return hpDelta(-amount);
-    if (mode === 'heal') return hpDelta(amount);
-    // Temp HP doesn't stack: the new value replaces the old, and is nobody's effect's.
-    update((d) => {
-      d.play.tempHp = amount;
-      delete d.play.tempHpFrom;
-    });
-    sayHp({ currentHp: play.currentHp, tempHp: amount });
-  };
-  const setUsed = (key: string, used: number) =>
-    update((d) => {
-      const entry = d.play.resources.find((r) => r.key === key);
-      if (entry !== undefined) entry.used = used;
-      else d.play.resources.push({ key, used });
-    });
+  const {
+    attacksAllowed,
+    markSurge,
+    powerClaims,
+    opportunityInPlay,
+    markAttack,
+    nextAttack,
+    markOnce,
+    riderLift,
+    weaponDamage,
+  } = attackTurn({
+    sheet,
+    doc,
+    play,
+    update,
+    inPlay,
+    weaponTest,
+    extraCritDice,
+    triggerAction,
+    paying,
+    slotUse,
+    usedOf,
+    castableSpells,
+  });
+  const { hpDelta, openHpSheet, applyFromHpSheet } = hpActions({
+    sheet,
+    play,
+    update,
+    hpKey,
+    hpSheetFrom,
+    setHpSheet,
+    hpNow,
+    maxHp,
+    rollConcentrationSave,
+    usedOf,
+  });
 
   const rollInitiative = (from: HTMLElement, promptOnly = false) =>
     (promptOnly ? rollFrom : quickRollFrom)(
