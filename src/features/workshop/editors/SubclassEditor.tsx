@@ -29,7 +29,7 @@ import type { EntityRegistry } from '@/data5e/normalize';
 import { isRecord, own } from '@/engine/castGuidance';
 import { Button } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
-import { Select } from '@/ui/Select';
+import { Select, ShelvedOptions } from '@/ui/Select';
 import { listClass } from '@/ui/surfaces';
 import {
   belowChanges,
@@ -598,14 +598,17 @@ function SubclassBody({ draft, change, original, registry, readOnly }: EditorPro
               }}
             >
               <option value="">Pick a class</option>
-              {classes.map((c) => (
-                <option
-                  key={`${String(c.name)}|${String(c.source)}`}
-                  value={`${String(c.name)}|${String(c.source)}`}
-                >
-                  {String(c.name)}, {String(c.source)}
-                </option>
-              ))}
+              <ShelvedOptions
+                entries={classes}
+                option={(c) => (
+                  <option
+                    key={`${String(c.name)}|${String(c.source)}`}
+                    value={`${String(c.name)}|${String(c.source)}`}
+                  >
+                    {String(c.name)}, {String(c.source)}
+                  </option>
+                )}
+              />
             </Select>
           </Field>
         </Section>

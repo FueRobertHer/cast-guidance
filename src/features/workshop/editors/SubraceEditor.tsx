@@ -9,7 +9,7 @@
  * picks the species first; Add a subrace on a species opens one naming it.
  */
 
-import { Select } from '@/ui/Select';
+import { Select, ShelvedOptions } from '@/ui/Select';
 import type { EditorProps, EditorSpec, Json } from '../editorTypes';
 import { Field } from '../fields';
 import { absent } from '../originFields';
@@ -52,14 +52,17 @@ function SubraceBody(props: EditorProps) {
           }}
         >
           <option value="">Pick a species</option>
-          {species.map((s) => (
-            <option
-              key={`${String(s.name)}|${String(s.source)}`}
-              value={`${String(s.name)}|${String(s.source)}`}
-            >
-              {String(s.name)}, {String(s.source)}
-            </option>
-          ))}
+          <ShelvedOptions
+            entries={species}
+            option={(s) => (
+              <option
+                key={`${String(s.name)}|${String(s.source)}`}
+                value={`${String(s.name)}|${String(s.source)}`}
+              >
+                {String(s.name)}, {String(s.source)}
+              </option>
+            )}
+          />
         </Select>
       </Field>
     ) : (

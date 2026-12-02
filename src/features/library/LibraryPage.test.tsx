@@ -651,6 +651,25 @@ describe('what an entry page lists (Gemini 43)', () => {
       );
     });
 
+    it("lists a partner book's subclasses after the rest, under More books", () => {
+      reg.current = {
+        ...reg.current,
+        registry: registryOfTypes({
+          class: [{ name: 'Paladin', source: 'PHB', entries: [] }],
+          subclass: [
+            { name: 'Oath of the Holy', source: 'WoW', className: 'Paladin', classSource: 'PHB' },
+            { name: 'Oath of Devotion', source: 'PHB', className: 'Paladin', classSource: 'PHB' },
+          ],
+        }),
+      };
+      renderAt('/library/class/paladin%7Cphb');
+      const label = screen.getByText('More books', { selector: 'p' });
+      const before = label.previousElementSibling as HTMLElement;
+      const after = label.nextElementSibling as HTMLElement;
+      expect(within(before).getByRole('link').textContent).toMatch(/^Oath of Devotion/);
+      expect(within(after).getByRole('link').textContent).toMatch(/^Oath of the Holy/);
+    });
+
     it("groups its subclasses by the rules they are for, the class's own first (Gemini 47)", () => {
       renderAt('/library/class/wizard%7Cxphb');
       const groups = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
@@ -749,6 +768,84 @@ describe('the type list', () => {
   });
 });
 
+describe('a section with entries off the main shelf (W2-E)', () => {
+  const subclasses = [
+    { name: 'Oath of Devotion', source: 'PHB', className: 'Paladin', classSource: 'PHB' },
+    { name: 'Oath of the Holy', source: 'WoW', className: 'Paladin', classSource: 'PHB' },
+    { name: 'Oath of the Crown', source: 'SCAG', className: 'Paladin', classSource: 'PHB' },
+  ];
+  const namesIn = (label: string) =>
+    within(screen.getByRole('list', { name: label }))
+      .getAllByRole('link')
+      .map((l) => l.firstElementChild?.textContent);
+  const moreRow = () => screen.getByRole('button', { name: /^More books/ });
+
+  beforeEach(() => {
+    reg.current = { ...reg.current, registry: registryWith(subclasses) };
+  });
+
+  it('lists the main books first and folds the rest under More books, kept in the URL', () => {
+    renderAt('/library/subclass');
+    expect(namesIn('Subclasses')).toEqual(['Oath of Devotion']);
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('list', { name: 'More books' })).toBeNull();
+
+    fireEvent.click(moreRow());
+    expect(locationNow()).toBe('/library/subclass?more=1');
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+    expect(namesIn('More books')).toEqual(['Oath of the Crown', 'Oath of the Holy']);
+
+    fireEvent.click(moreRow());
+    expect(locationNow()).toBe('/library/subclass?more=0');
+    expect(screen.queryByRole('list', { name: 'More books' })).toBeNull();
+  });
+
+  it('opens with the row Back left open', () => {
+    renderAt('/library/subclass?more=1');
+    expect(namesIn('More books')).toEqual(['Oath of the Crown', 'Oath of the Holy']);
+  });
+
+  it('opens on a search, which reaches every book', () => {
+    renderAt('/library/subclass?q=oath');
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+    expect(namesIn('More books')).toEqual(['Oath of the Crown', 'Oath of the Holy']);
+  });
+
+  it('opens on a search started after the row was folded, and folds when it ends', () => {
+    renderAt('/library/subclass?more=0');
+    const box = screen.getByRole('textbox', { name: 'Filter subclasses' });
+    fireEvent.change(box, { target: { value: 'oath' } });
+    expect(locationNow()).toBe('/library/subclass?q=oath');
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+    // A tap holds while the search goes on.
+    fireEvent.click(moreRow());
+    fireEvent.change(box, { target: { value: 'oath o' } });
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(moreRow());
+    fireEvent.change(box, { target: { value: '' } });
+    expect(locationNow()).toBe('/library/subclass');
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('is one list, with no row, scoped to a book off the main shelf', () => {
+    renderAt('/library/subclass?source=WoW');
+    expect(namesIn('Subclasses')).toEqual(['Oath of the Holy']);
+    expect(screen.queryByRole('button', { name: /^More books/ })).toBeNull();
+  });
+
+  it('groups the source dropdown the same way', () => {
+    renderAt('/library/subclass');
+    const options = within(screen.getByRole('combobox', { name: 'Source' })).getAllByRole('option');
+    const grouped = options.map((o) => {
+      const group = o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : '';
+      return `${group}|${o.textContent}`;
+    });
+    expect(grouped[1]).toMatch(/^\|Player's Handbook \(2014\)/);
+    expect(grouped.slice(2).every((g) => g.startsWith('More books|'))).toBe(true);
+    expect(grouped).toHaveLength(4);
+  });
+});
+
 describe('filtering a section (Gemini 44)', () => {
   const spells = [
     { name: 'Fireball', source: 'PHB', level: 3, school: 'V', entries: [] },
@@ -842,12 +939,11 @@ describe('filtering a section (Gemini 44)', () => {
     expect(alert.textContent).toContain('class spell lists');
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     expect(classLookup.retry).toHaveBeenCalled();
-    // Every class stays offered while the lists are not in hand.
-    expect(
-      within(screen.getByRole('combobox', { name: 'Class' }))
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['Any class', 'Fighter', 'Mage', 'Wizard']);
+    // Every class stays offered while the lists are not in hand, a partner
+    // book's after the rest under More books.
+    const options = within(screen.getByRole('combobox', { name: 'Class' })).getAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['Any class', 'Fighter', 'Wizard', 'Mage']);
+    expect((options[3]?.parentElement as HTMLOptGroupElement).label).toBe('More books');
   });
 
   it('says when the filters leave nothing', () => {
