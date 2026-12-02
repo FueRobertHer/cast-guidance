@@ -80,11 +80,11 @@ describe('casting from the Play tab (TEST-003)', () => {
     expect(left('Level 1 slot')).toBe(4);
 
     // The chip opens the roll prompt on the lowest slot, and spends nothing yet.
-    press('2d6');
+    press('Cast · 2d6');
     expect(castNote()).toBe('Spends a 1st-level slot.');
     expect(left('Level 1 slot')).toBe(4);
     // Tapped again, as Roll is pressed, it casts.
-    press('2d6');
+    press('Cast · 2d6');
 
     expect(pips('Level 1 slot')).toEqual(['available', 'available', 'available', 'spent']);
     expect(left('Level 2 slot')).toBe(3);
@@ -96,7 +96,7 @@ describe('casting from the Play tab (TEST-003)', () => {
 
   it('spends the upcast slot the player chose, at the dice it scales to', async () => {
     const sheet = await renderSheet(sorcerer());
-    press('2d6');
+    press('Cast · 2d6');
     expect(castTiles()).toContain('Level 3 slot, 2 left');
     castHeld('Level 3 slot');
 
@@ -113,7 +113,7 @@ describe('casting from the Play tab (TEST-003)', () => {
 
   it('converts sorcery points instead of a slot when that is the pick', async () => {
     const sheet = await renderSheet(sorcerer());
-    press('2d6');
+    press('Cast · 2d6');
     castHeld('Level 1 slot from Sorcery Points');
 
     expect(left('Level 1 slot')).toBe(4);
@@ -142,10 +142,10 @@ describe('casting from the Play tab (TEST-003)', () => {
 
     // Pact slots are level 2 at Pactcaster 3, so the bolt is cast upcast, and
     // the chip shows the dice of the pact slot the prompt starts on.
-    press('3d6');
+    press('Cast · 3d6');
     expect(castNote()).toBe('Spends a pact slot (2nd level).');
     expect(castTiles()).toEqual(['Level 1 slot, 2 left', 'Pact slot · level 2, 2 left']);
-    press('3d6');
+    press('Cast · 3d6');
 
     expect(pips('Pact slot')).toEqual(['available', 'spent']);
     expect(left('Level 1 slot')).toBe(2);
@@ -173,7 +173,7 @@ describe('casting from the Play tab (TEST-003)', () => {
     const doc = sorcerer();
     doc.spellcasting = { 'sorcerer|tst': { known: [ref('Moon Shaft')], prepared: [] } };
     await renderSheet(doc, { extra: { spell: [shaft] } });
-    press('2d10');
+    press('Cast · 2d10');
     castHeld('Level 3 slot');
     expect(left('Level 3 slot')).toBe(1);
     expect(concentratingOn()).toBe('Moon Shaft');
@@ -280,9 +280,9 @@ describe('casting with nothing left (TEST-003)', () => {
     press('Level 3 slot 2');
 
     // The prompt says so, or the chip would empty the pool unannounced.
-    press('2d6');
+    press('Cast · 2d6');
     expect(castNote()).toBe('Spends 2 Sorcery Points and a Bonus Action to convert.');
-    press('2d6');
+    press('Cast · 2d6');
 
     expect(left('Sorcery Points use')).toBe(3);
     expect((await sheet.history())[0]).toBe('Cast Searing Bolt (L1 from 2 Sorcery Points)');
@@ -335,7 +335,7 @@ describe("casting from an item's charges", () => {
     ].filter((r) => r.textContent?.includes(has));
   const press1d8 = (row: HTMLElement | undefined) => {
     if (row === undefined) throw new Error('no row');
-    fireEvent.click(within(row).getByRole('button', { name: '1d8' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Cast · 1d8' }));
   };
 
   it('offers the staff beside the slots, and spends its charges at the level picked', async () => {
@@ -371,7 +371,7 @@ describe("casting from an item's charges", () => {
   it('offers no charges until the staff is attuned', async () => {
     await renderSheet(healer(false), world);
     expect(screen.queryByRole('button', { name: /^Staff of Healing charges use/ })).toBeNull();
-    press('1d8');
+    press('Cast · 1d8');
     expect(castTiles().some((t) => t.includes('Staff of Healing'))).toBe(false);
   });
 
@@ -474,7 +474,7 @@ describe('what an item casts as its text says (O2b)', () => {
     expect(left('Robe of Stars charges use')).toBe(6);
 
     // Its dice are the level it casts at, not the spell's own.
-    fireEvent.click(within(rowOf('Robe of Stars')).getByRole('button', { name: '5d4' }));
+    fireEvent.click(within(rowOf('Robe of Stars')).getByRole('button', { name: 'Cast · 5d4' }));
     expect(castTiles()).toEqual(['Level 5 from Robe of Stars, 1 charge']);
     castHeld('Level 5 from Robe of Stars');
 
@@ -569,7 +569,7 @@ describe("a homebrew item's own charges", () => {
       usesTitle: 'charges from Rod of Mending',
     });
 
-    press('1d8');
+    press('Cast · 1d8');
     expect(castTiles()).toEqual(ROD_TILES);
     castHeld('Level 2 from Rod of Mending');
 
@@ -583,7 +583,7 @@ describe("a homebrew item's own charges", () => {
   it("offers its charges on a class spell's row by level, never as a use", async () => {
     await renderSheet(mender(true, 'r1'), world());
     // The class's row comes first, then the rod's own.
-    fireEvent.click(screen.getAllByRole('button', { name: '1d8' })[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cast · 1d8' })[0] as HTMLElement);
     expect(castTiles()[0]).toBe('Level 1 slot, 4 left');
     expect(rodTiles()).toEqual(ROD_TILES);
   });
@@ -616,7 +616,7 @@ describe("a homebrew item's own charges", () => {
 
   it('gives two rods two rows, each spending its own charges', async () => {
     const sheet = await renderSheet(mender(false, 'r1', 'r2'), world());
-    const chips = screen.getAllByRole('button', { name: '1d8' });
+    const chips = screen.getAllByRole('button', { name: 'Cast · 1d8' });
     expect(chips).toHaveLength(2);
 
     fireEvent.click(chips[1] as HTMLElement);
@@ -627,5 +627,80 @@ describe("a homebrew item's own charges", () => {
     ]);
     castHeld('Level 1 from Rod of Mending 2');
     expect((await sheet.saved()).play.resources).toEqual([{ key: 'item-charges:r2', used: 1 }]);
+  });
+});
+
+describe('cast signifier on slot-spending damaging spells', () => {
+  const magicMissile: DataEntity = {
+    name: 'Magic Missile',
+    source: 'TST',
+    level: 1,
+    school: 'V',
+    time: [{ number: 1, unit: 'action' }],
+    entries: ['Each dart deals {@damage 1d4 + 1} force damage.'],
+  };
+  const fireball: DataEntity = {
+    name: 'Fireball',
+    source: 'TST',
+    level: 3,
+    school: 'V',
+    time: [{ number: 1, unit: 'action' }],
+    savingThrow: ['dexterity'],
+    entries: ['A target takes {@damage 8d6} fire damage on a failed save.'],
+  };
+  const fireBolt: DataEntity = {
+    name: 'Fire Bolt',
+    source: 'TST',
+    level: 0,
+    school: 'V',
+    time: [{ number: 1, unit: 'action' }],
+    spellAttack: ['R'],
+    entries: ['Make a ranged spell attack. On a hit, the target takes {@damage 1d10} fire damage.'],
+  };
+  const sacredFlame: DataEntity = {
+    name: 'Sacred Flame',
+    source: 'TST',
+    level: 0,
+    school: 'V',
+    time: [{ number: 1, unit: 'action' }],
+    savingThrow: ['dexterity'],
+    entries: ['The target takes {@damage 1d8} radiant damage on a failed save.'],
+  };
+
+  it('prefixes direct-damage leveled spells with Cast while keeping cantrips crisp', async () => {
+    const doc = sorcerer();
+    doc.spellcasting = {
+      'sorcerer|tst': {
+        known: [ref('Magic Missile'), ref('Fireball'), ref('Fire Bolt'), ref('Sacred Flame')],
+        prepared: [],
+      },
+    };
+    await renderSheet(doc, {
+      extra: { spell: [magicMissile, fireball, fireBolt, sacredFlame] },
+    });
+
+    // Slot-spending direct-damage spells carry an explicit Cast prefix on their chip.
+    const missileChip = screen.getByRole('button', { name: 'Cast · 1d4+1' });
+    expect(screen.getByRole('button', { name: 'Cast · 8d6' })).toBeTruthy();
+    // Cantrips spend no slot, so their chips stay bare (and Fire Bolt keeps its Atk + damage chips).
+    expect(screen.getByRole('button', { name: '1d10' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1d8' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Cast · 1d(8|10)$/ })).toBeNull();
+
+    // Tapping the Cast · chip opens the cast prompt and spends a slot on cast.
+    fireEvent.click(missileChip);
+    expect(castNote()).toBe('Spends a 1st-level slot.');
+    castHeld('Level 1 slot');
+    expect(left('Level 1 slot')).toBe(3);
+  });
+
+  it('drops the Cast prefix while concentrating on a running spell', async () => {
+    const doc = sorcerer();
+    doc.spellcasting = { 'sorcerer|tst': { known: [ref('Moon Shaft')], prepared: [] } };
+    doc.play.concentratingOn = { label: 'Moon Shaft', level: 3 };
+    await renderSheet(doc, { extra: { spell: [shaft] } });
+
+    expect(screen.getByRole('button', { name: '3d10' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Cast ·/ })).toBeNull();
   });
 });

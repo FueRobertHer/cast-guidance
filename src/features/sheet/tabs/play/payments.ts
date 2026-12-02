@@ -25,7 +25,7 @@ import {
 import type { DocUpdater } from '@/stores/characterSession';
 import { attackInPlay, castFrom, type HeldCast } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
-import { applyHp } from './hp';
+import { applyHp, cancelHeldDeathSave } from './hp';
 import type { InForce } from './inForce';
 
 /** What Use spends and buys back: the uses, the turn, a slot or a Hit Point Die. */
@@ -181,7 +181,8 @@ export function payments({
           : { atLeast: { at: cost.hitDieAtLeast, source: label } }),
         label: as,
       });
-    const spendDie = (die: string, rolled?: number) =>
+    const spendDie = (die: string, rolled?: number) => {
+      let healedTo = play.currentHp;
       update((d) => {
         const spent = d.play.hitDiceSpent[die] ?? 0;
         if (spent >= (sheet.hitDice[die] ?? 0) || !spendUses(d, economy, spends)) return;
@@ -193,7 +194,10 @@ export function payments({
           total = r.total;
         }
         applyHp(d.play, Math.max(0, total), maxHp.value);
+        healedTo = d.play.currentHp;
       }, `Used ${label} (${die})`);
+      if (healedTo > 0) cancelHeldDeathSave();
+    };
     const sizes = hitDiceLeft(sheet, play).filter((x) => x.left > 0);
     const only = sizes.length === 1 ? sizes[0] : undefined;
     if (only !== undefined) {

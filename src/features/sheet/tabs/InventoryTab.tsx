@@ -1,4 +1,4 @@
-import { AlertTriangle, Plus, Search, Sparkle, Trash2 } from 'lucide-react';
+import { AlertTriangle, Archive, Package, Plus, Search, Sparkle, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import type { Entity } from '@/data5e/copyMod';
@@ -111,6 +111,14 @@ export function equipMatters(e: Entity): boolean {
 
 /** Its weight in pounds, for each one carried; none when the data gives none. */
 const weightOf = (e: Entity): number => (typeof e.weight === 'number' ? e.weight : 0);
+
+/** `location === 'stored'` excludes an item from carried encumbrance (e.g. Bag of Holding). */
+const STORED_LOCATION = 'stored';
+
+const isStored = (entry: EquipmentEntry): boolean =>
+  !entry.equipped && entry.location === STORED_LOCATION;
+
+const formatWeight = (lb: number): string => `${Math.round(lb * 10) / 10} lb`;
 
 /**
  * What wearing armor or a shield without training costs, by the character's
@@ -438,15 +446,25 @@ export function Component() {
   const attunedCount = doc.equipment.filter((e) => e.attuned && !missing(e)).length;
   const armorApplied = sheetRules(sheet, doc.rulesVersion).armorTraining === 'applied';
 
-  // What everything carried weighs, by the data's weights: custom items and
-  // coins count nothing. Capacity is left out: size and traits change it.
-  const carried = doc.equipment.reduce((sum, entry) => {
+  const entryWeight = (entry: EquipmentEntry): number => {
     const found = resolve(entry);
-    return sum + (found === undefined ? 0 : weightOf(found.entity) * entry.qty);
-  }, 0);
+    if (found !== undefined) return weightOf(found.entity) * entry.qty;
+    return typeof entry.custom?.weightLb === 'number' ? entry.custom.weightLb * entry.qty : 0;
+  };
+
+  // What everything carried weighs, excluding items stored outside encumbrance
+  // (e.g. Bag of Holding). Coins count nothing; capacity varies by size/traits.
+  let carried = 0;
+  let storedWeight = 0;
+  for (const entry of doc.equipment) {
+    const w = entryWeight(entry);
+    if (isStored(entry)) storedWeight += w;
+    else carried += w;
+  }
 
   const equipped = doc.equipment.filter((e) => e.equipped);
-  const backpack = doc.equipment.filter((e) => !e.equipped);
+  const backpack = doc.equipment.filter((e) => !e.equipped && e.location !== STORED_LOCATION);
+  const stored = doc.equipment.filter(isStored);
 
   // Each control names the item it acts on: the rows repeat the same glyphs.
   // The toggles keep a stable verb, so aria-pressed alone says the state.
@@ -454,12 +472,20 @@ export function Component() {
   // rather than squeeze it to a few letters.
   const row = (entry: EquipmentEntry) => {
     const found = resolve(entry);
+    const name = displayName(entry);
+    const inStorage = isStored(entry);
     // Equip and Attune show where they can change something: on gear that
     // does something worn, an item that asks attunement, and anything the
-    // data cannot say about (a custom item, one not found). One already
-    // equipped or attuned keeps its control, so it can be undone.
-    const canEquip = entry.equipped || found === undefined || equipMatters(found.entity);
-    const canAttune = entry.attuned || found === undefined || needsAttunement(found.entity);
+    // data cannot say about (a user custom item, one not found). Mundane
+    // starting-equipment fallback notes ("sticks of incense", "prayer wheel")
+    // are keepsakes rather than worn gear or magic items. One already equipped
+    // or attuned keeps its control, so it can be undone.
+    const startingNote =
+      entry.custom?.note === 'from starting equipment' && entry.custom.attack === undefined;
+    const canEquip =
+      entry.equipped || (!startingNote && (found === undefined || equipMatters(found.entity)));
+    const canAttune =
+      entry.attuned || (!startingNote && (found === undefined || needsAttunement(found.entity)));
     // The engine's reading, so Items says what the sheet applies.
     const untrained = sheet.untrainedArmor.find((u) => u.id === entry.id)?.category;
     return (
@@ -470,12 +496,14 @@ export function Component() {
         {canEquip && (
           <button
             type="button"
-            aria-label={`Equip ${displayName(entry)}`}
+            aria-label={`Equip ${name}`}
             aria-pressed={entry.equipped}
             onClick={() =>
               update((d) => {
                 const it = d.equipment.find((x) => x.id === entry.id);
-                if (it !== undefined) it.equipped = !it.equipped;
+                if (it === undefined) return;
+                it.equipped = !it.equipped;
+                if (it.equipped) delete it.location;
               })
             }
             className={`shrink-0 ${chipClass('outline')}`}
@@ -485,7 +513,7 @@ export function Component() {
         )}
         <div className="min-w-24 flex-1">
           {(() => {
-            const label = `${displayName(entry)}${entry.qty > 1 ? ` ×${entry.qty}` : ''}`;
+            const label = `${name}${entry.qty > 1 ? ` ×${entry.qty}` : ''}`;
             // Tapping the name reads the item, the same in-place drawer the
             // pickers and the Play tab use. Nothing to open for a custom item.
             if (found === undefined) return <div className="truncate">{label}</div>;
@@ -517,12 +545,44 @@ export function Component() {
           )}
         </div>
         <span className="ml-auto flex shrink-0 items-center">
+          {!entry.equipped && (
+            <button
+              type="button"
+              aria-label={
+                inStorage
+                  ? `Move ${name} to backpack`
+                  : `Store ${name} (Bag of Holding / weightless)`
+              }
+              title={inStorage ? 'Move to backpack' : 'Store (Bag of Holding / weightless)'}
+              onClick={() =>
+                update((d) => {
+                  const it = d.equipment.find((x) => x.id === entry.id);
+                  if (it === undefined) return;
+                  if (it.location === STORED_LOCATION) {
+                    delete it.location;
+                  } else {
+                    it.equipped = false;
+                    it.location = STORED_LOCATION;
+                  }
+                })
+              }
+              className={`inline-flex h-tap w-8 items-center justify-center rounded-control transition-colors duration-120 hover:bg-surface-raised ${
+                inStorage ? 'text-guide' : 'text-ink-muted'
+              }`}
+            >
+              {inStorage ? (
+                <Package size={16} aria-hidden="true" />
+              ) : (
+                <Archive size={16} aria-hidden="true" />
+              )}
+            </button>
+          )}
           {/* Without Attune, its place stays, so the steps line up down the list. */}
           {!canAttune && <span aria-hidden="true" className="w-8" />}
           {canAttune && (
             <button
               type="button"
-              aria-label={`Attune ${displayName(entry)}`}
+              aria-label={`Attune ${name}`}
               aria-pressed={entry.attuned}
               title="Attune"
               onClick={() =>
@@ -547,7 +607,7 @@ export function Component() {
           )}
           <button
             type="button"
-            aria-label={`Decrease ${displayName(entry)} quantity`}
+            aria-label={`Decrease ${name} quantity`}
             onClick={() =>
               update((d) => {
                 const it = d.equipment.find((x) => x.id === entry.id);
@@ -562,7 +622,7 @@ export function Component() {
           </button>
           <button
             type="button"
-            aria-label={`Increase ${displayName(entry)} quantity`}
+            aria-label={`Increase ${name} quantity`}
             onClick={() =>
               update((d) => {
                 const it = d.equipment.find((x) => x.id === entry.id);
@@ -577,14 +637,14 @@ export function Component() {
           </button>
           <button
             type="button"
-            aria-label={`Remove ${displayName(entry)}`}
+            aria-label={`Remove ${name}`}
             title="Remove"
             onClick={() => {
               const change = captureUpdate<CharacterDoc>(update, (d) => {
                 d.equipment = d.equipment.filter((x) => x.id !== entry.id);
               });
               if (change === undefined) return;
-              undo.offer(change.before, change.after, `Removed ${displayName(entry)}`);
+              undo.offer(change.before, change.after, `Removed ${name}`);
               setUndoFocus((n) => n + 1);
             }}
             className="inline-flex h-tap w-8 items-center justify-center rounded-control text-ink-muted transition-colors duration-120 hover:bg-surface-raised hover:text-danger"
@@ -638,9 +698,10 @@ export function Component() {
       <section className="flex flex-col gap-2">
         <h2 className={`flex items-baseline justify-between gap-2 ${H2}`}>
           Backpack
-          {carried > 0 && (
+          {(carried > 0 || storedWeight > 0) && (
             <span className="font-normal text-caption text-ink-muted tabular-nums">
-              carrying {Math.round(carried * 10) / 10} lb
+              carrying {formatWeight(carried)}
+              {storedWeight > 0 ? ` · ${formatWeight(storedWeight)} stored` : ''}
             </span>
           )}
         </h2>
@@ -651,6 +712,20 @@ export function Component() {
           {backpack.map(row)}
         </div>
       </section>
+
+      {stored.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className={`flex items-baseline justify-between gap-2 ${H2}`}>
+            Stored / Bag of Holding
+            {storedWeight > 0 && (
+              <span className="font-normal text-caption text-ink-muted tabular-nums">
+                {formatWeight(storedWeight)} excluded
+              </span>
+            )}
+          </h2>
+          <div className={listClass}>{stored.map(row)}</div>
+        </section>
+      )}
 
       <AddItemDrawer
         sources={doc.allowedSources}

@@ -1080,11 +1080,13 @@ function RollResultToast({
   const grouped = offerRow !== false || damageRows !== false || ruleRow !== false;
   const history = opensTray && (
     <button
+      key={grouped ? undefined : seq}
+      ref={grouped ? undefined : setToast}
       type="button"
       // Named as it is said, not by its brackets, and for where it leads.
       aria-label={`${toastAnnouncement(current, joined)}. Open roll history`}
       className={grouped ? `${ROW} w-full` : `${frame} ${ROW}`}
-      {...(grouped ? {} : { key: seq, ref: setToast, ...hold })}
+      {...(grouped ? {} : hold)}
       // A pressed button takes focus before its click, or never (Safari), so
       // what had it is read on the press; from the keyboard, as it arrives.
       onPointerDown={(event) => {

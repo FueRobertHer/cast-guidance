@@ -35,7 +35,18 @@ export function collectFeatEntity(
   e: DataEntity,
   uid: string,
   instanceId: string,
+  lockedBranch?: string,
 ): void {
+  collectFeat(col, e, uid, instanceId, lockedBranch);
+}
+
+function collectFeat(
+  col: Collector,
+  e: DataEntity,
+  uid: string,
+  instanceId: string,
+  lockedBranch?: string,
+): { applied: boolean; matchedBranch?: string } {
   // A non-repeatable feat applies at most once, even if it is both granted (by a
   // background) and chosen (via an ASI), or chosen at two different ASI levels.
   // Repeatable feats keep independent instances — their choices are namespaced
@@ -43,7 +54,7 @@ export function collectFeatEntity(
   if (!isRepeatableFeat(e)) {
     if (col.collectedFeats.has(uid)) {
       col.warn(`${str(e.name) ?? uid}: not a repeatable feat, so the extra selection was ignored.`);
-      return;
+      return { applied: false };
     }
     col.collectedFeats.add(uid);
   }
@@ -155,7 +166,7 @@ export function collectFeatEntity(
     }
   }
 
-  collectAdditionalSpells(
+  const matchedBranch = collectAdditionalSpells(
     col,
     e.additionalSpells,
     origin,
@@ -163,10 +174,16 @@ export function collectFeatEntity(
     idBase,
     undefined,
     builtOn.length > 0 ? { fromFeats: builtOn } : { ability: ownRaise },
+    lockedBranch,
   );
 
   col.features.push({
-    name: picked !== undefined ? `${origin.label} (${picked.label})` : origin.label,
+    name:
+      picked !== undefined
+        ? `${origin.label} (${picked.label})`
+        : matchedBranch !== undefined
+          ? `${origin.label} (${matchedBranch})`
+          : origin.label,
     origin,
     entries: e.entries,
   });
@@ -201,6 +218,7 @@ export function collectFeatEntity(
       pickBase: idBase,
     });
   }
+  return { applied: true, matchedBranch };
 }
 
 /** The feat categories a grant names, lowercase: one code or a list ("O", ["FS", "FS:P"]). */
@@ -384,10 +402,16 @@ function collectNamedFeat(
     col.warn(`Origin feat not found: ${named.name}|${named.source}`);
     return;
   }
-  collectFeatEntity(col, e, `${named.name}|${named.source}`.toLowerCase(), instance);
-  if (named.locked !== '') {
-    // Surface the locked sub-choice; the feat's own spell/option picks still
-    // follow its rules (a full picker for those is tracked separately).
+  const { applied, matchedBranch } = collectFeat(
+    col,
+    e,
+    `${named.name}|${named.source}`.toLowerCase(),
+    instance,
+    named.locked || undefined,
+  );
+  if (applied && named.locked !== '' && matchedBranch === undefined) {
+    // Surface the locked sub-choice when the feat has no matching spell branch
+    // to bind automatically.
     col.add({
       kind: 'note',
       text: `${str(e.name) ?? named.name}: locked to “${named.locked}” by this origin.`,

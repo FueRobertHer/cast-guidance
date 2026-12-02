@@ -3,6 +3,7 @@ import { engineContextFor } from '../../data5e/engineAdapter';
 import { mergeHomebrew, normalizeDataset } from '../../data5e/normalize';
 import { deriveSheet } from '../../engine/derive';
 import { newCharacterDoc } from '../../engine/types';
+import { officialChecks, officialKeys } from '../official';
 import {
   type ConvertedKind,
   type ConvertOptions,
@@ -1528,5 +1529,114 @@ describe('a race read from its words, on a sheet', () => {
     const sheet = deriveSheet(doc, engineContextFor(reg));
     const over = (k: 'str' | 'dex' | 'con') => sheet.abilities[k].value - sheet.abilities.wis.value;
     expect([over('str'), over('dex'), over('con')]).toEqual([2, 0, 1]);
+  });
+});
+
+describe('official subrace deduplication and book cleanup', () => {
+  const reg = normalizeDataset(
+    new Map([
+      [
+        'races.json',
+        {
+          race: [
+            { name: 'Elf', source: 'PHB' },
+            { name: 'Dwarf', source: 'PHB' },
+            { name: 'Half-Elf', source: 'PHB' },
+            { name: 'Tiefling', source: 'PHB' },
+            { name: 'Changeling', source: 'EFA', edition: 'one' },
+            { name: 'Elf', source: 'XPHB', edition: 'one' },
+            {
+              name: 'Elf; High Elf Lineage',
+              source: 'XPHB',
+              edition: 'one',
+              _versionOf: 'elf|xphb',
+            },
+          ],
+          subrace: [
+            { name: 'Drow', source: 'PHB', raceName: 'Elf', raceSource: 'PHB' },
+            { name: 'Hill', source: 'PHB', raceName: 'Dwarf', raceSource: 'PHB' },
+            { name: 'Asmodeus', source: 'MTF', raceName: 'Tiefling', raceSource: 'PHB' },
+            {
+              name: 'Variant; Moon Elf or Sun Elf Descent',
+              source: 'SCAG',
+              raceName: 'Half-Elf',
+              raceSource: 'PHB',
+            },
+            {
+              name: 'Variant; Drow Descent',
+              source: 'SCAG',
+              raceName: 'Half-Elf',
+              raceSource: 'PHB',
+            },
+          ],
+        },
+      ],
+      [
+        'spells/spells-ftd.json',
+        { spell: [{ name: 'Ashardalon Stride', source: 'FTD', level: 3 }] },
+      ],
+    ]),
+  );
+  const checks = officialChecks(officialKeys(reg));
+
+  const raceXml = (name: string, source: string) =>
+    `<race><name>${name}</name><size>M</size><speed>30</speed><trait><name>Trait</name><text>Text.\nSource: ${source}</text></trait></race>`;
+
+  it('deduplicates official comma/slash/ancestry subraces while keeping homebrew and UA subraces', () => {
+    const body = [
+      raceXml('Elf, Dark', "Player's Handbook p. 24"),
+      raceXml('Elf, Drow / Dark', "Player's Handbook (2014) p. 24"),
+      raceXml('Dwarf, Hill', "Player's Handbook p. 20"),
+      raceXml('Half-Elf, High Elf Ancestry', "Sword Coast Adventurer's Guide p. 116"),
+      raceXml('Half-Elf, Dark Elf Ancestry', "Sword Coast Adventurer's Guide p. 116"),
+      raceXml('Tiefling of Asmodeus', "Player's Handbook p. 43"),
+      raceXml('Elf, High [5.5e]', "Player's Handbook (2024) p. 190"),
+      raceXml('Changeling, Eberron [5.5e]', 'Eberron: Forge of the Artificer p. 34'),
+      // Genuine homebrew and UA subraces must remain kept.
+      raceXml('Elf, Obojima', 'Obojima: Tales from the Tall Grass p. 12'),
+      raceXml('Elf, Revenant', "Player's Handbook (2014) p. 23"),
+      raceXml('Tiefling, Abyssal', "Player's Handbook (2014) p. 43"),
+    ].join('');
+
+    const { json, report } = convert(body, { fileName: FILE, ...checks });
+    expect(list(json, 'race').map((r) => r.name)).toEqual([
+      'Elf, Obojima',
+      'Elf, Revenant',
+      'Tiefling, Abyssal',
+    ]);
+    expect(notesWith(report, 'installed').map((n) => n.name)).toEqual([
+      'Elf, Dark',
+      'Elf, Drow / Dark',
+      'Dwarf, Hill',
+      'Half-Elf, High Elf Ancestry',
+      'Half-Elf, Dark Elf Ancestry',
+      'Tiefling of Asmodeus',
+      'Elf, High',
+      'Changeling, Eberron',
+    ]);
+  });
+
+  it('unifies punctuation-split long homebrew titles and resolves dangling page citations', () => {
+    const body = [
+      spell(
+        'Ashardalon Stride',
+        "<classes>Wizard</classes><text>Run.\nSource: Fizban's Treasury of Dragons p.</text>",
+      ),
+      spell(
+        'Ember Bolt',
+        "<classes>Sorcerer</classes><text>Zap.\nSource: LaserLlama's Sorcerous Origins - Metamagics &amp; Origin Spells v2.0.0 p. 3 (Homebrew)</text>",
+      ),
+      spell(
+        'Ember Wave',
+        "<classes>Sorcerer</classes><text>Wave.\nSource: LaserLlama's Sorcerous Origins, Metamagics &amp; Origin Spells v2.0.0 p. 4 (Homebrew)</text>",
+      ),
+    ].join('');
+
+    const { json, report } = convert(body, { fileName: FILE, ...checks });
+    expect(notesWith(report, 'installed').map((n) => n.name)).toEqual(['Ashardalon Stride']);
+    const spells = list(json, 'spell');
+    expect(spells.map((s) => s.name)).toEqual(['Ember Bolt', 'Ember Wave']);
+    expect(spells[0]?.source).toBe(spells[1]?.source);
+    expect((json._meta as { sources: unknown[] }).sources).toHaveLength(1);
   });
 });

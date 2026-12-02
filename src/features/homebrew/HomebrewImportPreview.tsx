@@ -538,18 +538,18 @@ function BookPicker({
     <PreviewSection heading="Books">
       <p className="text-ink-muted">{booksLead(books)}</p>
       <div className="flex flex-col overflow-hidden rounded-control bg-surface ring ring-line ring-inset">
-        <div className="flex gap-1 border-line border-b px-2 py-1 text-caption">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-line border-b px-3 py-1 text-caption">
           <button
             type="button"
             onClick={() => onChange(new Set(books.map((b) => b.id)))}
-            className="inline-flex min-h-tap items-center px-1 text-ink-muted underline underline-offset-3 hover:text-ink"
+            className="inline-flex min-h-tap items-center whitespace-nowrap text-ink-muted underline underline-offset-3 hover:text-ink"
           >
             Select all
           </button>
           <button
             type="button"
             onClick={() => onChange(new Set())}
-            className="inline-flex min-h-tap items-center px-1 text-ink-muted underline underline-offset-3 hover:text-ink"
+            className="inline-flex min-h-tap items-center whitespace-nowrap text-ink-muted underline underline-offset-3 hover:text-ink"
           >
             Select none
           </button>
@@ -559,12 +559,12 @@ function BookPicker({
               aria-expanded={open}
               aria-controls={listId}
               onClick={() => setOpen((o) => !o)}
-              className="inline-flex min-h-tap items-center px-1 text-ink-muted underline underline-offset-3 hover:text-ink"
+              className="inline-flex min-h-tap items-center whitespace-nowrap text-ink-muted underline underline-offset-3 hover:text-ink"
             >
               {open ? 'Hide the books' : `Show the ${books.length} books`}
             </button>
           )}
-          <span className="ml-auto inline-flex items-center px-1 text-ink-muted">
+          <span className="ml-auto inline-flex items-center whitespace-nowrap text-ink-muted tabular-nums">
             {chosen.size} of {books.length}
           </span>
         </div>
@@ -581,7 +581,9 @@ function BookPicker({
                 className="mt-1 size-4 shrink-0 accent-ink"
               />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className={chosen.has(b.id) ? '' : 'text-ink-muted'}>{b.full}</span>
+                <span className={`break-words ${chosen.has(b.id) ? '' : 'text-ink-muted'}`}>
+                  {b.full}
+                </span>
                 <span className="text-caption text-ink-muted">{bookStatus(b)}</span>
               </span>
             </label>

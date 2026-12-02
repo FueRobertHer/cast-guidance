@@ -60,12 +60,7 @@ export function officialNames(type: EntityType, e: Entity): string[] {
   if (qualifier === undefined) return [own];
   // A subrace's own name (`Hill`) is no race's name.
   const names = new Set(type === 'subrace' ? [] : [own]);
-  for (const q of new Set([qualifier, shortQualifier(qualifier, race)])) {
-    names.add(`${race}, ${q}`);
-    names.add(shownName(race, q));
-    // `Hill Dwarf`, but not `Variant; Hellfire Tiefling` or `Joraga Elf (Zendikar)`.
-    if (/^[\p{L}' -]+$/u.test(`${q} ${race}`)) names.add(`${q} ${race}`);
-  }
+  for (const q of qualifierVariants(qualifier, race)) addRaceVariants(names, race, q);
   return [...names];
 }
 
@@ -88,9 +83,61 @@ function bracketedRaceNames(own: string): string[] {
   const race = m?.[1]?.trim();
   const q = m?.[2]?.trim();
   if (race === undefined || q === undefined || race === '' || q === '') return [own];
-  const names = [own, `${race}, ${q}`];
-  if (/^[\p{L}' -]+$/u.test(`${q} ${race}`)) names.push(`${q} ${race}`);
-  return names;
+  const names = new Set([own]);
+  for (const variant of qualifierVariants(q, race)) addRaceVariants(names, race, variant);
+  return [...names];
+}
+
+/** Add `race, q`, `race (q)` (5etools shown form) and `q race` when plain words. */
+function addRaceVariants(names: Set<string>, race: string, q: string): void {
+  names.add(`${race}, ${q}`);
+  names.add(shownName(race, q));
+  // `Hill Dwarf`, but not `Variant; Hellfire Tiefling` or `Joraga Elf (Zendikar)`.
+  if (/^[\p{L}' -]+$/u.test(`${q} ${race}`)) names.add(`${q} ${race}`);
+}
+
+/**
+ * Alternate subrace names printed in official books (PHB's "Dark Elf (Drow)",
+ * SCAG's "Moon Elf or Sun Elf" high-elf descent, MTF's gray dwarf and deep
+ * gnome) that Fight Club uses while 5etools picks the other spelling.
+ */
+const SUBRACE_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  'elf|drow': ['dark'],
+  'elf|dark': ['drow'],
+  'half-elf|drow': ['dark', 'dark elf', 'drow elf'],
+  'half-elf|moon elf or sun elf': ['high elf', 'high'],
+  'dwarf|duergar': ['gray', 'grey'],
+  'gnome|deep': ['svirfneblin'],
+};
+
+/**
+ * Qualifiers an official subrace or lineage answers to: its own, its
+ * shortened form (`shortQualifier`), slash- or parenthetical-separated aliases
+ * (`Deep/Svirfneblin`, `Dark (Drow)`), and official book aliases.
+ */
+function qualifierVariants(qualifier: string, race: string): string[] {
+  const out = new Set<string>();
+  const add = (q: string) => {
+    const trimmed = q.trim();
+    if (trimmed === '') return;
+    out.add(trimmed);
+    const short = shortQualifier(trimmed, race);
+    out.add(short);
+    for (const alias of SUBRACE_ALIASES[`${race}|${short}`] ?? []) out.add(alias);
+  };
+  add(qualifier);
+  for (const q of [...out]) {
+    if (q.includes(';')) continue;
+    if (q.includes('/')) {
+      for (const part of q.split('/')) add(part);
+    }
+    const paren = /^([^()]+?) \(([^();]+)\)$/.exec(q);
+    if (paren?.[1] !== undefined && paren[2] !== undefined) {
+      add(paren[1]);
+      add(paren[2]);
+    }
+  }
+  return [...out];
 }
 
 /**
@@ -158,7 +205,7 @@ export function installedCheck(reg: EntityRegistry): InstalledCheck {
       keys = kindKeys(reg, kind);
       byKind.set(kind, keys);
     }
-    return hasKey(keys, name, edition, book);
+    return hasKey(keys, kind, name, edition, book);
   };
 }
 
@@ -208,6 +255,117 @@ function kindKeys(reg: EntityRegistry, kind: ConvertedKind, ids?: Map<string, st
   return built;
 }
 
+const MAX_RACE_LOOKUP = 200;
+
+/** Strip trailing Fight Club lineage/ancestry suffixes from a race qualifier. */
+function trimRaceQualifier(q: string, base: string): string[] {
+  const out = new Set<string>([q]);
+  let trimmed = q;
+  for (const suffix of [' lineage', ' legacy', ' ancestry', ' descent']) {
+    if (trimmed.endsWith(suffix)) {
+      trimmed = trimmed.slice(0, -suffix.length).trim();
+      if (trimmed !== '') out.add(trimmed);
+    }
+  }
+  if (trimmed.endsWith(` ${base}`)) {
+    const bare = trimmed.slice(0, -base.length - 1).trim();
+    if (bare !== '') out.add(bare);
+  }
+  return [...out];
+}
+
+function addLookupForms(out: Set<string>, base: string, qualifier: string): void {
+  for (const q of trimRaceQualifier(qualifier, base)) {
+    out.add(`${base}, ${q}`);
+    out.add(`${q} ${base}`);
+    out.add(`${base} (${q})`);
+  }
+}
+
+function slashAliases(text: string): string[] {
+  if (!text.includes('/')) return [text];
+  return [
+    text,
+    ...text
+      .split('/')
+      .map((p) => p.trim())
+      .filter((p) => p !== ''),
+  ];
+}
+
+/**
+ * Normalized names to check when asking whether a Fight Club race is already
+ * installed. Expands `"Base, Variant"`, `"Base (Variant)"`, `"Base of Variant"`,
+ * and slash aliases (`"Elf, Drow / Dark"`) into equivalent forms without ever
+ * dropping a variant down to the bare base race, so homebrew subraces like
+ * `"Elf, Obojima"` never match official `"Elf"`.
+ */
+function raceLookupNames(name: string): string[] {
+  const raw = name.trim().toLowerCase();
+  if (raw === '' || raw.length > MAX_RACE_LOOKUP) return [raw];
+  const out = new Set<string>([raw]);
+
+  if (raw.endsWith(')')) {
+    const open = raw.lastIndexOf('(');
+    const before = open > 0 ? raw.slice(0, open).trim() : '';
+    const inner = open > 0 ? raw.slice(open + 1, -1).trim() : '';
+    if (before !== '' && inner !== '' && !inner.includes('(')) {
+      const comma = before.indexOf(', ');
+      if (comma > 0) {
+        // `Merfolk, Cosi Creed (Zendikar)` -> `merfolk (zendikar; cosi creed)`.
+        const head = before.slice(0, comma).trim();
+        const rest = before.slice(comma + 2).trim();
+        if (head !== '' && rest !== '' && !rest.includes(', ')) {
+          out.add(`${head} (${inner}; ${rest})`);
+          out.add(`${head}, ${inner}; ${rest}`);
+        }
+      } else if (inner.includes(', ')) {
+        // `Elf (Zendikar, Joraga Nation)` -> `elf (zendikar; joraga nation)`.
+        const semi = inner.replace(', ', '; ');
+        out.add(`${before} (${semi})`);
+        out.add(`${before}, ${semi}`);
+      } else {
+        for (const part of slashAliases(inner)) addLookupForms(out, before, part);
+      }
+      return [...out];
+    }
+  }
+
+  const comma = raw.indexOf(', ');
+  if (comma > 0 && !raw.includes('(')) {
+    const head = raw.slice(0, comma).trim();
+    const rest = raw.slice(comma + 2).trim();
+    if (head !== '' && rest !== '' && !rest.includes(', ')) {
+      for (const part of slashAliases(rest)) addLookupForms(out, head, part);
+    }
+  }
+
+  // `Tiefling of Asmodeus` -> `tiefling, asmodeus`, `asmodeus tiefling`, `tiefling (asmodeus)`.
+  const of = raw.indexOf(' of ');
+  if (of > 0 && !raw.slice(0, of).includes(' ') && !raw.includes(',') && !raw.includes('(')) {
+    const head = raw.slice(0, of);
+    const rest = raw.slice(of + 4).trim();
+    if (rest !== '') {
+      for (const part of slashAliases(rest)) addLookupForms(out, head, part);
+    }
+  }
+
+  // `Drow / Dark Elf` (slash without comma or brackets).
+  if (raw.includes('/') && !raw.includes(',') && !raw.includes('(')) {
+    const slash = raw.indexOf('/');
+    const left = raw.slice(0, slash).trim();
+    const right = raw.slice(slash + 1).trim();
+    if (left !== '' && right !== '') {
+      out.add(left);
+      out.add(right);
+      const tailSpace = right.indexOf(' ');
+      if (!left.includes(' ') && tailSpace > 0) out.add(`${left}${right.slice(tailSpace)}`);
+    }
+  }
+
+  return [...out];
+}
+
 /** The keys {@link hasKey} asks under, in the order it asks them. */
 function keysFor(name: string, edition: string, book: string | undefined): string[] {
   const n = name.toLowerCase();
@@ -216,9 +374,16 @@ function keysFor(name: string, edition: string, book: string | undefined): strin
   return [`${n}|${b}`, `~${compact(n)}|${b}`];
 }
 
-function hasKey(keys: KindKeys, name: string, edition: string, book: string | undefined): boolean {
+function hasKey(
+  keys: KindKeys,
+  kind: ConvertedKind,
+  name: string,
+  edition: string,
+  book: string | undefined,
+): boolean {
   const set = book === undefined ? keys.byEdition : keys.byBook;
-  return keysFor(name, edition, book).some((k) => set.has(k));
+  const names = kind === 'race' ? raceLookupNames(name) : [name];
+  return names.some((n) => keysFor(n, edition, book).some((k) => set.has(k)));
 }
 
 /**
@@ -380,7 +545,7 @@ export function officialChecks(
   return {
     isInstalled: (kind, name, edition, book) => {
       const k = byKind.get(kind);
-      return k !== undefined && hasKey(k, name, edition, book);
+      return k !== undefined && hasKey(k, kind, name, edition, book);
     },
     hasBook: (code) => books.has(code.toLowerCase()),
     rulesBooks: new Set(keys.rulesBooks),

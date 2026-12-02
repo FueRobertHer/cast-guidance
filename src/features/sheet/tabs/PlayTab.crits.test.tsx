@@ -242,7 +242,7 @@ describe('a critical hit doubles the damage dice', () => {
     // Searing Bolt has no attack roll: nothing of the crit reaches it. Its
     // chip opens the roll prompt, and tapped again it casts.
     nextFaces(1, 2);
-    rollOn(screen.getByRole('button', { name: '2d6' }));
+    rollOn(screen.getByRole('button', { name: 'Cast · 2d6' }));
     expect(dice(newest())).toEqual(['d6 [1, 2]']);
   });
 });

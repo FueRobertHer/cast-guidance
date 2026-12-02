@@ -28,7 +28,7 @@ import {
   type SpellcastingBlock,
   type SpellcastingMode,
 } from '@/engine/types';
-import { castingTime, SCHOOLS, spellRange } from '@/features/library/fmt';
+import { castingTime, SCHOOLS, spellIsRitual, spellRange } from '@/features/library/fmt';
 import { signed } from '@/lib/signed';
 import { useClassLookup } from '@/lib/useClassLookup';
 import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';
@@ -126,8 +126,8 @@ export function classifyKnown(
 
 /**
  * A spell's row facts, so a list of names can be told apart without opening
- * each one: "Evocation · 1 action · 120 feet · concentration". Only what the
- * data has.
+ * each one: "Evocation · 1 action · 120 feet · Ritual · Concentration". Only
+ * what the data has.
  */
 export function spellRowFacts(e: Entity): string {
   const school = typeof e.school === 'string' ? (SCHOOLS[e.school] ?? e.school) : undefined;
@@ -146,7 +146,13 @@ export function spellRowFacts(e: Entity): string {
       : undefined;
   const range =
     rawRange !== undefined ? rawRange.charAt(0).toUpperCase() + rawRange.slice(1) : undefined;
-  return [school, time, range, spellNeedsConcentration(e) ? 'concentration' : undefined]
+  return [
+    school,
+    time,
+    range,
+    spellIsRitual(e) ? 'Ritual' : undefined,
+    spellNeedsConcentration(e) ? 'Concentration' : undefined,
+  ]
     .filter((f) => f !== undefined && f !== '' && f !== '?')
     .join(' · ');
 }
@@ -713,7 +719,7 @@ function ClassSpells({
                           run past the card's clipped edge. No gap: the
                           controls' transparent tap borders space them
                           already. */}
-                      <span className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end">
+                      <span className="ml-auto flex min-h-tap max-w-full shrink-0 flex-wrap items-center justify-end">
                         <span className="mr-1 flex flex-wrap items-center justify-end gap-1">
                           {/* Allowed, and flagged in the guide's colour with
                               words, as an over-limit count is. */}
@@ -728,7 +734,11 @@ function ClassSpells({
                           {already !== undefined && (
                             <span
                               className={badgeClass()}
-                              title={`Already yours from ${already}. Learning it here as well takes a pick.`}
+                              title={
+                                lvl === 0 && !known
+                                  ? `Already yours from ${already}. No need to spend a cantrip pick on it.`
+                                  : `Already yours from ${already}. Learning it here as well takes a pick.`
+                              }
                             >
                               From {already}
                             </span>
@@ -754,27 +764,54 @@ function ClassSpells({
                           )}
                           <SourceBadge source={sourceOf(s)} />
                         </span>
-                        {/* Stable verbs for the names, so aria-pressed alone says the state. */}
-                        <button
-                          type="button"
-                          aria-label={`Learn ${nameOf(s)}`}
-                          aria-pressed={known}
-                          onClick={() => toggle(s, 'known')}
-                          className={chipClass('outline')}
-                        >
-                          {known ? 'Known' : 'Learn'}
-                        </button>
-                        {lvl > 0 && (
-                          <button
-                            type="button"
-                            aria-label={`Prepare ${nameOf(s)}`}
-                            aria-pressed={prepared}
-                            onClick={() => toggle(s, 'prepared')}
-                            className={chipClass('outline')}
-                          >
-                            {prepared ? 'Prepared' : 'Prepare'}
-                          </button>
-                        )}
+                        {/* Stable verbs for the names, so aria-pressed alone says the state.
+                            Known / 2014 Pact casters only learn; Prepared casters (and 2024
+                            Pact casters below Mystic Arcanum) only prepare leveled spells
+                            unless a spell is already kept in known so it can be unlearned;
+                            Spellbook casters keep both Learn and Prepare. Cantrips already
+                            granted by species/origin/feat hide Learn so players don't burn
+                            a cantrip pick on a duplicate, while keeping Known if it was
+                            already picked so it can still be unlearned. */}
+                        {(() => {
+                          const isPactPrepared =
+                            block.mode === 'pact' &&
+                            prepMax !== undefined &&
+                            !isArcanumLevel(limits, lvl);
+                          const prepareOnly =
+                            lvl > 0 && (block.mode === 'prepared' || isPactPrepared);
+                          const showPrepare =
+                            lvl > 0 && (block.mode === 'spellbook' || prepareOnly);
+                          const alreadyGrantedCantrip =
+                            lvl === 0 && already !== undefined && !known;
+                          const showLearn =
+                            (!prepareOnly || (known && !prepared)) && !alreadyGrantedCantrip;
+                          return (
+                            <>
+                              {showLearn && (
+                                <button
+                                  type="button"
+                                  aria-label={`Learn ${nameOf(s)}`}
+                                  aria-pressed={known}
+                                  onClick={() => toggle(s, 'known')}
+                                  className={chipClass('outline')}
+                                >
+                                  {known ? 'Known' : 'Learn'}
+                                </button>
+                              )}
+                              {showPrepare && (
+                                <button
+                                  type="button"
+                                  aria-label={`Prepare ${nameOf(s)}`}
+                                  aria-pressed={prepared}
+                                  onClick={() => toggle(s, 'prepared')}
+                                  className={chipClass('outline')}
+                                >
+                                  {prepared ? 'Prepared' : 'Prepare'}
+                                </button>
+                              )}
+                            </>
+                          );
+                        })()}
                       </span>
                       {/* Its own line under the name and controls. */}
                       {facts !== '' && (

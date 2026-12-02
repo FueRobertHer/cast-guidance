@@ -592,6 +592,24 @@ describe('SettingsPage data and privacy', () => {
     const status = await screen.findByText('Not protected');
     await waitFor(() => expect(document.activeElement).toBe(status));
   });
+
+  it('offers full-device backup and restore under Your data & privacy', () => {
+    render(<SettingsPage />);
+    const section = screen.getByRole('heading', { name: 'Your data & privacy' }).closest('section');
+    if (section === null) throw new Error('no Your data & privacy section');
+    const exportBtn = screen.getByRole('button', { name: 'Export full backup' });
+    const restoreBtn = screen.getByRole('button', { name: 'Restore from backup' });
+    expect(section.contains(exportBtn)).toBe(true);
+    expect(section.contains(restoreBtn)).toBe(true);
+  });
+
+  it('offers the Quick roll switch under Rules & content', () => {
+    render(<SettingsPage />);
+    const section = screen.getByRole('heading', { name: 'Rules & content' }).closest('section');
+    if (section === null) throw new Error('no Rules & content section');
+    const toggle = screen.getByRole('switch', { name: 'Quick roll' });
+    expect(section.contains(toggle)).toBe(true);
+  });
 });
 
 describe('SettingsPage rows into the Workshop', () => {

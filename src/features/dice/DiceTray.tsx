@@ -45,9 +45,10 @@ function useNow(active: boolean): number {
 /**
  * The dice tray (DS-001 DiceTray): a bottom sheet for rolls the sheet does
  * not know about, and the history of every roll, as two views picked in its
- * header. Opened from the dice button on Play and Stats (`dock`), and on any
- * of the sheet's pages from a tap on the roll toast, which opens it on
- * History. It is open while `diceTrayStore` says so.
+ * header. Opened from the sheet header's dice button on every tab (or the
+ * optional floating `dock` button), and on any of the sheet's pages from a tap
+ * on the roll toast, which opens it on History. It is open while
+ * `diceTrayStore` says so.
  *
  * The d20 sits first, beside its own Dis, Normal and Adv, so the mode plainly
  * belongs to it; every other die, and dice typed in the field, roll as they

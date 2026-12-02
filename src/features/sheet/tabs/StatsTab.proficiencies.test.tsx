@@ -37,14 +37,14 @@ describe('the Proficiencies line on the Stats tab', () => {
     const line = proficienciesLine({ name: 'Bard', source: 'PHB' });
     expect(line).not.toContain('{@');
     expect(line).toBe(
-      'Proficiencies: light, simple, hand crossbows, longswords, rapiers, shortswords, three musical instruments of your choice',
+      'Proficiencies: light, Simple weapons, hand crossbows, longswords, rapiers, shortswords, three musical instruments of your choice',
     );
   });
 
   it('reads as words for a 2024 Monk, whose list has a filter in it', () => {
     const line = proficienciesLine({ name: 'Monk', source: 'XPHB' });
     expect(line).not.toContain('{@');
-    expect(line).toContain('Martial weapons that have the Light property');
+    expect(line).toContain('Simple weapons, Martial weapons that have the Light property');
   });
 
   it('shows no source on a weapon a species names', () => {

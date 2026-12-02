@@ -4,7 +4,14 @@
 // without them is drawn as before.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { askChoice, type ChoiceOption, choiceMatches, DialogHost } from './dialogs';
+import {
+  askChoice,
+  CHOICE_SETTLE_MS,
+  type ChoiceOption,
+  choiceMatches,
+  DialogHost,
+  isSettlingTap,
+} from './dialogs';
 
 // jsdom has no matchMedia and the drawer asks for one on mount.
 beforeAll(() => {
@@ -145,5 +152,31 @@ describe('askChoice', () => {
     const o = OPTIONS[3] as ChoiceOption;
     expect(choiceMatches(o, 'AIR fly')).toBe(true);
     expect(choiceMatches(o, 'air swim')).toBe(false);
+  });
+
+  it('guards touch and pre-mount tap-through while the sheet slides up, without blocking deliberate mouse clicks, keyboard, reduced motion, or settled taps', () => {
+    // Pre-mount tap-through (no pointerdown on the option) and touch taps wait for settle.
+    expect(isSettlingTap({ isTrusted: true, detail: 1 }, 0, false, null)).toBe(true);
+    expect(
+      isSettlingTap({ isTrusted: true, detail: 1 }, CHOICE_SETTLE_MS - 1, false, 'touch'),
+    ).toBe(true);
+    expect(isSettlingTap({ isTrusted: true, detail: 1 }, CHOICE_SETTLE_MS, false, 'touch')).toBe(
+      false,
+    );
+    // Deliberate mouse clicks that pressed directly on the option pass immediately.
+    expect(isSettlingTap({ isTrusted: true, detail: 1 }, 0, false, 'mouse')).toBe(false);
+    // Keyboard activation (detail === 0) is never blocked.
+    expect(isSettlingTap({ isTrusted: true, detail: 0 }, 0, false, null)).toBe(false);
+    // Reduced motion has no slide-up animation, so clicks land immediately.
+    expect(isSettlingTap({ isTrusted: true, detail: 1 }, 0, true, 'touch')).toBe(false);
+    // Synthetic clicks are never blocked.
+    expect(isSettlingTap({ isTrusted: false, detail: 1 }, 0, false, 'touch')).toBe(false);
+  });
+
+  it('renders DialogFrame panel with overflow-hidden so capped sheets scroll inside', () => {
+    ask({ title: 'New character', options: [{ id: 'blank', label: 'Blank sheet' }] });
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    expect(dialog.className).toContain('overflow-hidden');
+    expect(dialog.className).toContain('max-h-[85dvh]');
   });
 });

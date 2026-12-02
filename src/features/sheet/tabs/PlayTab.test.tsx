@@ -156,7 +156,7 @@ describe('PlayTab limited granted spells', () => {
 
     const key = grant?.resourceKey ?? '';
     // The chip opens the prompt on the wand's use, and Roll casts.
-    fireEvent.click(screen.getByRole('button', { name: '2d6' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cast · 2d6' }));
     expect(picked()).toBe(`uses-${key}`);
     expect(getDoc().play.resources).toEqual([]);
     castOn();
@@ -1429,5 +1429,65 @@ describe('PlayTab action costs', () => {
       expect(atLeast(1)).toBe(11);
       expect(atLeast()).toBe(10);
     });
+  });
+});
+
+describe('PlayTab duplicate attack keys and death save cancellation', () => {
+  it('renders multiple equipped weapons with the same label without duplicate key warnings', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      renderPlay(undefined, (d) => {
+        d.equipment = [
+          {
+            id: 'staff-1',
+            custom: {
+              name: 'Quarterstaff',
+              attack: { toHitBonus: 3, damage: '1d6+1', damageType: 'bludgeoning' },
+            },
+            qty: 1,
+            equipped: true,
+            attuned: false,
+          },
+          {
+            id: 'staff-2',
+            custom: {
+              name: 'Quarterstaff',
+              attack: { toHitBonus: 3, damage: '1d6+1', damageType: 'bludgeoning' },
+            },
+            qty: 1,
+            equipped: true,
+            attuned: false,
+          },
+        ];
+      });
+      expect(screen.getAllByText('Quarterstaff')).toHaveLength(2);
+      expect(
+        errors.mock.calls.some((args) => args.some((a) => String(a).includes('same key'))),
+      ).toBe(false);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('cancels an orphaned Death save roll prompt when healed above 0 HP', () => {
+    renderPlay((d) => {
+      d.play.currentHp = 0;
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Roll save/ }));
+    expect(heldRollStore.getState().held?.ask?.label).toBe('Death save');
+
+    fireEvent.click(screen.getByLabelText('Heal 1 hit point'));
+    expect(heldRollStore.getState().held).toBeNull();
+  });
+
+  it('keeps an unrelated held roll prompt when healed', () => {
+    renderPlay((d) => {
+      d.play.currentHp = 5;
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Initiative/ }));
+    expect(heldRollStore.getState().held?.ask?.label).toBe('Initiative');
+
+    fireEvent.click(screen.getByLabelText('Heal 1 hit point'));
+    expect(heldRollStore.getState().held?.ask?.label).toBe('Initiative');
   });
 });

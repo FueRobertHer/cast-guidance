@@ -65,38 +65,36 @@ export function ImportPreviewDialog({
   useReturnFocus();
   return (
     <DialogFrame title={title} onDismiss={onDismiss} scrollsItself>
-      <Sheet.Description className="-mt-2 mb-3 text-caption text-ink-muted">
+      <Sheet.Description className="-mt-2 mb-3 shrink-0 text-caption text-ink-muted">
         {description}
       </Sheet.Description>
       {/* The rest of the sheet's height, under its handle, title and
           description, so the actions stay on screen however long the preview
           runs. Focusable and named, so a keyboard can scroll it (Safari does
           not focus a scroll area on its own). */}
-      <div className="flex min-h-0 flex-1 flex-col">
-        <section
-          aria-label="Import details"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll area must take focus to be scrolled by keyboard.
-          tabIndex={0}
-          className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4"
-        >
-          <div className="flex flex-col gap-4 pb-3 text-body">{children}</div>
-        </section>
-        {/* A sheet's confirm row: the primary action in the brand fill, the
-            other beside it (DS-001), as the confirm dialog lays them out. */}
-        <div className="flex shrink-0 gap-2 border-line border-t pt-3">
-          {actions.map((a) => (
-            <Button
-              key={a.label}
-              size="lg"
-              variant={a.primary === true ? 'brand' : 'secondary'}
-              onClick={a.disabled === true ? undefined : a.onClick}
-              aria-disabled={a.disabled === true ? true : undefined}
-              className="flex-1"
-            >
-              {a.label}
-            </Button>
-          ))}
-        </div>
+      <section
+        aria-label="Import details"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll area must take focus to be scrolled by keyboard.
+        tabIndex={0}
+        className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4"
+      >
+        <div className="flex flex-col gap-4 pb-3 text-body">{children}</div>
+      </section>
+      {/* A sheet's confirm row: the primary action in the brand fill, the
+          other beside it (DS-001), as the confirm dialog lays them out. */}
+      <div className="flex shrink-0 gap-2 border-line border-t pt-3">
+        {actions.map((a) => (
+          <Button
+            key={a.label}
+            size="lg"
+            variant={a.primary === true ? 'brand' : 'secondary'}
+            onClick={a.disabled === true ? undefined : a.onClick}
+            aria-disabled={a.disabled === true ? true : undefined}
+            className="flex-1"
+          >
+            {a.label}
+          </Button>
+        ))}
       </div>
     </DialogFrame>
   );

@@ -90,9 +90,8 @@ describe('sheet tab accessible names', () => {
     expect(
       await screen.findByRole('button', { name: 'Learn Searing Bolt', pressed: true }),
     ).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Prepare Searing Bolt', pressed: true }),
-    ).toBeTruthy();
+    // Known casters only learn spells and have no separate Prepare toggle.
+    expect(screen.queryByRole('button', { name: 'Prepare Searing Bolt' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Learn Quick Bolt', pressed: false })).toBeTruthy();
     // Choosing chooses: casting is the other view's.
     expect(screen.queryByRole('button', { name: 'Cast Searing Bolt' })).toBeNull();

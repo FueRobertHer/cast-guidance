@@ -99,21 +99,19 @@ function lastInCreator(from: readonly EffectOrigin[]): EffectOrigin {
 }
 
 /**
- * Under the 2014 rules, a character who would gain the same skill from two
- * sources can choose a different skill instead (PHB, Backgrounds,
- * Proficiencies): a Sage Wizard who takes Arcana from both gets another skill.
+ * In 5e (2014 PHB p. 125 and 2024 rules), a character who would gain the same
+ * skill proficiency from two different build sources can choose a different
+ * skill instead: a Sage Wizard who takes Arcana from both gets another skill.
  * One pick per skill granted twice or more, of any skill, one for each source
  * past the first. It goes to the source the creator comes to last, so it shows
  * on the step where the overlap appears (Background for a Sage Wizard). It is
  * saved by the skill, so it holds while the overlap does, whatever brings it.
- * The 2024 rules have no such swap.
  *
  * The sources are counted before any replacement is granted, so a replacement
  * that lands on a skill held already makes no overlap of its own; the cue
  * below says so.
  */
 function offerOverlapReplacements(col: Collector): void {
-  if (col.doc.rulesVersion !== '2014') return;
   const sources = skillSources(col.effects, { skip: (e) => !BUILD_ORIGINS.has(e.origin.type) });
   for (const { name } of SKILLS) {
     const from = sources.get(name.toLowerCase());

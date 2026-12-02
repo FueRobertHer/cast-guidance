@@ -7,7 +7,7 @@ import { announce } from '@/stores/announcer';
 import type { DocUpdater } from '@/stores/characterSession';
 import { type Notice, notify } from '@/stores/notices';
 import { askConfirm } from '@/ui/dialogs';
-import { applyHp, HP_SETTLE_MS, hpSpeech, rollConcentration } from './hp';
+import { applyHp, cancelHeldDeathSave, HP_SETTLE_MS, hpSpeech, rollConcentration } from './hp';
 import type { InForce } from './inForce';
 import type { Payments } from './payments';
 
@@ -44,6 +44,7 @@ export function hpActions({
         after.currentHp = d.play.currentHp;
         after.tempHp = d.play.tempHp;
       });
+      if (after.currentHp > 0) cancelHeldDeathSave();
       sayHp(after);
       return;
     }

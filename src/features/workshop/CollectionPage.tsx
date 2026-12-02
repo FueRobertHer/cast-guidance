@@ -10,7 +10,17 @@
  * keeps; `books` is The books (`BooksPage.tsx`).
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, ChevronRight, Download, Ellipsis, Plus, Share2, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Ellipsis,
+  Plus,
+  Search,
+  Share2,
+  Trash2,
+} from 'lucide-react';
 import {
   lazy,
   type ReactNode,
@@ -34,6 +44,7 @@ import {
 } from '@/data5e/sourceFilter';
 import { knownSources } from '@/data5e/sourceNames';
 import { characterRepo } from '@/db/characterRepo';
+import { db } from '@/db/db';
 import { EntryClash, type EntryKey, type HomebrewFileMeta, homebrewRepo } from '@/db/homebrewRepo';
 import type { CharacterDoc } from '@/engine/types';
 import { usePacksHere } from '@/features/homebrew/PackReviewSheet';
@@ -50,6 +61,7 @@ import { Chip } from '@/ui/Chip';
 import { askChoice, askConfirm, askText } from '@/ui/dialogs';
 import { FilterChips } from '@/ui/FilterChips';
 import { listClass, listRowClass } from '@/ui/surfaces';
+import { fieldClass } from '@/ui/TextField';
 import { deviceOn, isChanges, reachesRow, switchedTo } from './collectionSwitches';
 import {
   BOOKS_ID,
@@ -121,39 +133,50 @@ async function setSwitches(
 }
 
 /**
- * What turning a row off on this device takes from the characters here, for
+ * What turning rows off on this device takes from the characters here, for
  * its confirm, or undefined when it takes nothing. Off for the device, its
  * entries leave every sheet but those whose own switch brings it back
  * (`reachesRow`), unlike a character's own switch, which keeps what a sheet
  * holds (finding 17).
  */
-async function offDetail(
+async function offDetailMany(
   c: Collection,
-  r: HomebrewFileMeta,
+  targets: readonly HomebrewFileMeta[],
   device: SourcePolicy,
 ): Promise<string | undefined> {
-  const { test: mine } = await heldIn([r]);
-  const off = { ...r, enabled: false };
-  // Another copy still on keeps serving what it holds, for whoever it reaches.
-  const others = await Promise.all(
-    c.rows.filter((o) => o.id !== r.id).map(async (o) => ({ o, ...(await heldIn([o])) })),
-  );
+  if (targets.length === 0) return undefined;
   const { characters } = await characterRepo.listSafe();
+  if (characters.length === 0) return undefined;
+  const offIds = new Set(targets.map((r) => r.id));
+  const turning = await Promise.all(targets.map(async (r) => ({ r, ...(await heldIn([r])) })));
+  // Another copy still on keeps serving what it holds, for whoever it reaches.
+  const kept = await Promise.all(
+    c.rows.filter((o) => !offIds.has(o.id)).map(async (o) => ({ o, ...(await heldIn([o])) })),
+  );
   const lines: string[] = [];
   for (const d of characters) {
     // The Changes file reaches a character only while its own switch lets it,
     // so one with it off loses nothing; any other file leaves the sheet.
-    if (isChanges(r) && !reachesRow(d, r, device)) continue;
-    if (reachesRow(d, off, device)) continue;
-    const still = others.filter(({ o }) => reachesRow(d, o, device));
-    const held = heldBy(d, (n, s) =>
-      still.some((x) => x.test(n, s) !== undefined) ? undefined : mine(n, s),
+    const losing = turning.filter(
+      ({ r }) =>
+        !(isChanges(r) && !reachesRow(d, r, device)) &&
+        !reachesRow(d, { ...r, enabled: false }, device),
     );
+    if (losing.length === 0) continue;
+    const still = kept.filter(({ o }) => reachesRow(d, o, device));
+    const held = heldBy(d, (n, s) => {
+      if (still.some((x) => x.test(n, s) !== undefined)) return undefined;
+      for (const x of losing) {
+        const hit = x.test(n, s);
+        if (hit !== undefined) return hit;
+      }
+      return undefined;
+    });
     if (held.length > 0) lines.push(`${d.name} has ${andList(held)}.`);
   }
   if (lines.length === 0) return undefined;
   const lost = lines.join(' ');
-  return isChanges(r)
+  return targets.length === 1 && targets[0] !== undefined && isChanges(targets[0])
     ? `Every entry it changes is the book’s again, on every sheet, until it is on again. ${lost}`
     : `Its entries leave the sheets that have them, as well as the Library and the pickers, until it is on again. ${lost}`;
 }
@@ -171,7 +194,7 @@ function toggle(
 ): void {
   void (async () => {
     if (!on) {
-      const detail = await offDetail(c, r, device);
+      const detail = await offDetailMany(c, [r], device);
       if (
         detail !== undefined &&
         !(await askConfirm({ title: `Turn off ${name}?`, detail, confirmLabel: 'Turn off' }))
@@ -182,6 +205,41 @@ function toggle(
     if (on) await ensureSourcesVisible(r.sourceIds);
     invalidateRegistry();
   })().catch((err: unknown) => notifyFailure(on ? 'Turn on' : 'Turn off', err));
+}
+
+/**
+ * Turn every book or copy in a collection on or off in one transaction; on
+ * shows their sources too. Off asks once when any character would lose what it
+ * holds from them.
+ */
+async function toggleAll(
+  c: Collection,
+  on: boolean,
+  books: boolean,
+  device: SourcePolicy,
+): Promise<void> {
+  const targets = on ? c.rows.filter((r) => !r.enabled) : c.rows.filter((r) => r.enabled);
+  if (!on) {
+    const detail = await offDetailMany(c, targets, device);
+    if (
+      detail !== undefined &&
+      !(await askConfirm({
+        title: `Turn off all ${books ? 'books' : 'copies'} in ${c.name}?`,
+        detail,
+        confirmLabel: 'Turn all off',
+      }))
+    )
+      return;
+  }
+  if (targets.length > 0) {
+    await db.transaction('rw', db.homebrewFiles, async () => {
+      for (const r of targets) await homebrewRepo.setEnabled(r.id, on);
+    });
+  }
+  if (on) {
+    await ensureSourcesVisible([...new Set(c.rows.flatMap((r) => r.sourceIds))]);
+  }
+  invalidateRegistry();
 }
 
 /** A row's switch for this device: its name stays put while its face says On or Off. */
@@ -280,11 +338,34 @@ function OnSection({
 }) {
   // Every character whose write has not ended: taps on two run side by side.
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bookQuery, setBookQuery] = useState('');
   const many = c.rows.length > 1;
   const books = c.rows[0]?.book !== undefined;
   const named = rowNames(c.rows);
   const ours = c.rows.flatMap((r) => r.sourceIds);
-  const anyOn = c.rows.some((r) => deviceOn(r, device));
+  const onCount = c.rows.filter((r) => deviceOn(r, device)).length;
+  const anyOn = onCount > 0;
+  const allOn = onCount === c.rows.length;
+  const showFilter = c.rows.length > 5;
+  const ordered = inOrder(c);
+  const trimmedQuery = bookQuery.trim();
+  const terms = trimmedQuery === '' ? [] : trimmedQuery.toLowerCase().split(/\s+/);
+  const visible =
+    terms.length === 0
+      ? ordered
+      : ordered.filter((r) => {
+          const hay = `${named.get(r.id) ?? r.fileName} ${r.sourceIds.join(' ')}`.toLowerCase();
+          return terms.every((t) => hay.includes(t));
+        });
+
+  const runAll = (on: boolean) => {
+    if (bulkBusy) return;
+    setBulkBusy(true);
+    void toggleAll(c, on, books, device)
+      .catch((err: unknown) => notifyFailure(on ? 'Turn all on' : 'Turn all off', err))
+      .finally(() => setBulkBusy(false));
+  };
 
   const write = (doc: CharacterDoc, on: boolean | 'device') => {
     setBusy((b) => new Set(b).add(doc.id));
@@ -310,27 +391,82 @@ function OnSection({
         Where it is on
       </h2>
       {many ? (
-        <ul className={listClass} aria-label={books ? 'Its books' : 'Its copies'}>
-          {inOrder(c).map((r) => {
-            const name = named.get(r.id) ?? r.fileName;
-            const on = deviceOn(r, device);
-            return (
-              <li key={r.id} className={`${listRowClass} flex-wrap`}>
-                <span className="min-w-0 flex-1 basis-40 break-words">{name}</span>
-                <button
-                  type="button"
-                  aria-label={`Export ${name}`}
-                  title="Export"
-                  onClick={() => void download(r, r.book ?? r.fileName)}
-                  className={ICON_ACTION}
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1">
+            <span className={`${CAPTION} tabular-nums`}>
+              {onCount} of {c.rows.length} {books ? 'books' : 'copies'} on
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              {!allOn && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={bulkBusy}
+                  onClick={() => runAll(true)}
                 >
-                  <Download size={18} aria-hidden />
-                </button>
-                <Switch on={on} name={name} onPress={() => toggle(c, r, !on, name, device)} />
-              </li>
-            );
-          })}
-        </ul>
+                  Turn all on
+                </Button>
+              )}
+              {anyOn && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={bulkBusy}
+                  onClick={() => runAll(false)}
+                >
+                  Turn all off
+                </Button>
+              )}
+            </div>
+          </div>
+          {showFilter && (
+            <div className="relative">
+              <Search
+                size={20}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-3.5 left-3.5 text-ink-muted"
+              />
+              <input
+                type="search"
+                value={bookQuery}
+                onChange={(e) => setBookQuery(e.target.value)}
+                aria-label={books ? 'Filter books' : 'Filter copies'}
+                placeholder={books ? 'Filter books…' : 'Filter copies…'}
+                className={`${fieldClass} pl-10.5`}
+              />
+            </div>
+          )}
+          {visible.length > 0 && (
+            <ul className={listClass} aria-label={books ? 'Its books' : 'Its copies'}>
+              {visible.map((r) => {
+                const name = named.get(r.id) ?? r.fileName;
+                const on = deviceOn(r, device);
+                return (
+                  <li key={r.id} className={`${listRowClass} flex-wrap`}>
+                    <span className="min-w-0 flex-1 basis-40 break-words">{name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Export ${name}`}
+                      title="Export"
+                      onClick={() => void download(r, r.book ?? r.fileName)}
+                      className={ICON_ACTION}
+                    >
+                      <Download size={18} aria-hidden />
+                    </button>
+                    <Switch on={on} name={name} onPress={() => toggle(c, r, !on, name, device)} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {showFilter && (
+            <p role="status" className={visible.length === 0 ? `px-1 ${CAPTION}` : 'sr-only'}>
+              {visible.length === 0
+                ? `No ${books ? 'books' : 'copies'} match "${trimmedQuery}".`
+                : ''}
+            </p>
+          )}
+        </>
       ) : (
         c.rows.map((r) => {
           const on = deviceOn(r, device);
@@ -651,23 +787,29 @@ function EntriesSection({ c, looks }: { c: Collection; looks: ReadonlySet<string
         What it holds
       </h2>
       {books && (
-        <label className="flex flex-col gap-1 px-1 text-caption">
-          <span className="text-ink-muted">Book</span>
-          <select
-            value={bookOf(row)}
-            onChange={(ev) => {
-              setPicked(ev.target.value);
-              setKind('all');
-              setAll(false);
-            }}
-            className="min-h-tap rounded-control bg-surface px-2 text-body ring ring-line-strong ring-inset"
-          >
-            {rows.map((r) => (
-              <option key={r.id} value={bookOf(r)}>
-                {r.book ?? r.fileName}
-              </option>
-            ))}
-          </select>
+        <label className="flex flex-col gap-1.5 px-1">
+          <span className="text-label text-ink-muted">Book</span>
+          <div className="relative">
+            <select
+              value={bookOf(row)}
+              onChange={(ev) => {
+                setPicked(ev.target.value);
+                setKind('all');
+                setAll(false);
+              }}
+              className={`${fieldClass} appearance-none py-0 pr-9 leading-12`}
+            >
+              {rows.map((r) => (
+                <option key={r.id} value={bookOf(r)}>
+                  {r.book ?? r.fileName}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
+            />
+          </div>
         </label>
       )}
       {read === undefined ? (

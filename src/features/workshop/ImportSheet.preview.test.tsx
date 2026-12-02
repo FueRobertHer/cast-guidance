@@ -1002,10 +1002,18 @@ describe('the Import sheet, with a Fight Club 5e compendium', () => {
     expect(within(dialog).getByRole('button', { name: 'Import 9 books' })).toBeTruthy();
     const show = within(books).getByRole('button', { name: 'Show the 9 books' });
     expect(show.getAttribute('aria-expanded')).toBe('false');
+    // Each toolbar control keeps its label intact on narrow mobile screens.
+    const selectAll = within(books).getByRole('button', { name: 'Select all' });
+    const selectNone = within(books).getByRole('button', { name: 'Select none' });
+    expect(selectAll.parentElement?.className).toContain('flex-wrap');
+    expect(selectAll.className).toContain('whitespace-nowrap');
+    expect(selectNone.className).toContain('whitespace-nowrap');
+    expect(show.className).toContain('whitespace-nowrap');
+    expect(within(books).getByText('9 of 9').className).toContain('whitespace-nowrap');
     // Select none and all work on the folded list, and the count says so.
-    fireEvent.click(within(books).getByRole('button', { name: 'Select none' }));
+    fireEvent.click(selectNone);
     expect(books.textContent).toContain('0 of 9');
-    fireEvent.click(within(books).getByRole('button', { name: 'Select all' }));
+    fireEvent.click(selectAll);
     expect(books.textContent).toContain('9 of 9');
 
     // The same button folds it again, so focus stays where it was pressed.

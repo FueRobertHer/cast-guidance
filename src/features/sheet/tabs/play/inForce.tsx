@@ -62,6 +62,13 @@ export function inForce({
   });
   const attackEffects = effectsFor({ kind: 'attack' });
   const initiativeEffects = effectsFor({ kind: 'initiative' });
+  const initiativeIgnored = ignore.armed('initiative');
+  const initiativeWear = rollWear(conditions, initiativeEffects, initiativeIgnored);
+  // Display the condition-modified initiative modifier prominently with the
+  // unmodified base struck through (matching Speed), rather than a corner tag.
+  const initiativePenalty = initiativeIgnored ? 0 : (initiativeEffects.penalty?.amount ?? 0);
+  const effectiveInitiative = sheet.initiative.value + initiativePenalty;
+  const { penalty: _initiativeShownInValue, ...initiativeTileWear } = initiativeWear;
   const deathEffects = effectsFor({ kind: 'save' });
   const against = attacksAgainst(conditions, doc.rulesVersion, immune);
 
@@ -186,6 +193,9 @@ export function inForce({
     speed,
     attackEffects,
     initiativeEffects,
+    initiativePenalty,
+    effectiveInitiative,
+    initiativeTileWear,
     deathEffects,
     against,
     built,

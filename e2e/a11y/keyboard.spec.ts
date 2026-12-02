@@ -558,11 +558,14 @@ test.describe('keyboard: pages', () => {
     const id = await createBlankCharacter(page);
     await gotoSheetTab(page, id, 'Stats');
     const back = page.getByRole('banner').getByRole('link', { name: /^Back to/ });
+    const dice = page.getByRole('banner').getByRole('button', { name: 'Dice tray' });
     const menuButton = sheetMenuButton(page);
 
-    // Back, Edit and the menu button, in that order.
+    // Back, Dice tray, Edit and the menu button, in that order.
     await focusPageStart(page);
     await tabTo(page, back);
+    await page.keyboard.press('Tab');
+    await expect(dice).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(editLink(page)).toBeFocused();
     await page.keyboard.press('Tab');
@@ -583,6 +586,10 @@ test.describe('keyboard: pages', () => {
     await menuButton.focus();
     await page.keyboard.press('ArrowDown');
     await expect(item('History')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(item('Duplicate')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(item('Print')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(item('Export')).toBeFocused();
     await page.keyboard.press('ArrowDown');

@@ -105,7 +105,7 @@ export function PickedEntityCard({
   const blurb = describe?.(entity);
   return (
     <div className={cardShell(true)}>
-      <div className="flex min-w-0 flex-1 basis-full flex-col gap-0.5 pt-3.5 pr-2 pl-4 @min-[12rem]:basis-0">
+      <div className="flex min-w-0 flex-1 basis-full flex-col gap-0.5 pt-3.5 pr-2 pl-4 @min-[12rem]:min-w-40 @min-[12rem]:basis-40">
         {/* Focused from script only, and the app-wide ring skips tabindex -1. */}
         <Heading
           ref={headingRef}
@@ -443,7 +443,7 @@ export function EntityCardList({
                   else onSelect(e);
                 }}
                 title={selected && onDeselect !== undefined ? 'Tap again to unselect' : undefined}
-                className="flex min-w-0 flex-1 basis-full flex-col gap-0.5 py-3.5 pr-2 pl-4 text-left @min-[12rem]:basis-0"
+                className="flex min-w-0 flex-1 basis-full flex-col gap-0.5 py-3.5 pr-2 pl-4 text-left @min-[12rem]:min-w-40 @min-[12rem]:basis-40"
               >
                 {/* One line cut short, but wrapped in a narrow card, where an
                     ellipsis would leave a few letters. */}

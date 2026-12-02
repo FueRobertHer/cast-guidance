@@ -208,10 +208,16 @@ describe('a collection page', () => {
     ).toEqual(expect.arrayContaining(['Use Ember Codex', 'Use Frost Codex']));
     fireEvent.click(within(list).getByRole('button', { name: `Use ${other.book}` }));
     await waitFor(async () => expect(await enabled(other.id)).toBe(false), { timeout: WAIT });
-    expect(await screen.findByText(/1 of 2 books on/, {}, { timeout: WAIT })).toBeTruthy();
+    expect(
+      await screen.findByText(/2 entries\. 1 of 2 books on/, {}, { timeout: WAIT }),
+    ).toBeTruthy();
+    const whereOn = screen.getByRole('region', { name: 'Where it is on' });
+    expect(within(whereOn).getByText('1 of 2 books on')).toBeTruthy();
     // Only the book picked is read: each lists its own entries.
     const held = await screen.findByRole('list', { name: 'In all.xml' }, { timeout: WAIT });
     await within(held).findByText('Ember Ward', {}, { timeout: WAIT });
+    const bookSelect = screen.getByRole('combobox', { name: 'Book' });
+    expect(bookSelect.className).toContain('appearance-none');
     pickBook('Frost Codex');
     await within(screen.getByRole('list', { name: 'In all.xml' })).findByText(
       'Frost Ward',
@@ -219,6 +225,126 @@ describe('a collection page', () => {
       { timeout: WAIT },
     );
     expect(screen.queryByText('Ember Ward')).toBeNull();
+  });
+
+  it('toggles all books in a multi-book compendium on and off, asking when characters hold entries', async () => {
+    await character('Hild', {
+      spellcasting: {
+        wizard: { known: [{ name: 'Ember Ward', source: 'FCA' }], prepared: [] },
+      },
+    });
+    const { books } = await homebrewRepo.prepareBooks(
+      {
+        _meta: {
+          sources: [
+            { json: 'FCA', full: 'Ember Codex' },
+            { json: 'FCB', full: 'Frost Codex' },
+          ],
+          convertedFrom: { format: 'fc5-compendium', fileName: 'all.xml' },
+        },
+        spell: [
+          { name: 'Ember Ward', source: 'FCA', level: 1 },
+          { name: 'Frost Ward', source: 'FCB', level: 1 },
+        ],
+      },
+      'all.xml',
+    );
+    await homebrewRepo.commitBooks(books);
+    const rows = await db.homebrewFiles.toArray();
+    visit(await addressOf(rows[0]?.id ?? ''));
+    await heading('all.xml');
+    const whereOn = screen.getByRole('region', { name: 'Where it is on' });
+    expect(within(whereOn).getByText('2 of 2 books on')).toBeTruthy();
+    expect(within(whereOn).queryByRole('button', { name: 'Turn all on' })).toBeNull();
+    // Fewer than 6 books: no filter box needed.
+    expect(within(whereOn).queryByRole('searchbox', { name: 'Filter books' })).toBeNull();
+
+    fireEvent.click(within(whereOn).getByRole('button', { name: 'Turn all off' }));
+    const ask = await screen.findByRole(
+      'dialog',
+      { name: 'Turn off all books in all.xml?' },
+      { timeout: WAIT },
+    );
+    expect(ask.textContent).toContain('Hild has Ember Ward.');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: WAIT });
+    expect((await db.homebrewFiles.toArray()).every((r) => r.enabled)).toBe(true);
+
+    fireEvent.click(within(whereOn).getByRole('button', { name: 'Turn all off' }));
+    const again = await screen.findByRole(
+      'dialog',
+      { name: 'Turn off all books in all.xml?' },
+      { timeout: WAIT },
+    );
+    fireEvent.click(within(again).getByRole('button', { name: 'Turn all off' }));
+    await waitFor(
+      async () => expect((await db.homebrewFiles.toArray()).every((r) => !r.enabled)).toBe(true),
+      {
+        timeout: WAIT,
+      },
+    );
+    expect(await within(whereOn).findByText('0 of 2 books on', {}, { timeout: WAIT })).toBeTruthy();
+    expect(within(whereOn).queryByRole('button', { name: 'Turn all off' })).toBeNull();
+
+    fireEvent.click(within(whereOn).getByRole('button', { name: 'Turn all on' }));
+    await waitFor(
+      async () => expect((await db.homebrewFiles.toArray()).every((r) => r.enabled)).toBe(true),
+      {
+        timeout: WAIT,
+      },
+    );
+    expect(await within(whereOn).findByText('2 of 2 books on', {}, { timeout: WAIT })).toBeTruthy();
+    expect(namelessControls()).toEqual([]);
+  });
+
+  it('filters multi-book compendiums with more than 5 books and says when none match', async () => {
+    const names = [
+      ['FC1', 'LaserLlama Alternate Fighter'],
+      ['FC2', 'Pugilist Class'],
+      ['FC3', 'Ember Codex'],
+      ['FC4', 'Frost Codex'],
+      ['FC5', 'Storm Almanac'],
+      ['FC6', 'Shadow Grimoire'],
+    ] as const;
+    const { books } = await homebrewRepo.prepareBooks(
+      {
+        _meta: {
+          sources: names.map(([json, full]) => ({ json, full })),
+          convertedFrom: { format: 'fc5-compendium', fileName: 'Complete.xml' },
+        },
+        spell: names.map(([source], i) => ({ name: `Spell ${i + 1}`, source, level: 1 })),
+      },
+      'Complete.xml',
+    );
+    await homebrewRepo.commitBooks(books);
+    const rows = await db.homebrewFiles.toArray();
+    visit(await addressOf(rows[0]?.id ?? ''));
+    await heading('Complete.xml');
+    const whereOn = screen.getByRole('region', { name: 'Where it is on' });
+    expect(within(whereOn).getByText('6 of 6 books on')).toBeTruthy();
+
+    const filter = within(whereOn).getByRole('searchbox', { name: 'Filter books' });
+    fireEvent.change(filter, { target: { value: 'laserllama' } });
+    const list = within(whereOn).getByRole('list', { name: 'Its books' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(list.textContent).toContain('LaserLlama Alternate Fighter');
+
+    fireEvent.change(filter, { target: { value: 'pugilist' } });
+    expect(within(whereOn).getByRole('list', { name: 'Its books' }).textContent).toContain(
+      'Pugilist Class',
+    );
+
+    fireEvent.change(filter, { target: { value: 'nonexistent-tome' } });
+    expect(within(whereOn).queryByRole('list', { name: 'Its books' })).toBeNull();
+    expect(within(whereOn).getByRole('status').textContent).toBe(
+      'No books match "nonexistent-tome".',
+    );
+
+    fireEvent.change(filter, { target: { value: '' } });
+    expect(
+      within(within(whereOn).getByRole('list', { name: 'Its books' })).getAllByRole('listitem'),
+    ).toHaveLength(6);
+    expect(namelessControls()).toEqual([]);
   });
 
   it('keeps the book picked when an update brings its books in again', async () => {

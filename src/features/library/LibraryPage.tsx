@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, ChevronDown, GitFork, Hammer, Pencil, Plus, Search, X } from 'lucide-react';
+import { ArrowLeft, GitFork, Hammer, Pencil, Plus, Search, X } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { Entity } from '@/data5e/copyMod';
@@ -22,7 +22,7 @@ import { editionOf, sourceEdition } from '@/data5e/rulesVersion';
 import { type SearchResult, searchAll } from '@/data5e/search/client';
 import { DEFAULT_QUERY_LIMIT } from '@/data5e/search/protocol';
 import { applySourcePolicy, policyForSearch, type SourcePolicy } from '@/data5e/sourceFilter';
-import { sourceAbbreviation, sourceName } from '@/data5e/sourceNames';
+import { isHomebrewSource, sourceAbbreviation, sourceName } from '@/data5e/sourceNames';
 import { classListCheck, type SpellClassLookup } from '@/data5e/spellLookup';
 import { compareMergeOrder } from '@/db/homebrewOrder';
 import { homebrewRepo } from '@/db/homebrewRepo';
@@ -41,6 +41,7 @@ import { Button, buttonClass } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { ChangedBadge, ChangedVersions, changeIn, sameWords } from '@/ui/EntityInfoSheet';
 import { useFailureAlert } from '@/ui/failureAlert';
+import { Select } from '@/ui/Select';
 import { sourceBadgeLabel, sourceChipLabel } from '@/ui/SourceBadge';
 import { cardClass, listClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
@@ -81,6 +82,15 @@ const FEATURE_TYPES: ReadonlyMap<string, string> = new Map([
   ['classFeature', 'Class features'],
   ['subclassFeature', 'Subclass features'],
 ]);
+
+/** Labels for searchable entity types that do not have their own home-grid tile. */
+const EXTRA_TYPE_LABELS: ReadonlyMap<string, string> = new Map([
+  ['subrace', 'Subrace'],
+  ['status', 'Status'],
+]);
+
+const typeLabelOf = (type: string): string =>
+  TYPE_LABELS.get(type) ?? FEATURE_TYPES.get(type) ?? EXTRA_TYPE_LABELS.get(type) ?? type;
 
 /** A feature's page: its identity in the address. */
 const featurePath = (type: string, e: Entity) =>
@@ -374,6 +384,12 @@ function GlobalSearch() {
   // good matches sit at rank 31.
   const sources = showHidden ? undefined : policyForSearch(policy);
   const sourcesKey = sources === undefined ? '' : JSON.stringify(sources);
+  // Key of the search request this view wants answered. Comparing against
+  // `settledKey` keeps "No matches" from flashing on cold reload or while a
+  // newly typed query is still debouncing / in flight.
+  const requestKey = `${trimmed}\n${sourcesKey}\n${indexVersion}`;
+  const [settledKey, setSettledKey] = useState<string | null>(null);
+  const settled = ready && settledKey === requestKey;
   // The query whose count was last said. A rebuild of the index asks the same
   // query again as files land, and that is not news: only a query or source
   // change the person made is.
@@ -395,6 +411,7 @@ function GlobalSearch() {
   useEffect(() => {
     if (!ready || trimmed.length < 2) {
       setResult({ hits: [], hiddenCount: 0 });
+      setSettledKey(null);
       // A count still waiting to be said is for a query that is gone.
       cancelAnnouncement('search');
       spokenFor.current = null;
@@ -405,6 +422,7 @@ function GlobalSearch() {
       void searchAll(trimmed, { sources }).then((res) => {
         if (!alive) return;
         setResult(res);
+        setSettledKey(requestKey);
         const asked = `${trimmed}\n${sourcesKey}`;
         if (spokenFor.current === asked) return;
         spokenFor.current = asked;
@@ -424,7 +442,7 @@ function GlobalSearch() {
       alive = false;
       clearTimeout(t);
     };
-  }, [trimmed, ready, sourcesKey, indexVersion, registry]);
+  }, [trimmed, ready, sourcesKey, indexVersion, registry, requestKey]);
 
   // A new query starts back inside the player's chosen sources.
   // biome-ignore lint/correctness/useExhaustiveDependencies: resetting on query change is the point
@@ -472,7 +490,16 @@ function GlobalSearch() {
           </Button>
         </div>
       )}
-      {ready && trimmed.length >= 2 && result.hits.length === 0 && result.hiddenCount === 0 && (
+      {!failed &&
+        trimmed.length >= 2 &&
+        !settled &&
+        rows.length === 0 &&
+        result.hiddenCount === 0 && (
+          <p className="px-1 text-caption text-ink-muted">
+            {ready ? 'Searching…' : 'Preparing search…'}
+          </p>
+        )}
+      {settled && trimmed.length >= 2 && result.hits.length === 0 && result.hiddenCount === 0 && (
         <p className="px-1 text-caption text-ink-muted">No matches for “{trimmed}”.</p>
       )}
       {result.hiddenCount > 0 && (
@@ -499,7 +526,7 @@ function GlobalSearch() {
             >
               <span className="min-w-0 flex-1 basis-24 truncate">{h.name}</span>
               <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5 text-caption text-ink-muted">
-                {TYPE_LABELS.get(h.type) ?? h.type}
+                {typeLabelOf(h.type)}
                 <SourceBadges sources={h.sources} />
               </span>
             </Link>
@@ -665,10 +692,10 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
   const refreshing = useRegistryRefreshing();
   const registry = reg.registry;
   const failed = reg.error !== null || packs.status === 'error';
-  usePageTitle(TYPE_LABELS.get(type) ?? type, 'Library');
+  usePageTitle(typeLabelOf(type), 'Library');
   const headingId = useId();
 
-  const { titles, sources, hiddenBySettings, hiddenPick, selected } = useMemo(() => {
+  const { titles, sourceOptions, hiddenBySettings, selected } = useMemo(() => {
     const all = [...(registry?.byType(type) ?? [])].sort((a, b) =>
       nameOf(a).localeCompare(nameOf(b)),
     );
@@ -720,7 +747,35 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
     if (hiddenPick !== null) offered.push({ code: hiddenPick, count: known?.count ?? 0 });
     const sources = offered
       .map(({ code, count }): [string, number] => [code, count])
-      .sort((a, b) => sourceName(a[0]).localeCompare(sourceName(b[0])));
+      .sort(
+        (a, b) =>
+          sourceName(a[0]).localeCompare(sourceName(b[0])) ||
+          Number(isHomebrewSource(a[0])) - Number(isHomebrewSource(b[0])) ||
+          a[0].localeCompare(b[0]),
+      );
+
+    // Qualify entries that share a display title (e.g. an official book and a
+    // homebrew file that picked the same full name) so the dropdown options are
+    // unambiguous.
+    const nameCounts = new Map<string, number>();
+    const badgeCounts = new Map<string, number>();
+    for (const [code] of sources) {
+      const name = sourceName(code);
+      nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+      const badgeKey = `${name}\n${sourceAbbreviation(code)}\n${isHomebrewSource(code)}`;
+      badgeCounts.set(badgeKey, (badgeCounts.get(badgeKey) ?? 0) + 1);
+    }
+    const sourceOptions = sources.map(([code, count]) => {
+      const name = sourceName(code);
+      const dupName = (nameCounts.get(name) ?? 0) > 1;
+      const badgeKey = `${name}\n${sourceAbbreviation(code)}\n${isHomebrewSource(code)}`;
+      const dupBadge = (badgeCounts.get(badgeKey) ?? 0) > 1;
+      const qualifier = dupName
+        ? ` [${dupBadge ? code : sourceAbbreviation(code)}]${isHomebrewSource(code) ? ' · homebrew' : ''}`
+        : '';
+      const hidden = code === hiddenPick ? ' · hidden in settings' : '';
+      return { code, label: `${name}${qualifier} (${count})${hidden}` };
+    });
 
     const scoped =
       picked === MY_SOURCES
@@ -732,9 +787,8 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
       // Grouped after scoping, so a list of one book's spells has one printing
       // per row, and "my sources" never names a book the settings hide.
       titles: groupTitles(type, scoped),
-      sources,
+      sourceOptions,
       hiddenBySettings: all.length - mine.length,
-      hiddenPick,
       selected: picked,
     };
   }, [registry, type, policy, pickedSource]);
@@ -820,7 +874,7 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
         {/* The count on the title's baseline: centred, it rode up like a footnote mark. */}
         <div className="flex min-w-0 items-baseline gap-2">
           <h1 id={headingId} className="font-display text-title-page">
-            {TYPE_LABELS.get(type) ?? type}
+            {typeLabelOf(type)}
           </h1>
           <span className="text-caption text-ink-muted tabular-nums">{items.length}</span>
         </div>
@@ -850,35 +904,28 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
       <SearchField
         value={filter}
         onChange={setFilter}
-        label={`Filter ${TYPE_LABELS.get(type)?.toLowerCase() ?? type}`}
-        placeholder={`Filter ${TYPE_LABELS.get(type)?.toLowerCase() ?? type}…`}
+        label={`Filter ${typeLabelOf(type).toLowerCase()}`}
+        placeholder={`Filter ${typeLabelOf(type).toLowerCase()}…`}
       />
-      <div className="relative">
-        <select
-          aria-label="Source"
-          value={selected}
-          onChange={(e) => setPickedSource(e.target.value)}
-          className={`${fieldClass} appearance-none pr-9`}
-        >
-          <option value={MY_SOURCES} className="bg-surface-raised text-ink">
-            {hiddenBySettings > 0 ? 'My sources' : 'All sources'}
+      <Select
+        aria-label="Source"
+        value={selected}
+        onChange={(e) => setPickedSource(e.target.value)}
+      >
+        <option value={MY_SOURCES} className="bg-surface-raised text-ink">
+          {hiddenBySettings > 0 ? 'My sources' : 'All sources'}
+        </option>
+        {sourceOptions.map(({ code, label }) => (
+          <option key={code} value={code} className="bg-surface-raised text-ink">
+            {label}
           </option>
-          {sources.map(([s, n]) => (
-            <option key={s} value={s} className="bg-surface-raised text-ink">
-              {sourceName(s)} ({n}){s === hiddenPick ? ' · hidden in settings' : ''}
-            </option>
-          ))}
-          {hiddenBySettings > 0 && (
-            <option value={EVERY_SOURCE} className="bg-surface-raised text-ink">
-              Everything, including {hiddenBySettings} hidden in settings
-            </option>
-          )}
-        </select>
-        <ChevronDown
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
-        />
-      </div>
+        ))}
+        {hiddenBySettings > 0 && (
+          <option value={EVERY_SOURCE} className="bg-surface-raised text-ink">
+            Everything, including {hiddenBySettings} hidden in settings
+          </option>
+        )}
+      </Select>
       {(filters.length > 0 || classOptions.length > 0) && (
         <ListFilterBar
           filters={filters}
@@ -930,8 +977,6 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
   );
 }
 
-const FILTER_SELECT = `${fieldClass} appearance-none pr-9`;
-
 /** A dropdown filter, its options those the list has, and the one picked even when none has it. */
 function FilterSelect({
   label,
@@ -953,13 +998,8 @@ function FilterSelect({
       ? options
       : [...options, [value, value] as const];
   return (
-    <div className="relative min-w-0 flex-1 basis-36">
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={FILTER_SELECT}
-      >
+    <div className="min-w-0 flex-1 basis-36">
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="" className="bg-surface-raised text-ink">
           {any}
         </option>
@@ -968,11 +1008,7 @@ function FilterSelect({
             {text}
           </option>
         ))}
-      </select>
-      <ChevronDown
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
-      />
+      </Select>
     </div>
   );
 }
@@ -1560,7 +1596,7 @@ function EntityDetail({ type, uid, reg }: { type: EntityType; uid: string; reg: 
   // failed read leaves the lists out rather than the page.
   const { lookup } = useClassLookup(type === 'spell', packs.status);
 
-  const typeLabel = TYPE_LABELS.get(type) ?? FEATURE_TYPES.get(type) ?? type;
+  const typeLabel = typeLabelOf(type);
   const failed = reg.error !== null || packs.status === 'error';
   const settled = registry !== null && packs.status !== 'loading' && !refreshing;
   usePageTitle(

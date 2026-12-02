@@ -30,6 +30,11 @@ export interface ChoicePromptRendererProps {
    * rules-content-free. Returns undefined for options with no info.
    */
   renderOptionInfo?: (option: ChoiceOption) => ReactNode;
+  /**
+   * Optional inline badge rendered beside an option's label (e.g. "Already
+   * known · Wizard" on a spell the character already has from another source).
+   */
+  renderOptionBadge?: (option: ChoiceOption) => ReactNode;
 }
 
 /** Joins draft ids into a comparison key. Not a space: option ids contain them. */
@@ -173,6 +178,7 @@ export function ChoicePromptRenderer({
   onChange,
   onCancel,
   renderOptionInfo,
+  renderOptionBadge,
   staged,
   onStage,
 }: ChoicePromptRendererProps) {
@@ -425,6 +431,7 @@ export function ChoicePromptRenderer({
           {options.map((o) => {
             const active = selected.includes(o.id);
             const info = renderOptionInfo?.(o);
+            const badge = renderOptionBadge?.(o);
             return (
               // An option card on the card's raised step; picked, the 2px
               // `ink` edge of a selection (DS-001).
@@ -451,7 +458,10 @@ export function ChoicePromptRenderer({
                       o.disabled !== undefined ? 'text-ink-faint' : ''
                     }`}
                   >
-                    {o.label}
+                    <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span>{o.label}</span>
+                      {badge}
+                    </span>
                     {/* Picked says so in shape as well as by its edge (DS-001 OptionCard). */}
                     {active && (
                       <CircleCheck size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -513,6 +523,7 @@ export function ChoicePromptRenderer({
                     </span>
                   </>
                 )}
+                {renderOptionBadge?.(o)}
               </Chip>
             );
           })}

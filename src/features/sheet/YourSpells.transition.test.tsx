@@ -216,7 +216,7 @@ describe('Cast and End on a row', () => {
 describe('a spell that rolls', () => {
   it('casts from its chip, at the slot picked in the prompt', async () => {
     const sheet = await renderSheet(sorcerer(), { path: 'spells' });
-    press('2d6');
+    press('Cast · 2d6');
     expect(castNote()).toBe('Spends a 1st-level slot.');
     castHeld('Level 3 slot');
 
@@ -229,7 +229,7 @@ describe('a spell that rolls', () => {
     const doc = sorcerer();
     doc.spellcasting = { 'sorcerer|tst': { known: [ref('Moon Shaft')], prepared: [] } };
     await renderSheet(doc, { path: 'spells', extra: { spell: [shaft] } });
-    press('2d10');
+    press('Cast · 2d10');
     castHeld('Level 3 slot');
     expect(left('Level 3 slot')).toBe(1);
 
@@ -346,7 +346,7 @@ describe('who lands where', () => {
     expect(left('Level 2 slot')).toBe(3);
 
     expect(within(group).getByText('2/2 per day')).toBeTruthy();
-    fireEvent.click(within(group).getByRole('button', { name: '2d6' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'Cast · 2d6' }));
     expect(castTiles()).toEqual(['Spark Touched · level 1, 2 left']);
     castHeld();
     expect(within(group).getByText('1/2 per day')).toBeTruthy();
@@ -460,7 +460,7 @@ describe("an item's charges on the Spells tab", () => {
   const granted = () => screen.getByRole('heading', { level: 2, name: 'Innate & granted spells' });
   const press1d8 = (row: HTMLElement | undefined) => {
     if (row === undefined) throw new Error('no row');
-    fireEvent.click(within(row).getByRole('button', { name: '1d8' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Cast · 1d8' }));
   };
 
   it("grants the staff's spells a row each, cast from its charges alone", async () => {
@@ -569,7 +569,7 @@ describe("a homebrew item's own charges on the Spells tab", () => {
     expect(within(group).getByText('7/7 charges').getAttribute('title')).toBe(
       'charges from Rod of Mending',
     );
-    fireEvent.click(within(group).getByRole('button', { name: '1d8' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'Cast · 1d8' }));
     expect(castTiles()).toEqual([
       'Level 1 from Rod of Mending, 1 charge',
       'Level 2 from Rod of Mending, 2 charges',

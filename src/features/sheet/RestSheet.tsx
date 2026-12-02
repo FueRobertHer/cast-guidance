@@ -1,12 +1,11 @@
-import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { TableRuleChoices } from '@/engine/castGuidance';
 import { endsAtRest } from '@/engine/effectLife';
 import { restTakes } from '@/engine/rules';
 import type { ActiveEffect } from '@/engine/types';
 import { Button } from '@/ui/Button';
+import { Select } from '@/ui/Select';
 import { Sheet } from '@/ui/sheet';
-import { fieldClass } from '@/ui/TextField';
 import { ordinal } from './castResources';
 import { andList, restLasts } from './effectsInPlay';
 import type { PickedExtra, RestExtra } from './hitDieHeal';
@@ -179,7 +178,7 @@ function RestEnds({
     });
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto text-body">
+      <Sheet.Body className="text-body">
         {detail !== undefined && <p className="mb-3 text-ink-muted">{detail}</p>}
         {/* With nothing back by itself, a recovery pool below still gives slots back. */}
         {restores !== undefined && (restores.length > 0 || recoveries.length === 0) && (
@@ -243,16 +242,17 @@ function RestEnds({
             <p className="mt-2 text-caption text-ink-muted">Untick what your table says stays.</p>
           </>
         )}
+      </Sheet.Body>
+      <div className="mt-2 shrink-0 border-line border-t bg-surface pt-3">
+        <Button
+          variant="brand"
+          size="lg"
+          block
+          onClick={() => onRest(rest, ends, picks, rest === 'short' ? picked() : NO_SHORT_PICKS)}
+        >
+          {rest === 'short' ? 'Take the short rest' : 'Take the long rest'}
+        </Button>
       </div>
-      <Button
-        variant="brand"
-        size="lg"
-        block
-        className="mt-4 shrink-0"
-        onClick={() => onRest(rest, ends, picks, rest === 'short' ? picked() : NO_SHORT_PICKS)}
-      >
-        {rest === 'short' ? 'Take the short rest' : 'Take the long rest'}
-      </Button>
     </>
   );
 }
@@ -279,7 +279,7 @@ function HitDiceSpend({
     return n > 0 ? [`${String(n)}${die}`] : [];
   });
   return (
-    <section aria-labelledby={id} className="mb-4">
+    <section aria-labelledby={id} className="mb-3">
       <h3 id={id} className="mb-1 text-heading">
         Hit Dice
       </h3>
@@ -403,23 +403,18 @@ function RestExtras({
           {words(x, picked)}
         </label>
         {x.ally !== undefined && x.ally.dice.length > 1 && (
-          <div className="relative w-24 shrink-0">
-            <select
+          <div className="w-24 shrink-0">
+            <Select
               aria-label={`${x.source}: die`}
               value={picked ?? x.dice}
               onChange={(event) => onAllyDie(x.id, event.target.value)}
-              className={`${fieldClass} appearance-none pr-9`}
             >
               {x.ally.dice.map((d) => (
                 <option key={d} value={d} className="bg-surface-raised text-ink">
                   {d}
                 </option>
               ))}
-            </select>
-            <ChevronDown
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
-            />
+            </Select>
           </div>
         )}
       </li>
@@ -492,7 +487,7 @@ function SlotRecoveryPick({
     [...picks].reduce((sum, [key, p]) => sum + (key === pool.key ? 0 : (p[level] ?? 0)), 0);
   const cap = pool.below < 10 ? `, none ${ordinal(pool.below)} level or higher` : '';
   return (
-    <section aria-labelledby={id} className="mb-4">
+    <section aria-labelledby={id} className="mb-3">
       <h3 id={id} className="mb-1 text-heading">
         {pool.label}
       </h3>

@@ -523,6 +523,20 @@ describe('InventoryTab controls where they change something', () => {
         attuned: false,
       },
       { id: 'c', custom: { name: 'Lucky stone' }, qty: 1, equipped: false, attuned: false },
+      {
+        id: 'n',
+        custom: { name: 'Prayer wheel', note: 'from starting equipment' },
+        qty: 1,
+        equipped: false,
+        attuned: false,
+      },
+      {
+        id: 'na',
+        custom: { name: 'Old keepsake', note: 'from starting equipment' },
+        qty: 1,
+        equipped: false,
+        attuned: true,
+      },
     ];
     const router = createMemoryRouter([
       {
@@ -560,6 +574,12 @@ describe('InventoryTab controls where they change something', () => {
     // A custom item says nothing of itself, so both stay.
     expect(screen.getByRole('button', { name: 'Attune Lucky stone' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Equip Lucky stone' })).toBeTruthy();
+    // A mundane starting-equipment fallback note shows neither Equip nor Attune,
+    // unless already attuned so it can still be undone.
+    expect(screen.queryByRole('button', { name: 'Equip Prayer wheel' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Attune Prayer wheel' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Equip Old keepsake' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Attune Old keepsake' })).toBeTruthy();
   });
 
   it('warns of armor worn without training, by the rules the character plays', () => {
@@ -609,5 +629,153 @@ describe('InventoryTab controls where they change something', () => {
     expect(
       equipMatters({ name: 'Cloak', rarity: 'uncommon', wondrous: true } as unknown as Entity),
     ).toBe(true);
+  });
+});
+
+describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
+  const pool: Record<string, Entity> = {
+    'Chain Mail': { name: 'Chain Mail', source: 'PHB', type: 'HA', ac: 16, weight: 55 },
+    Longsword: {
+      name: 'Longsword',
+      source: 'PHB',
+      type: 'M',
+      weaponCategory: 'martial',
+      weight: 3,
+    },
+    'Hempen Rope': { name: 'Hempen Rope', source: 'PHB', type: 'G', rarity: 'none', weight: 10 },
+    Rations: { name: 'Rations', source: 'PHB', type: 'G', rarity: 'none', weight: 2 },
+  } as unknown as Record<string, Entity>;
+
+  function renderStateful(initial: CharacterDoc['equipment']) {
+    registryRef.current = {
+      byType: () => [],
+      get: (_type: string, name: string) => pool[name],
+    } as unknown as typeof registryRef.current;
+    const doc = newCharacterDoc('bag-1', 'Hero', 't');
+    doc.equipment = initial;
+    let current = doc;
+    const update = (recipe: (d: CharacterDoc) => void) => {
+      const d = structuredClone(current);
+      recipe(d);
+      current = d;
+      view.rerender(<RouterProvider router={router()} />);
+    };
+    const router = () =>
+      createMemoryRouter([
+        {
+          path: '/',
+          element: (
+            <Outlet
+              context={
+                {
+                  doc: current,
+                  sheet: deriveSheet(current, makeTestContext()),
+                  update,
+                } as unknown as CharacterSheetState
+              }
+            />
+          ),
+          children: [{ index: true, element: <InventoryTab /> }],
+        },
+      ]);
+    const view = render(<RouterProvider router={router()} />);
+    return { getDoc: () => current };
+  }
+
+  it('excludes stored items from carried weight and shows Stored / Bag of Holding', () => {
+    renderStateful([
+      {
+        id: 'armor',
+        ref: { name: 'Chain Mail', source: 'PHB' },
+        qty: 1,
+        equipped: true,
+        attuned: false,
+      },
+      {
+        id: 'rope',
+        ref: { name: 'Hempen Rope', source: 'PHB' },
+        qty: 1,
+        equipped: false,
+        attuned: false,
+      },
+      {
+        id: 'rations',
+        ref: { name: 'Rations', source: 'PHB' },
+        qty: 5,
+        equipped: false,
+        attuned: false,
+        location: 'stored',
+      },
+    ]);
+
+    // Chain Mail (55) + Rope (10) = 65 lb carried; 5× Rations (10 lb) stored.
+    expect(screen.getByText('carrying 65 lb · 10 lb stored')).toBeTruthy();
+    const storedHeading = screen.getByRole('heading', { name: /Stored \/ Bag of Holding/ });
+    const storedSection = storedHeading.closest('section');
+    if (storedSection === null) throw new Error('missing Stored section');
+    expect(within(storedSection).getByText('Rations ×5')).toBeTruthy();
+    expect(namelessControls()).toEqual([]);
+  });
+
+  it('moves items between Backpack and Stored and updates carried weight immediately', () => {
+    const { getDoc } = renderStateful([
+      {
+        id: 'rope',
+        ref: { name: 'Hempen Rope', source: 'PHB' },
+        qty: 2,
+        equipped: false,
+        attuned: false,
+      },
+      {
+        id: 'rations',
+        ref: { name: 'Rations', source: 'PHB' },
+        qty: 3,
+        equipped: false,
+        attuned: false,
+      },
+    ]);
+
+    expect(screen.getByText('carrying 26 lb')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Stored \/ Bag of Holding/ })).toBeNull();
+
+    // Store 2× Hempen Rope (20 lb) -> carried drops to 6 lb, stored becomes 20 lb.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Store Hempen Rope (Bag of Holding / weightless)' }),
+    );
+    expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBe('stored');
+    expect(screen.getByText('carrying 6 lb · 20 lb stored')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Stored \/ Bag of Holding/ })).toBeTruthy();
+
+    // Move Hempen Rope back to Backpack -> back to 26 lb carried, Stored section hides.
+    fireEvent.click(screen.getByRole('button', { name: 'Move Hempen Rope to backpack' }));
+    expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBeUndefined();
+    expect(screen.getByText('carrying 26 lb')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Stored \/ Bag of Holding/ })).toBeNull();
+  });
+
+  it('clears stored location and restores weight when equipping a stored item', () => {
+    const { getDoc } = renderStateful([
+      {
+        id: 'sword',
+        ref: { name: 'Longsword', source: 'PHB' },
+        qty: 1,
+        equipped: false,
+        attuned: false,
+        location: 'stored',
+      },
+    ]);
+
+    expect(screen.getByText('carrying 0 lb · 3 lb stored')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Equip Longsword' }));
+    const sword = getDoc().equipment.find((e) => e.id === 'sword');
+    expect(sword?.equipped).toBe(true);
+    expect(sword?.location).toBeUndefined();
+    expect(screen.getByText('carrying 3 lb')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Stored \/ Bag of Holding/ })).toBeNull();
+    // Equipped rows do not offer the Store toggle until unequipped.
+    expect(
+      screen.queryByRole('button', { name: 'Store Longsword (Bag of Holding / weightless)' }),
+    ).toBeNull();
   });
 });

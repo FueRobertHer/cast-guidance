@@ -355,6 +355,31 @@ a {
 }
 
 /*
+ * Styled dropdowns (`appearance-none` paired with our own chevron): strip every
+ * browser's native dropdown arrow (including Chromium's customizable-select
+ * `::picker-icon`) and vertically center single-line select text cleanly inside
+ * the 48px (`h-12`) field box. Unlayered so it overrides `text-input`'s 22px
+ * line height regardless of utility order.
+ */
+select.appearance-none {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: none;
+  padding-block: 0;
+  align-items: center;
+}
+select.appearance-none.h-12:not([multiple]):not([size]) {
+  line-height: 3rem;
+}
+select.appearance-none::picker-icon {
+  display: none;
+}
+select.appearance-none option {
+  background-color: var(--cg-surface-raised);
+  color: var(--cg-ink);
+}
+
+/*
  * A control that acts like a control feels like one under the mouse. Tailwind
  * v4's preflight dropped v3's `cursor: pointer` on buttons, so a `<button>`
  * sits at the UA default while a `<Link>` beside it keeps the hand. The
@@ -467,6 +492,80 @@ a {
     transition-duration: 0.01ms !important;
     transition-delay: 0s !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Print / Save as PDF: high-contrast dark ink on paper, navigation and
+ * floating overlays hidden, responsive rail/tabbar offsets removed, and
+ * mid-card page splits avoided.
+ */
+@media print {
+  html {
+    color-scheme: light;
+    height: auto !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  body,
+  #root {
+    height: auto !important;
+    background: #fff !important;
+    color: #111 !important;
+    --cg-bg: #fff;
+    --cg-surface: #fff;
+    --cg-surface-raised: #f5f5f5;
+    --cg-surface-hover: #eee;
+    --cg-line: #ccc;
+    --cg-line-strong: #666;
+    --cg-track: #ddd;
+    --cg-edge: #ccc;
+    --cg-ink: #111;
+    --cg-ink-muted: #444;
+    --cg-ink-faint: #666;
+    --cg-shadow-card: 0 0 #0000;
+    --cg-shadow-float: 0 0 #0000;
+    --cg-shadow-overlay: 0 0 #0000;
+  }
+
+  nav,
+  [data-sheet-header] button,
+  [data-sheet-header] a,
+  [data-save-indicator],
+  [data-testid="notice-toast"],
+  [data-dice-dock],
+  [data-ground="ink"],
+  [data-ground="danger"],
+  [role="alert"],
+  [role="dialog"],
+  [role="menu"],
+  [vaul-overlay],
+  [vaul-drawer],
+  .bg-scrim,
+  .fixed.z-30,
+  .print-hidden {
+    display: none !important;
+  }
+
+  [data-sheet-header] {
+    position: static !important;
+    padding-left: 0 !important;
+    border-image: none !important;
+    border-bottom: 1px solid #ccc !important;
+  }
+
+  main {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  section,
+  article,
+  .rounded-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: see above */

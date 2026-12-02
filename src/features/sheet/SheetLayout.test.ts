@@ -17,13 +17,20 @@ describe('sheetTab', () => {
 });
 
 describe('tabRolls', () => {
-  it('keeps the dice cluster on the two tabs that roll', () => {
-    expect(tabRolls(sheetTab(base, base))).toBe(true);
-    expect(tabRolls(sheetTab(base, `${base}/stats`))).toBe(true);
+  it('shows the header dice tray trigger on every sheet tab', () => {
+    for (const path of [
+      base,
+      `${base}/stats`,
+      `${base}/spells`,
+      `${base}/inventory`,
+      `${base}/features`,
+    ]) {
+      expect(tabRolls(sheetTab(base, path)), path).toBe(true);
+    }
   });
 
-  it('drops it everywhere else', () => {
-    for (const tab of ['inventory', 'spells', 'features', 'build']) {
+  it('drops it on Build and unknown segments', () => {
+    for (const tab of ['build', 'nope']) {
       expect(tabRolls(sheetTab(base, `${base}/${tab}`)), tab).toBe(false);
     }
   });

@@ -4,6 +4,7 @@
  * (ability bonuses, granted skills) cover everything the curated maps miss.
  */
 import type { Entity } from '@/data5e/copyMod';
+import { ancestryDragons, namedDragon } from '@/engine/curated/draconicAncestry';
 import { originList } from '@/engine/effects/skillSources';
 import { summarizeEntries } from '@/engine/summarize';
 import { ABILITIES, type Ability, type EffectOrigin, SKILLS } from '@/engine/types';
@@ -170,6 +171,31 @@ export function raceBlurb(e: Entity): string | undefined {
   if (bonuses !== undefined) bits.push(bonuses);
   if (typeof e.darkvision === 'number') bits.push(`darkvision ${e.darkvision} ft`);
   return bits.length > 0 ? bits.join(' · ') : undefined;
+}
+
+/**
+ * Collapse expanded Dragonborn colour `_versions` (e.g. `Dragonborn (Black)`..
+ * `Dragonborn (White)` on XPHB or FTD) out of top-level species lists whenever
+ * their base Dragonborn race is already present: selecting the base race opens
+ * the inline `Draconic Ancestry` choice instead of flooding the picker with 10
+ * duplicate cards. Always keeps the character's currently selected race so an
+ * existing character holding a colour version keeps seeing it.
+ */
+export function collapseDragonbornVersions(
+  races: readonly Entity[],
+  selected?: { name: string; source: string },
+): Entity[] {
+  const uid = (e: Entity) => `${String(e.name ?? '?')}|${String(e.source ?? '?')}`.toLowerCase();
+  const baseUids = new Set(races.filter((r) => typeof r._versionOf !== 'string').map(uid));
+  const selectedUid =
+    selected !== undefined ? `${selected.name}|${selected.source}`.toLowerCase() : undefined;
+  return races.filter((r) => {
+    if (typeof r._versionOf !== 'string') return true;
+    if (selectedUid !== undefined && uid(r) === selectedUid) return true;
+    const among = ancestryDragons(nameOf(r));
+    if (among === undefined || namedDragon(nameOf(r), among) === undefined) return true;
+    return !baseUids.has(r._versionOf.toLowerCase());
+  });
 }
 
 // --- Backgrounds -------------------------------------------------------------

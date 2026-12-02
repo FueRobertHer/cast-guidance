@@ -70,6 +70,16 @@ vi.mock('@/data5e/spellLookup', async (importOriginal) => ({
 const dialogs = vi.hoisted(() => ({
   askConfirm: vi.fn<(req: { title: string; detail?: string }) => Promise<boolean>>(),
 }));
+const avatarMocks = vi.hoisted(() => ({
+  resizeAvatarFile: vi.fn<(file: File) => Promise<string>>(),
+}));
+vi.mock('@/lib/avatar', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/avatar')>();
+  return {
+    ...real,
+    resizeAvatarFile: (file: File) => avatarMocks.resizeAvatarFile(file),
+  };
+});
 vi.mock('@/ui/dialogs', () => ({
   askConfirm: dialogs.askConfirm,
   askText: () => Promise.resolve(null),
@@ -80,6 +90,7 @@ afterEach(() => {
   dataStatusStore.setState({ phase: 'idle', error: undefined });
   cleanup();
   dialogs.askConfirm.mockReset();
+  avatarMocks.resizeAvatarFile.mockReset();
   extra.current = [];
   spellLists.current = {};
   classPacks.current = { status: 'ready', error: null, offline: false };
@@ -1152,5 +1163,57 @@ describe('BuildPage class list without its download', () => {
     });
     expect(classPacks.retry).not.toHaveBeenCalled();
     expect(screen.queryByText(/class list/)).toBeNull();
+  });
+});
+
+describe('BuildPage portrait upload', () => {
+  const SAMPLE_AVATAR = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+
+  it('shows initials fallback until a portrait is uploaded, then allows removing it', async () => {
+    avatarMocks.resizeAvatarFile.mockResolvedValueOnce(SAMPLE_AVATAR);
+    const { getDoc } = renderBuild((d) => {
+      d.name = 'Aria Vance';
+    });
+
+    expect(screen.getByText('AV')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Choose portrait' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove portrait' })).toBeNull();
+    expect(namelessControls()).toEqual([]);
+
+    const input = document.querySelector(
+      'input[type="file"][accept="image/png,image/jpeg,image/webp"]',
+    );
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing portrait file input');
+    const file = new File([new Uint8Array([1, 2, 3])], 'aria.png', { type: 'image/png' });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(getDoc().avatar).toBe(SAMPLE_AVATAR));
+    const img = screen.getByRole('img', { name: 'Aria Vance portrait' });
+    expect(img.getAttribute('src')).toBe(SAMPLE_AVATAR);
+    expect(namelessControls()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove portrait' }));
+    expect(getDoc().avatar).toBeUndefined();
+    expect('avatar' in getDoc()).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Remove portrait' })).toBeNull();
+    expect(screen.getByText('AV')).toBeTruthy();
+  });
+
+  it('shows an alert and leaves avatar untouched when portrait processing fails', async () => {
+    avatarMocks.resizeAvatarFile.mockRejectedValueOnce(
+      new Error('Portrait must be a PNG, JPEG, or WebP image.'),
+    );
+    const { getDoc } = renderBuild();
+
+    const input = document.querySelector(
+      'input[type="file"][accept="image/png,image/jpeg,image/webp"]',
+    );
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing portrait file input');
+    const bad = new File(['<svg/>'], 'evil.svg', { type: 'image/svg+xml' });
+    fireEvent.change(input, { target: { files: [bad] } });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Portrait must be a PNG, JPEG, or WebP image.');
+    expect(getDoc().avatar).toBeUndefined();
   });
 });

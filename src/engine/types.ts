@@ -283,6 +283,8 @@ export interface CharacterDoc {
   createdAt: string;
   updatedAt: string;
   name: string;
+  /** Optional small local portrait data URL (JPEG/WebP/PNG), shown on the roster and sheet header. */
+  avatar?: string;
   rulesVersion: '2014' | '2024';
   allowedSources: string[];
   /**

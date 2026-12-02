@@ -42,7 +42,7 @@ export type SourcePolicy =
   | { mode: 'all'; except: readonly string[] }
   | { mode: 'only'; sources: readonly string[] };
 
-/** The default: nothing hidden. */
+/** Unfiltered: nothing hidden. Used by the "Everything" preset and explicit opt-in. */
 export const ALLOW_ALL: SourcePolicy = { mode: 'all', except: [] };
 
 export function policyAllows(policy: SourcePolicy, source: string): boolean {
@@ -74,6 +74,17 @@ export function sourcesInGroups(groups: readonly SourceGroup[]): string[] {
     .filter((s) => groups.includes(sourceGroup(s)))
     .sort();
 }
+
+/**
+ * Fresh-install default: official D&D books plus any homebrew the player
+ * imports, hiding playtest and partnered/crossover books until opted in.
+ * Uses `mode: 'all'` so newly imported homebrew or official releases appear
+ * automatically.
+ */
+export const DEFAULT_SOURCE_POLICY: SourcePolicy = {
+  mode: 'all',
+  except: sourcesInGroups(['playtest', 'partnered']),
+};
 
 export const SOURCE_PRESETS: ReadonlyArray<{
   id: string;
@@ -115,19 +126,19 @@ const KEY = 'sourcePolicy';
 const stringList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
 
-/** Coerce whatever is in storage into a usable policy; anything odd means "allow all". */
+/** Coerce whatever is in storage into a usable policy; missing or malformed falls back to {@link DEFAULT_SOURCE_POLICY}. */
 export function parsePolicy(value: unknown): SourcePolicy {
-  if (value === null || typeof value !== 'object') return ALLOW_ALL;
+  if (value === null || typeof value !== 'object') return DEFAULT_SOURCE_POLICY;
   const o = value as Record<string, unknown>;
   // An 'only' policy with no usable list would hide the entire app. A stored
   // value that malformed is corruption, never an intent, so it reads as the
   // default rather than as "hide everything".
   if (o.mode === 'only') {
-    if (!Array.isArray(o.sources)) return ALLOW_ALL;
+    if (!Array.isArray(o.sources)) return DEFAULT_SOURCE_POLICY;
     return { mode: 'only', sources: stringList(o.sources) };
   }
   if (o.mode === 'all') return { mode: 'all', except: stringList(o.except) };
-  return ALLOW_ALL;
+  return DEFAULT_SOURCE_POLICY;
 }
 
 export async function readSourcePolicy(): Promise<SourcePolicy> {

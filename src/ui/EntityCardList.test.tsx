@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Entity } from '@/data5e/copyMod';
 import type { SourcePolicy } from '@/data5e/sourceFilter';
 import { setHomebrewSourceNames } from '@/data5e/sourceNames';
-import { EntityCardList } from './EntityCardList';
+import { EntityCardList, PickedEntityCard } from './EntityCardList';
 
 // Only the Dexie-backed hook is stubbed; the filtering logic under test is real.
 const policyState = vi.hoisted(() => ({
@@ -421,5 +421,59 @@ describe("EntityCardList under a character's collection switches (ADR-002 E2)", 
     );
     expect(screen.queryByRole('button', { name: 'Hearthling' })).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Driftfolk' })).toBeNull();
+  });
+});
+
+describe('EntityCardList mobile card title width and homebrew abbreviations', () => {
+  afterEach(() => {
+    setHomebrewSourceNames(new Map());
+  });
+
+  it('gives option and picked card title columns a minimum basis so CardSide wraps instead of crushing names', () => {
+    setHomebrewSourceNames(
+      new Map([['FCLaserLlamasAlternatePugilist', "LaserLlama's Alternate Pugilist"]]),
+      new Set(['FCLaserLlamasAlternatePugilist']),
+      new Map([['FCLaserLlamasAlternatePugilist', 'LLAP']]),
+    );
+    const pugilist: Entity = { name: 'Pugilist', source: 'FCLaserLlamasAlternatePugilist' };
+    render(<EntityCardList entities={[pugilist]} onSelect={vi.fn()} infoType="class" />);
+    const optionButton = screen.getByRole('button', { name: 'Pugilist' });
+    expect(optionButton.className.split(' ')).toEqual(
+      expect.arrayContaining(['@min-[12rem]:min-w-40', '@min-[12rem]:basis-40']),
+    );
+    expect(screen.getByTitle("LaserLlama's Alternate Pugilist").textContent).toContain('LLAP');
+    cleanup();
+
+    render(
+      <PickedEntityCard
+        entity={pugilist}
+        infoType="class"
+        changeLabel="Change class"
+        onChange={vi.fn()}
+      />,
+    );
+    const headingWrap = screen.getByRole('heading', { name: 'Pugilist' }).parentElement;
+    expect(headingWrap?.className.split(' ')).toEqual(
+      expect.arrayContaining(['@min-[12rem]:min-w-40', '@min-[12rem]:basis-40']),
+    );
+    expect(screen.getByTitle("LaserLlama's Alternate Pugilist").textContent).toContain('LLAP');
+  });
+
+  it('uses short homebrew abbreviations on PrintingSwitch chips', () => {
+    setHomebrewSourceNames(
+      new Map([['FCValdasSpireOfSecrets', "Valda's Spire of Secrets"]]),
+      new Set(['FCValdasSpireOfSecrets']),
+      new Map([['FCValdasSpireOfSecrets', 'VSoS']]),
+    );
+    const list: Entity[] = [
+      { name: 'Elf', source: 'XPHB' },
+      { name: 'Elf', source: 'FCValdasSpireOfSecrets' },
+    ];
+    render(<EntityCardList entities={list} onSelect={vi.fn()} />);
+    const group = screen.getByRole('group', { name: 'Elf, printed in' });
+    expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'XPHB',
+      'VSoS',
+    ]);
   });
 });

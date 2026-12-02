@@ -7,6 +7,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useStickyHeight } from '@/lib/useStickyHeight';
 import { resetAnnouncer } from '@/stores/announcer';
+import { diceTrayStore } from '@/stores/diceTray';
+import { noticeStore } from '@/stores/notices';
 import { listenForAnnouncements } from '../../../tests-fixtures/announcements';
 import { OPEN_ELSEWHERE_TEXT, Component as SheetLayout } from './SheetLayout';
 
@@ -23,6 +25,7 @@ const sheetState = vi.hoisted(() => {
     casts: false,
     race: undefined as string | undefined,
     subrace: undefined as string | undefined,
+    avatar: undefined as string | undefined,
     conditions: [] as { id: string; level?: number }[],
   };
   const state = { ...initial };
@@ -58,6 +61,7 @@ vi.mock('./useCharacterSheet', async () => {
       doc: {
         id: 'x',
         name: 'Hero',
+        avatar: sheetState.state.avatar,
         race: sheetState.state.race === undefined ? undefined : { name: sheetState.state.race },
         subrace:
           sheetState.state.subrace === undefined ? undefined : { name: sheetState.state.subrace },
@@ -75,6 +79,7 @@ vi.mock('./useCharacterSheet', async () => {
 const actions = vi.hoisted(() => ({
   confirmDeleteCharacter: vi.fn(async () => true),
   deleteCharacter: vi.fn(async () => undefined),
+  duplicateCharacter: vi.fn(async () => ({ id: 'x-copy', name: 'Hero (copy)' })),
   exportCharacter: vi.fn(async () => undefined),
 }));
 vi.mock('../characters/characterActions', () => actions);
@@ -95,6 +100,8 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   resetAnnouncer();
+  diceTrayStore.setState({ open: false, view: 'roll', returnTo: null });
+  noticeStore.setState({ notice: null, seq: 0 });
   sheetState.reset();
   for (const fn of Object.values(actions)) fn.mockClear();
 });
@@ -370,6 +377,45 @@ describe('SheetLayout header (design system)', () => {
     expect(indicator?.className.split(' ')).toContain('empty:hidden');
     expect(indicator?.parentElement?.textContent).toBe('Dwarf Warrior 3');
   });
+
+  it('places the Dice tray button in the header on every sheet tab, not Build, with no floating dock', () => {
+    for (const path of ['/c/x', '/c/x/stats', '/c/x/spells', '/c/x/inventory', '/c/x/features']) {
+      renderAt(path);
+      const diceButton = screen.getByRole('button', { name: 'Dice tray' });
+      expect(diceButton.closest('header'), path).toBe(screen.getByRole('banner'));
+      expect(document.querySelector('[data-dice-dock]'), path).toBeNull();
+      cleanup();
+    }
+    renderAt('/c/x/build');
+    expect(screen.queryByRole('button', { name: 'Dice tray' })).toBeNull();
+    expect(document.querySelector('[data-dice-dock]')).toBeNull();
+  });
+
+  it('opens the dice tray on Roll from the header button and records it for focus return', () => {
+    renderAt('/c/x/inventory');
+    const diceButton = screen.getByRole('button', { name: 'Dice tray' });
+    fireEvent.click(diceButton);
+    const tray = diceTrayStore.getState();
+    expect(tray.open).toBe(true);
+    expect(tray.view).toBe('roll');
+    expect(tray.returnTo).toBe(diceButton);
+  });
+
+  it('renders an avatar thumbnail beside the character name only for data:image/ URLs', () => {
+    const avatar = 'data:image/webp;base64,UklGRh4=';
+    sheetState.set({ avatar });
+    renderAt('/c/x');
+    const header = screen.getByRole('banner');
+    const img = header.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('src')).toBe(avatar);
+    expect(img?.getAttribute('alt')).toBe('');
+    cleanup();
+
+    sheetState.set({ avatar: 'https://example.com/pic.png' });
+    renderAt('/c/x');
+    expect(screen.getByRole('banner').querySelector('img')).toBeNull();
+  });
 });
 
 describe('SheetLayout condition strip (design system)', () => {
@@ -405,15 +451,19 @@ describe('SheetLayout condition strip (design system)', () => {
 
 describe('SheetLayout overflow menu', () => {
   const openMenu = () => {
-    fireEvent.click(screen.getByRole('button', { name: 'More: history, export, delete' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'More: history, duplicate, print, export, delete' }),
+    );
     return within(screen.getByRole('menu'));
   };
 
-  it('holds History, Export and Delete', () => {
+  it('holds History, Duplicate, Print, Export and Delete', () => {
     renderAt('/c/x');
     const menu = openMenu();
     expect(menu.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
       'History',
+      'Duplicate',
+      'Print',
       'Export',
       'Delete',
     ]);
@@ -424,6 +474,23 @@ describe('SheetLayout overflow menu', () => {
     fireEvent.click(openMenu().getByRole('menuitem', { name: 'History' }));
     expect(screen.getByRole('dialog', { name: 'History' })).toBeTruthy();
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('duplicates the character on screen, notifies, and opens the copy', async () => {
+    const router = renderAt('/c/x');
+    fireEvent.click(openMenu().getByRole('menuitem', { name: 'Duplicate' }));
+    await waitFor(() =>
+      expect(actions.duplicateCharacter).toHaveBeenCalledWith(expect.objectContaining({ id: 'x' })),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe('/c/x-copy'));
+    expect(noticeStore.getState().notice?.title).toBe('Duplicated as Hero (copy)');
+  });
+
+  it('triggers window.print() from Print', () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    renderAt('/c/x');
+    fireEvent.click(openMenu().getByRole('menuitem', { name: 'Print' }));
+    expect(printSpy).toHaveBeenCalledOnce();
   });
 
   it('exports the character on screen', async () => {

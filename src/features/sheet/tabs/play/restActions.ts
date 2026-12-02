@@ -16,7 +16,7 @@ import type { useSpellData } from '@/features/sheet/spellData';
 import type { DocUpdater } from '@/stores/characterSession';
 import { type Notice, notify } from '@/stores/notices';
 import { rollLogStore } from '@/stores/rollLog';
-import { applyHp } from './hp';
+import { applyHp, cancelHeldDeathSave } from './hp';
 import type { InForce } from './inForce';
 
 /** The rests, and a Hit Point Die spent to heal. */
@@ -47,6 +47,7 @@ export function restActions({
   ) => {
     let done: RestDone | undefined;
     let full = true;
+    let currentAfterRest = doc.play.currentHp;
     const recovered: string[] = [];
     const healed: string[] = [];
     update(
@@ -109,11 +110,13 @@ export function restActions({
           // the sheet says, but the tick is the player's table's call.
           for (const r of rollRestExtras(picks.extras)) heal([r], r.label ?? r.expr);
         }
+        currentAfterRest = d.play.currentHp;
         // A table that heals less on a long rest can leave it short of full.
         full = d.play.currentHp >= hpNow.maxHp + done.change.maxHpChange;
       },
       rest === 'short' ? 'Short rest' : 'Long rest',
     );
+    if (currentAfterRest > 0) cancelHeldDeathSave();
     const restored = done?.restored ?? [];
     const ended = done?.change.ended ?? [];
     const said = [
@@ -141,7 +144,8 @@ export function restActions({
    * Spend one hit die of a size to heal, from the HP card's chip or the short
    * rest sheet: rolled, logged and healed by, up to the maximum the card shows.
    */
-  const healWithHitDie = (die: string) =>
+  const healWithHitDie = (die: string) => {
+    let healedTo = doc.play.currentHp;
     update((d) => {
       const r = spendHitDie(d.play, sheet.hitDice, die, sheet.abilities.con.mod, {
         rules: sheet.hitDieRules,
@@ -149,7 +153,10 @@ export function restActions({
       if (r === undefined) return;
       rollLogStore.getState().append(r);
       applyHp(d.play, Math.max(0, r.total), maxHp.value);
+      healedTo = d.play.currentHp;
     });
+    if (healedTo > 0) cancelHeldDeathSave();
+  };
   return { finishRest, healWithHitDie };
 }
 

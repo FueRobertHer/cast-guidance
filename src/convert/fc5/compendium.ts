@@ -549,6 +549,29 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
         if (found !== undefined) return found;
       }
     }
+    // `Changeling, Eberron` citing `Eberron: Forge of the Artificer`: a race
+    // qualified only by a word from its cited book's title is that book's race.
+    if (kind === 'race' && !name.includes('(')) {
+      const comma = name.indexOf(', ');
+      const head = comma > 0 ? name.slice(0, comma).trim() : '';
+      const qual =
+        comma > 0
+          ? name
+              .slice(comma + 2)
+              .trim()
+              .toLowerCase()
+          : '';
+      if (head !== '' && qual !== '' && !qual.includes(' ') && !qual.includes(',')) {
+        for (const b of placement.books) {
+          if (!held(b.code)) continue;
+          const words = b.title.toLowerCase().split(/[^a-z0-9']+/);
+          if (words.includes(qual)) {
+            const found = ask(asked(head), placement.edition, b.code);
+            if (found !== undefined) return found;
+          }
+        }
+      }
+    }
     return undefined;
   };
   const installed = (

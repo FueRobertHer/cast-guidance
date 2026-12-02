@@ -13,6 +13,7 @@ import {
   countedSpells,
   hasChosenSpell,
   parseSpellRef,
+  summarizeSpellBranch,
   withoutPoolCosts,
 } from './additionalSpells';
 import { Collector } from './base';
@@ -404,6 +405,139 @@ describe('collectAdditionalSpells — mutually-exclusive branches (FIX-001)', ()
     const col = collect([{ name: 'Domain', prepared: { _: ['bless'] } }]);
     expect(granted(col.effects).map((e) => e.spell.name)).toEqual(['bless']);
     expect(col.pending.some((p) => p.id.endsWith(':branch'))).toBe(false);
+  });
+
+  it('attaches concise 1-line spell previews to named branch options (e.g. Elf lineages)', () => {
+    const elfLineages = [
+      {
+        name: 'Drow',
+        ability: { choose: ['int', 'wis', 'cha'] },
+        known: { 1: ['dancing lights|xphb#c'] },
+        innate: {
+          5: { daily: { 1: ['darkness|xphb'] } },
+          3: { daily: { 1: ['faerie fire|xphb'] } },
+        },
+      },
+      {
+        name: 'High Elf',
+        ability: { choose: ['int', 'wis', 'cha'] },
+        known: { 1: ['prestidigitation|xphb#c'] },
+        innate: {
+          3: { daily: { 1: ['detect magic|xphb'] } },
+          5: { daily: { 1: ['misty step|xphb'] } },
+        },
+      },
+      {
+        name: 'Wood Elf',
+        ability: { choose: ['int', 'wis', 'cha'] },
+        known: { 1: ['druidcraft|xphb#c'] },
+        innate: {
+          3: { daily: { 1: ['longstrider|xphb'] } },
+          5: { daily: { 1: ['pass without trace|xphb'] } },
+        },
+      },
+    ];
+    const col = collect(elfLineages);
+    const prompt = col.pending.find((p) => p.id === 'spells:race|tiefling:branch');
+    expect(prompt?.options.map((o) => [o.label, o.description])).toEqual([
+      ['Drow', 'Dancing Lights · Faerie Fire · Darkness'],
+      ['High Elf', 'Prestidigitation · Detect Magic · Misty Step'],
+      ['Wood Elf', 'Druidcraft · Longstrider · Pass without Trace'],
+    ]);
+  });
+
+  it('pre-binds a locked branch directly instead of prompting when lockedBranch matches uniquely', () => {
+    const magicInitiate = [
+      {
+        name: 'Cleric Spells',
+        ability: { choose: ['int', 'wis', 'cha'] },
+        known: { _: [{ choose: 'level=0|class=Cleric', count: 2 }] },
+        prepared: { _: { daily: { 1: [{ choose: 'level=1|class=Cleric' }] } } },
+      },
+      {
+        name: 'Druid Spells',
+        ability: { choose: ['int', 'wis', 'cha'] },
+        known: { _: [{ choose: 'level=0|class=Druid', count: 2 }] },
+      },
+      {
+        name: 'Wizard Spells',
+        ability: { choose: ['int', 'wis', 'cha'] },
+        known: { _: [{ choose: 'level=0|class=Wizard', count: 2 }] },
+        prepared: { _: { daily: { 1: [{ choose: 'level=1|class=Wizard' }] } } },
+      },
+    ];
+    const featOrigin: EffectOrigin = {
+      label: 'Magic Initiate',
+      uid: 'magic initiate|xphb',
+      type: 'feat',
+    };
+    const doc = newCharacterDoc('c', 'H', 't');
+    doc.choices['feat:magic initiate|xphb:sage|xphb:ability:b:wizard spells:0'] = ['int'];
+    const col = new Collector(doc, makeTestContext());
+    const matched = collectAdditionalSpells(
+      col,
+      magicInitiate,
+      featOrigin,
+      undefined,
+      'feat:magic initiate|xphb:sage|xphb',
+      1,
+      undefined,
+      'wizard',
+    );
+    expect(matched).toBe('Wizard Spells');
+    // Skips the Cleric/Druid/Wizard branch choice completely.
+    expect(col.pending.some((p) => p.id.endsWith(':branch'))).toBe(false);
+    // Jumps straight to the Wizard spell picks under the canonical branch key.
+    expect(col.pending.map((p) => p.id)).toEqual([
+      'feat:magic initiate|xphb:sage|xphb:spell:b:wizard spells:0:known:_:0',
+      'feat:magic initiate|xphb:sage|xphb:spell:b:wizard spells:0:prepared:_:0',
+    ]);
+    expect(col.pending[0]?.spellQuery).toMatchObject({ levels: [0], classes: ['Wizard'] });
+    expect(col.pending[1]?.spellQuery).toMatchObject({ levels: [1], classes: ['Wizard'] });
+  });
+
+  it('falls back to the branch prompt when lockedBranch matches nothing or is ambiguous', () => {
+    const col = new Collector(newCharacterDoc('c', 'H', 't'), makeTestContext());
+    const matched = collectAdditionalSpells(
+      col,
+      [
+        { name: 'Fire Bolt Branch', known: { _: ['fire bolt'] } },
+        { name: 'Fire Storm Branch', known: { _: ['fire storm'] } },
+      ],
+      origin,
+      'cha',
+      undefined,
+      1,
+      undefined,
+      'fire',
+    );
+    expect(matched).toBeUndefined();
+    expect(col.pending.some((p) => p.id.endsWith(':branch'))).toBe(true);
+  });
+});
+
+describe('summarizeSpellBranch', () => {
+  it('summarizes {choose} filters and truncates long expanded lists cleanly', () => {
+    expect(
+      summarizeSpellBranch([
+        {
+          known: { _: [{ choose: 'level=0|class=Wizard', count: 2 }] },
+          prepared: { _: { daily: { 1: [{ choose: 'level=1|class=Wizard' }] } } },
+        },
+      ]),
+    ).toBe('2 Wizard cantrips · Level 1 Wizard spell');
+
+    expect(
+      summarizeSpellBranch([
+        {
+          expanded: {
+            s1: ['sanctuary', 'detect evil and good'],
+            s2: ['spike growth', 'phalanx'],
+            s3: ['meld into stone', 'erupting earth'],
+          },
+        },
+      ]),
+    ).toBe('Sanctuary · Detect Evil and Good · Spike Growth · Phalanx · …');
   });
 });
 

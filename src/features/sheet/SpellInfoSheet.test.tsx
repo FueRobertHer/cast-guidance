@@ -29,6 +29,30 @@ const SPELLS = [
     school: 'V',
     entries: ['A bright streak flashes from your pointing finger.'],
   },
+  {
+    name: 'Find Familiar',
+    source: 'PHB',
+    level: 1,
+    school: 'C',
+    time: [{ number: 1, unit: 'hour' }],
+    meta: { ritual: true },
+    range: { type: 'point', distance: { type: 'feet', amount: 10 } },
+    components: { v: true, s: true, m: '10 gp worth of charcoal, incense, and herbs' },
+    duration: [{ type: 'instant' }],
+    entries: ['You gain the service of a familiar.'],
+  },
+  {
+    name: 'Detect Magic',
+    source: 'PHB',
+    level: 1,
+    school: 'D',
+    time: [{ number: 1, unit: 'action' }],
+    meta: { ritual: true },
+    range: { distance: { type: 'self' } },
+    components: { v: true, s: true },
+    duration: [{ type: 'timed', duration: { type: 'minute', amount: 10 }, concentration: true }],
+    entries: ['For the duration, you sense the presence of magic within 30 feet of you.'],
+  },
 ];
 
 /**
@@ -193,5 +217,27 @@ describe('SpellInfoSheet without the spell files', () => {
   it('is described by its waiting line too', async () => {
     const dialog = await renderRow('Lost Spell', 'XYZ')();
     expect(computeAccessibleDescription(dialog)).toBe('Loading spell…');
+  });
+});
+
+describe('SpellInfoSheet header facts and Close button', () => {
+  it('renders a visible Close button that dismisses the sheet and restores focus', async () => {
+    packs.current = { status: 'ready', error: null, offline: false };
+    const dialog = await renderRow('Find Familiar')();
+    expect(within(dialog).getByText(/1 hour \(ritual\)/)).toBeTruthy();
+
+    const close = within(dialog).getByRole('button', { name: 'Close' });
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Find Familiar' })),
+    );
+  });
+
+  it('shows both Ritual and Concentration in its header facts', async () => {
+    packs.current = { status: 'ready', error: null, offline: false };
+    const dialog = await renderRow('Detect Magic')();
+    expect(within(dialog).getByText(/1 action \(ritual\)/)).toBeTruthy();
+    expect(within(dialog).getByText(/Concentration, up to 10 minutes/)).toBeTruthy();
   });
 });
