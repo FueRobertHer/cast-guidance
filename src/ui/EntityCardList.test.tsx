@@ -108,8 +108,9 @@ describe('EntityCardList source filtering', () => {
     { name: 'Human', source: 'PHB' },
     { name: 'Elf', source: 'PHB' },
     ...Array.from({ length: 9 }, (_, i) => ({ name: `Filler ${String(i)}`, source: 'PHB' })),
-    { name: 'Aarakocra', source: 'EEPC' },
-    { name: 'Elfling', source: 'EEPC' },
+    // A main book the tests' policy leaves out, so More books plays no part.
+    { name: 'Aarakocra', source: 'XGE' },
+    { name: 'Elfling', source: 'XGE' },
   ];
 
   it('hides entities from sources the player turned off', () => {
@@ -121,7 +122,7 @@ describe('EntityCardList source filtering', () => {
 
   it('never hides the current pick, even from a hidden source', () => {
     policyState.current = { mode: 'only', sources: ['PHB'] };
-    render(<EntityCardList entities={mixed} selectedUid="aarakocra|eepc" onSelect={vi.fn()} />);
+    render(<EntityCardList entities={mixed} selectedUid="aarakocra|xge" onSelect={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Aarakocra' })).not.toBeNull();
   });
 
@@ -316,7 +317,7 @@ describe('EntityCardList printings of one name', () => {
 
   it('files a title under its best book in a curated list', () => {
     const list: Entity[] = [
-      { name: 'Aarakocra', source: 'EEPC' },
+      { name: 'Aarakocra', source: 'AI' },
       { name: 'Goblin', source: 'GGR' },
       { name: 'Goblin', source: 'PHB' },
       { name: 'Human', source: 'PHB' },
@@ -330,21 +331,26 @@ describe('EntityCardList printings of one name', () => {
     expect(names).toEqual(["Goblin, Player's Handbook (2014)", 'Human', 'Aarakocra']);
   });
 
-  it('keeps playtest content behind the fold in a curated list, and the pick out of it', () => {
+  it('keeps sidekicks and variants behind the fold in a curated list, and the pick out of it', () => {
     const list: Entity[] = [
       { name: 'Human', source: 'PHB' },
-      { name: 'Gremlin', source: 'UAGremlins' },
-      { name: 'Sprite', source: 'UASprites' },
+      { name: 'Expert Sidekick', source: 'TCE' },
+      { name: 'Elf; Drow Lineage', source: 'XPHB' },
     ];
     render(
-      <EntityCardList curated entities={list} selectedUid="sprite|uasprites" onSelect={vi.fn()} />,
+      <EntityCardList
+        curated
+        entities={list}
+        selectedUid="elf; drow lineage|xphb"
+        onSelect={vi.fn()}
+      />,
     );
-    expect(screen.queryByRole('button', { name: 'Gremlin' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Sprite' })).not.toBeNull();
-    fireEvent.click(screen.getByText('Show 1 more: playtest content, sidekicks and variants'));
-    expect(screen.queryByRole('button', { name: 'Gremlin' })).not.toBeNull();
-    fireEvent.click(screen.getByText('Show fewer: hide playtest content, sidekicks and variants'));
-    expect(screen.queryByRole('button', { name: 'Gremlin' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Expert Sidekick' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Elf; Drow Lineage' })).not.toBeNull();
+    fireEvent.click(screen.getByText('Show 1 more: sidekicks and variants'));
+    expect(screen.queryByRole('button', { name: 'Expert Sidekick' })).not.toBeNull();
+    fireEvent.click(screen.getByText('Show fewer: hide sidekicks and variants'));
+    expect(screen.queryByRole('button', { name: 'Expert Sidekick' })).toBeNull();
   });
 
   it('names the shown book in the details button', () => {
@@ -475,5 +481,165 @@ describe('EntityCardList mobile card title width and homebrew abbreviations', ()
       'XPHB',
       'VSoS',
     ]);
+  });
+});
+
+describe('EntityCardList More books (W2-E)', () => {
+  const moreRow = () => screen.getByRole('button', { name: /^More books/ });
+  /** The cards' own names, in order, leaving out the switches and the row. */
+  const cardNames = () =>
+    screen
+      .queryAllByRole('button')
+      .filter((b) => b.hasAttribute('aria-pressed') && b.closest('[role="group"]') === null)
+      .map((b) => b.getAttribute('aria-label'));
+
+  const oaths: Entity[] = [
+    { name: 'Oath of Devotion', source: 'PHB' },
+    { name: 'Oath of the Holy', source: 'WoW' },
+    { name: 'Oath of the Crown', source: 'SCAG' },
+    { name: 'Oath of Vengeance', source: 'PHB' },
+  ];
+
+  it('files the other books under a folded More books row, in any list', () => {
+    render(<EntityCardList entities={oaths} onSelect={vi.fn()} />);
+    expect(cardNames()).toEqual(['Oath of Devotion', 'Oath of Vengeance']);
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+    expect(moreRow().textContent).toContain('2');
+    fireEvent.click(moreRow());
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+    expect(cardNames()).toEqual([
+      'Oath of Devotion',
+      'Oath of Vengeance',
+      'Oath of the Crown',
+      'Oath of the Holy',
+    ]);
+    fireEvent.click(moreRow());
+    expect(screen.queryByRole('button', { name: 'Oath of the Holy' })).toBeNull();
+  });
+
+  it('says what the row holds', () => {
+    render(<EntityCardList entities={oaths} onSelect={vi.fn()} />);
+    const detail = document.getElementById(moreRow().getAttribute('aria-describedby') ?? '');
+    expect(detail?.textContent).toMatch(/^Setting, partner, playtest and novelty books/);
+  });
+
+  it('opens on a pick from one of those books', () => {
+    render(
+      <EntityCardList entities={oaths} selectedUid="oath of the holy|wow" onSelect={vi.fn()} />,
+    );
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+    const pick = screen.getByRole('button', { name: 'Oath of the Holy' });
+    expect(pick.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('opens while a search runs, on the matches alone', () => {
+    const many: Entity[] = Array.from({ length: 11 }, (_, i) => ({
+      name: `Oath ${i}`,
+      source: 'PHB',
+    }));
+    render(<EntityCardList entities={[...many, ...oaths]} onSelect={vi.fn()} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Filter the list' }), {
+      target: { value: 'oath of' },
+    });
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+    expect(cardNames()).toEqual([
+      'Oath of Devotion',
+      'Oath of Vengeance',
+      'Oath of the Crown',
+      'Oath of the Holy',
+    ]);
+    // A search with no main match is the list itself.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Filter the list' }), {
+      target: { value: 'holy' },
+    });
+    expect(screen.queryByRole('button', { name: /^More books/ })).toBeNull();
+    expect(cardNames()).toEqual(['Oath of the Holy']);
+  });
+
+  it('keeps a title with a main printing on the main shelf, the other book on its switch', () => {
+    const goblins: Entity[] = [
+      { name: 'Goblin', source: 'DMG', traitTags: ['NPC Race'] },
+      { name: 'Goblin', source: 'MPMM' },
+      { name: 'Skeleton', source: 'DMG', traitTags: ['NPC Race'] },
+    ];
+    render(<EntityCardList entities={goblins} onSelect={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /^Goblin, Mordenkainen/ })).toBeTruthy();
+    const books = screen
+      .getByRole('group', { name: 'Goblin, printed in' })
+      .querySelectorAll('button');
+    expect([...books].map((b) => b.textContent)).toEqual(['MPMM', 'DMG']);
+    // The DMG's monster race alone goes under More books.
+    expect(screen.queryByRole('button', { name: 'Skeleton' })).toBeNull();
+    fireEvent.click(moreRow());
+    expect(screen.getByRole('button', { name: 'Skeleton' })).toBeTruthy();
+  });
+
+  it('shows a list with nothing from the main books whole, with no row', () => {
+    const wow: Entity[] = [
+      { name: 'Oath of the Holy', source: 'WoW' },
+      { name: 'Oath of the Ashen Verdict', source: 'WoW' },
+    ];
+    render(<EntityCardList entities={wow} onSelect={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /^More books/ })).toBeNull();
+    expect(cardNames()).toEqual(['Oath of the Ashen Verdict', 'Oath of the Holy']);
+  });
+
+  it('opens with the books the settings hide, once the player asks to see them', () => {
+    policyState.current = { mode: 'only', sources: ['PHB'] };
+    render(<EntityCardList entities={oaths} onSelect={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /^More books/ })).toBeNull();
+    fireEvent.click(screen.getByText(/2 hidden by your source settings/));
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+    expect(cardNames()).toContain('Oath of the Holy');
+    fireEvent.click(screen.getByText('Back to your chosen sources'));
+    expect(screen.queryByRole('button', { name: 'Oath of the Holy' })).toBeNull();
+  });
+
+  it('opens on a search started after the player folded the row', () => {
+    // Long enough for the filter box.
+    const many: Entity[] = Array.from({ length: 11 }, (_, i) => ({
+      name: `Oath ${i}`,
+      source: 'PHB',
+    }));
+    render(<EntityCardList entities={[...many, ...oaths]} onSelect={vi.fn()} />);
+    fireEvent.click(moreRow());
+    fireEvent.click(moreRow());
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+    const box = screen.getByRole('textbox', { name: 'Filter the list' });
+    fireEvent.change(box, { target: { value: 'oath' } });
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+    // Folding it again holds while the search goes on.
+    fireEvent.click(moreRow());
+    fireEvent.change(box, { target: { value: 'oath o' } });
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+    // Clearing the search goes back to folded.
+    fireEvent.click(moreRow());
+    fireEvent.change(box, { target: { value: '' } });
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens on a new pick from those books after the player folded the row', () => {
+    const { rerender } = render(
+      <EntityCardList entities={oaths} selectedUid="oath of the holy|wow" onSelect={vi.fn()} />,
+    );
+    fireEvent.click(moreRow());
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false');
+    rerender(
+      <EntityCardList entities={oaths} selectedUid="oath of the crown|scag" onSelect={vi.fn()} />,
+    );
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('keeps homebrew with the main books', () => {
+    render(
+      <EntityCardList
+        entities={[
+          { name: 'Oath of Brew', source: 'MyBrew' },
+          { name: 'Oath of the Holy', source: 'WoW' },
+        ]}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(cardNames()).toEqual(['Oath of Brew']);
   });
 });

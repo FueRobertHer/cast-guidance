@@ -254,6 +254,45 @@ const SOURCES: Record<string, readonly [name: string, group: SourceGroup]> = {
 };
 
 /**
+ * The books the data's own book list files under an alternate group
+ * (`supplement-alt` and `setting-alt` in books.json, at v2.41.0): novelty and
+ * tie-in books, and the Plane Shift and other free setting supplements. The
+ * table above folds each into its main group, as the settings list wants;
+ * pickers shelve them apart from the main books (see `bookShelf.ts`).
+ * books.json spells Plane Shift `PS-Z`; the entries say `PSZ`, as here.
+ */
+const ALTERNATE: ReadonlySet<string> = new Set([
+  // supplement-alt
+  'AATM',
+  'ABH',
+  'AWM',
+  'DoD',
+  'HAT-TG',
+  'MaBJoV',
+  'MCV1SC',
+  'MCV4EC',
+  'MGELFT',
+  'OGA',
+  'PL',
+  'RMR',
+  'TD',
+  // setting-alt
+  'LFL',
+  'NF',
+  'PSA',
+  'PSD',
+  'PSI',
+  'PSK',
+  'PSX',
+  'PSZ',
+]);
+
+/** Whether the data files the book under an alternate group, see {@link ALTERNATE}. */
+export function isAlternateBook(source: string): boolean {
+  return ALTERNATE.has(source);
+}
+
+/**
  * Own-property lookup only. A plain object literal inherits from
  * Object.prototype, so a homebrew source calling itself "constructor" or
  * "toString" would otherwise read as a known book.
