@@ -1,8 +1,8 @@
 import { createStore } from 'zustand/vanilla';
 import { roll } from '@/dice/roll';
 import type { RollOffer, RollResult } from '@/dice/types';
-import type { D20Ask, RollMode, TurnExtra } from '@/features/sheet/d20Tests';
 import type { ChipWear } from '@/ui/ChipFace';
+import type { D20Ask, RollMode, TurnExtra } from '@/ui/d20Tests';
 import { announce } from './announcer';
 import { rollLogStore } from './rollLog';
 import { rollOffersStore } from './rollOffers';

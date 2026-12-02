@@ -9,6 +9,7 @@ import {
   spellDamageAsk,
 } from '@/stores/heldRoll';
 import { type ChipWear, NOT_WORN } from '@/ui/ChipFace';
+import type { D20Ask } from '@/ui/d20Tests';
 import { RollChip } from '@/ui/RollChip';
 import { CastButton } from './CastButton';
 import {
@@ -22,7 +23,6 @@ import {
   type SpellCast,
   usedUpTitle,
 } from './castPlan';
-import type { D20Ask } from './d20Tests';
 import { castsLater } from './damageAdds';
 import type { SpellRollAction } from './spellRolls';
 

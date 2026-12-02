@@ -1,26 +1,20 @@
 import {
   AlertTriangle,
   Brain,
-  ChevronsUp,
   HeartCrack,
   HeartPlus,
   Hourglass,
-  Info,
   Minus,
   Moon,
   Plus,
-  RefreshCw,
-  ShieldCheck,
   Star,
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
-import type { RulesVersion } from '@/data5e/rulesVersion';
 import { parseDice } from '@/dice/parse';
-import { roll } from '@/dice/roll';
 import type { RollResult } from '@/dice/types';
 import { attacksPerAction } from '@/engine/calc/attacksPerAction';
-import type { TableRuleChoices, TableRuleId } from '@/engine/castGuidance';
+import type { TableRuleId } from '@/engine/castGuidance';
 import {
   attacksAgainst,
   conditionMaxHp,
@@ -31,12 +25,9 @@ import {
 import { idleChargePools } from '@/engine/curated/itemCharges';
 import {
   applyEffect,
-  concentrationDc,
   endEffect,
   endEffects,
-  type HpLimits,
   knockedOut,
-  newTurn,
   setConcentration,
 } from '@/engine/effectLife';
 import { defensesInForce, rollEffects } from '@/engine/playRules';
@@ -54,7 +45,7 @@ import type {
   SpellcastingBlock,
   WeaponExtra,
 } from '@/engine/types';
-import { choiceTitle, RuleSheet } from '@/features/settings/RuleSheet';
+import { RuleSheet } from '@/features/settings/RuleSheet';
 import { quickRollFrom, useQuickRollHold } from '@/lib/quickRoll';
 import { randomId } from '@/lib/randomId';
 import { signed } from '@/lib/signed';
@@ -75,19 +66,27 @@ import { type Notice, notify } from '@/stores/notices';
 import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
 import { Badge, badgeClass } from '@/ui/Badge';
-import { BannerAction } from '@/ui/Banner';
 import { BreakdownSheet } from '@/ui/BreakdownSheet';
 import { Button, buttonClass } from '@/ui/Button';
 import { ChipFace, NOT_WORN, useRollMoment } from '@/ui/ChipFace';
 import { D20Icon } from '@/ui/D20Icon';
+import {
+  conditionWear,
+  d20Ask,
+  effectLines,
+  noteLines,
+  rollD20Test,
+  rollWear,
+  type TurnExtra,
+  useIgnoreOnce,
+} from '@/ui/d20Tests';
 import { askChoice, askConfirm, askText } from '@/ui/dialogs';
 import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
 import { Tip, useTip } from '@/ui/Hint';
 import { Lift } from '@/ui/Lift';
 import { PackProblem } from '@/ui/PackProblem';
-import { Pips } from '@/ui/Pips';
 import { RollChip } from '@/ui/RollChip';
-import { cardClass, listClass, openListClass } from '@/ui/surfaces';
+import { cardClass, openListClass } from '@/ui/surfaces';
 import { RemoveAddedSpell } from '../AddSpellSheet';
 import {
   type ActionRestore,
@@ -113,16 +112,6 @@ import { capabilityKey, collectCapabilityCards } from '../combatCapabilities';
 import { conditionLimits } from '../conditionEffects';
 import { DefensesChip } from '../Defenses';
 import {
-  conditionWear,
-  d20Ask,
-  effectLines,
-  noteLines,
-  rollD20Test,
-  rollWear,
-  type TurnExtra,
-  useIgnoreOnce,
-} from '../d20Tests';
-import {
   type DamageAdd,
   damageAdds,
   damageParts,
@@ -144,14 +133,11 @@ import {
   hpLimits,
   immunityTo,
   loweredBy,
-  momentLines,
-  newTurnLines,
   raisedBy,
   saveDcLoweredBy,
   saveDcRaisedBy,
   withMoments,
 } from '../effectsInPlay';
-import { ForetoldNumbers } from '../ForetoldNumbers';
 import {
   BloomCue,
   CapCues,
@@ -167,11 +153,10 @@ import { type HpMode, HpSheet } from '../HpSheet';
 import { restExtras, rollHitDie, rollRestExtras } from '../hitDieHeal';
 import { hpBand } from '../hpChange';
 import { answersTo, namedStart, recklessStart } from '../namedStarts';
-import { clampPlayStateToMax, detectPlayStateOverages } from '../playStateLimits';
+import { detectPlayStateOverages } from '../playStateLimits';
 import { NO_SHORT_PICKS, type RecoveryPicks, RestSheet, type ShortRestPicks } from '../RestSheet';
 import { RollEffectCue } from '../RollEffectCue';
 import {
-  backCaption,
   giveBack,
   recoverSlots,
   restWith,
@@ -180,7 +165,7 @@ import {
   spendHitDie,
   spentSlots,
 } from '../rest';
-import { payOffer, pricedRollEffects } from '../rollPrice';
+import { pricedRollEffects } from '../rollPrice';
 import { SpellCastChips } from '../SpellCastChips';
 import { SpellInfoSheet } from '../SpellInfoSheet';
 import { spellNeedsConcentration } from '../SpellManager';
@@ -192,6 +177,38 @@ import { spellSaves } from '../spellMeta';
 import type { CharacterSheetState } from '../useCharacterSheet';
 import { useConditionEntry } from '../useConditionEntry';
 import { attackSubtitle, damageLabel, weaponInfoEntries } from '../weaponInfo';
+import { CombatOptions } from './play/CombatOptions';
+import { DeathSaves } from './play/DeathSaves';
+import { applyHp, HP_SETTLE_MS, hpSpeech, rollConcentration } from './play/hp';
+import { OveragesAlert } from './play/OveragesAlert';
+import { PendingSpellRow } from './play/PendingSpellRow';
+import { ResourcesCard } from './play/ResourcesCard';
+import { longRestDetail, NONE, RestRule } from './play/RestRule';
+import {
+  BAND_FILL,
+  CUE_TONE,
+  FIVE,
+  FLUSH,
+  H2,
+  HELP,
+  LINK,
+  NAME,
+  ROW,
+  ROW_ACTIONS,
+  ROW_NAME,
+  ROW_NAME_WIDE,
+  RULES,
+  STEP,
+  TILE,
+  TILE_LABEL,
+  TOGGLE,
+  TOGGLE_OFF,
+  WORN_TILE,
+} from './play/styles';
+import { TurnCard } from './play/TurnCard';
+
+// Tests read these from the tab.
+export { HP_SETTLE_MS, hpSpeech };
 
 /** A modifier for a dice expression, whose parser reads a hyphen; on screen, see `signed`. */
 const fmt = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
@@ -206,250 +223,17 @@ function firstDieSides(expr: string): number | undefined {
   }
 }
 
-/** A section's heading and the helper line under it (DS-001 `heading`, `caption`). */
-const H2 = 'px-1 text-heading';
-
 /**
  * What a melee weapon's attack prompt offers to claim for an opportunity
  * attack: the attack takes the reaction, and its damage is on another
  * creature's turn.
  */
 const OPPORTUNITY = 'Opportunity attack';
-const HELP = 'px-1 text-caption text-ink-muted';
-/** A quiet text link in a card's footer (temp HP, breakdown). */
-const LINK =
-  'min-h-6 min-w-0 text-left text-caption font-semibold text-ink-muted underline decoration-line-strong underline-offset-3 hover:text-ink';
-/** A name that opens its rules: dashed, so it reads as tappable without shouting. */
-const RULES = 'underline decoration-line-strong decoration-dashed';
-/**
- * A list row of a name and its roll chips (attacks, spells). The name keeps at
- * least 4.5rem, and the chips (ROW_ACTIONS) drop under it as one group where
- * both do not fit (large text, several chips on a narrow phone), wrapping among
- * themselves past the row's width, rather than squeezing the name to a letter
- * or two and pushing the page sideways (A11Y-003). ROW_NAME is a spell's side:
- * its 1.5rem level and a gap, then the name.
- */
-const ROW = 'flex flex-wrap items-center gap-x-2 gap-y-1';
-const ROW_NAME = 'flex min-w-0 flex-1 basis-26 items-center gap-2';
-/**
- * ROW_NAME beside its source's name in place of an ability's three letters (a
- * grant with no ability: an item's, a feat's): sized by its content, so the
- * chips drop under it first, and then the source's name under the spell's
- * (wrapping if it must), before it squeezes the spell's to a letter. Its name
- * button grows from its own width (not `flex-1`'s none), and the source's
- * name may shrink.
- */
-const ROW_NAME_WIDE = 'flex min-w-0 grow flex-wrap items-center gap-x-2 gap-y-0.5';
-const ROW_ACTIONS = 'ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end';
-/**
- * A row's name: one line cut short while its list is at least 15rem wide, and
- * wrapped once narrower (large text), so none of it is lost where an ellipsis
- * would leave a few letters. The list is the query container.
- */
-const NAME = 'wrap-anywhere @min-[15rem]:truncate';
-/**
- * A lasting state, on or off (Inspiration, Concentration): ToggleChip's look,
- * and its On and Off words, hidden from the buttons' names, which aria-pressed
- * already says. Each grows, so the pair stacks where both do not fit (a long
- * spell's name, large text) rather than push the page sideways (A11Y-003).
- */
-const TOGGLE =
-  'flex min-h-tap min-w-0 grow items-center justify-center gap-2 rounded-control px-3 text-label transition-colors duration-120';
-const TOGGLE_OFF = 'text-ink-muted ring ring-line-strong ring-inset hover:text-ink';
-/** The HP card's ±1: round `surface-raised` steppers, the icon in `danger` or `heal`. */
-const STEP =
-  'flex h-12 w-12 items-center justify-center rounded-full bg-surface-raised transition-[background-color,scale] duration-120 hover:bg-surface-hover active:scale-92';
-/** The HP bar's fill in each band (hpChange.ts): green, then amber, then red as it drops. */
-const BAND_FILL = { high: 'bg-heal', mid: 'bg-meter-mid', low: 'bg-danger' } as const;
-/** Its ±5: a 36px tint of the same role inside a 44px target (A11Y-002). */
-const FIVE =
-  'tap rounded-full text-label tabular-nums transition-[filter] duration-120 hover:brightness-112';
-/** A card without its padding (surfaces' `cardClass`), for one whose rows pad themselves. */
-const FLUSH = 'cg-card rounded-card bg-surface shadow-card ring ring-line ring-inset';
-/**
- * A cell of the Armor Class / Initiative / Speed / Proficiency strip (DS-001
- * StatStrip), and the small label under its number. Four across, two by two
- * where four would not fit: the strip is the query container.
- */
-const TILE = 'flex min-h-19 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-2';
-const TILE_LABEL = 'wrap-anywhere text-[0.75rem] text-ink-muted leading-4';
-/**
- * A cell a condition can wear or an effect can raise: its `ChipFace` lays it out
- * as `TILE` does the others. The strip does not clip, so that a raised cell's
- * mark can sit on its corner, and a cell on the card's corner rounds its own.
- */
-const WORN_TILE = 'relative flex min-h-19 min-w-0 flex-col';
-/** What a long rest does, said before it is taken, under the table's HP on a long rest rule. */
-function longRestDetail(hp: TableRuleChoices['hpOnLongRest']): string {
-  const back =
-    hp === 'all'
-      ? 'Full HP'
-      : hp === 'half'
-        ? 'Half your maximum HP back'
-        : 'No HP back (spend hit dice to heal)';
-  return `${back}, all spell slots and resources restored; regain half your hit dice.`;
-}
-/** No effects to end. */
-const NONE: ReadonlySet<string> = new Set();
-/** A point pool's −5 / −1 / +1 / +5 (sorcery points, Lay on Hands). */
-const POOL_STEP =
-  'tap rounded-pill bg-surface-raised px-2 text-label tabular-nums leading-none hover:bg-surface-hover unavailable:bg-surface-raised unavailable:text-ink-faint';
-
-/** A cue line's look for an effect's own line (`DerivedSheet.cues`), by tone. */
-const CUE_TONE: Record<
-  DerivedSheet['cues'][number]['tone'],
-  { Icon: typeof Info; className: string }
-> = {
-  help: { Icon: ChevronsUp, className: 'text-heal' },
-  ward: { Icon: ShieldCheck, className: 'text-ward' },
-  warn: { Icon: AlertTriangle, className: 'text-guide' },
-  info: { Icon: Info, className: 'text-ink-muted' },
-};
-
-/**
- * How long HP has to stay put before it is said (A11Y-002). A run of taps on
- * the steppers is one change to a listener: only where it ends is spoken.
- */
-export const HP_SETTLE_MS = 1000;
-
-/** HP as a screen reader hears it once a change settles; the meter's own words. */
-export function hpSpeech(play: Pick<PlayState, 'currentHp' | 'tempHp'>, max: number): string {
-  const temp = play.tempHp > 0 ? `, plus ${play.tempHp} temporary` : '';
-  return `${play.currentHp} of ${max} hit points${temp}`;
-}
 
 /** Drop an orphaned death-save roll prompt once the character is healed above 0 HP. */
 function cancelHeldDeathSave(): void {
   const label = heldRollStore.getState().held?.ask?.label;
   if (label !== undefined && /^death save\b/i.test(label)) cancelHeld();
-}
-
-/**
- * Damage eats temp HP first; healing caps at max. Dropping to 0 knocks the
- * character out, which the caller settles (`knockedOut`: concentration, Rage)
- * once it knows the drop sticks (Relentless Endurance).
- */
-function applyHp(play: PlayState, delta: number, maxHp: number): void {
-  // Any manual HP change means the character is in play now: stop auto-tracking
-  // max HP so a deliberate 0-HP / damaged state sticks across level-ups.
-  play.hpInitialized = true;
-  if (delta < 0) {
-    let dmg = -delta;
-    const fromTemp = Math.min(play.tempHp, dmg);
-    play.tempHp -= fromTemp;
-    // Spent, they belong to no effect: ending Heroism later takes nobody's.
-    if (play.tempHp === 0) delete play.tempHpFrom;
-    dmg -= fromTemp;
-    play.currentHp = Math.max(0, play.currentHp - dmg);
-  } else {
-    play.currentHp = Math.min(maxHp, play.currentHp + delta);
-    if (play.currentHp > 0) play.deathSaves = { success: 0, fail: 0 };
-  }
-}
-
-/**
- * A concentrating character who takes damage must make a CON save
- * (`concentrationDc`: 10 or half the damage, 30 at most in 2024). Rolls it
- * with `rollSave` (the sheet's d20 test, so War Caster and the character's
- * conditions count), logs it, and
- * breaks concentration on a failure. Mutates the draft; returns a notice to
- * show. No-op when not concentrating or already dropped to 0 HP (that breaks
- * it too).
- */
-function rollConcentration(
-  play: PlayState,
-  damageTaken: number,
-  rollSave: (label: string) => RollResult,
-  hp: HpLimits,
-): Notice | null {
-  const label = play.concentratingOn?.label;
-  if (label === undefined || damageTaken <= 0 || play.currentHp === 0) return null;
-  const dc = concentrationDc(damageTaken, hp.edition);
-  const r = rollSave(`Concentration save (DC ${dc})`);
-  rollLogStore.getState().append(r);
-  const held = r.meta?.autoFail !== true && r.total >= dc;
-  const ended = held ? [] : setConcentration(play, undefined, hp).ended;
-  const cue = r.meta?.cue === undefined ? '' : ` · ${r.meta.cue}`;
-  const gone = ended.length === 0 ? '' : ` · Ended ${andList(ended)}`;
-  return {
-    title: held ? 'Concentration held' : 'Concentration broken',
-    detail: `${label} · rolled ${r.total} vs DC ${dc}${cue}${gone}`,
-    tone: held ? 'good' : 'warn',
-  };
-}
-
-/**
- * A spell whose file has not arrived. Its level decides what casting it spends,
- * and guessing that spent a slot on a cantrip, so until the file is here the row
- * offers no way to cast it. The name still opens the rules sheet, which says what
- * became of the file and can ask again. The slot pips above still work.
- */
-/**
- * One table rule a rest follows, as a chip on the rest card (the Rules board,
- * C): the rule's value in words, opening its sheet.
- */
-function RestRule({
-  id,
-  value,
-  onOpen,
-}: {
-  id: 'restLength' | 'hpOnLongRest';
-  value: string;
-  onOpen: (id: TableRuleId) => void;
-}) {
-  const words =
-    id === 'restLength'
-      ? choiceTitle(id, value as TableRuleChoices['restLength'])
-      : `Long rest HP: ${choiceTitle(id, value as TableRuleChoices['hpOnLongRest']).replace(/^./, (c) => c.toLowerCase())}`;
-  return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      onClick={() => onOpen(id)}
-      className="inline-flex min-h-tap items-center gap-1 rounded-pill bg-surface-raised px-3 text-label text-ink hover:bg-surface-hover"
-    >
-      {words}
-      <span className="text-ink-muted">· Change</span>
-    </button>
-  );
-}
-
-function PendingSpellRow({
-  name,
-  source,
-  version,
-  subtitle,
-  className,
-}: {
-  name: string;
-  source: string;
-  version: RulesVersion;
-  subtitle: string;
-  className: string;
-}) {
-  return (
-    <div className={`${className} ${ROW}`}>
-      <div className={ROW_NAME}>
-        <span aria-hidden="true" className="w-6 shrink-0 text-caption text-ink-muted">
-          …
-        </span>
-        <SpellInfoSheet
-          name={name}
-          source={source}
-          version={version}
-          subtitle={subtitle}
-          trigger={
-            <button
-              type="button"
-              className={`min-h-6 min-w-0 flex-1 text-left ${NAME} ${RULES} text-ink-muted underline-offset-2`}
-            >
-              {name}
-            </button>
-          }
-        />
-      </div>
-    </div>
-  );
 }
 
 export function Component() {
@@ -1819,36 +1603,6 @@ export function Component() {
       else d.play.resources.push({ key, used });
     });
 
-  const rollDeathSave = (from: HTMLElement, promptOnly = false) =>
-    (promptOnly ? rollFrom : quickRollFrom)(
-      from,
-      () =>
-        d20Ask('1d20', {
-          label: 'Death save',
-          effects: deathEffects,
-          ignored: ignore.take('death', deathEffects),
-          // Bless reaches a death save; it is settled on the
-          // spot, so nothing is offered after it.
-          riders: { ...deathRiders, offers: [] },
-        }),
-      (r) =>
-        update((d) => {
-          const nat = r.meta?.d20?.natural;
-          const saves = d.play.deathSaves;
-          if (nat === 20) {
-            // Natural 20: back up with 1 hit point.
-            d.play.currentHp = 1;
-            d.play.deathSaves = { success: 0, fail: 0 };
-          } else if (nat === 1) {
-            saves.fail = Math.min(3, saves.fail + 2);
-          } else if (r.total >= 10) {
-            saves.success = Math.min(3, saves.success + 1);
-          } else {
-            saves.fail = Math.min(3, saves.fail + 1);
-          }
-        }),
-    );
-
   const rollInitiative = (from: HTMLElement, promptOnly = false) =>
     (promptOnly ? rollFrom : quickRollFrom)(
       from,
@@ -1873,42 +1627,13 @@ export function Component() {
   return (
     <div className="flex flex-col gap-4">
       {overages.length > 0 && (
-        <section className="rounded-control bg-guide-soft p-3" role="alert">
-          <p className="flex items-center gap-2 text-body-strong">
-            <AlertTriangle size={16} className="shrink-0 text-guide" />
-            Some tracked values are above their new limits
-          </p>
-          <p className="mt-0.5 text-caption text-ink-muted">
-            A build change or exhaustion lowered these. You can keep them as-is (house rule) or
-            bring them back within range.
-          </p>
-          <ul className="mt-2 flex flex-col gap-0.5 text-caption">
-            {overages.map((o) => (
-              <li key={`${o.kind}:${o.label}`}>
-                {o.label}: <span className="tabular-nums">{o.current}</span> → max{' '}
-                <span className="tabular-nums">{o.max}</span>
-              </li>
-            ))}
-          </ul>
-          {/* The guide ground's own action, as on a guide banner: an outline
-              would sit under 3:1 on the tint. */}
-          <BannerAction
-            tone="guide"
-            onClick={() =>
-              update((d) =>
-                clampPlayStateToMax(
-                  d.play,
-                  sheet,
-                  idleChargePools(d, sheet.resources, entities),
-                  maxHp.value,
-                ),
-              )
-            }
-            className="mt-1 -mb-1.5 -ml-1.5"
-          >
-            Bring within limits
-          </BannerAction>
-        </section>
+        <OveragesAlert
+          sheet={sheet}
+          update={update}
+          overages={overages}
+          entities={entities}
+          maxHp={maxHp}
+        />
       )}
       {/* Phones: single column with Rests last. Desktop/tablet (>= lg): balanced
           2-column grid with vitals/turn/rests on the left and resources/combat/spells
@@ -2192,68 +1917,13 @@ export function Component() {
 
           {/* Death saves */}
           {dying && (
-            <section className={cardClass}>
-              <div className="mb-2 text-heading text-danger">Death saving throws</div>
-              <div className="mb-2 -mx-1">
-                <RollEffectCue
-                  lines={effectLines(deathEffects, deathRiders.advantage)}
-                  notes={noteLines(deathEffects)}
-                  rolls="death save"
-                  ignored={ignore.armed('death')}
-                  onIgnore={() => ignore.toggle('death')}
-                />
-              </div>
-              {/* Successes over failures, each circle in a 44px target
-              (A11Y-002); Roll save wraps under them on a narrow phone. */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  {(['success', 'fail'] as const).map((kind) => (
-                    <div key={kind} className="flex items-center">
-                      <span className="w-14 text-caption text-ink-muted capitalize">{kind}</span>
-                      {[1, 2, 3].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          aria-label={`Death save ${kind} ${n}`}
-                          aria-pressed={play.deathSaves[kind] >= n}
-                          onClick={() =>
-                            update((d) => {
-                              d.play.deathSaves[kind] = d.play.deathSaves[kind] >= n ? n - 1 : n;
-                            })
-                          }
-                          className="tap rounded-full"
-                        >
-                          {/* Marked: filled `heal` or `danger`. Unmarked: an empty
-                          `line-strong` ring, so the two differ in shape. */}
-                          <span
-                            aria-hidden="true"
-                            className={`size-5 rounded-full border-2 ${
-                              play.deathSaves[kind] >= n
-                                ? kind === 'success'
-                                  ? 'border-heal bg-heal'
-                                  : 'border-danger bg-danger'
-                                : 'border-line-strong'
-                            }`}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-                <Button
-                  variant="brand"
-                  size="sm"
-                  // Asked in the roll prompt like any d20 test, so a DM's
-                  // advantage can be picked there; tapped again, it rolls.
-                  onClick={(event) => rollDeathSave(event.currentTarget)}
-                  {...quickHold((el) => rollDeathSave(el, true))}
-                  title="Roll a death save: successes and failures fill in automatically (nat 1 = two failures, nat 20 = back up on 1 HP)"
-                >
-                  {/* The one next step while dying, so the one `brand` button. */}
-                  <D20Icon size={16} /> Roll save
-                </Button>
-              </div>
-            </section>
+            <DeathSaves
+              play={play}
+              update={update}
+              deathEffects={deathEffects}
+              deathRiders={deathRiders}
+              ignore={ignore}
+            />
           )}
 
           {/* Core tiles: one strip, its cells divided by `line` hairlines. */}
@@ -2559,278 +2229,25 @@ export function Component() {
           </section>
 
           {/* Turn tracker: action economy. */}
-          <section className={cardClass}>
-            <div className="flex flex-wrap items-center justify-between gap-x-2">
-              <h2 className="text-heading">This turn</h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  // What starts or ends with the turn, said in the toast after.
-                  let said: Notice | null = null;
-                  update((d) => {
-                    const extraBack = d.play.turn?.extra ?? [];
-                    d.play.turn = { action: false, bonus: false, reaction: false };
-                    // A start-of-turn moment's lines join the rest, with its tone
-                    // (a warning warns) and where it came from.
-                    const { moments, ...turn } = newTurn(d.play, hpNow);
-                    const lines = newTurnLines(turn, extraBack, d.play.tempHp);
-                    if (
-                      lines.length > 0 ||
-                      (moments !== undefined && momentLines(moments).length > 0)
-                    )
-                      said = withMoments(
-                        { title: 'New turn', detail: lines.join(' · '), tone: 'info' },
-                        moments,
-                      );
-                  }, 'New turn');
-                  if (said !== null) notify(said);
-                }}
-                className="-my-1 -mr-1 ml-auto"
-                title="Reset action, bonus action, and reaction"
-              >
-                <RefreshCw size={16} aria-hidden="true" /> New turn
-              </Button>
-            </div>
-            {/* Wraps where the row is too narrow for all three (large text)
-            instead of pushing the page sideways (A11Y-003). */}
-            <div className="mt-3 flex flex-wrap gap-2">
-              {(
-                [
-                  ['action', 'Action'],
-                  ['bonus', 'Bonus action'],
-                  ['reaction', 'Reaction'],
-                ] as const
-              ).map(([key, label]) => {
-                const used = play.turn?.[key] ?? false;
-                // Extra Attack: how many of the Attack action's attacks are made.
-                const made = play.turn?.attacks ?? 0;
-                const allowed = attacksAllowed(play);
-                const attacksWords =
-                  allowed > 1 && made > 0 && used
-                    ? made <= allowed
-                      ? `${String(made)} of ${String(allowed)} attacks`
-                      : `${String(made)} attacks, ${String(allowed)} this turn`
-                    : undefined;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={used}
-                    onClick={() =>
-                      update((d) => {
-                        const turn = d.play.turn ?? {
-                          action: false,
-                          bonus: false,
-                          reaction: false,
-                        };
-                        turn[key] = !turn[key];
-                        d.play.turn = turn;
-                      })
-                    }
-                    // Three equal slots, so all ink (DS-001 TurnTracker): ready is
-                    // an outline, used fills and strikes the name. Each says its
-                    // state in words; the word is left out of the name, which a
-                    // toggle keeps whatever its state (aria-pressed says it).
-                    className={`flex min-h-15 flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-2 text-label transition-colors duration-120 ${
-                      used
-                        ? 'bg-surface-raised text-ink-muted'
-                        : 'text-ink ring ring-line-strong ring-inset hover:bg-surface-raised'
-                    }`}
-                    title={
-                      used
-                        ? `${label} used: tap to undo`
-                        : `Tap when you use your ${label.toLowerCase()}`
-                    }
-                  >
-                    <span className={used ? 'line-through decoration-[1.5px]' : undefined}>
-                      {label}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="font-normal text-[0.6875rem] text-ink-muted leading-3.5"
-                    >
-                      {key === 'action' && attacksWords !== undefined
-                        ? attacksWords
-                        : used
-                          ? 'Used'
-                          : 'Ready'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            {/* A box an effect adds (Haste's action), outlined in heal green for
-            the effect, which each new turn resets. Its note says what it can
-            do while ready. */}
-            {sheet.extraActions.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {sheet.extraActions.map((x) => {
-                  const used = play.turn?.extra?.includes(x.label) ?? false;
-                  return (
-                    <button
-                      key={x.label}
-                      type="button"
-                      aria-pressed={used}
-                      onClick={() =>
-                        update((d) => {
-                          const turn = d.play.turn ?? {
-                            action: false,
-                            bonus: false,
-                            reaction: false,
-                          };
-                          const extra = (turn.extra ?? []).filter((e) => e !== x.label);
-                          if (!used) extra.push(x.label);
-                          if (extra.length > 0) turn.extra = extra;
-                          else delete turn.extra;
-                          d.play.turn = turn;
-                        })
-                      }
-                      className={`flex min-h-15 flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-3 py-2 text-center text-label transition-colors duration-120 ${
-                        used
-                          ? 'bg-surface-raised text-ink-muted'
-                          : 'text-ink ring-[1.5px] ring-heal ring-inset hover:bg-surface-raised'
-                      }`}
-                      title={
-                        used ? `${x.label} used: tap to undo` : `Tap when you use your ${x.label}`
-                      }
-                    >
-                      <span className={used ? 'line-through decoration-[1.5px]' : undefined}>
-                        {x.label}
-                      </span>
-                      <span className="font-normal text-[0.6875rem] text-ink-muted leading-3.5">
-                        {used ? 'Used' : (x.note ?? 'Ready')}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          <TurnCard
+            sheet={sheet}
+            play={play}
+            update={update}
+            hpNow={hpNow}
+            attacksAllowed={attacksAllowed}
+          />
         </div>
 
         <div className="flex min-w-0 flex-col gap-4 empty:hidden lg:col-start-2 lg:row-start-1 lg:row-span-2">
           {/* Resources with pips */}
           {sheet.resources.length > 0 && (
-            <section className="flex flex-col gap-1.5">
-              <h2 className={H2}>Resources</h2>
-              {/* One list, a row per pool: its name and when it comes back on the
-              left, the pips (or a point pool's stepper) at the end, wrapping
-              under the name where a long pool does not fit beside it. */}
-              <div className={listClass}>
-                {sheet.resources.map((r) => {
-                  const used = usedOf(r.key);
-                  const info = findFeatureInfo(sheet.features, r.label, r.origin);
-                  return (
-                    <div
-                      key={r.key}
-                      className="flex min-h-14 flex-wrap items-center justify-end gap-x-2 py-1 pr-2 pl-4"
-                    >
-                      <div className="flex min-w-0 flex-1 basis-32 flex-col items-start py-1">
-                        {info !== undefined ? (
-                          <FeatureInfoSheet
-                            title={info.title}
-                            subtitle={r.origin}
-                            entries={info.entries}
-                            trigger={
-                              <button
-                                type="button"
-                                className={`min-h-6 min-w-6 text-left text-body-strong ${RULES} underline-offset-4`}
-                                title="What does this do?"
-                              >
-                                {r.label}
-                              </button>
-                            }
-                          />
-                        ) : (
-                          <span className="text-body-strong">{r.label}</span>
-                        )}
-                        <span className="text-caption text-ink-muted">{backCaption(r)}</span>
-                      </div>
-                      {r.foretell === true ? (
-                        <ForetoldNumbers
-                          pool={r}
-                          used={used}
-                          numbers={play.foretold?.[r.key]}
-                          onUse={(v) =>
-                            update(
-                              (d) =>
-                                void payOffer(d.play, {
-                                  spends: [{ key: r.key, max: r.max, amount: 1 }],
-                                  reaction: false,
-                                  words: `uses the foretold ${v}`,
-                                  foretold: { key: r.key, v },
-                                }),
-                              `Used ${r.label}'s ${v}`,
-                            )
-                          }
-                          onRoll={(count) =>
-                            update((d) => {
-                              d.play.foretold = {
-                                ...d.play.foretold,
-                                [r.key]: Array.from({ length: count }, () => roll('1d20').total),
-                              };
-                            }, `Rolled ${r.label}`)
-                          }
-                        />
-                      ) : r.max > 12 ? (
-                        // Point pools (Lay on Hands, ki, sorcery points) outgrow
-                        // pips fast, and pips can't even reach uses beyond the
-                        // twelfth; a stepper covers the whole range. ±5 as well as
-                        // ±1, because a level 20 paladin heals out of a 100-point
-                        // pool and single taps would not get there.
-                        <div className="flex items-center gap-1.5">
-                          {([5, 1] as const).map((step) => (
-                            <button
-                              key={`spend-${String(step)}`}
-                              type="button"
-                              aria-label={`Spend ${step} ${r.label}`}
-                              onClick={() => setUsed(r.key, Math.min(r.max, used + step))}
-                              disabled={used >= r.max}
-                              className={POOL_STEP}
-                            >
-                              −{step}
-                            </button>
-                          ))}
-                          <span className="min-w-16 text-center text-body-strong tabular-nums">
-                            {r.max - used}
-                            <span className="font-normal text-ink-muted"> / {r.max}</span>
-                          </span>
-                          {([1, 5] as const).map((step) => (
-                            <button
-                              key={`restore-${String(step)}`}
-                              type="button"
-                              aria-label={`Restore ${step} ${r.label}`}
-                              onClick={() => setUsed(r.key, Math.max(0, used - step))}
-                              disabled={used === 0}
-                              className={POOL_STEP}
-                            >
-                              +{step}
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap items-center justify-end">
-                          <Pips
-                            total={r.max}
-                            spent={used}
-                            onChange={(next) => setUsed(r.key, next)}
-                            label={(use) => `${r.label} use ${use}`}
-                            tone="ink"
-                            title={`${r.max - used} of ${r.max} left`}
-                          />
-                          {/* The count in words: a row of dots is no quick read past
-                          three or four. */}
-                          <span className="pr-2 pl-1 text-caption text-ink-muted tabular-nums">
-                            {r.max - used} of {r.max}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
+            <ResourcesCard
+              sheet={sheet}
+              play={play}
+              update={update}
+              usedOf={usedOf}
+              setUsed={setUsed}
+            />
           )}
 
           {/* Attacks */}
@@ -3228,38 +2645,7 @@ export function Component() {
           Magic Resistance, …) that aren't already a limited-use action chip
           above. Race traits live nested inside the race card, so the collector
           walks named sub-entries too. */}
-          {(() => {
-            const actionNames = new Set(sheet.actions.map((a) => capabilityKey(a.label)));
-            const caps = collectCapabilityCards(sheet.features, actionNames);
-            if (caps.length === 0) return null;
-            return (
-              <section className="flex flex-col gap-1.5">
-                <h2 className={H2}>Combat options</h2>
-                <p className={HELP}>Things you can always do.</p>
-                <div className={listClass}>
-                  {caps.map((cap) => (
-                    <FeatureInfoSheet
-                      key={cap.key}
-                      title={cap.name}
-                      subtitle={cap.origin}
-                      entries={cap.entries}
-                      trigger={
-                        <button
-                          type="button"
-                          className="flex min-h-14 flex-col justify-center px-4 py-2 text-left"
-                        >
-                          <span className={`text-body-strong ${RULES} underline-offset-4`}>
-                            {cap.name}
-                          </span>
-                          <span className="text-caption text-ink-muted">{cap.blurb}</span>
-                        </button>
-                      }
-                    />
-                  ))}
-                </div>
-              </section>
-            );
-          })()}
+          <CombatOptions sheet={sheet} />
 
           {spellsMissing && <PackProblem packs={spellPacks} what="spell details" />}
 

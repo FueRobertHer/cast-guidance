@@ -21,12 +21,7 @@ import {
 import { editionOf, sourceEdition } from '@/data5e/rulesVersion';
 import { type SearchResult, searchAll } from '@/data5e/search/client';
 import { DEFAULT_QUERY_LIMIT } from '@/data5e/search/protocol';
-import {
-  applySourcePolicy,
-  policyForSearch,
-  type SourcePolicy,
-  useSourcePolicy,
-} from '@/data5e/sourceFilter';
+import { applySourcePolicy, policyForSearch, type SourcePolicy } from '@/data5e/sourceFilter';
 import { isHomebrewSource, sourceAbbreviation, sourceName } from '@/data5e/sourceNames';
 import { classListCheck, type SpellClassLookup } from '@/data5e/spellLookup';
 import { compareMergeOrder } from '@/db/homebrewOrder';
@@ -40,6 +35,7 @@ import { useOnReconnect } from '@/lib/useOnline';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { announce, cancelAnnouncement } from '@/stores/announcer';
 import { useDbLifecycle } from '@/stores/dbLifecycle';
+import { useSourcePolicy } from '@/stores/sourcePolicy';
 import { badgeClass } from '@/ui/Badge';
 import { Button, buttonClass } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';

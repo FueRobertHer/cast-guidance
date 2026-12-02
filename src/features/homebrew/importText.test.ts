@@ -37,6 +37,7 @@ import {
   parseImportText,
   pastedFileName,
   pastedKind,
+  UnknownImportFormatError,
 } from './importText';
 
 vi.stubGlobal('Worker', InlineImportWorker);
@@ -320,5 +321,132 @@ describe('pasted text', () => {
     const over = `{"a":"${'x'.repeat(IMPORT_LIMITS.maxImportBytes)}"}`;
     await expect(parseImportPaste(over)).rejects.toBeInstanceOf(ResponseTooLargeError);
     await expect(parseImportPaste('{ nope')).rejects.toBeInstanceOf(SyntaxError);
+  });
+});
+
+// What every import way does today, pinned before the format registry took
+// over choosing: a file, a paste and a fetched body each go the same way for
+// the same text, whatever leads it.
+describe('how a format is chosen', () => {
+  const BOM = '\uFEFF';
+  const JSON_BREW = '{"_meta":{"sources":[]}}';
+  const XML_BREW = `<compendium>${spell('Ember Lance')}</compendium>`;
+  const ways = [
+    ['text', (s: string) => parseImportText(s, 'brew')],
+    ['file', (s: string) => parseImportFile(new File([s], 'brew'))],
+    ['paste', (s: string) => parseImportPaste(s)],
+  ] as const;
+
+  it.each(ways)('reads JSON after JSON space (%s)', async (_, read) => {
+    for (const lead of ['', ' \n\t\r\n']) {
+      await expect(read(`${lead}${JSON_BREW}`)).resolves.toMatchObject({
+        raw: { _meta: { sources: [] } },
+      });
+    }
+    // Other space leads it to JSON.parse too, which refuses it.
+    await expect(read(`\u00A0\u3000 ${JSON_BREW}`)).rejects.toBeInstanceOf(SyntaxError);
+  });
+
+  it.each(ways)('converts XML after a BOM, space, declaration or comment (%s)', async (_, read) => {
+    for (const lead of [
+      '',
+      BOM,
+      `${BOM} \n\t`,
+      '<?xml version="1.0" encoding="UTF-8"?>\n',
+      '<!-- made by hand -->\n',
+      `${BOM}<?xml version="1.0"?><!-- a --><!-- b -->`,
+    ]) {
+      const parsed = await read(`${lead}${XML_BREW}`);
+      expect(parsed.conversion?.converted).toEqual({ spell: 1 });
+    }
+  });
+
+  it.each(ways)('passes the XML refusals through (%s)', async (_, read) => {
+    for (const xml of [
+      '<elements><element/></elements>',
+      '<!DOCTYPE html><html><body>a folder</body></html>',
+      '<character><name>Vex</name></character>',
+      '<widgets/>',
+    ]) {
+      await expect(read(xml)).rejects.toMatchObject({ name: 'UnsupportedFormatError' });
+    }
+  });
+
+  it.each(ways)('refuses text in no format as a SyntaxError (%s)', async (_, read) => {
+    for (const text of ['', '   \n', 'Moved: see the new address', 'notes <compendium/>']) {
+      await expect(read(text)).rejects.toBeInstanceOf(SyntaxError);
+    }
+  });
+
+  it('reads JSON after a BOM in a file, not in text, as JSON.parse does', async () => {
+    // A file's BOM is dropped as it is decoded; text in the page keeps it, and
+    // JSON.parse takes no BOM.
+    await expect(parseImportFile(new File([`${BOM}${JSON_BREW}`], 'brew'))).resolves.toEqual({
+      raw: { _meta: { sources: [] } },
+    });
+    await expect(parseImportText(`${BOM}${JSON_BREW}`, 'brew')).rejects.toBeInstanceOf(SyntaxError);
+  });
+
+  it('reads a JSON file whose start is all space past the sniffed head', async () => {
+    const file = new File([`${' '.repeat(70 * 1024)}${JSON_BREW}`], 'spaced.json');
+    await expect(parseImportFile(file)).resolves.toEqual({ raw: { _meta: { sources: [] } } });
+  });
+
+  it.each(ways)('names what can be imported for text in no format (%s)', async (_, read) => {
+    for (const text of ['', 'Moved: see the new address', '[1, 2]']) {
+      await expect(read(text)).rejects.toMatchObject({
+        name: 'UnknownImportFormatError',
+        message:
+          'This is not in a format the app can import. Fight Club 5e compendiums (XML) and homebrew JSON files can be imported.',
+      });
+    }
+    // Text that starts as JSON but does not parse is JSON.parse's to refuse.
+    await expect(read('{ not json')).rejects.toMatchObject({ name: 'SyntaxError' });
+  });
+
+  it('refuses JSON that is not one object before parsing it', async () => {
+    // A homebrew file is one object; before formats were told apart, an array
+    // parsed and was refused by the homebrew check instead.
+    await expect(parseImportText('[{"_meta":{}}]', 'brew')).rejects.toBeInstanceOf(
+      UnknownImportFormatError,
+    );
+  });
+
+  it('reads an XML file whose start is all space past the sniffed head', async () => {
+    const file = new File([`${' '.repeat(70 * 1024)}${XML_BREW}`], 'spaced.xml');
+    expect((await parseImportFile(file)).conversion?.converted).toEqual({ spell: 1 });
+  });
+
+  it('reads a file of space alone as in no format', async () => {
+    await expect(
+      parseImportFile(new File([' '.repeat(70 * 1024)], 'blank')),
+    ).rejects.toBeInstanceOf(UnknownImportFormatError);
+  });
+
+  it('says a file in no format is too large before saying it is in none, as when it was taken for JSON', async () => {
+    for (const head of ['%PDF-1.7', ' '.repeat(64 * 1024)]) {
+      const over = {
+        name: 'big',
+        size: IMPORT_LIMITS.maxImportBytes + 1,
+        slice: () => new Blob([head]),
+        text: () => Promise.reject(new Error('read whole')),
+      } as unknown as File;
+      await expect(parseImportFile(over)).rejects.toBeInstanceOf(ResponseTooLargeError);
+    }
+  });
+
+  it('still cancels a file read whole to find its format, as its read finishes', async () => {
+    const file = new File([`${' '.repeat(70 * 1024)}${JSON_BREW}`], 'spaced.json');
+    // Cancel pressed once the head and the whole text are read: only the
+    // check after the format's read is left to see it.
+    let looks = 0;
+    const signal = {
+      get aborted() {
+        looks += 1;
+        return looks > 2;
+      },
+    } as AbortSignal;
+    await expect(parseImportFile(file, { signal })).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(looks).toBe(3);
   });
 });

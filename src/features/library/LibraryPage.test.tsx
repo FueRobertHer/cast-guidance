@@ -58,8 +58,8 @@ vi.mock('@/data5e/hooks', () => ({
     return packs.current;
   },
 }));
+vi.mock('@/stores/sourcePolicy', () => ({ useSourcePolicy: () => policy.current }));
 vi.mock('@/data5e/sourceFilter', () => ({
-  useSourcePolicy: () => policy.current,
   applySourcePolicy: <T,>(
     list: readonly T[],
     p: TestPolicy,

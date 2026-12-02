@@ -7,11 +7,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RollOffer, RollResult } from '@/dice/types';
 import type { RollEffects } from '@/engine/playRules';
-import { d20Ask } from '@/features/sheet/d20Tests';
 import { getAnnouncerState, resetAnnouncer, THROTTLE_MS } from '@/stores/announcer';
 import { cancelHeld, followUpStore, rollFrom } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
+import { d20Ask } from '@/ui/d20Tests';
 import { RollChip } from './RollChip';
 import { OFFER_WAIT_MS, RollToast, withItsDamage } from './RollToast';
 

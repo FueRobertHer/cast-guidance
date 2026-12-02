@@ -2,7 +2,6 @@
 import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { d20Ask } from '@/features/sheet/d20Tests';
 import {
   cancelHeld,
   followUpStore,
@@ -13,6 +12,7 @@ import {
   whenLanded,
 } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
+import { d20Ask } from '@/ui/d20Tests';
 import {
   isQuickRoll,
   QUICK_ROLL_HOLD_MS,

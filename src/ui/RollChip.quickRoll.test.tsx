@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { d20Ask } from '@/features/sheet/d20Tests';
 import { QUICK_ROLL_HOLD_MS, setQuickRoll } from '@/lib/quickRoll';
 import {
   cancelHeld,
@@ -11,6 +10,7 @@ import {
   setHeldMode,
 } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
+import { d20Ask } from './d20Tests';
 import { RollChip } from './RollChip';
 
 beforeEach(() => {

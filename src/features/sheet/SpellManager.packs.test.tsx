@@ -58,9 +58,9 @@ vi.mock('@/data5e/spellLookup', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/data5e/spellLookup')>()),
   getSpellClassLookup: lookup.read,
 }));
-vi.mock('@/data5e/sourceFilter', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/data5e/sourceFilter')>();
-  return { ...real, useSourcePolicy: () => real.ALLOW_ALL };
+vi.mock('@/stores/sourcePolicy', async () => {
+  const { ALLOW_ALL } = await import('@/data5e/sourceFilter');
+  return { useSourcePolicy: () => ALLOW_ALL };
 });
 
 afterEach(() => {

@@ -7,10 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ALLOW_ALL } from '@/data5e/sourceFilter';
 import { usePickSourcePolicy } from './usePickSourcePolicy';
 
-vi.mock('@/data5e/sourceFilter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/data5e/sourceFilter')>()),
-  useSourcePolicy: () => ALLOW_ALL,
-}));
+vi.mock('@/stores/sourcePolicy', () => ({ useSourcePolicy: () => ALLOW_ALL }));
 
 describe('usePickSourcePolicy', () => {
   it('keeps the same policy for an equal list, and changes it for a different one', () => {

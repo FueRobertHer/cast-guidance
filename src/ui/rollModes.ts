@@ -1,4 +1,4 @@
-import type { RollMode } from '@/features/sheet/d20Tests';
+import type { RollMode } from './d20Tests';
 
 /**
  * A d20's three modes, worst to best, for the roll prompt and the dice tray's

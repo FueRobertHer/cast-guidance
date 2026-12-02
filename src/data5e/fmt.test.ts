@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Entity } from '@/data5e/copyMod';
+import type { Entity } from './copyMod';
 import {
   abilitySummary,
   castingTime,

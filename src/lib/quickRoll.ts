@@ -7,7 +7,6 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { RollResult } from '@/dice/types';
-import type { D20Ask } from '@/features/sheet/d20Tests';
 import {
   critDice,
   damageFrom,
@@ -19,6 +18,7 @@ import {
 } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
+import type { D20Ask } from '@/ui/d20Tests';
 
 /**
  * "Quick roll" in Settings: off by default so players see the guided

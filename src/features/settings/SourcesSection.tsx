@@ -8,7 +8,6 @@ import {
   SOURCE_PRESETS,
   type SourcePolicy,
   updateSourcePolicy,
-  useSourcePolicy,
   withSource,
 } from '@/data5e/sourceFilter';
 import {
@@ -21,6 +20,7 @@ import {
   sourceName,
 } from '@/data5e/sourceNames';
 import { notifyFailure } from '@/stores/notices';
+import { useSourcePolicy } from '@/stores/sourcePolicy';
 import { Chip } from '@/ui/Chip';
 import { useRegistryRead } from './registryRead';
 

@@ -27,7 +27,6 @@
  * turned on or off for one character. The library and search never look at a
  * character's list or switches. See {@link pickPolicy}.
  */
-import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/db/db';
 import { CHANGES_SOURCE } from '@/db/homebrewOrder';
 import type { SearchSourceFilter } from './search/protocol';
@@ -161,15 +160,6 @@ export async function updateSourcePolicy(
   await db.transaction('rw', db.settings, async () => {
     await writeSourcePolicy(edit(await readSourcePolicy()));
   });
-}
-
-/**
- * Live policy. Reads as {@link DEFAULT_SOURCE_POLICY} until the first query
- * resolves, matching what fresh installs resolve to so default-hidden books
- * do not flash into view and vanish a frame later.
- */
-export function useSourcePolicy(): SourcePolicy {
-  return useLiveQuery(() => readSourcePolicy(), []) ?? DEFAULT_SOURCE_POLICY;
 }
 
 // ---------------------------------------------------------------------------

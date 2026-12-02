@@ -18,8 +18,7 @@ vi.mock('@/data5e/registry', () => ({
   getRegistry: () =>
     Promise.resolve({ sourceCounts: () => (state.counts.size > 0 ? state.counts : books.counts) }),
 }));
-vi.mock('@/data5e/sourceFilter', async (actual) => ({
-  ...(await actual<typeof import('@/data5e/sourceFilter')>()),
+vi.mock('@/stores/sourcePolicy', () => ({
   useSourcePolicy: () => state.policy,
 }));
 

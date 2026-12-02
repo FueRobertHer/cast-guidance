@@ -5,8 +5,8 @@ import {
   type PolicyScope,
   pickPolicy,
   type SourcePolicy,
-  useSourcePolicy,
 } from '@/data5e/sourceFilter';
+import { useSourcePolicy } from '@/stores/sourcePolicy';
 
 /** One string per list, so equal content gives an equal memo key. */
 const keyOf = (list: readonly string[]) => list.join('\0');

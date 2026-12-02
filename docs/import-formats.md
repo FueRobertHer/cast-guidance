@@ -96,9 +96,13 @@ look, and the change stays on top.
 
 ## How a file is recognized
 
-By its text, not its name or content type (`src/convert/sniff.ts`): text that
-starts with `<` is XML, anything else is parsed as JSON. XML is dispatched on
-its root element (`convertXmlText` in `src/convert/index.ts`):
+By its text, not its name or content type. Each format the import reads is one
+entry in `IMPORT_FORMATS` (`src/features/homebrew/importFormats.ts`): a test
+of the file's start (`src/convert/sniff.ts`), the largest file it reads, how it
+is read, and what the player calls it. Text whose first character after any
+space is `<` is XML, `{` is homebrew JSON; anything else is in no format, and
+the import says it cannot read it. Adding a format is adding an entry. XML is
+dispatched on its root element (`convertXmlText` in `src/convert/index.ts`):
 
 | Root | What it is | Result |
 | --- | --- | --- |
