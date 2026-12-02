@@ -1,0 +1,147 @@
+import { roll } from '@/dice/roll';
+import type { DerivedSheet, PlayState } from '@/engine/types';
+import { ForetoldNumbers } from '@/features/sheet/ForetoldNumbers';
+import { backCaption } from '@/features/sheet/rest';
+import { payOffer } from '@/features/sheet/rollPrice';
+import type { DocUpdater } from '@/stores/characterSession';
+import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
+import { Pips } from '@/ui/Pips';
+import { listClass } from '@/ui/surfaces';
+import { H2, POOL_STEP, RULES } from './styles';
+
+/** The resources with pips: a row per pool, and a point pool's stepper. */
+export function ResourcesCard({
+  sheet,
+  play,
+  update,
+  usedOf,
+  setUsed,
+}: {
+  sheet: DerivedSheet;
+  play: PlayState;
+  update: DocUpdater;
+  usedOf: (key: string) => number;
+  setUsed: (key: string, used: number) => void;
+}) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h2 className={H2}>Resources</h2>
+      {/* One list, a row per pool: its name and when it comes back on the
+              left, the pips (or a point pool's stepper) at the end, wrapping
+              under the name where a long pool does not fit beside it. */}
+      <div className={listClass}>
+        {sheet.resources.map((r) => {
+          const used = usedOf(r.key);
+          const info = findFeatureInfo(sheet.features, r.label, r.origin);
+          return (
+            <div
+              key={r.key}
+              className="flex min-h-14 flex-wrap items-center justify-end gap-x-2 py-1 pr-2 pl-4"
+            >
+              <div className="flex min-w-0 flex-1 basis-32 flex-col items-start py-1">
+                {info !== undefined ? (
+                  <FeatureInfoSheet
+                    title={info.title}
+                    subtitle={r.origin}
+                    entries={info.entries}
+                    trigger={
+                      <button
+                        type="button"
+                        className={`min-h-6 min-w-6 text-left text-body-strong ${RULES} underline-offset-4`}
+                        title="What does this do?"
+                      >
+                        {r.label}
+                      </button>
+                    }
+                  />
+                ) : (
+                  <span className="text-body-strong">{r.label}</span>
+                )}
+                <span className="text-caption text-ink-muted">{backCaption(r)}</span>
+              </div>
+              {r.foretell === true ? (
+                <ForetoldNumbers
+                  pool={r}
+                  used={used}
+                  numbers={play.foretold?.[r.key]}
+                  onUse={(v) =>
+                    update(
+                      (d) =>
+                        void payOffer(d.play, {
+                          spends: [{ key: r.key, max: r.max, amount: 1 }],
+                          reaction: false,
+                          words: `uses the foretold ${v}`,
+                          foretold: { key: r.key, v },
+                        }),
+                      `Used ${r.label}'s ${v}`,
+                    )
+                  }
+                  onRoll={(count) =>
+                    update((d) => {
+                      d.play.foretold = {
+                        ...d.play.foretold,
+                        [r.key]: Array.from({ length: count }, () => roll('1d20').total),
+                      };
+                    }, `Rolled ${r.label}`)
+                  }
+                />
+              ) : r.max > 12 ? (
+                // Point pools (Lay on Hands, ki, sorcery points) outgrow
+                // pips fast, and pips can't even reach uses beyond the
+                // twelfth; a stepper covers the whole range. ±5 as well as
+                // ±1, because a level 20 paladin heals out of a 100-point
+                // pool and single taps would not get there.
+                <div className="flex items-center gap-1.5">
+                  {([5, 1] as const).map((step) => (
+                    <button
+                      key={`spend-${String(step)}`}
+                      type="button"
+                      aria-label={`Spend ${step} ${r.label}`}
+                      onClick={() => setUsed(r.key, Math.min(r.max, used + step))}
+                      disabled={used >= r.max}
+                      className={POOL_STEP}
+                    >
+                      −{step}
+                    </button>
+                  ))}
+                  <span className="min-w-16 text-center text-body-strong tabular-nums">
+                    {r.max - used}
+                    <span className="font-normal text-ink-muted"> / {r.max}</span>
+                  </span>
+                  {([1, 5] as const).map((step) => (
+                    <button
+                      key={`restore-${String(step)}`}
+                      type="button"
+                      aria-label={`Restore ${step} ${r.label}`}
+                      onClick={() => setUsed(r.key, Math.max(0, used - step))}
+                      disabled={used === 0}
+                      className={POOL_STEP}
+                    >
+                      +{step}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-end">
+                  <Pips
+                    total={r.max}
+                    spent={used}
+                    onChange={(next) => setUsed(r.key, next)}
+                    label={(use) => `${r.label} use ${use}`}
+                    tone="ink"
+                    title={`${r.max - used} of ${r.max} left`}
+                  />
+                  {/* The count in words: a row of dots is no quick read past
+                          three or four. */}
+                  <span className="pr-2 pl-1 text-caption text-ink-muted tabular-nums">
+                    {r.max - used} of {r.max}
+                  </span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
