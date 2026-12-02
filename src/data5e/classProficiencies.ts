@@ -35,7 +35,7 @@ const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(
 const skillName = (s: string) =>
   s.includes('{@')
     ? s
-    : (SKILL_WORDS[s.toLowerCase()] ?? s.replace(/(^|\s)\w/g, (c) => c.toUpperCase()));
+    : (SKILL_WORDS[s.toLowerCase()] ?? s.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()));
 
 /** Keys a proficiency object uses for itself, never names of what it grants. */
 const RESERVED = new Set(['proficiency', 'full', 'optional']);
@@ -82,12 +82,16 @@ function proficiencyText(value: unknown, words: Readonly<Record<string, string>>
 }
 
 /**
- * A skill list entry, key by key in the data's order: a choice from named
- * skills, any skills, and named skills outright (which can sit beside a choice).
+ * A skill list entry: named skills outright, then a choice from named skills
+ * or any skills. Named ones go first whatever the key order, so one written
+ * after a choice never reads as another option.
  */
 function skillText(value: unknown): string[] {
   if (typeof value !== 'object' || value === null) return [];
-  return Object.entries(value).flatMap(([key, v]): string[] => {
+  const entries = Object.entries(value);
+  const named = entries.filter(([key, v]) => key !== 'choose' && key !== 'any' && v === true);
+  const rest = entries.filter(([key]) => key === 'choose' || key === 'any');
+  return [...named, ...rest].flatMap(([key, v]): string[] => {
     if (key === 'choose') {
       if (typeof v !== 'object' || v === null) return [];
       const choose = v as { from?: unknown; count?: unknown };

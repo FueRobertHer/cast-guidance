@@ -129,6 +129,21 @@ describe('homebrew shapes the review found', () => {
         },
       }),
     ).toEqual([['Skills', 'Stealth, Choose 1 from Arcana']]);
+    // Written after the choice, a named skill still reads as given, not as an option.
+    expect(
+      classProficiencies({
+        name: 'X',
+        startingProficiencies: {
+          skills: [{ choose: { from: ['arcana'], count: 1 }, stealth: true }],
+        },
+      }),
+    ).toEqual([['Skills', 'Stealth, Choose 1 from Arcana']]);
+  });
+
+  it('capitalizes a skill that starts with a letter outside ASCII', () => {
+    expect(
+      classProficiencies({ name: 'X', startingProficiencies: { skills: [{ élan: true }] } }),
+    ).toEqual([['Skills', 'Élan']]);
   });
 
   it('starts a plain row with a capital when it starts with a tag', () => {
