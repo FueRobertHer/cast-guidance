@@ -71,7 +71,7 @@ import {
   isOnOfficialList,
   optionListPrefix,
 } from './classOption';
-import { foldOwner, ownerKeys } from './classOptions';
+import { foldOwner, normalizeOwnerKey, ownerKeys, SUBCLASS_PREFIX, stem } from './classOptions';
 import { giveNamedClassLists } from './classSpells';
 import {
   type ClassBinding,
@@ -313,6 +313,29 @@ function withPrinting(
   return entity;
 }
 
+/** Generic words ignored when matching an option list's label to a rank-table column header. */
+const RANK_LABEL_STOP = new Set([
+  'level',
+  'spell',
+  'slot',
+  'option',
+  'power',
+  'class',
+  'point',
+  'points',
+  'die',
+  'dice',
+]);
+
+/** Normalize a word from an option label or rank-table column header (`Theories` -> `theory`, `Hexes` -> `hex`, `Arts` -> `art`). */
+function rankLabelRoot(word: string): string {
+  const w = word.toLowerCase();
+  if (w.length > 4 && w.endsWith('ies')) return `${w.slice(0, -3)}y`;
+  if (w.length > 4 && /(?:x|ch|sh|ss)es$/.test(w)) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+  return w;
+}
+
 /**
  * A plus or minus sign before a number: `+`, the hyphen, the minus sign
  * (U+2212) or the en dash (U+2013), built from code points so the source
@@ -516,10 +539,13 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
   // For colon-less lists (`Monk (Way of the Four Elements Remastered)`), also
   // record the common name prefix of their options (`Elemental Discipline`).
   const optionLists = new Set<string>();
-  const listPrefixes = new Map<string, Map<string, number>>();
+  const listTotals = new Map<string, number>();
+  const listPrefixes = new Map<string, Map<string, { display: string; count: number }>>();
   const optionListLabels = new Map<string, string>();
+  const classSubclasses = new Map<string, Set<string>>();
   ctx.optionLists = optionLists;
   ctx.optionListLabels = optionListLabels;
+  ctx.classSubclasses = classSubclasses;
 
   // Whether the game data has an entry, when the data holds its book: in its
   // edition anywhere, for a book cited wrongly, or in any book it cites, under
@@ -669,10 +695,17 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
         const prefix = optionListPrefix(el);
         for (const list of homebrewOptionLists(el)) {
           optionLists.add(list);
-          if (!list.includes(': ') && prefix !== undefined) {
-            const counts = listPrefixes.get(list) ?? new Map<string, number>();
-            counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
-            listPrefixes.set(list, counts);
+          if (!list.includes(': ')) {
+            listTotals.set(list, (listTotals.get(list) ?? 0) + 1);
+            if (prefix !== undefined) {
+              const counts =
+                listPrefixes.get(list) ?? new Map<string, { display: string; count: number }>();
+              const key = prefix.toLowerCase();
+              const prev = counts.get(key);
+              if (prev === undefined) counts.set(key, { display: prefix, count: 1 });
+              else prev.count += 1;
+              listPrefixes.set(list, counts);
+            }
           }
         }
       }
@@ -708,6 +741,47 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
           fileClasses.set(key, { name: identity.name, source: identity.placement.source.json });
         }
       }
+      const rawClassName = identity?.name ?? entryName(childText(el, 'name') ?? '').name;
+      if (rawClassName !== '') {
+        const classOwner = foldOwner(ownerKey(rawClassName).key);
+        const groups = new Set<string>();
+        const picks: string[] = [];
+        for (const block of childElements(el, 'autolevel')) {
+          for (const feat of childElements(block, 'feature')) {
+            const raw = childText(feat, 'name');
+            if (raw === undefined) continue;
+            const fname = splitName(raw)
+              .name.replace(/^Level \d{1,2}: /i, '')
+              .trim();
+            const g = lastGroup(fname);
+            if (g !== undefined && g.inner.length <= 120) {
+              groups.add(foldOwner(ownerKey(g.inner).key));
+            }
+            if (hd === undefined || /^yes$/i.test(feat.attrs.optional ?? '')) {
+              const colon = fname.indexOf(': ');
+              if (colon > 0 && colon <= 60) {
+                const sub = fname.slice(colon + 2).trim();
+                if (sub !== '' && sub.length <= 120 && !sub.startsWith('(')) picks.push(sub);
+              }
+            }
+          }
+        }
+        if (picks.length > 0 && groups.size > 0) {
+          let subs = classSubclasses.get(classOwner);
+          for (const sub of picks) {
+            const subKey = foldOwner(ownerKey(sub).key);
+            const stripped = subKey.replace(SUBCLASS_PREFIX, '').trim();
+            if (groups.has(subKey) || (stripped !== '' && groups.has(stripped))) {
+              if (subs === undefined) {
+                subs = new Set<string>();
+                classSubclasses.set(classOwner, subs);
+              }
+              subs.add(subKey);
+              if (stripped !== '') subs.add(stripped);
+            }
+          }
+        }
+      }
     } else if (el.name === 'feat') {
       const at = featsIndexed;
       featsIndexed += 1;
@@ -726,18 +800,19 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
   const prepare = (): void => {
     prepared = true;
     for (const [list, counts] of listPrefixes) {
+      const total = listTotals.get(list) ?? 0;
       let best: string | undefined;
       let top = 0;
-      let total = 0;
-      for (const [prefix, n] of counts) {
-        total += n;
-        if (n > top) {
-          top = n;
-          best = prefix;
+      for (const { display, count } of counts.values()) {
+        if (count > top) {
+          top = count;
+          best = display;
         }
       }
-      if (best !== undefined && top * 2 >= total) optionListLabels.set(list, best);
+      if (best !== undefined && total > 0 && top * 2 >= total) optionListLabels.set(list, best);
     }
+    listPrefixes.clear();
+    listTotals.clear();
     fullSpells = new Set(fullEditions.keys());
     // A feat's spells once every spell is known, before its copies per choice merge.
     for (const { result } of allFeats) {
@@ -876,6 +951,7 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
   // Each kept class option the file stores as a spell: those on no official
   // list, and no list a kept class or subclass offers, are reported.
   const storedOptions: Record<string, unknown>[] = [];
+  const storedOptionNotes = new WeakMap<Record<string, unknown>, EntryNote>();
   let featsConverted = 0;
 
   // The class each class entry's subclasses go on, by its key in `seen`, and
@@ -1100,7 +1176,11 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
     // Its lists are read at the end: a class's list of its name may join them.
     if (kind === 'optionalfeature') storedOptions.push(entity);
     const reasons = [...new Set(c.result.reasons)];
-    if (reasons.length > 0) notes.push({ kind: c.tag, name, status: 'partial', reasons });
+    if (reasons.length > 0) {
+      const note: EntryNote = { kind: c.tag, name, status: 'partial', reasons };
+      notes.push(note);
+      if (kind === 'optionalfeature') storedOptionNotes.set(entity, note);
+    }
     return 'kept';
   };
 
@@ -1261,60 +1341,94 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
         for (const t of Array.isArray(p.featureType) ? p.featureType : []) offered.add(String(t));
       }
     }
-    // A list's owner as its name gives it, tags off: `mystic (immortal)`.
-    const ownerOf = (name: string) => foldOwner(ownerKey(name).key);
+    // A list's owner as its name gives it, tags and standard subclass prefixes normalized.
+    const ownerOf = (name: string) => normalizeOwnerKey(ownerKey(name).key);
     const hosts = new Set<string>();
     const classHosts = new Set(
-      out.class.flatMap((c) => ownerKeys(String(c.name), String(c.name), fileClasses)),
+      out.class.flatMap((c) =>
+        ownerKeys(String(c.name), String(c.name), fileClasses).flatMap((k) => [
+          foldOwner(k),
+          normalizeOwnerKey(k),
+        ]),
+      ),
     );
     for (const c of classHosts) hosts.add(c);
     for (const s of out.subclass) {
       const className = String(s.className);
-      for (const key of ownerKeys(`${className} (${String(s.name)})`, className, fileClasses))
-        hosts.add(key);
+      for (const key of ownerKeys(`${className} (${String(s.name)})`, className, fileClasses)) {
+        hosts.add(foldOwner(key));
+        hosts.add(normalizeOwnerKey(key));
+      }
     }
 
-    // Ranked options (`{@b Level:} N` with N >= 2) whose offering class prints a
-    // rank-to-class-level table (`Level | Mutation Level`): upgrade the rank
-    // into a real class-level prerequisite and clear its text-only note.
+    // Ranked options (`{@b Level:} N` with N >= 2) whose offering class or
+    // subclass prints a rank-to-class-level table (`Level | Mutation Level`):
+    // upgrade the rank into a real class-level prerequisite and clear its
+    // text-only note on that exact option.
     const rankedNote = /^its level \((\d+)\) is kept as text; nothing stops an earlier pick$/;
-    const rankTables = new Map<string, Map<number, number>>();
-    const classFeaturesByClass = new Map<string, Record<string, unknown>[]>();
-    for (const f of out.classFeature) {
-      const key = `${String(f.className)}|${String(f.classSource)}`.toLowerCase();
-      const arr = classFeaturesByClass.get(key);
-      if (arr === undefined) classFeaturesByClass.set(key, [f]);
-      else arr.push(f);
+    const rankTables = new Map<string, Map<number, number> | undefined>();
+    const hostEntries = new Map<string, unknown[]>();
+    const addHostEntries = (key: string, entries: unknown) => {
+      if (entries === undefined) return;
+      const arr = hostEntries.get(key);
+      if (arr === undefined) hostEntries.set(key, [entries]);
+      else arr.push(entries);
+    };
+    interface RankHost {
+      tableKey: string;
+      className: string;
+      label: string;
     }
-    const offeredBy = new Map<string, { className: string; classSource: string; label: string }>();
-    for (const c of out.class) {
-      const progs = Array.isArray(c.optionalfeatureProgression)
-        ? (c.optionalfeatureProgression as { name?: unknown; featureType?: unknown }[])
+    const offeredBy = new Map<string, RankHost[]>();
+    const addOfferedBy = (entity: Record<string, unknown>, tableKey: string, className: string) => {
+      const progs = Array.isArray(entity.optionalfeatureProgression)
+        ? (entity.optionalfeatureProgression as { name?: unknown; featureType?: unknown }[])
         : [];
       for (const p of progs) {
         const label = typeof p.name === 'string' ? p.name : '';
         for (const t of Array.isArray(p.featureType) ? p.featureType : []) {
-          offeredBy.set(String(t), {
-            className: String(c.name),
-            classSource: String(c.source),
-            label,
-          });
+          const ft = String(t);
+          const arr = offeredBy.get(ft);
+          const info: RankHost = { tableKey, className, label };
+          if (arr === undefined) offeredBy.set(ft, [info]);
+          else arr.push(info);
         }
       }
+    };
+    for (const c of out.class) {
+      const key = `class|${String(c.name)}|${String(c.source)}`.toLowerCase();
+      addHostEntries(key, (c.fluff as { entries?: unknown } | undefined)?.entries);
+      addOfferedBy(c, key, String(c.name));
     }
-    const findRankTable = (
-      className: string,
-      classSource: string,
-      label: string,
-    ): Map<number, number> | undefined => {
-      const cacheKey = `${className}|${classSource}|${label}`.toLowerCase();
+    for (const f of out.classFeature) {
+      const key = `class|${String(f.className)}|${String(f.classSource)}`.toLowerCase();
+      addHostEntries(key, f.entries);
+    }
+    for (const s of out.subclass) {
+      const shortName = String(s.shortName ?? s.name);
+      const key =
+        `subclass|${String(s.className)}|${String(s.classSource)}|${shortName}|${String(s.source)}`.toLowerCase();
+      addHostEntries(key, (s.fluff as { entries?: unknown } | undefined)?.entries);
+      addOfferedBy(s, key, String(s.className));
+    }
+    for (const f of out.subclassFeature) {
+      const key =
+        `subclass|${String(f.className)}|${String(f.classSource)}|${String(f.subclassShortName)}|${String(f.subclassSource)}`.toLowerCase();
+      addHostEntries(key, f.entries);
+    }
+    const findRankTable = (tableKey: string, label: string): Map<number, number> | undefined => {
+      const cacheKey = `${tableKey}|${label.toLowerCase()}`;
       if (rankTables.has(cacheKey)) return rankTables.get(cacheKey);
       const labelWords = label
         .toLowerCase()
         .split(/[^a-z0-9]+/)
-        .map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))
-        .filter((w) => w.length >= 4);
-      const feats = classFeaturesByClass.get(`${className}|${classSource}`.toLowerCase()) ?? [];
+        .map(rankLabelRoot)
+        .filter((w) => w.length >= 3 && !RANK_LABEL_STOP.has(w));
+      if (labelWords.length === 0) {
+        rankTables.set(cacheKey, undefined);
+        return undefined;
+      }
+      const entryLists = hostEntries.get(tableKey) ?? [];
       const tables: Record<string, unknown>[] = [];
       const walk = (v: unknown) => {
         if (Array.isArray(v)) v.forEach(walk);
@@ -1325,14 +1439,20 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
           walk(o.items);
         }
       };
-      for (const f of feats) walk(f.entries);
+      for (const list of entryLists) walk(list);
       for (const table of tables) {
         const cols = Array.isArray(table.colLabels) ? table.colLabels.map(String) : [];
         if (cols.length < 2 || !/\blevel\b/i.test(cols[0] ?? '')) continue;
-        const colIdx = cols.findIndex(
-          (c, i) =>
-            i > 0 && /\blevel\b/i.test(c) && labelWords.some((w) => c.toLowerCase().includes(w)),
-        );
+        const colIdx = cols.findIndex((col, i) => {
+          if (i === 0 || !/\blevel\b/i.test(col)) return false;
+          const colWords = col
+            .toLowerCase()
+            .split(/[^a-z0-9]+/)
+            .filter((cw) => cw !== '');
+          return labelWords.some((w) =>
+            colWords.some((cw) => cw.startsWith(w) || rankLabelRoot(cw) === w),
+          );
+        });
         if (colIdx < 0) continue;
         const map = new Map<number, number>();
         for (const row of Array.isArray(table.rows) ? table.rows : []) {
@@ -1356,45 +1476,50 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
           return map;
         }
       }
+      rankTables.set(cacheKey, undefined);
       return undefined;
     };
-    const resolvedRankedNames = new Set<string>();
+    const resolvedNotes = new Set<EntryNote>();
     for (const option of storedOptions) {
-      const entries = Array.isArray(option.entries) ? option.entries : [];
-      const levelLine = entries.find(
-        (e): e is string => typeof e === 'string' && /^\{@b Level:\} \d+$/.test(e),
-      );
-      if (levelLine === undefined) continue;
-      const rank = Number.parseInt(levelLine.slice('{@b Level:} '.length), 10);
+      const firstEntry = Array.isArray(option.entries) ? option.entries[0] : undefined;
+      if (typeof firstEntry !== 'string' || !/^\{@b Level:\} \d+$/.test(firstEntry)) continue;
+      const rank = Number.parseInt(firstEntry.slice('{@b Level:} '.length), 10);
       if (!Number.isInteger(rank) || rank < 2) continue;
       const existingPrereqs = Array.isArray(option.prerequisite)
         ? (option.prerequisite as Record<string, unknown>[])
         : [];
       if (existingPrereqs.some((p) => p.level !== undefined)) continue;
       const types = (option.featureType ?? []) as string[];
+      const matched: { unlock: number; className: string }[] = [];
       for (const t of types) {
-        const hostInfo = offeredBy.get(t);
-        if (hostInfo === undefined) continue;
-        const table = findRankTable(hostInfo.className, hostInfo.classSource, hostInfo.label);
-        const unlock = table?.get(rank);
-        if (unlock === undefined) continue;
-        const levelReq = {
-          level: unlock,
-          class: { name: hostInfo.className, visible: true },
-        };
-        if (existingPrereqs.length === 0) {
-          option.prerequisite = [{ level: levelReq }];
-        } else {
-          option.prerequisite = existingPrereqs.map((p) => ({ level: levelReq, ...p }));
+        for (const hostInfo of offeredBy.get(t) ?? []) {
+          const table = findRankTable(hostInfo.tableKey, hostInfo.label);
+          const unlock = table?.get(rank);
+          if (unlock !== undefined) matched.push({ unlock, className: hostInfo.className });
         }
-        resolvedRankedNames.add(String(option.name));
-        break;
       }
+      if (matched.length === 0) continue;
+      const unlocks = new Set(matched.map((m) => m.unlock));
+      if (unlocks.size !== 1) continue;
+      const [unlock] = unlocks;
+      if (unlock === undefined) continue;
+      const classNames = [...new Set(matched.map((m) => m.className))];
+      const levelReq =
+        classNames.length === 1
+          ? { level: unlock, class: { name: classNames[0], visible: true } }
+          : unlock;
+      if (existingPrereqs.length === 0) {
+        option.prerequisite = [{ level: levelReq }];
+      } else {
+        option.prerequisite = existingPrereqs.map((p) => ({ level: levelReq, ...p }));
+      }
+      const note = storedOptionNotes.get(option);
+      if (note !== undefined) resolvedNotes.add(note);
     }
-    if (resolvedRankedNames.size > 0) {
+    if (resolvedNotes.size > 0) {
       for (let i = notes.length - 1; i >= 0; i -= 1) {
         const n = notes[i];
-        if (n === undefined || n.status !== 'partial' || !resolvedRankedNames.has(n.name)) continue;
+        if (n === undefined || !resolvedNotes.has(n)) continue;
         const kept = n.reasons.filter((r) => !rankedNote.test(r));
         if (kept.length === 0) notes.splice(i, 1);
         else n.reasons = kept;
@@ -1408,13 +1533,27 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
       const types = (option.featureType ?? []) as string[];
       if (isOnOfficialList(option) || types.some((t) => offered.has(t))) continue;
       // A list stored as a subclass's (`Fighter (Gunslinger)`) is that
-      // subclass's; one with an author's tag (`Combo Actions (Ryoko)`) is bare.
+      // subclass's; one with an author's tag (`Combo Actions (Ryoko)`) is bare;
+      // colon-less `Class (Label)` for a converted class is uncounted unless
+      // its options carry a different prefix marking an unconverted subclass.
       const counted = types.some((t) => {
         const colon = t.indexOf(': ');
         if (colon > 0) return hosts.has(ownerOf(t.slice(0, colon)));
+        const full = ownerOf(t);
+        if (hosts.has(full)) return true;
         const head = ownerOf(t.slice(0, Math.max(0, t.indexOf(' ('))));
         const ofClass = BASE_CLASSES.has(head) || classHosts.has(head);
-        return !ofClass || hosts.has(ownerOf(t));
+        if (!ofClass) return true;
+        const group = lastGroup(full);
+        if (group !== undefined && classHosts.has(group.base)) {
+          const prefix = optionListLabels.get(t);
+          const isSubclassList =
+            prefix !== undefined &&
+            stem(prefix) !== stem(group.inner) &&
+            stem(prefix) !== stem(group.inner.replace(/ options?$/i, ''));
+          if (!isSubclassList) return true;
+        }
+        return false;
       });
       const into = counted ? uncounted : hostless;
       into.total += 1;

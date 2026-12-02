@@ -552,3 +552,228 @@ describe('added spells', () => {
     expect(diffDocs(base(), empty)).toEqual([]);
   });
 });
+
+describe('campaign, pinned, bio, campaignLog, and containers', () => {
+  const bagId = '11111111-2222-3333-4444-555555555555';
+  const pouchId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+
+  it('normalizes empty or falsy new optional fields in contentKey so legacy hashes stay identical', () => {
+    const legacy = newCharacterDoc('fixed', 'Fixed', 'tag');
+    legacy.createdAt = '2026-01-01T00:00:00.000Z';
+    legacy.updatedAt = '2026-01-01T00:00:00.000Z';
+    const expected =
+      '{"abilities":{"base":{"cha":10,"con":10,"dex":10,"int":10,"str":10,"wis":10},"method":"standard"},"allowedSources":[],"choices":{},"classes":[],"customEffects":[],"dataTag":"tag","equipment":[],"feats":[],"hpMethod":"average","name":"Fixed","notes":"","overrides":{},"play":{"conditions":[],"currency":{"cp":0,"ep":0,"gp":0,"pp":0,"sp":0},"currentHp":0,"deathSaves":{"fail":0,"success":0},"hitDiceSpent":{},"hpInitialized":false,"inspiration":false,"pactSlotsSpent":0,"resources":[],"slotsSpent":[],"tempHp":0,"turn":{"action":false,"bonus":false,"reaction":false},"xp":0},"rulesVersion":"2014","spellcasting":{}}';
+    expect(contentKey(legacy)).toBe(expected);
+
+    const normalized: CharacterDoc = {
+      ...structuredClone(legacy),
+      pinned: false,
+      campaign: '   ',
+      containers: [],
+      campaignLog: [],
+      bio: { appearance: '', ideals: '  ' },
+    };
+    expect(contentKey(normalized)).toBe(expected);
+    expect(sameContent(legacy, normalized)).toBe(true);
+    expect(diffDocs(legacy, normalized)).toEqual([]);
+
+    const withBlankField = edited((d) => {
+      d.bio = { appearance: 'Tall', flaws: '' };
+    });
+    const withoutBlankField = edited((d) => {
+      d.bio = { appearance: 'Tall' };
+    });
+    expect(sameContent(withBlankField, withoutBlankField)).toBe(true);
+    expect(diffDocs(withBlankField, withoutBlankField)).toEqual([]);
+  });
+
+  it('diffs campaign and pinned without falling through to other, and coalesces campaign typing', () => {
+    const strahd = edited((d) => {
+      d.campaign = 'Curse of Strahd';
+    });
+    const frost = edited((d) => {
+      d.campaign = 'Icewind Dale';
+    });
+    const campDiff = diffDocs(base(), strahd);
+    expect(campDiff).toEqual([
+      { kind: 'campaign', line: 'Campaign: none → "Curse of Strahd"', structural: false },
+    ]);
+    expect(burstKey(campDiff)).toBe('text');
+    expect(lines(strahd, frost)).toEqual(['Campaign: "Curse of Strahd" → "Icewind Dale"']);
+    expect(lines(strahd, base())).toEqual(['Campaign: "Curse of Strahd" → none']);
+
+    const pinned = edited((d) => {
+      d.pinned = true;
+    });
+    const pinDiff = diffDocs(base(), pinned);
+    expect(pinDiff).toEqual([{ kind: 'pinned', line: 'Pinned no → yes', structural: false }]);
+    expect(lines(pinned, base())).toEqual(['Pinned yes → no']);
+    expect(burstKey(pinDiff)).toBe('pinned');
+  });
+
+  it('diffs each bio field as non-structural text so rapid typing coalesces', () => {
+    const filled = edited((d) => {
+      d.bio = {
+        appearance: 'Silver hair',
+        personality: 'Soft-spoken',
+        ideals: 'Freedom',
+        bonds: 'My sister',
+        flaws: 'Too curious',
+        backstory: 'Raised on the coast',
+      };
+    });
+    const changes = diffDocs(base(), filled);
+    expect(changes).toEqual([
+      { kind: 'bio', line: 'Appearance edited', structural: false },
+      { kind: 'bio', line: 'Personality traits edited', structural: false },
+      { kind: 'bio', line: 'Ideals edited', structural: false },
+      { kind: 'bio', line: 'Bonds edited', structural: false },
+      { kind: 'bio', line: 'Flaws edited', structural: false },
+      { kind: 'bio', line: 'Backstory edited', structural: false },
+    ]);
+    expect(burstKey(changes)).toBe('text');
+
+    const clearedBackstory = edited((d) => {
+      d.bio = { ...filled.bio, backstory: '' };
+    });
+    expect(lines(filled, clearedBackstory)).toEqual(['Backstory cleared']);
+    expect(burstKey(diffDocs(filled, clearedBackstory))).toBe('text');
+  });
+
+  it('diffs campaignLog additions, edits, removals, and reordering', () => {
+    const s1 = {
+      id: 'l1',
+      kind: 'session' as const,
+      title: 'Session 1',
+      body: 'Entered Barovia',
+      createdAt: '2026-01-01',
+    };
+    const npc = {
+      id: 'l2',
+      kind: 'npc' as const,
+      title: 'Ismark',
+      createdAt: '2026-01-02',
+    };
+    const one = edited((d) => {
+      d.campaignLog = [s1];
+    });
+    const updated = edited((d) => {
+      d.campaignLog = [{ ...s1, body: 'Entered Barovia and met Ismark' }];
+    });
+    const two = edited((d) => {
+      d.campaignLog = [s1, npc];
+    });
+    const swapped = edited((d) => {
+      d.campaignLog = [npc, s1];
+    });
+    expect(lines(base(), one)).toEqual(['Added log entry "Session 1"']);
+    expect(lines(one, updated)).toEqual(['Updated log entry "Session 1"']);
+    expect(lines(one, base())).toEqual(['Removed log entry "Session 1"']);
+    expect(lines(two, swapped)).toEqual(['Campaign log order']);
+  });
+
+  it('diffs containers (add, remove, rename, weightless, reorder) in the gear burst family', () => {
+    const bag = { id: bagId, name: 'Bag of Holding', weightless: true };
+    const pouch = { id: pouchId, name: 'Belt Pouch', weightless: false };
+    const withBag = edited((d) => {
+      d.containers = [bag];
+    });
+    const renamedAndCarried = edited((d) => {
+      d.containers = [{ ...bag, name: 'Handy Haversack', weightless: false }];
+    });
+    const both = edited((d) => {
+      d.containers = [bag, pouch];
+    });
+    const reordered = edited((d) => {
+      d.containers = [pouch, bag];
+    });
+
+    const addDiff = diffDocs(base(), withBag);
+    expect(addDiff).toEqual([
+      { kind: 'containers', line: 'Added container "Bag of Holding"', structural: false },
+    ]);
+    expect(burstKey(addDiff)).toBe('gear');
+    expect(lines(withBag, base())).toEqual(['Removed container "Bag of Holding"']);
+    expect(lines(withBag, renamedAndCarried)).toEqual([
+      'Container renamed: "Bag of Holding" → "Handy Haversack"',
+      'Container "Handy Haversack": weightless → carried',
+    ]);
+    expect(lines(renamedAndCarried, withBag)).toEqual([
+      'Container renamed: "Handy Haversack" → "Bag of Holding"',
+      'Container "Bag of Holding": carried → weightless',
+    ]);
+    expect(lines(both, reordered)).toEqual(['Container order']);
+  });
+
+  it('resolves equipment locations to container names, Backpack, Stored, or orphaned id', () => {
+    const rope = {
+      id: 'e1',
+      ref: { name: 'Hempen Rope', source: 'PHB' },
+      qty: 1,
+      equipped: false,
+      attuned: false,
+    };
+    const inBackpack = edited((d) => {
+      d.equipment = [rope];
+    });
+    const inStored = edited((d) => {
+      d.equipment = [{ ...rope, location: 'stored' }];
+    });
+    const inBag = edited((d) => {
+      d.containers = [{ id: bagId, name: 'Bag of Holding', weightless: true }];
+      d.equipment = [{ ...rope, location: bagId }];
+    });
+    const inOrphan = edited((d) => {
+      d.equipment = [{ ...rope, location: 'orphan-id' }];
+    });
+
+    expect(lines(inBackpack, inStored)).toEqual(['Hempen Rope location: Backpack → Stored']);
+    expect(lines(inBackpack, inBag)).toContain('Hempen Rope location: Backpack → Bag of Holding');
+    expect(lines(inBag, inBackpack)).toContain('Hempen Rope location: Bag of Holding → Backpack');
+    expect(lines(inBag, inBackpack).join('\n')).not.toContain(bagId);
+    expect(lines(inBackpack, inOrphan)).toEqual(['Hempen Rope location: Backpack → orphan-id']);
+  });
+
+  it('surfaces all five new fields alongside HP and equipment in restore previews', () => {
+    const current = edited((d) => {
+      d.campaign = 'Curse of Strahd';
+      d.pinned = true;
+      d.containers = [{ id: bagId, name: 'Bag of Holding', weightless: true }];
+      d.equipment = [
+        {
+          id: 'e1',
+          ref: { name: 'Rope', source: 'PHB' },
+          qty: 1,
+          equipped: false,
+          attuned: false,
+          location: bagId,
+        },
+      ];
+      d.bio = { backstory: 'Born in Barovia' };
+      d.campaignLog = [{ id: 'l1', kind: 'session', title: 'Session 1', createdAt: '2026-01-01' }];
+      d.play.currentHp = 20;
+    });
+    const snapshot = edited((d) => {
+      d.equipment = [
+        {
+          id: 'e1',
+          ref: { name: 'Rope', source: 'PHB' },
+          qty: 1,
+          equipped: false,
+          attuned: false,
+        },
+      ];
+      d.play.currentHp = 12;
+    });
+
+    expect(lines(current, snapshot)).toEqual([
+      'Campaign: "Curse of Strahd" → none',
+      'Pinned yes → no',
+      'Rope location: Bag of Holding → Backpack',
+      'Removed container "Bag of Holding"',
+      'Backstory cleared',
+      'Removed log entry "Session 1"',
+      'HP 20 → 12',
+    ]);
+  });
+});

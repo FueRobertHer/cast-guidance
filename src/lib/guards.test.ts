@@ -259,12 +259,39 @@ describe('assertCharacterDoc', () => {
         name: 'Hero',
         campaign: 'Curse of Strahd',
         pinned: true,
-        bio: { appearance: 'Tall', backstory: 'From Barovia' },
-        campaignLog: [{ id: 'l1', kind: 'session', title: 'Session 1', createdAt: '2026-01-01' }],
-        containers: [{ id: 'c1', name: 'Bag of Holding', weightless: true }],
+        bio: {
+          appearance: 'Tall',
+          personality: 'Quiet',
+          ideals: 'Justice',
+          bonds: 'Home',
+          flaws: 'Stubborn',
+          backstory: 'From Barovia',
+        },
+        campaignLog: [
+          {
+            id: 'l1',
+            kind: 'session',
+            title: 'Session 1',
+            body: 'Arrived in Barovia',
+            createdAt: '2026-01-01',
+          },
+          { id: 'l2', kind: 'npc', title: 'Ismark', createdAt: '2026-01-02' },
+          { id: 'l3', kind: 'quest', title: 'Escort Ireena', createdAt: '2026-01-03' },
+          { id: 'l4', kind: 'location', title: 'Vallaki', createdAt: '2026-01-04' },
+        ],
+        containers: [
+          { id: 'c1', name: 'Bag of Holding', weightless: true },
+          { id: 'c2', name: 'Belt Pouch', weightless: false },
+        ],
       }),
     ).not.toThrow();
+    expect(() =>
+      assertCharacterDoc({ id: 'abc', bio: {}, campaignLog: [], containers: [] }),
+    ).not.toThrow();
   });
+
+  const validLog = { id: 'l1', kind: 'session', title: 'Session 1', createdAt: '2026-01-01' };
+  const validContainer = { id: 'c1', name: 'Bag of Holding', weightless: true };
 
   const bad: Array<[string, unknown]> = [
     ['not an object', 'nope'],
@@ -275,9 +302,66 @@ describe('assertCharacterDoc', () => {
     ['non-string campaign', { id: 'x', campaign: 42 }],
     ['non-boolean pinned', { id: 'x', pinned: 'yes' }],
     ['non-object bio', { id: 'x', bio: 'plain text' }],
+    ['null bio', { id: 'x', bio: null }],
     ['array bio', { id: 'x', bio: [] }],
+    ['non-string bio field (number)', { id: 'x', bio: { appearance: 42 } }],
+    ['non-string bio field (null)', { id: 'x', bio: { backstory: null } }],
+    ['non-string bio field (array)', { id: 'x', bio: { ideals: ['Honor'] } }],
+    ['unsafe bio key __proto__', JSON.parse('{"id":"x","bio":{"__proto__":"pollute"}}')],
+    ['unsafe bio key constructor', { id: 'x', bio: { constructor: 'evil' } }],
+    ['unsafe bio key prototype', { id: 'x', bio: { prototype: 'evil' } }],
     ['non-array campaignLog', { id: 'x', campaignLog: {} }],
+    ['null campaignLog element', { id: 'x', campaignLog: [null] }],
+    ['array campaignLog element', { id: 'x', campaignLog: [[]] }],
+    ['primitive campaignLog element', { id: 'x', campaignLog: ['session'] }],
+    ['campaignLog missing id', { id: 'x', campaignLog: [{ ...validLog, id: undefined }] }],
+    ['campaignLog empty id', { id: 'x', campaignLog: [{ ...validLog, id: '   ' }] }],
+    ['campaignLog non-string id', { id: 'x', campaignLog: [{ ...validLog, id: 1 }] }],
+    ['campaignLog duplicate ids', { id: 'x', campaignLog: [validLog, { ...validLog }] }],
+    ['campaignLog invalid kind', { id: 'x', campaignLog: [{ ...validLog, kind: 'rumor' }] }],
+    ['campaignLog kind __proto__', { id: 'x', campaignLog: [{ ...validLog, kind: '__proto__' }] }],
+    ['campaignLog kind toString', { id: 'x', campaignLog: [{ ...validLog, kind: 'toString' }] }],
+    [
+      'campaignLog kind constructor',
+      { id: 'x', campaignLog: [{ ...validLog, kind: 'constructor' }] },
+    ],
+    ['campaignLog non-string title', { id: 'x', campaignLog: [{ ...validLog, title: 123 }] }],
+    ['campaignLog missing title', { id: 'x', campaignLog: [{ ...validLog, title: undefined }] }],
+    ['campaignLog non-string body', { id: 'x', campaignLog: [{ ...validLog, body: 99 }] }],
+    ['campaignLog null body', { id: 'x', campaignLog: [{ ...validLog, body: null }] }],
+    [
+      'campaignLog non-string createdAt',
+      { id: 'x', campaignLog: [{ ...validLog, createdAt: 1234 }] },
+    ],
+    [
+      'campaignLog missing createdAt',
+      { id: 'x', campaignLog: [{ ...validLog, createdAt: undefined }] },
+    ],
     ['non-array containers', { id: 'x', containers: {} }],
+    ['null container element', { id: 'x', containers: [null] }],
+    ['array container element', { id: 'x', containers: [[]] }],
+    ['container missing id', { id: 'x', containers: [{ ...validContainer, id: undefined }] }],
+    ['container empty id', { id: 'x', containers: [{ ...validContainer, id: '' }] }],
+    ['container whitespace id', { id: 'x', containers: [{ ...validContainer, id: '  ' }] }],
+    ['container duplicate ids', { id: 'x', containers: [validContainer, { ...validContainer }] }],
+    [
+      'container reserved id stored',
+      { id: 'x', containers: [{ ...validContainer, id: 'stored' }] },
+    ],
+    [
+      'container reserved id __backpack__',
+      { id: 'x', containers: [{ ...validContainer, id: '__backpack__' }] },
+    ],
+    ['container non-string name', { id: 'x', containers: [{ ...validContainer, name: 42 }] }],
+    ['container missing name', { id: 'x', containers: [{ ...validContainer, name: undefined }] }],
+    [
+      'container string weightless',
+      { id: 'x', containers: [{ ...validContainer, weightless: 'false' }] },
+    ],
+    [
+      'container missing weightless',
+      { id: 'x', containers: [{ ...validContainer, weightless: undefined }] },
+    ],
     ['non-number schemaVersion', { id: 'x', schemaVersion: 'v1' }],
     ['non-array classes', { id: 'x', classes: {} }],
     ['non-object play', { id: 'x', play: [] }],

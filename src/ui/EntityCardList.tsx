@@ -1,5 +1,5 @@
 import { Check, ChevronRight, Info, RefreshCcw, Search, X } from 'lucide-react';
-import { type Ref, useId, useMemo, useState } from 'react';
+import { createContext, type Ref, useContext, useId, useMemo, useState } from 'react';
 import { entityShelf, MORE_BOOKS, MORE_BOOKS_DETAIL } from '@/data5e/bookShelf';
 import type { Entity } from '@/data5e/copyMod';
 import {
@@ -78,6 +78,16 @@ function CardSide({
 }
 
 /**
+ * Ambient character source settings for `PickedEntityCard` when a wrapper
+ * (such as `CollapsingCardList`) does not forward `sources`/`switches`
+ * directly. Direct props on `PickedEntityCard` take precedence.
+ */
+export const EntitySourcesContext = createContext<{
+  sources?: readonly string[];
+  switches?: CharacterDoc['sourceSwitches'];
+} | null>(null);
+
+/**
  * A pick standing in for the list it was made from: the same option card,
  * picked, with one way back to the list. Its name is the heading of what
  * follows the pick, and where focus lands once the list folds away.
@@ -91,6 +101,8 @@ export function PickedEntityCard({
   headingRef,
   changeLabel,
   onChange,
+  sources,
+  switches,
 }: {
   entity: Entity;
   describe?: (e: Entity) => string | undefined;
@@ -102,8 +114,18 @@ export function PickedEntityCard({
   /** The button's words, which say what it changes ("Change class"). */
   changeLabel: string;
   onChange: () => void;
+  /** The character's own `allowedSources`, so a pick outside them stays flagged. */
+  sources?: readonly string[];
+  /** The character's own `sourceSwitches`, laid over the list or device settings. */
+  switches?: CharacterDoc['sourceSwitches'];
 }) {
   const blurb = describe?.(entity);
+  const inherited = useContext(EntitySourcesContext);
+  const { policy, scope } = usePickSourcePolicy(
+    sources ?? inherited?.sources,
+    switches ?? inherited?.switches,
+  );
+  const outside = scope !== 'device' && !policyAllows(policy, sourceOf(entity));
   return (
     <div className={cardShell(true)}>
       <div className="flex min-w-0 flex-1 basis-full flex-col gap-0.5 pt-3.5 pr-2 pl-4 @min-[12rem]:min-w-40 @min-[12rem]:basis-40">
@@ -116,6 +138,7 @@ export function PickedEntityCard({
           {nameOf(entity)}
         </Heading>
         {blurb !== undefined && <p className="text-caption text-ink-muted">{blurb}</p>}
+        {outside && <OutsideSourcesChip />}
       </div>
       <CardSide entity={entity} selected infoType={infoType} infoEntries={infoEntries} />
       {/* The small button's own 4px border is the rest of the card's 16px inset. */}

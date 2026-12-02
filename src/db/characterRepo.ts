@@ -198,23 +198,33 @@ export const characterRepo = {
 
   /**
    * Patch roster metadata (`pinned`, `campaign`) in place without overwriting
-   * concurrent edits in another tab. Uses `undefined` to clear an optional field.
+   * concurrent edits in another tab. Omitting a field leaves it untouched;
+   * `pinned: false` clears the pin and a blank `campaign` clears the campaign.
+   * No-ops return `true` without writing so `revision`, `updatedAt`, and
+   * `storagemutated` stay untouched; pin/unpin alone preserves `updatedAt`.
    */
   async patchMeta(id: string, patch: { pinned?: boolean; campaign?: string }): Promise<boolean> {
-    const changed = await db.characters.update(id, (row) => {
-      row.updatedAt = new Date().toISOString();
-      row.revision = randomId();
-      if ('pinned' in patch) {
-        if (patch.pinned === true) row.pinned = true;
-        else delete row.pinned;
-      }
-      if ('campaign' in patch) {
-        const trimmed = patch.campaign?.trim() ?? '';
-        if (trimmed !== '') row.campaign = trimmed;
-        else delete row.campaign;
-      }
+    return db.transaction('rw', db.characters, async () => {
+      const row = await db.characters.get(id);
+      if (row === undefined) return false;
+      const nextPinned = patch.pinned === undefined ? row.pinned : patch.pinned ? true : undefined;
+      const nextCampaign =
+        patch.campaign === undefined ? row.campaign : patch.campaign.trim() || undefined;
+      const pinnedChanged = (row.pinned === true) !== (nextPinned === true);
+      const campaignChanged = (row.campaign ?? '') !== (nextCampaign ?? '');
+      if (!pinnedChanged && !campaignChanged) return true;
+      const next: CharacterRow = {
+        ...row,
+        revision: randomId(),
+        ...(campaignChanged ? { updatedAt: new Date().toISOString() } : {}),
+      };
+      if (nextPinned === true) next.pinned = true;
+      else delete next.pinned;
+      if (nextCampaign !== undefined && nextCampaign !== '') next.campaign = nextCampaign;
+      else delete next.campaign;
+      await db.characters.put(next);
+      return true;
     });
-    return changed > 0;
   },
 
   /**

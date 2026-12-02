@@ -315,4 +315,97 @@ describe('historyLabel', () => {
     expect(historyLabel(base(), added)).toBe('Added Fire Bolt');
     expect(historyLabel(added, base())).toBe('Removed Fire Bolt');
   });
+
+  it('labels campaign and pinned metadata edits', () => {
+    const withCampaign = base();
+    withCampaign.campaign = 'Curse of Strahd';
+    expect(historyLabel(base(), withCampaign)).toBe('Campaign: Curse of Strahd');
+    expect(historyLabel(withCampaign, base())).toBe('Campaign cleared');
+
+    const pinned = base();
+    pinned.pinned = true;
+    expect(historyLabel(base(), pinned)).toBe('Pinned');
+    expect(historyLabel(pinned, base())).toBe('Unpinned');
+
+    const emptyMeta = base();
+    emptyMeta.pinned = false;
+    emptyMeta.campaign = '   ';
+    expect(historyLabel(base(), emptyMeta)).toBe('Edited');
+  });
+
+  it('labels bio edits per field or collectively', () => {
+    const oneField = base();
+    oneField.bio = { backstory: 'Born in Barovia' };
+    expect(historyLabel(base(), oneField)).toBe('Bio: Backstory');
+    expect(historyLabel(oneField, base())).toBe('Bio: Backstory');
+
+    const multiField = base();
+    multiField.bio = { appearance: 'Tall', ideals: 'Justice' };
+    expect(historyLabel(base(), multiField)).toBe('Bio');
+
+    const blankBio = base();
+    blankBio.bio = { appearance: '  ' };
+    expect(historyLabel(base(), blankBio)).toBe('Edited');
+  });
+
+  it('labels campaign log additions, updates, removals, swaps, and reorders', () => {
+    const s1 = { id: 'l1', kind: 'session' as const, title: 'Session 1', createdAt: '2026-01-01' };
+    const npc = { id: 'l2', kind: 'npc' as const, title: 'Ismark', createdAt: '2026-01-02' };
+
+    const one = base();
+    one.campaignLog = [s1];
+    expect(historyLabel(base(), one)).toBe('Added log: Session 1');
+    expect(historyLabel(one, base())).toBe('Removed log: Session 1');
+
+    const edited = base();
+    edited.campaignLog = [{ ...s1, body: 'Met Strahd' }];
+    expect(historyLabel(one, edited)).toBe('Updated log: Session 1');
+
+    const other = base();
+    other.campaignLog = [npc];
+    expect(historyLabel(one, other)).toBe('Campaign log: +Ismark −Session 1');
+
+    const two = base();
+    two.campaignLog = [s1, npc];
+    const swapped = base();
+    swapped.campaignLog = [npc, s1];
+    expect(historyLabel(two, swapped)).toBe('Campaign log');
+
+    const empty = base();
+    empty.campaignLog = [];
+    expect(historyLabel(base(), empty)).toBe('Edited');
+  });
+
+  it('labels container additions, removals, renames, weightless toggles, and reorders', () => {
+    const bag = { id: 'c1', name: 'Bag of Holding', weightless: true };
+    const pouch = { id: 'c2', name: 'Belt Pouch', weightless: false };
+
+    const withBag = base();
+    withBag.containers = [bag];
+    expect(historyLabel(base(), withBag)).toBe('Added container Bag of Holding');
+    expect(historyLabel(withBag, base())).toBe('Removed container Bag of Holding');
+
+    const withPouch = base();
+    withPouch.containers = [pouch];
+    expect(historyLabel(withBag, withPouch)).toBe('Containers: +Belt Pouch −Bag of Holding');
+
+    const renamed = base();
+    renamed.containers = [{ ...bag, name: 'Handy Haversack' }];
+    expect(historyLabel(withBag, renamed)).toBe('Renamed container Handy Haversack');
+
+    const carried = base();
+    carried.containers = [{ ...bag, weightless: false }];
+    expect(historyLabel(withBag, carried)).toBe('Bag of Holding carried');
+    expect(historyLabel(carried, withBag)).toBe('Bag of Holding weightless');
+
+    const both = base();
+    both.containers = [bag, pouch];
+    const reordered = base();
+    reordered.containers = [pouch, bag];
+    expect(historyLabel(both, reordered)).toBe('Containers');
+
+    const empty = base();
+    empty.containers = [];
+    expect(historyLabel(base(), empty)).toBe('Edited');
+  });
 });

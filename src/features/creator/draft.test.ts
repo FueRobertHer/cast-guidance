@@ -149,8 +149,13 @@ describe('isBlankDraft', () => {
   it('is blank only while nothing the player sets has been set', () => {
     expect(isBlankDraft(freshDraft())).toBe(true);
     expect(edited((d) => void (d.name = '   '))).toBe(true);
+    expect(edited((d) => void (d.sourceSwitches = {}))).toBe(true);
+    expect(edited((d) => void (d.sourceSwitches = { on: [], off: [] }))).toBe(true);
     expect(edited((d) => void (d.name = 'Aria'))).toBe(false);
     expect(edited((d) => void (d.rulesVersion = '2024'))).toBe(false);
+    expect(edited((d) => void (d.allowedSources = ['PHB']))).toBe(false);
+    expect(edited((d) => void (d.sourceSwitches = { on: ['XGE'] }))).toBe(false);
+    expect(edited((d) => void (d.sourceSwitches = { off: ['TCE'] }))).toBe(false);
     expect(
       edited(
         (d) =>

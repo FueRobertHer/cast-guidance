@@ -185,12 +185,16 @@ function withoutPrefix(name: string): string {
 const PREREQUISITE = /^\s*Prerequisites?:\s*(\S.*)$/i;
 const BARE_LEVEL =
   /^(?:level (\d{1,2})\+?|(\d{1,2})(?:st|nd|rd|th)[- ]level)(?:\s+(?:or higher|required))?$/i;
-const PACT = /\bPact of the (Blade|Chain|Tome|Talisman)\b/i;
+const PACT_CLAUSE = /^(?:the\s+)?Pact of the (Blade|Chain|Tome|Talisman)(?: feature| boon)?$/i;
+const AUXILIARY_PREFIX = /^Auxiliary Level:\s*/i;
+const BOOK_EDITION_TAG = /^(?:ua|tp|hb|legacy|2014|2024)$/i;
+const INLINE_BOOK_TAG = /\s*\((?:ua|tp|hb|legacy|2014|2024)\)/gi;
 /** "Level 5+ Warlock", "5th-level Blood Hunter", "7th Level Warmage (Valda)", "5th level (Warmage)". */
 const LEVEL_THEN_CLASS =
-  /^(?:level (\d{1,2})\+?|(\d{1,2})(?:st|nd|rd|th)[- ]level) (?:\(([a-z][a-z' -]{1,30})\)|([a-z][a-z' -]{1,30}?)(?: \([^()]{1,60}(?:\([^()]{1,20}\))?\))?)$/i;
-/** "Warlock Level 5+", "Redeemer Level 5+", "Blood Hunter level 9+". */
-const CLASS_THEN_LEVEL = /^([a-z][a-z' -]{1,30}?) level (\d{1,2})\+?$/i;
+  /^(?:level (\d{1,2})\+?|(\d{1,2})(?:st|nd|rd|th)[- ]level) (?:\(([a-z][a-z' -]{1,30})\)|([a-z][a-z' -]{1,30}?)(?: \(([^()]{1,60}(?:\([^()]{1,20}\))?)\))?)(?:\s+(?:or higher|required))?$/i;
+/** "Warlock Level 5+", "Warmage (Valda) Level 9+", "Warlock level 5 or higher". */
+const CLASS_THEN_LEVEL =
+  /^([a-z][a-z' -]{1,30}?)(?: \(([^()]{1,60}(?:\([^()]{1,20}\))?)\))? level (\d{1,2})\+?(?:\s+(?:or higher|required))?$/i;
 const CLASSES = [
   'Artificer',
   'Barbarian',
@@ -208,27 +212,52 @@ const CLASSES = [
 ];
 
 /**
- * A class level clause's level and class, for a class of the rules, the list's
+ * A class level clause's level, class, and any non-book parenthesized
+ * qualifier (subclass, Pact Boon, etc.), for a class of the rules, the list's
  * own, or any extra known class names from the option's lists / file.
  */
 function classLevel(
   text: string,
   className: string | undefined,
   extraClasses: readonly string[] = [],
-): { level: number; className: string } | undefined {
+): { level: number; className: string; qualifier?: string } | undefined {
   const first = LEVEL_THEN_CLASS.exec(text);
   const second = first === null ? CLASS_THEN_LEVEL.exec(text) : null;
-  const level = Number(first?.[1] ?? first?.[2] ?? second?.[2]);
+  const level = Number(first?.[1] ?? first?.[2] ?? second?.[3]);
   const word = (first?.[3] ?? first?.[4] ?? second?.[1] ?? '').trim().toLowerCase();
+  const rawQual = (first?.[5] ?? second?.[2])?.trim();
   if (word === '' || !Number.isInteger(level) || level < 1 || level > 20) return undefined;
   const pool = [...CLASSES, ...(className === undefined ? [] : [className]), ...extraClasses];
-  const name = pool.find((c) => c.toLowerCase() === word);
-  return name === undefined ? undefined : { level, className: name };
+  let name = pool.find((c) => c.toLowerCase() === word);
+  if (name === undefined) {
+    const qualified = pool.find((c) => {
+      const idx = c.indexOf(' (');
+      return idx > 0 && c.slice(0, idx).toLowerCase() === word;
+    });
+    if (qualified !== undefined) name = qualified.slice(0, qualified.indexOf(' ('));
+  }
+  if (name === undefined) return undefined;
+  if (rawQual === undefined || rawQual === '' || BOOK_EDITION_TAG.test(rawQual)) {
+    return { level, className: name };
+  }
+  const strippedQual = rawQual.replace(INLINE_BOOK_TAG, '').trim();
+  const fullCandidates = new Set([
+    `${word} (${rawQual.toLowerCase()})`,
+    ...(strippedQual !== '' ? [`${word} (${strippedQual.toLowerCase()})`] : []),
+  ]);
+  const isQualifiedClass = pool.some((c) => {
+    const lower = c.toLowerCase();
+    const cleaned = lower.replace(INLINE_BOOK_TAG, '').trim();
+    return fullCandidates.has(lower) || fullCandidates.has(cleaned);
+  });
+  return isQualifiedClass
+    ? { level, className: name }
+    : { level, className: name, qualifier: rawQual };
 }
 
 /** Extract the base class name from an option list string (e.g. `Blood Hunter (Alt): Mutagens` -> `Blood Hunter`). */
 function listOwnerClassName(list: string): string | undefined {
-  const bare = withoutMarkers(list);
+  const bare = withoutMarkers(list).replace(AUXILIARY_PREFIX, '').trim();
   const beforeColon = bare.includes(': ') ? bare.slice(0, bare.indexOf(': ')) : bare;
   const beforeParen = beforeColon.includes(' (')
     ? beforeColon.slice(0, beforeColon.indexOf(' ('))
@@ -256,18 +285,28 @@ export function readOptionPrerequisite(
       const text = clause.trim().replace(/\.$/, '');
       if (text === '') continue;
       const bare = BARE_LEVEL.exec(text);
-      const pact = PACT.exec(text);
+      const pact = PACT_CLAUSE.exec(text);
       const classed = classLevel(text, className, extraClasses);
       if (classed !== undefined) {
         out.level = { level: classed.level, class: { name: classed.className, visible: true } };
+        if (classed.qualifier !== undefined) {
+          const qualPact = PACT_CLAUSE.exec(classed.qualifier);
+          if (qualPact !== null) {
+            const p = qualPact[1] ?? '';
+            out.pact = p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+          } else {
+            other.push(classed.qualifier);
+          }
+        }
       } else if (bare !== null) {
         const n = Number(bare[1] ?? bare[2]);
         if (Number.isInteger(n) && n >= 1 && n <= 20) {
           out.level =
             className === undefined ? n : { level: n, class: { name: className, visible: true } };
         } else other.push(text);
-      } else if (pact !== null && /^(?:the\s+)?Pact of the \w+(?: feature| boon)?$/i.test(text)) {
-        out.pact = (pact[1] ?? '').charAt(0).toUpperCase() + (pact[1] ?? '').slice(1).toLowerCase();
+      } else if (pact !== null) {
+        const p = pact[1] ?? '';
+        out.pact = p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
       } else other.push(text);
     }
   }
@@ -329,27 +368,42 @@ export function convertClassOption(el: XmlElement, ctx: Fc5Context): Fc5Result {
   const feature: Record<string, unknown> = { name };
   placeEntity(feature, placement);
   feature.featureType = [...types];
-  // Candidate class names for level prerequisites: official list's class, the
-  // option's own `<classes>` list owners (`Blood Hunter`, `Illrigger`), and any
-  // homebrew classes converted by this file.
-  const listClasses = [
-    ...new Set(
-      lists
-        .filter((l) => l.includes(': ') || l.includes(' ('))
-        .map(listOwnerClassName)
-        .filter((c): c is string => c !== undefined),
-    ),
-  ];
-  const fileClassNames: string[] = [];
+  // Candidate class names for level prerequisites: homebrew classes converted by
+  // this file (both bare and qualified names, with `Auxiliary Level:` stripped),
+  // the official list's class, and the option's own `<classes>` list owners.
+  const fileClassMap = new Map<string, string>();
+  const fileQualifiedClasses: string[] = [];
   for (const fc of ctx.classes?.values() ?? []) {
-    const bare = listOwnerClassName(fc.name);
-    if (bare !== undefined) fileClassNames.push(bare);
+    const full = withoutMarkers(fc.name).replace(AUXILIARY_PREFIX, '').trim();
+    if (full === '') continue;
+    const bareIdx = full.indexOf(' (');
+    const bare = (bareIdx > 0 ? full.slice(0, bareIdx) : full).trim();
+    if (!/^[A-Za-z][A-Za-z' -]{1,30}$/.test(bare)) continue;
+    const key = bare.toLowerCase();
+    if (!fileClassMap.has(key)) fileClassMap.set(key, bare);
+    fileQualifiedClasses.push(full);
   }
+  const listClassMap = new Map<string, string>();
+  for (const list of lists) {
+    const bare = withoutMarkers(list).replace(AUXILIARY_PREFIX, '').trim();
+    const hasColon = bare.includes(': ');
+    const hasParen = bare.includes(' (');
+    if (!hasColon && !hasParen) continue;
+    const owner = listOwnerClassName(list);
+    if (owner === undefined) continue;
+    const key = owner.toLowerCase();
+    // For colon-less `Foo (Bar)`, only treat `Foo` as a class name if it is a
+    // rules class or a class converted by this file (not `Vestige (TP)` or `Combo Actions (Ryoko)`).
+    if (!hasColon && !BASE_CLASSES.has(key) && !fileClassMap.has(key)) continue;
+    if (!listClassMap.has(key)) listClassMap.set(key, fileClassMap.get(key) ?? owner);
+  }
+  const listClasses = [...listClassMap.values()];
   const ownerClass =
     official[0]?.className ?? (listClasses.length === 1 ? listClasses[0] : undefined);
   const prerequisite = readOptionPrerequisite(prerequisites, ownerClass, [
     ...listClasses,
-    ...fileClassNames,
+    ...fileClassMap.values(),
+    ...fileQualifiedClasses,
   ]);
   if (prerequisite !== undefined) feature.prerequisite = prerequisite;
 
@@ -400,5 +454,6 @@ export function optionListPrefix(el: XmlElement): string | undefined {
   if (raw === undefined) return undefined;
   const name = splitName(raw).name;
   const m = /^([^:]{1,40}): \S/.exec(name);
-  return m?.[1]?.trim();
+  const cleaned = m?.[1]?.replace(/\s+v\d+(?:\.\d+){0,3}$/i, '').trim();
+  return cleaned === '' ? undefined : cleaned;
 }

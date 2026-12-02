@@ -581,7 +581,11 @@ export function Component() {
                           : 'Unavailable in this browser (needs a connection to open)'
                         : appOffline.shell === 'error' || appOffline.shell === 'stalled'
                           ? 'Could not install (reload to try again)'
-                          : 'Waiting for download'}
+                          : appOffline.compendium === 'stopped'
+                            ? 'Download stopped'
+                            : appOffline.compendium === 'complete'
+                              ? 'Installing offline app…'
+                              : 'Waiting for download'}
               </Fact>
             </dl>
 

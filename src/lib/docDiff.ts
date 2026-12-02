@@ -12,14 +12,19 @@ import { addedSpellsOf } from '@/engine/effects/addedSpells';
 import {
   ABILITIES,
   type ActiveEffect,
+  type CampaignLogEntry,
+  type CharacterBio,
   type CharacterDoc,
   type EntityRef,
+  type InventoryContainer,
   type KeptEffect,
   type PlayState,
 } from '@/engine/types';
 
 export type ChangeKind =
   | 'name'
+  | 'campaign'
+  | 'pinned'
   | 'rules'
   | 'sources'
   | 'dataTag'
@@ -34,10 +39,13 @@ export type ChangeKind =
   | 'abilities'
   | 'choices'
   | 'equipment'
+  | 'containers'
   | 'spells'
   | 'modifiers'
   | 'overrides'
   | 'notes'
+  | 'bio'
+  | 'campaignLog'
   | 'hp'
   | 'tempHp'
   | 'conditions'
@@ -69,10 +77,15 @@ export interface DocChange {
  */
 const FAMILY: Record<ChangeKind, string | undefined> = {
   name: 'text',
+  campaign: 'text',
   notes: 'text',
+  bio: 'text',
+  pinned: 'pinned',
+  campaignLog: 'campaignLog',
   abilities: 'abilities',
   choices: 'choices',
   equipment: 'gear',
+  containers: 'gear',
   currency: 'gear',
   spells: 'spells',
   modifiers: 'tuning',
@@ -233,6 +246,36 @@ export function contentKey(doc: CharacterDoc, revision?: string): string {
       Object.keys(doc.tableRules).length === 0)
   ) {
     delete clone.tableRules;
+  }
+  // Unpinned, blank campaign, empty containers/log, and blank bio all read as
+  // absent so equivalent docs match and older documents keep their exact key.
+  if (doc.pinned !== true) delete clone.pinned;
+  if (
+    doc.campaign === undefined ||
+    (typeof doc.campaign === 'string' && doc.campaign.trim() === '')
+  ) {
+    delete clone.campaign;
+  }
+  if (
+    doc.containers === undefined ||
+    (Array.isArray(doc.containers) && doc.containers.length === 0)
+  ) {
+    delete clone.containers;
+  }
+  if (
+    doc.campaignLog === undefined ||
+    (Array.isArray(doc.campaignLog) && doc.campaignLog.length === 0)
+  ) {
+    delete clone.campaignLog;
+  }
+  if (doc.bio === undefined) {
+    delete clone.bio;
+  } else if (typeof doc.bio === 'object' && doc.bio !== null && !Array.isArray(doc.bio)) {
+    const kept = Object.entries(doc.bio as Record<string, unknown>).filter(
+      ([, v]) => v !== undefined && !(typeof v === 'string' && v.trim() === ''),
+    );
+    if (kept.length === 0) delete clone.bio;
+    else clone.bio = Object.fromEntries(kept);
   }
   return sortedJson(clone);
 }
@@ -486,10 +529,193 @@ function classChanges(out: DocChange[], from: CharacterDoc, to: CharacterDoc): v
   if (out.length === before && !same(from.classes, to.classes)) push('Class details');
 }
 
+/** The character's campaign tag, or '' when absent or blank. */
+export function campaignText(doc: CharacterDoc): string {
+  return typeof doc.campaign === 'string' && doc.campaign.trim() !== '' ? doc.campaign : '';
+}
+
+const BIO_FIELDS: ReadonlyArray<{ key: keyof CharacterBio; label: string }> = [
+  { key: 'appearance', label: 'Appearance' },
+  { key: 'personality', label: 'Personality traits' },
+  { key: 'ideals', label: 'Ideals' },
+  { key: 'bonds', label: 'Bonds' },
+  { key: 'flaws', label: 'Flaws' },
+  { key: 'backstory', label: 'Backstory' },
+];
+const BIO_KEY_SET = new Set<string>(BIO_FIELDS.map((f) => f.key));
+
+function normalizedBio(raw: unknown): Record<string, string> {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'string' && v.trim() !== '') out[k] = v;
+  }
+  return out;
+}
+
+/** Which roleplay bio fields changed between `from` and `to`. */
+export function bioFieldChanges(
+  from: CharacterDoc,
+  to: CharacterDoc,
+): { fields: Array<{ label: string; cleared: boolean }>; other: boolean } {
+  const a = normalizedBio(from.bio);
+  const b = normalizedBio(to.bio);
+  const fields: Array<{ label: string; cleared: boolean }> = [];
+  for (const { key, label } of BIO_FIELDS) {
+    const prev = a[key] ?? '';
+    const next = b[key] ?? '';
+    if (prev !== next) fields.push({ label, cleared: next === '' });
+  }
+  const extraKeys = new Set(
+    [...Object.keys(a), ...Object.keys(b)].filter((k) => !BIO_KEY_SET.has(k)),
+  );
+  const other = [...extraKeys].some((k) => a[k] !== b[k]);
+  return { fields, other };
+}
+
+function containersOf(doc: CharacterDoc): InventoryContainer[] {
+  const list: unknown = doc.containers;
+  return Array.isArray(list)
+    ? list.filter((c): c is InventoryContainer => c !== null && typeof c === 'object')
+    : [];
+}
+
+const containerName = (c: InventoryContainer) =>
+  typeof c.name === 'string' && c.name.trim() !== '' ? c.name.trim() : 'container';
+
+/** Added, removed, renamed, weightless-toggled, or reordered containers. */
+export function containerChanges(
+  from: CharacterDoc,
+  to: CharacterDoc,
+): {
+  added: string[];
+  removed: string[];
+  renamed: Array<{ from: string; to: string }>;
+  toggled: Array<{ name: string; weightless: boolean }>;
+  other: string[];
+  reordered: boolean;
+} {
+  const prevList = containersOf(from);
+  const nextList = containersOf(to);
+  const prev = new Map(prevList.map((c) => [c.id, c]));
+  const next = new Map(nextList.map((c) => [c.id, c]));
+  const added: string[] = [];
+  const removed: string[] = [];
+  const renamed: Array<{ from: string; to: string }> = [];
+  const toggled: Array<{ name: string; weightless: boolean }> = [];
+  const other: string[] = [];
+  for (const c of nextList) {
+    const before = prev.get(c.id);
+    if (before === undefined) {
+      added.push(containerName(c));
+      continue;
+    }
+    if (same(before, c)) continue;
+    const prevName = containerName(before);
+    const nextName = containerName(c);
+    const didRename = before.name !== c.name;
+    const didToggle = (before.weightless === true) !== (c.weightless === true);
+    if (didRename) renamed.push({ from: prevName, to: nextName });
+    if (didToggle) toggled.push({ name: nextName, weightless: c.weightless === true });
+    if (!didRename && !didToggle) other.push(nextName);
+  }
+  for (const c of prevList) {
+    if (!next.has(c.id)) removed.push(containerName(c));
+  }
+  const reordered =
+    added.length === 0 &&
+    removed.length === 0 &&
+    renamed.length === 0 &&
+    toggled.length === 0 &&
+    other.length === 0 &&
+    !same(prevList, nextList);
+  return { added, removed, renamed, toggled, other, reordered };
+}
+
+function containerNames(doc: CharacterDoc): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const c of containersOf(doc)) {
+    if (typeof c.id === 'string' && typeof c.name === 'string' && c.name.trim() !== '') {
+      map.set(c.id, c.name);
+    }
+  }
+  return map;
+}
+
+function locationLabel(
+  location: string | undefined,
+  primary: ReadonlyMap<string, string>,
+  fallback: ReadonlyMap<string, string>,
+): string {
+  if (location === undefined) return 'Backpack';
+  if (location === 'stored') return 'Stored';
+  return primary.get(location) ?? fallback.get(location) ?? location;
+}
+
+function emitContainerChanges(out: DocChange[], from: CharacterDoc, to: CharacterDoc): void {
+  const c = containerChanges(from, to);
+  const push = (line: string) => out.push({ kind: 'containers', line, structural: false });
+  for (const name of c.added) push(`Added container "${name}"`);
+  for (const name of c.removed) push(`Removed container "${name}"`);
+  for (const r of c.renamed) push(`Container renamed: "${r.from}" → "${r.to}"`);
+  for (const t of c.toggled)
+    push(
+      `Container "${t.name}": ${t.weightless ? 'carried → weightless' : 'weightless → carried'}`,
+    );
+  for (const name of c.other) push(`Container "${name}" details`);
+  if (c.reordered) push('Container order');
+}
+
+function campaignLogOf(doc: CharacterDoc): CampaignLogEntry[] {
+  const list: unknown = doc.campaignLog;
+  return Array.isArray(list)
+    ? list.filter((e): e is CampaignLogEntry => e !== null && typeof e === 'object')
+    : [];
+}
+
+const logTitle = (e: CampaignLogEntry) =>
+  typeof e.title === 'string' && e.title.trim() !== '' ? e.title.trim() : 'untitled';
+
+/** Added, removed, updated, or reordered campaign log entries. */
+export function campaignLogChanges(
+  from: CharacterDoc,
+  to: CharacterDoc,
+): { added: string[]; removed: string[]; updated: string[]; reordered: boolean } {
+  const prevList = campaignLogOf(from);
+  const nextList = campaignLogOf(to);
+  const prev = new Map(prevList.map((e) => [e.id, e]));
+  const next = new Map(nextList.map((e) => [e.id, e]));
+  const added: string[] = [];
+  const removed: string[] = [];
+  const updated: string[] = [];
+  for (const e of nextList) {
+    const before = prev.get(e.id);
+    if (before === undefined) added.push(logTitle(e));
+    else if (!same(before, e)) updated.push(logTitle(e));
+  }
+  for (const e of prevList) {
+    if (!next.has(e.id)) removed.push(logTitle(e));
+  }
+  const reordered =
+    added.length === 0 && removed.length === 0 && updated.length === 0 && !same(prevList, nextList);
+  return { added, removed, updated, reordered };
+}
+
+function emitCampaignLogChanges(out: DocChange[], from: CharacterDoc, to: CharacterDoc): void {
+  const log = campaignLogChanges(from, to);
+  const push = (line: string) => out.push({ kind: 'campaignLog', line, structural: false });
+  for (const title of log.added) push(`Added log entry "${title}"`);
+  for (const title of log.removed) push(`Removed log entry "${title}"`);
+  for (const title of log.updated) push(`Updated log entry "${title}"`);
+  if (log.reordered) push('Campaign log order');
+}
+
 function equipmentChanges(out: DocChange[], from: CharacterDoc, to: CharacterDoc): void {
   if (same(from.equipment, to.equipment)) return;
   const before = out.length;
   const nameOf = (e: CharacterDoc['equipment'][number]) => e.ref?.name ?? e.custom?.name ?? 'item';
+  const fromContainers = containerNames(from);
+  const toContainers = containerNames(to);
   const prev = new Map(from.equipment.map((e) => [e.id, e]));
   const added: string[] = [];
   const details: string[] = [];
@@ -507,7 +733,9 @@ function equipmentChanges(out: DocChange[], from: CharacterDoc, to: CharacterDoc
       details.push(`${name} ${e.equipped ? 'equipped' : 'unequipped'}`);
     if (p.attuned !== e.attuned) details.push(`${name} ${e.attuned ? 'attuned' : 'unattuned'}`);
     if (p.location !== e.location)
-      details.push(`${name} location: ${p.location ?? 'none'} → ${e.location ?? 'none'}`);
+      details.push(
+        `${name} location: ${locationLabel(p.location, fromContainers, toContainers)} → ${locationLabel(e.location, toContainers, fromContainers)}`,
+      );
     if (
       p.qty === e.qty &&
       p.equipped === e.equipped &&
@@ -735,6 +963,22 @@ export function diffDocs(from: CharacterDoc, to: CharacterDoc): DocChange[] {
 
   if (from.name !== to.name)
     out.push({ kind: 'name', line: `Name: "${from.name}" → "${to.name}"`, structural: false });
+  const fromCampaign = campaignText(from);
+  const toCampaign = campaignText(to);
+  if (fromCampaign !== toCampaign) {
+    const show = (c: string) => (c === '' ? 'none' : `"${c}"`);
+    out.push({
+      kind: 'campaign',
+      line: `Campaign: ${show(fromCampaign)} → ${show(toCampaign)}`,
+      structural: false,
+    });
+  }
+  if ((from.pinned === true) !== (to.pinned === true))
+    out.push({
+      kind: 'pinned',
+      line: `Pinned ${from.pinned === true ? 'yes' : 'no'} → ${to.pinned === true ? 'yes' : 'no'}`,
+      structural: false,
+    });
   if (!same(from.allowedSources, to.allowedSources)) {
     out.push({
       kind: 'sources',
@@ -754,6 +998,7 @@ export function diffDocs(from: CharacterDoc, to: CharacterDoc): DocChange[] {
       structural: false,
     });
   equipmentChanges(out, from, to);
+  emitContainerChanges(out, from, to);
   spellChanges(out, from, to);
   addedSpellChanges(out, from, to);
   if (!same(from.customEffects, to.customEffects))
@@ -780,6 +1025,15 @@ export function diffDocs(from: CharacterDoc, to: CharacterDoc): DocChange[] {
     });
   }
   if (from.notes !== to.notes) out.push({ kind: 'notes', line: 'Notes edited', structural: false });
+  const bioDiff = bioFieldChanges(from, to);
+  for (const f of bioDiff.fields)
+    out.push({
+      kind: 'bio',
+      line: f.cleared ? `${f.label} cleared` : `${f.label} edited`,
+      structural: false,
+    });
+  if (bioDiff.other) out.push({ kind: 'bio', line: 'Bio edited', structural: false });
+  emitCampaignLogChanges(out, from, to);
 
   playChanges(out, from, to);
 

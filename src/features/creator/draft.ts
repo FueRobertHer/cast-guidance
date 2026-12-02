@@ -227,15 +227,19 @@ export function freshDraft(): Draft {
 
 /**
  * Whether a draft holds nothing the player put there, so there is nothing to
- * continue or lose: no name, the default rules version, no class, species,
- * background, picks, spells, gear or coin, the scores untouched (standard
- * array method, every score 10), and no equipment rows picked.
+ * continue or lose: no name, the default rules version, no source restrictions
+ * or switches, no class, species, background, picks, spells, gear or coin, the
+ * scores untouched (standard array method, every score 10), and no equipment
+ * rows picked.
  */
 export function isBlankDraft(d: Draft): boolean {
   const { doc } = d;
   return (
     doc.name.trim() === '' &&
     doc.rulesVersion === '2014' &&
+    doc.allowedSources.length === 0 &&
+    (doc.sourceSwitches?.on?.length ?? 0) === 0 &&
+    (doc.sourceSwitches?.off?.length ?? 0) === 0 &&
     doc.classes.length === 0 &&
     doc.race === undefined &&
     doc.subrace === undefined &&

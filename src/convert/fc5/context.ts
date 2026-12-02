@@ -88,6 +88,12 @@ export interface Fc5Context {
    * second pass.
    */
   optionListLabels?: ReadonlyMap<string, string>;
+  /**
+   * Subclass owner keys seen for each class in the file (by folded class owner
+   * key), so a base class host does not claim a subclass's colon-less option
+   * list (`Fighter (Gunslinger)`). Whole only in the second pass.
+   */
+  classSubclasses?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** A class the file converts, as a spell's class list names it. */

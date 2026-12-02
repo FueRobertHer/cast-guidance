@@ -5,11 +5,11 @@
 // DS-001: the roster's card is one link with its actions beside it, and one
 // primary New character holds both ways to make a character.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CharacterDoc, newCharacterDoc } from '@/engine/types';
 import { LONG_PRESS_MS } from '@/lib/useLongPress';
-import { askChoice } from '@/ui/dialogs';
+import { askChoice, askText } from '@/ui/dialogs';
 import { namelessControls } from '../../../tests-fixtures/a11y';
 
 const live = vi.hoisted(() => ({ characters: [] as unknown[] }));
@@ -42,9 +42,11 @@ afterEach(() => {
   sessionStorage.clear();
   live.characters = [];
   vi.mocked(askChoice).mockReset();
+  vi.mocked(askText).mockReset();
   repo.put.mockClear();
   repo.save.mockClear();
-  repo.patchMeta.mockClear();
+  repo.patchMeta.mockReset();
+  repo.patchMeta.mockResolvedValue(true);
   noticeStore.setState({ notice: null, seq: 0 });
   vi.useRealTimers();
 });
@@ -333,12 +335,12 @@ describe('the unfinished draft card', () => {
 
 describe('roster pinning and campaign filters', () => {
   it('sorts pinned characters first, filters by campaign chips, and updates pin/campaign via actions', async () => {
-    const { askText } = await import('@/ui/dialogs');
     const a = { ...ARIA, id: 'h1', name: 'Aria', campaign: 'Curse of Strahd' };
     const b = { ...ARIA, id: 'h2', name: 'Bram', pinned: true, campaign: 'Waterdeep' };
     const c = { ...ARIA, id: 'h3', name: 'Cora', campaign: 'Curse of Strahd' };
     live.characters = [a, b, c];
     renderRoster();
+    expect(namelessControls()).toEqual([]);
 
     // Pinned Bram appears first despite being second in the source array.
     const links = screen.getAllByRole('link');
@@ -356,6 +358,20 @@ describe('roster pinning and campaign filters', () => {
     vi.mocked(askChoice).mockResolvedValueOnce('pin');
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Aria' }));
     await waitFor(() => expect(repo.patchMeta).toHaveBeenCalledWith('h1', { pinned: true }));
+    expect(noticeStore.getState().notice).toMatchObject({
+      title: 'Pinned Aria to top',
+      tone: 'good',
+    });
+
+    // Unpin action calls patchMeta({ pinned: false }).
+    fireEvent.click(screen.getByRole('button', { name: 'All, 3' }));
+    vi.mocked(askChoice).mockResolvedValueOnce('pin');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Bram' }));
+    await waitFor(() => expect(repo.patchMeta).toHaveBeenCalledWith('h2', { pinned: false }));
+    expect(noticeStore.getState().notice).toMatchObject({
+      title: 'Unpinned Bram',
+      tone: 'good',
+    });
 
     // Set campaign action calls patchMeta({ campaign: '...' }).
     vi.mocked(askChoice).mockResolvedValueOnce('campaign');
@@ -364,5 +380,118 @@ describe('roster pinning and campaign filters', () => {
     await waitFor(() =>
       expect(repo.patchMeta).toHaveBeenCalledWith('h1', { campaign: 'Icewind Dale' }),
     );
+    expect(noticeStore.getState().notice).toMatchObject({
+      title: 'Campaign set to Icewind Dale',
+      tone: 'good',
+    });
+
+    // Clearing campaign calls patchMeta({ campaign: '' }).
+    vi.mocked(askChoice).mockResolvedValueOnce('campaign');
+    vi.mocked(askText).mockResolvedValueOnce('   ');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Bram' }));
+    await waitFor(() => expect(repo.patchMeta).toHaveBeenCalledWith('h2', { campaign: '' }));
+    expect(noticeStore.getState().notice).toMatchObject({
+      title: 'Cleared campaign for Bram',
+      tone: 'good',
+    });
+  });
+
+  it('skips patchMeta on a no-op campaign submit and skips success toasts when patchMeta returns false', async () => {
+    const a = { ...ARIA, id: 'h1', name: 'Aria', campaign: 'Curse of Strahd' };
+    live.characters = [a];
+    renderRoster();
+
+    // Re-submitting the same campaign (even with surrounding spaces) is a no-op.
+    vi.mocked(askChoice).mockResolvedValueOnce('campaign');
+    vi.mocked(askText).mockResolvedValueOnce('  Curse of Strahd  ');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Aria' }));
+    await waitFor(() => expect(askText).toHaveBeenCalledOnce());
+    expect(repo.patchMeta).not.toHaveBeenCalled();
+
+    // Missing record (patchMeta -> false) does not show a tone:'good' toast.
+    repo.patchMeta.mockResolvedValueOnce(false);
+    vi.mocked(askChoice).mockResolvedValueOnce('pin');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Aria' }));
+    await waitFor(() => expect(repo.patchMeta).toHaveBeenCalledWith('h1', { pinned: true }));
+    expect(noticeStore.getState().notice?.tone).not.toBe('good');
+
+    noticeStore.setState({ notice: null, seq: 0 });
+    repo.patchMeta.mockResolvedValueOnce(false);
+    vi.mocked(askChoice).mockResolvedValueOnce('campaign');
+    vi.mocked(askText).mockResolvedValueOnce('Waterdeep');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Aria' }));
+    await waitFor(() =>
+      expect(repo.patchMeta).toHaveBeenCalledWith('h1', { campaign: 'Waterdeep' }),
+    );
+    expect(noticeStore.getState().notice?.tone).not.toBe('good');
+  });
+
+  it('supports a campaign literally named "all", merges campaigns case-insensitively, and names both filters when empty', () => {
+    const a = { ...ARIA, id: 'h1', name: 'Aria', campaign: 'Curse of Strahd' };
+    const b = { ...ARIA, id: 'h2', name: 'Bram', campaign: 'curse of strahd' };
+    const c = { ...ARIA, id: 'h3', name: 'Cora', campaign: 'all' };
+    live.characters = [a, b, c];
+    renderRoster();
+
+    // "All" sentinel and literal "all" campaign are distinct chips.
+    expect(screen.getByRole('button', { name: 'All, 3', pressed: true })).toBeTruthy();
+    const literalAll = screen.getByRole('button', { name: 'all, 1', pressed: false });
+    fireEvent.click(literalAll);
+    expect(screen.getByRole('link', { name: /^Cora\b/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Aria\b/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Bram\b/ })).toBeNull();
+
+    // Case-insensitive grouping preserves first-seen casing and matches both characters.
+    fireEvent.click(screen.getByRole('button', { name: 'Curse of Strahd, 2' }));
+    expect(screen.getByRole('link', { name: /^Aria\b/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Bram\b/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Cora\b/ })).toBeNull();
+
+    // Combined search + campaign filter empty message includes the campaign display label.
+    fireEvent.change(screen.getByPlaceholderText('Filter characters…'), {
+      target: { value: 'wizard' },
+    });
+    expect(screen.getByRole('status').textContent).toBe(
+      'No characters match "wizard" in "Curse of Strahd".',
+    );
+  });
+
+  it('resets the active campaign filter when the last character in that campaign disappears', async () => {
+    const a = { ...ARIA, id: 'h1', name: 'Aria', campaign: 'Waterdeep' };
+    const b = { ...ARIA, id: 'h2', name: 'Bram', campaign: 'Barovia' };
+    live.characters = [a, b];
+
+    const view = render(
+      <MemoryRouter>
+        <CharacterListPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Waterdeep, 1' }));
+    expect(screen.queryByRole('link', { name: /^Bram\b/ })).toBeNull();
+
+    // Remove Aria (last Waterdeep character); filter resets to All.
+    live.characters = [b];
+    view.rerender(
+      <MemoryRouter>
+        <CharacterListPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'All, 1', pressed: true })).toBeTruthy(),
+    );
+    expect(screen.getByRole('link', { name: /^Bram\b/ })).toBeTruthy();
+
+    // Later adding a character in Waterdeep again must NOT unexpectedly snap back to Waterdeep.
+    const c = { ...ARIA, id: 'h3', name: 'Cora', campaign: 'Waterdeep' };
+    live.characters = [b, c];
+    view.rerender(
+      <MemoryRouter>
+        <CharacterListPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'All, 2', pressed: true })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Bram\b/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Cora\b/ })).toBeTruthy();
   });
 });

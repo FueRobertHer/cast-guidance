@@ -674,6 +674,15 @@ export function Component() {
               else d.campaign = next;
             })
           }
+          onBlur={() => {
+            if (doc.campaign === undefined) return;
+            const trimmed = doc.campaign.trim();
+            if (trimmed === doc.campaign) return;
+            update((d) => {
+              if (trimmed === '') delete d.campaign;
+              else d.campaign = trimmed;
+            });
+          }}
         />
         <fieldset className="min-w-0">
           <legend className="mb-1.5 text-caption text-ink-muted">

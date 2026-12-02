@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronRight, Ellipsis, FileUp, Pin, Search, UserPlus, X } from 'lucide-react';
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { DATA_TAG } from '@/data5e/config';
 import { engineContextFor } from '@/data5e/engineAdapter';
@@ -283,7 +283,7 @@ export function Component() {
   const filterInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [filter, setFilter] = useState('');
-  const [campaignFilter, setCampaignFilter] = useState<string>('all');
+  const [campaignFilter, setCampaignFilter] = useState<string>('');
   const [importStatus, setImportStatusText] = useState<string>();
   /**
    * The import line, on screen and said (A11Y-002): the line below is a plain
@@ -481,7 +481,11 @@ export function Component() {
   const togglePin = async (c: CharacterDoc) => {
     const next = c.pinned !== true;
     try {
-      await characterRepo.patchMeta(c.id, { pinned: next });
+      const ok = await characterRepo.patchMeta(c.id, { pinned: next });
+      if (!ok) {
+        notify({ title: 'Character no longer exists', tone: 'warn' });
+        return;
+      }
       notify({ title: next ? `Pinned ${c.name} to top` : `Unpinned ${c.name}`, tone: 'good' });
     } catch (err) {
       notifyFailure('Pin', err);
@@ -489,15 +493,21 @@ export function Component() {
   };
 
   const setCampaign = async (c: CharacterDoc) => {
+    const current = campaignOf(c);
     const value = await askText({
       title: 'Campaign',
-      initial: campaignOf(c),
+      initial: current,
       placeholder: 'For example, Curse of Strahd (blank to clear)',
     });
     if (value === null) return;
     const trimmed = value.trim();
+    if (trimmed === current) return;
     try {
-      await characterRepo.patchMeta(c.id, { campaign: trimmed });
+      const ok = await characterRepo.patchMeta(c.id, { campaign: trimmed });
+      if (!ok) {
+        notify({ title: 'Character no longer exists', tone: 'warn' });
+        return;
+      }
       notify({
         title: trimmed !== '' ? `Campaign set to ${trimmed}` : `Cleared campaign for ${c.name}`,
         tone: 'good',
@@ -558,28 +568,37 @@ export function Component() {
   };
 
   const campaigns = useMemo(() => {
-    const names = new Set<string>();
+    const byKey = new Map<string, { key: string; label: string; count: number }>();
     for (const c of characters) {
       const name = campaignOf(c);
-      if (name !== '') names.add(name);
+      if (name === '') continue;
+      const key = name.toLowerCase();
+      const existing = byKey.get(key);
+      if (existing === undefined) byKey.set(key, { key, label: name, count: 1 });
+      else existing.count += 1;
     }
-    return [...names].sort((a, b) => a.localeCompare(b));
+    return [...byKey.values()].sort((a, b) => a.label.localeCompare(b.label));
   }, [characters]);
-  const activeCampaign =
-    campaignFilter === 'all' || campaigns.includes(campaignFilter) ? campaignFilter : 'all';
+  const activeCampaignObj =
+    campaignFilter === '' ? undefined : campaigns.find((c) => c.key === campaignFilter);
+  const activeCampaign = activeCampaignObj?.key ?? '';
+  const activeCampaignLabel = activeCampaignObj?.label ?? '';
+  useEffect(() => {
+    if (result !== undefined && campaignFilter !== '' && activeCampaignObj === undefined) {
+      setCampaignFilter('');
+    }
+  }, [result, campaignFilter, activeCampaignObj]);
 
   const showFilter = characters.length >= 3;
   const filterQuery = showFilter ? filter.trim() : '';
   const visibleCharacters = useMemo(() => {
     const filtered = characters.filter((c) => {
-      if (activeCampaign !== 'all' && campaignOf(c) !== activeCampaign) return false;
+      if (activeCampaign !== '' && campaignOf(c).toLowerCase() !== activeCampaign) return false;
       return filterQuery === '' || matchesCharacterFilter(c, filterQuery);
     });
     return [...filtered].sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true));
   }, [characters, activeCampaign, filterQuery]);
-  const filteredEmpty =
-    (showFilter && filterQuery !== '' && visibleCharacters.length === 0) ||
-    (activeCampaign !== 'all' && visibleCharacters.length === 0);
+  const filteredEmpty = showFilter && filterQuery !== '' && visibleCharacters.length === 0;
 
   return (
     <main className="flex flex-1 flex-col gap-4 p-4">
@@ -677,22 +696,22 @@ export function Component() {
           value={activeCampaign}
           onChange={setCampaignFilter}
           options={[
-            { value: 'all', label: 'All', count: characters.length },
-            ...campaigns.map((name) => ({
-              value: name,
-              label: name,
-              count: characters.filter((c) => campaignOf(c) === name).length,
+            { value: '', label: 'All', count: characters.length },
+            ...campaigns.map(({ key, label, count }) => ({
+              value: key,
+              label,
+              count,
             })),
           ]}
         />
       )}
 
-      {(showFilter || campaigns.length > 0) && (
+      {showFilter && (
         <p role="status" className={filteredEmpty ? 'text-body text-ink-muted' : 'sr-only'}>
           {filteredEmpty
-            ? filterQuery !== ''
-              ? `No characters match "${filterQuery}".`
-              : `No characters in "${activeCampaign}".`
+            ? activeCampaign !== ''
+              ? `No characters match "${filterQuery}" in "${activeCampaignLabel}".`
+              : `No characters match "${filterQuery}".`
             : ''}
         </p>
       )}

@@ -22,7 +22,7 @@ import type { CharacterDoc, DerivedSheet } from '@/engine/types';
 import type { DocUpdater } from '@/stores/characterSession';
 import { useDataStatus } from '@/stores/dataStatus';
 import { useSourcePolicy } from '@/stores/sourcePolicy';
-import { buttonClass } from '@/ui/Button';
+import { Button, buttonClass } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { outOfPolicyPicks } from './sourceCues';
 
@@ -38,6 +38,29 @@ interface Switches {
 function switchOf(switches: Switches, source: string): 'on' | 'off' | undefined {
   if (switches.off.includes(source)) return 'off';
   return switches.on.includes(source) ? 'on' : undefined;
+}
+
+/** The core Player's Handbook source code for a character's rules version. */
+export function coreBookFor(version: CharacterDoc['rulesVersion']): 'PHB' | 'XPHB' {
+  return version === '2024' ? 'XPHB' : 'PHB';
+}
+
+/**
+ * Whether a character's own sources hide the core Player's Handbook for its
+ * rules version, and what hides it: `'switch'` (turned off under Content) or
+ * `'list'` (a non-empty `allowedSources` without it). `null` when allowed.
+ */
+export function coreBookExclusion(
+  allowedSources: unknown,
+  sourceSwitches: unknown,
+  version: CharacterDoc['rulesVersion'],
+): 'list' | 'switch' | null {
+  const core = coreBookFor(version);
+  const list = characterSourceList(allowedSources);
+  const switches = characterSourceSwitches(sourceSwitches);
+  if (switches.off.includes(core)) return 'switch';
+  if (switches.on.includes(core)) return null;
+  return list.length > 0 && !list.includes(core) ? 'list' : null;
 }
 
 /**
@@ -115,6 +138,8 @@ export function CharacterSourcesBody({
     });
   };
   const active = PRESETS.find((p) => sameList(p.sources(), list));
+  const coreBook = coreBookFor(doc.rulesVersion);
+  const coreExcluded = coreBookExclusion(list, switches, doc.rulesVersion);
 
   return (
     <div className="flex flex-col gap-3">
@@ -141,6 +166,25 @@ export function CharacterSourcesBody({
           </Chip>
         ))}
       </fieldset>
+      {coreExcluded !== null && (
+        <div className="flex flex-col gap-2 rounded-control bg-guide-soft p-3 text-caption">
+          <p>
+            {coreExcluded === 'switch'
+              ? `${sourceName(coreBook)} is switched off under Content, so core ${doc.rulesVersion} options are hidden.`
+              : `This character uses ${doc.rulesVersion} rules, but ${sourceName(coreBook)} is not in its sources, so core ${doc.rulesVersion} options are hidden.`}
+          </p>
+          {coreExcluded === 'list' && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => write(sorted([...list, coreBook]))}
+              className="-ml-1 self-start"
+            >
+              Include {sourceName(coreBook)}
+            </Button>
+          )}
+        </div>
+      )}
       {list.length > 0 && (
         <p className="text-caption text-ink-muted">
           A list is fixed: books added later and homebrew imported afterwards are not on it until

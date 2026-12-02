@@ -35,11 +35,16 @@
     <script src="/theme-boot.js"></script>
     <title>Cast Guidance</title>
     <style>
-      #cg-boot{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;font-family:system-ui,-apple-system,sans-serif;background:var(--cg-bg,#121110);color:var(--cg-ink,#f3ede1)}
-      html[data-theme="light"] #cg-boot{background:var(--cg-bg,#eee6d5);color:var(--cg-ink,#1f1b16)}
-      html[data-theme="parchment"] #cg-boot{background:var(--cg-bg,#e9dfc6);color:var(--cg-ink,#221b13)}
-      html[data-theme="modern"] #cg-boot{background:var(--cg-bg,#f2f4f7);color:var(--cg-ink,#111827)}
-      html[data-theme="contrast"] #cg-boot{background:var(--cg-bg,#000000);color:var(--cg-ink,#ffffff)}
+      html,body{margin:0;background-color:var(--cg-bg,#121110)}
+      html[data-theme="light"],html[data-theme="light"] body{background-color:var(--cg-bg,#eee6d5)}
+      html[data-theme="parchment"],html[data-theme="parchment"] body{background-color:var(--cg-bg,#e9dfc6)}
+      html[data-theme="modern"],html[data-theme="modern"] body{background-color:var(--cg-bg,#f2f4f7)}
+      html[data-theme="contrast"],html[data-theme="contrast"] body{background-color:var(--cg-bg,#000000)}
+      #cg-boot{box-sizing:border-box;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;font-family:system-ui,-apple-system,sans-serif;background-color:var(--cg-bg,#121110);color:var(--cg-ink,#f3efe6)}
+      html[data-theme="light"] #cg-boot{background-color:var(--cg-bg,#eee6d5);color:var(--cg-ink,#1c1a16)}
+      html[data-theme="parchment"] #cg-boot{background-color:var(--cg-bg,#e9dfc6);color:var(--cg-ink,#201810)}
+      html[data-theme="modern"] #cg-boot{background-color:var(--cg-bg,#f2f4f7);color:var(--cg-ink,#101828)}
+      html[data-theme="contrast"] #cg-boot{background-color:var(--cg-bg,#000000);color:var(--cg-ink,#ffffff)}
       #cg-boot-title{margin:0;font-size:1.25rem;font-weight:600;letter-spacing:-0.01em}
       #cg-boot-bar{width:128px;height:4px;border-radius:999px;overflow:hidden;background:color-mix(in srgb,currentColor 18%,transparent)}
       #cg-boot-fill{width:45%;height:100%;border-radius:999px;background:var(--cg-brand,currentColor);animation:cg-boot-slide 1.2s ease-in-out infinite}

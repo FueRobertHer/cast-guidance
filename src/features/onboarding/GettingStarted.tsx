@@ -110,12 +110,13 @@ function offlineLine(
     ];
   }
   if (shell === 'unsupported') {
+    const subject = import.meta.env.DEV ? 'This dev build' : 'This browser';
     const why =
       compendium === 'complete'
         ? import.meta.env.DEV
-          ? 'This dev build needs a connection to open the app. The compendium and your characters stay saved on this device.'
-          : 'This browser needs a connection to open the app (no service worker). The compendium and your characters stay saved on this device.'
-        : 'This browser needs a connection to open the app. Your saved data stays on the device either way.';
+          ? `${subject} needs a connection to open the app. The compendium and your characters stay saved on this device.`
+          : `${subject} needs a connection to open the app (no service worker). The compendium and your characters stay saved on this device.`
+        : `${subject} needs a connection to open the app. Your saved data stays on the device either way.`;
     return [false, why, false];
   }
   if (shell === 'error') {

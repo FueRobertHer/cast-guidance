@@ -1746,4 +1746,166 @@ describe('2014 starting gold alternative & Dragonborn species collapse', () => {
     expect(screen.getByRole('button', { name: 'Human' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Warforged' })).toBeNull();
   });
+
+  it('restores focus to Change sources when the Character sources sheet closes', async () => {
+    const base = makeTestContext();
+    registry.current = {
+      get: (type: string, name: string, source?: string) => base.get(type as never, name, source),
+      byType: (type: string) => base.byType(type as never),
+      sourceCounts: () => new Map([['PHB', 1]]),
+    };
+    seedDoc(newCharacterDoc('src-focus', 'Lyra', 't'));
+    renderCreator(['/', '/create']);
+
+    const trigger = screen.getByRole('button', { name: /Change sources/ });
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Character sources' });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it('supports 2024 inline sources, warns if the core book is excluded, and lets one tap include it', async () => {
+    const base = makeTestContext();
+    const races = [
+      { name: 'Human', source: 'XPHB', edition: 'one' },
+      { name: 'Warforged', source: 'ERLW' },
+      { name: 'Elf', source: 'PHB', edition: 'classic' },
+    ];
+    registry.current = {
+      get: (type: string, name: string, source?: string) =>
+        type === 'race'
+          ? races.find((r) => r.name.toLowerCase() === name.toLowerCase())
+          : base.get(type as never, name, source),
+      byType: (type: string) => (type === 'race' ? races : base.byType(type as never)),
+      sourceCounts: () =>
+        new Map([
+          ['XPHB', 1],
+          ['PHB', 1],
+          ['ERLW', 1],
+        ]),
+    };
+
+    const doc = newCharacterDoc('src-2024', 'Lyra', 't');
+    doc.rulesVersion = '2024';
+    seedDoc(doc);
+    renderCreator(['/', { pathname: '/create', search: '?step=species', state: wizardState(1) }]);
+
+    fireEvent.click(screen.getByRole('button', { name: /Change sources/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Character sources' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '2024 core only' }));
+    expect(saved().allowedSources).toEqual(['XDMG', 'XMM', 'XPHB']);
+
+    // Switching to 2014 core only while on 2024 rules surfaces an inline warning.
+    fireEvent.click(within(dialog).getByRole('button', { name: '2014 core only' }));
+    expect(
+      within(dialog).getByText(/Player's Handbook \(2024\) is not in its sources/),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Header also surfaces the warning and a one-tap Include button.
+    expect(
+      screen.getByText(/Player's Handbook \(2024\) is outside this character’s sources/),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Human' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: "Include Player's Handbook (2024)" }));
+    expect(saved().allowedSources).toContain('XPHB');
+    expect(screen.getByRole('button', { name: 'Human' })).toBeTruthy();
+    expect(screen.queryByText(/outside this character’s sources/)).toBeNull();
+  });
+
+  it('updates 2014 core only sources to 2024 core only when switching rules version so core pickers stay populated', async () => {
+    const base = makeTestContext();
+    const races = [
+      { name: 'Human', source: 'XPHB', edition: 'one' },
+      { name: 'Elf', source: 'PHB', edition: 'classic' },
+    ];
+    registry.current = {
+      get: (type: string, name: string, source?: string) =>
+        type === 'race'
+          ? races.find((r) => r.name.toLowerCase() === name.toLowerCase())
+          : base.get(type as never, name, source),
+      byType: (type: string) => (type === 'race' ? races : base.byType(type as never)),
+      sourceCounts: () =>
+        new Map([
+          ['PHB', 1],
+          ['XPHB', 1],
+        ]),
+    };
+
+    const doc = newCharacterDoc('src-switch', 'Lyra', 't');
+    doc.rulesVersion = '2014';
+    doc.allowedSources = ['DMG', 'MM', 'PHB'];
+    seedDoc(doc);
+    renderCreator(['/', '/create']);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Revised/ }));
+    expect(saved().rulesVersion).toBe('2024');
+    expect(saved().allowedSources).toEqual(['XDMG', 'XMM', 'XPHB']);
+    expect(screen.getByText(/Character sources updated to 2024 core only/)).toBeTruthy();
+
+    // Walking to Species shows 2024 core Human rather than an empty picker.
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Class' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Class' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Species / Race' }));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Species / Race' })).toBeTruthy(),
+    );
+    expect(screen.getByRole('button', { name: 'Human' })).toBeTruthy();
+  });
+
+  it('resets a custom source list excluding the target core book when switching rules version', () => {
+    const doc = newCharacterDoc('src-custom-switch', 'Lyra', 't');
+    doc.rulesVersion = '2014';
+    doc.allowedSources = ['PHB', 'XGE'];
+    seedDoc(doc);
+    renderCreator(['/', '/create']);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Revised/ }));
+    expect(saved().rulesVersion).toBe('2024');
+    expect(saved().allowedSources).toEqual([]);
+    expect(screen.getByText(/Character sources reset to all books/)).toBeTruthy();
+  });
+
+  it('keeps the out-of-sources cue visible on a collapsed PickedEntityCard after disabling its source', async () => {
+    const base = makeTestContext();
+    const races = [
+      { name: 'Human', source: 'PHB' },
+      { name: 'Warforged', source: 'ERLW' },
+    ];
+    registry.current = {
+      get: (type: string, name: string, source?: string) =>
+        type === 'race'
+          ? races.find((r) => r.name.toLowerCase() === name.toLowerCase())
+          : base.get(type as never, name, source),
+      byType: (type: string) => (type === 'race' ? races : base.byType(type as never)),
+      sourceCounts: () =>
+        new Map([
+          ['PHB', 1],
+          ['ERLW', 1],
+        ]),
+    };
+
+    const doc = newCharacterDoc('src-picked', 'Lyra', 't');
+    doc.rulesVersion = '2014';
+    doc.race = { name: 'Warforged', source: 'ERLW' };
+    seedDoc(doc);
+    renderCreator(['/', { pathname: '/create', search: '?step=species', state: wizardState(1) }]);
+
+    // Picked card is collapsed and initially in-sources.
+    expect(screen.getByRole('heading', { level: 2, name: 'Warforged' })).toBeTruthy();
+    expect(screen.queryByText("Not in this character's sources")).toBeNull();
+
+    // Restrict character sources to 2014 core only, then close the sheet.
+    fireEvent.click(screen.getByRole('button', { name: /Change sources/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Character sources' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '2014 core only' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Collapsed PickedEntityCard still signals that Warforged is outside sources.
+    expect(screen.getByRole('heading', { level: 2, name: 'Warforged' })).toBeTruthy();
+    expect(screen.getByText("Not in this character's sources")).toBeTruthy();
+  });
 });

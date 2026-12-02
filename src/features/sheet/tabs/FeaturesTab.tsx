@@ -1,5 +1,5 @@
 import { ChevronRight, Lightbulb, Plus, Search, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import { EntriesView } from '@/data5e/entries/renderEntries';
 import { flattenEntries } from '@/engine/effects/proseScan';
@@ -7,6 +7,7 @@ import type { CampaignLogEntry, CampaignLogKind, CharacterBio, FeatureCard } fro
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
+import { askConfirm } from '@/ui/dialogs';
 import { FilterChips } from '@/ui/FilterChips';
 import { listClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
@@ -79,7 +80,37 @@ const TEXTAREA_CLASS =
 function shortDate(iso: string): string {
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return '';
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return new Date(ts).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function readCampaignLog(raw: unknown): CampaignLogEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CampaignLogEntry[] = [];
+  for (const item of raw) {
+    if (item === null || typeof item !== 'object') continue;
+    const e = item as Record<string, unknown>;
+    if (
+      typeof e.id !== 'string' ||
+      e.id === '' ||
+      typeof e.title !== 'string' ||
+      typeof e.kind !== 'string' ||
+      !Object.hasOwn(LOG_LABEL, e.kind)
+    ) {
+      continue;
+    }
+    out.push({
+      id: e.id,
+      kind: e.kind as CampaignLogKind,
+      title: e.title,
+      ...(typeof e.body === 'string' && e.body !== '' ? { body: e.body } : {}),
+      createdAt: typeof e.createdAt === 'string' ? e.createdAt : '',
+    });
+  }
+  return out;
 }
 
 const GROUPS: Array<{ types: Array<FeatureCard['origin']['type']>; title: string }> = [
@@ -133,21 +164,51 @@ export function Component() {
   const [logTitle, setLogTitle] = useState('');
   const [logBody, setLogBody] = useState('');
   const [logFilter, setLogFilter] = useState<'all' | CampaignLogKind>('all');
+  const logTitleInputRef = useRef<HTMLInputElement>(null);
+  const deleteButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const pendingDeleteFocus = useRef<string | null>(null);
+  const [deleteFocusSeq, setDeleteFocusSeq] = useState(0);
+
+  useEffect(() => {
+    if (deleteFocusSeq === 0) return;
+    const target = pendingDeleteFocus.current;
+    if (target === null) return;
+    pendingDeleteFocus.current = null;
+    const btn = target === '__title__' ? undefined : deleteButtonRefs.current.get(target);
+    if (btn?.isConnected === true) btn.focus();
+    else logTitleInputRef.current?.focus();
+  }, [deleteFocusSeq]);
+
   if (sheet === null || doc === null) return <p className="text-body text-ink-muted">Deriving…</p>;
 
-  const bio = doc.bio ?? {};
-  const bioFilled = BIO_FIELDS.filter(({ key }) => (bio[key] ?? '').trim() !== '').length;
+  const rawBio =
+    doc.bio !== null && typeof doc.bio === 'object'
+      ? (doc.bio as Partial<Record<keyof CharacterBio, unknown>>)
+      : undefined;
+  const bioValue = (key: keyof CharacterBio): string => {
+    const value = rawBio?.[key];
+    return typeof value === 'string' ? value : '';
+  };
+  const bioFilled = BIO_FIELDS.filter(({ key }) => bioValue(key).trim() !== '').length;
   const setBioField = (key: keyof CharacterBio, value: string) => {
     update((d) => {
-      const next: CharacterBio = { ...(d.bio ?? {}) };
-      if (value.trim() === '') delete next[key];
-      else next[key] = value;
+      const prev =
+        d.bio !== null && typeof d.bio === 'object'
+          ? (d.bio as Partial<Record<keyof CharacterBio, unknown>>)
+          : undefined;
+      const next: CharacterBio = {};
+      for (const field of BIO_FIELDS) {
+        const candidate = field.key === key ? value : prev?.[field.key];
+        if (typeof candidate === 'string' && candidate.trim() !== '') {
+          next[field.key] = candidate;
+        }
+      }
       if (Object.keys(next).length === 0) delete d.bio;
       else d.bio = next;
     });
   };
 
-  const logEntries = doc.campaignLog ?? [];
+  const logEntries = readCampaignLog(doc.campaignLog);
   const filteredLog =
     logFilter === 'all' ? logEntries : logEntries.filter((entry) => entry.kind === logFilter);
   const addLogEntry = () => {
@@ -162,17 +223,31 @@ export function Component() {
       createdAt: new Date().toISOString(),
     };
     update((d) => {
-      d.campaignLog = [entry, ...(d.campaignLog ?? [])];
+      d.campaignLog = [entry, ...readCampaignLog(d.campaignLog)];
     });
+    if (logFilter !== 'all' && logFilter !== logKind) setLogFilter('all');
     setLogTitle('');
     setLogBody('');
   };
-  const removeLogEntry = (id: string) => {
+  const removeLogEntry = async (entry: CampaignLogEntry, indexInFiltered: number) => {
+    const ok = await askConfirm({
+      title: `Delete "${entry.title}"?`,
+      detail: 'This removes the entry from your campaign log.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    const nextTargetId =
+      filteredLog[indexInFiltered + 1]?.id ?? filteredLog[indexInFiltered - 1]?.id ?? null;
+    const remainingAll = logEntries.filter((e) => e.id !== entry.id).length;
     update((d) => {
-      const next = (d.campaignLog ?? []).filter((e) => e.id !== id);
+      const next = readCampaignLog(d.campaignLog).filter((e) => e.id !== entry.id);
       if (next.length === 0) delete d.campaignLog;
       else d.campaignLog = next;
     });
+    if (remainingAll === 0) setLogFilter('all');
+    pendingDeleteFocus.current = nextTargetId ?? '__title__';
+    setDeleteFocusSeq((n) => n + 1);
   };
 
   const f = filter.trim().toLowerCase();
@@ -292,7 +367,7 @@ export function Component() {
             <label key={key} className="flex flex-col gap-1">
               <span className="text-label text-ink-muted">{label}</span>
               <textarea
-                value={bio[key] ?? ''}
+                value={bioValue(key)}
                 onChange={(e) => setBioField(key, e.target.value)}
                 rows={rows}
                 placeholder={placeholder}
@@ -340,27 +415,32 @@ export function Component() {
                 </Chip>
               ))}
             </div>
-            <input
-              value={logTitle}
-              onChange={(e) => setLogTitle(e.target.value)}
-              aria-label="Log entry title"
-              placeholder="Title (e.g. Session 4, Lady Ireena, Find the Sunsword…)"
-              className={fieldClass}
-            />
-            <textarea
-              value={logBody}
-              onChange={(e) => setLogBody(e.target.value)}
-              rows={2}
-              aria-label="Log entry details"
-              placeholder="Optional details…"
-              className={TEXTAREA_CLASS}
-            />
+            <label className="flex flex-col gap-1">
+              <span className="text-label text-ink-muted">Title</span>
+              <input
+                ref={logTitleInputRef}
+                value={logTitle}
+                onChange={(e) => setLogTitle(e.target.value)}
+                placeholder="For example, Met Strahd in Vallaki"
+                className={fieldClass}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-label text-ink-muted">Details (optional)</span>
+              <textarea
+                value={logBody}
+                onChange={(e) => setLogBody(e.target.value)}
+                rows={2}
+                placeholder="For example, Notes on what happened…"
+                className={TEXTAREA_CLASS}
+              />
+            </label>
             <Button
               type="submit"
               variant="outline"
               size="sm"
               disabled={logTitle.trim() === ''}
-              className="self-start"
+              className="-ml-1 self-start"
             >
               <Plus size={15} aria-hidden /> Add entry
             </Button>
@@ -385,7 +465,7 @@ export function Component() {
                 <p className="text-caption text-ink-muted">No entries of this type yet.</p>
               ) : (
                 <div className="flex flex-col divide-y divide-line overflow-hidden rounded-control ring ring-line ring-inset">
-                  {filteredLog.map((entry) => {
+                  {filteredLog.map((entry, idx) => {
                     const when = shortDate(entry.createdAt);
                     return (
                       <div key={entry.id} className="flex items-start gap-2 px-3 py-2.5">
@@ -404,10 +484,14 @@ export function Component() {
                           )}
                         </div>
                         <button
+                          ref={(el) => {
+                            if (el === null) deleteButtonRefs.current.delete(entry.id);
+                            else deleteButtonRefs.current.set(entry.id, el);
+                          }}
                           type="button"
                           aria-label={`Delete ${entry.title}`}
                           title="Delete entry"
-                          onClick={() => removeLogEntry(entry.id)}
+                          onClick={() => void removeLogEntry(entry, idx)}
                           className="inline-flex min-h-tap min-w-tap shrink-0 items-center justify-center rounded-control text-ink-muted transition-colors duration-120 hover:bg-surface-raised hover:text-danger"
                         >
                           <Trash2 size={16} aria-hidden="true" />

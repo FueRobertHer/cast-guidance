@@ -7,7 +7,7 @@ import { newCharacterDoc } from '../../engine/types';
 import type { InstalledCheck } from '../types';
 import { parseXml } from '../xml';
 import type { FileCounter } from './classCounters';
-import { convertOptions, type OptionChoice, type OptionHost } from './classOptions';
+import { convertOptions, foldOwner, type OptionChoice, type OptionHost } from './classOptions';
 import { convertFc5Compendium, fc5Context } from './compendium';
 import type { Fc5Context } from './context';
 import type { Entry } from './text';
@@ -1317,5 +1317,490 @@ Level | Mutation Level | Mutations Known
       o.label.startsWith('Aberrant Mutation: Shadow Leap'),
     );
     expect(leapOpt?.disabled).toEqual({ reason: 'Requires level 5' });
+  });
+
+  it('rescues quoted spell-list citations with typos, curly quotes, and colon-less lists', () => {
+    const xml = `<compendium>
+      <class>
+        <name>Bard</name><hd>8</hd>
+        <autolevel level="3">
+          <feature><name>Bard College</name><text>Choose a college.</text></feature>
+          <feature optional="YES"><name>Bard College: College of Mask</name><text>Typo in subclass name.</text></feature>
+          <feature optional="YES"><name>Tools of Performance (College of Mask)</name><text>You craft two masks of your choice, detailed under the \u201cCollege of Masks (TP): Masks\u201d spell list. You craft one additional mask at 7th level, 11th level, and 15th level.</text></feature>
+        </autolevel>
+      </class>
+      <spell><name>Mask: Demon</name><level>0</level><classes>Bard (College of Masks (TP)): Masks</classes><text>Mask power.</text></spell>
+      <class>
+        <name>Monk</name><hd>8</hd>
+        <autolevel level="3">
+          <feature><name>Monastic Tradition</name><text>Choose a tradition.</text></feature>
+          <feature optional="YES"><name>Monastic Tradition: Way of Four Element Remastered</name><text>Typo in subclass name.</text></feature>
+          <feature optional="YES"><name>Disciple (Way of Four Element Remastered)</name><text>You prepare two Elemental Disciplines from the "Way of Four Elements Remastered" spell list.</text></feature>
+        </autolevel>
+      </class>
+      <spell><name>Elemental Discipline: Flame Fang</name><level>0</level><classes>Monk (Way of Four Elements Remastered (HB))</classes><text>Fire.</text></spell>
+    </compendium>`;
+    const { json, report } = convertFc5Compendium(parseXml(xml), { fileName: FILE });
+    expect(report.warnings).toEqual([]);
+    const maskSub = list(json, 'subclass').find((s) => s.name === 'College of Mask');
+    expect(maskSub?.optionalfeatureProgression).toEqual([
+      {
+        name: 'Masks',
+        featureType: ['Bard (College of Masks (TP)): Masks'],
+        progression: { '3': 2, '7': 3, '11': 4, '15': 5 },
+      },
+    ]);
+    const monkSub = list(json, 'subclass').find((s) => s.name === 'Way of Four Element Remastered');
+    expect(monkSub?.optionalfeatureProgression).toEqual([
+      {
+        name: 'Elemental Discipline',
+        featureType: ['Monk (Way of Four Elements Remastered (HB))'],
+        progression: { '3': 2 },
+      },
+    ]);
+  });
+
+  it('prevents a base class from stealing a subclass colon-less list while claiming its own double-bracketed lists', () => {
+    const xml = `<compendium>
+      <class>
+        <name>Fighter</name><hd>10</hd>
+        <autolevel level="3">
+          <feature><name>Martial Archetype</name><text>You choose one Gunslinger or Champion archetype.</text></feature>
+          <feature optional="YES"><name>Martial Archetype: Gunslinger</name><text>Firearms.</text></feature>
+          <feature optional="YES"><name>Adept Marksman (Gunslinger)</name><text>You learn two trick shots of your choice.</text></feature>
+          <feature optional="YES"><name>Martial Archetype: Shadow Blade</name><text>Shadows.</text></feature>
+          <feature optional="YES"><name>Shadow Arts (Shadow Blade)</name><text>Darkness.</text></feature>
+        </autolevel>
+      </class>
+      <spell><name>Trick Shot: Deadeye</name><level>0</level><classes>Fighter (Gunslinger)</classes><text>Aim.</text></spell>
+      <spell><name>Trick Shot: Piercing</name><level>0</level><classes>Fighter (Gunslinger)</classes><text>Pierce.</text></spell>
+      <spell><name>Dark Veil</name><level>0</level><classes>Fighter (Shadow Blade)</classes><text>Veil.</text></spell>
+      <class>
+        <name>Vessel (LaserLlama)</name><hd>8</hd>
+        <autolevel level="2">
+          <feature><name>Unsealed Aspects</name><text>You learn two Unsealed Aspects of your choice.</text></feature>
+        </autolevel>
+      </class>
+      <spell><name>Unsealed Aspect: Wings</name><level>0</level><classes>Vessel (LaserLlama) ((Unsealed Aspects) (TP))</classes><text>Fly.</text></spell>
+      <spell><name>Unsealed Aspect: Claws</name><level>0</level><classes>Vessel (LaserLlama) ((Unsealed Aspects) (TP))</classes><text>Slash.</text></spell>
+    </compendium>`;
+    const { json } = convertFc5Compendium(parseXml(xml), { fileName: FILE });
+    const fighter = list(json, 'class').find((c) => c.name === 'Fighter');
+    expect(fighter?.optionalfeatureProgression).toBeUndefined();
+    const gunslinger = list(json, 'subclass').find((s) => s.name === 'Gunslinger');
+    expect(gunslinger?.optionalfeatureProgression).toEqual([
+      { name: 'Trick Shot', featureType: ['Fighter (Gunslinger)'], progression: { '3': 2 } },
+    ]);
+    // Unprefixed subclass list is also not stolen by Fighter even if Fighter mentions its name.
+    const fighter2 = convertFc5Compendium(
+      parseXml(`<compendium>
+        <class>
+          <name>Fighter</name><hd>10</hd>
+          <autolevel level="3">
+            <feature><name>Martial Archetype</name><text>You learn one Shadow Blade archetype.</text></feature>
+            <feature optional="YES"><name>Martial Archetype: Shadow Blade</name><text>Shadows.</text></feature>
+            <feature optional="YES"><name>Shadow Arts (Shadow Blade)</name><text>Darkness.</text></feature>
+          </autolevel>
+        </class>
+        <spell><name>Dark Veil</name><level>0</level><classes>Fighter (Shadow Blade)</classes><text>Veil.</text></spell>
+      </compendium>`),
+      { fileName: FILE },
+    );
+    expect(list(fighter2.json, 'class')[0]?.optionalfeatureProgression).toBeUndefined();
+
+    // Double-bracketed `Class ((Label) (TP))` unwraps cleanly with no leftover parens and no duplicate progressions.
+    const vessel = list(json, 'class').find((c) => c.name === 'Vessel (LaserLlama)');
+    expect(vessel?.optionalfeatureProgression).toEqual([
+      {
+        name: 'Unsealed Aspects',
+        featureType: ['Vessel (LaserLlama) ((Unsealed Aspects) (TP))'],
+        progression: { '2': 2 },
+      },
+    ]);
+  });
+
+  it('matches Known counters when plural stored lists merge with singular inline progressions', () => {
+    const result = convertOptions(
+      [choice('Arcane Fighting Style: Flame', 1), choice('Arcane Fighting Style: Frost', 1)],
+      host({
+        ctx: {
+          ...fc5Context(FILE),
+          optionLists: new Set(['Ember Knight: Arcane Fighting Styles']),
+        },
+        counters: [counter('Arcane Fighting Styles Known', [1, '1'], [10, '2'])],
+      }),
+    );
+    expect(result.progression).toEqual([
+      {
+        name: 'Arcane Fighting Style',
+        featureType: [
+          'Ember Knight: Arcane Fighting Style',
+          'Ember Knight: Arcane Fighting Styles',
+        ],
+        progression: { '1': 1, '10': 2 },
+      },
+    ]);
+    expect([...result.countersRead]).toEqual(['arcane fighting styles known']);
+  });
+
+  it('treats later prepare/bind counts as totals, rejects use/charge/die counts, and reads repeated level separators', () => {
+    const h = (lists: string[], fixed: { name: string; level: number; entries: Entry[] }[]) => {
+      const ctx = fc5Context(FILE);
+      ctx.optionLists = new Set(lists);
+      return convertOptions([], host({ ctx, fixed })).progression.map((p) => [
+        p.featureType,
+        p.progression,
+      ]);
+    };
+    // `prepare` across two features is total, not additive.
+    expect(
+      h(
+        ['Ember Knight: Elemental Disciplines'],
+        [
+          {
+            name: 'Elements',
+            level: 3,
+            entries: [
+              'Whenever you finish a long rest, you can prepare two Elemental Disciplines of your choice.',
+            ],
+          },
+          {
+            name: 'Greater Elements',
+            level: 6,
+            entries: [
+              'Whenever you finish a long rest, you can prepare three Elemental Disciplines of your choice.',
+            ],
+          },
+        ],
+      ),
+    ).toEqual([[['Ember Knight: Elemental Disciplines'], { '3': 2, '6': 3 }]]);
+
+    // `bind` across features is total unless `additional` is present.
+    expect(
+      h(
+        ['Ember Knight: Vestiges'],
+        [
+          { name: 'Soul Binding', level: 1, entries: ['At 1st level, you can bind one vestige.'] },
+          { name: 'Dual Binding', level: 5, entries: ['At 5th level, you can bind two vestiges.'] },
+          {
+            name: 'Extra Binding',
+            level: 10,
+            entries: ['At 10th level, you can bind one additional vestige.'],
+          },
+        ],
+      ),
+    ).toEqual([[['Ember Knight: Vestiges'], { '1': 1, '5': 2, '10': 3 }]]);
+
+    // `use`/`uses`/`time`/`times`/`charge`/`charges`/`die`/`dice` before the list word are NOT picks.
+    expect(
+      h(
+        ['Ember Knight: Mutagens'],
+        [
+          { name: 'Formulas', level: 3, entries: ['You learn two mutagens.'] },
+          {
+            name: 'More Uses',
+            level: 7,
+            entries: [
+              'You gain one additional use of your Mutagen. You also gain two charges of your Mutagen and one additional die for your Mutagen.',
+            ],
+          },
+        ],
+      ),
+    ).toEqual([[['Ember Knight: Mutagens'], { '3': 2 }]]);
+
+    // Repeated `level` and `and when you reach` separators in `LEVELS_AT`.
+    expect(
+      h(
+        ['Ember Knight: Trick Shots'],
+        [
+          {
+            name: 'Marksman',
+            level: 3,
+            entries: [
+              'You learn two trick shots. You learn an additional trick shot at 6th level, 11th level, and 17th level.',
+            ],
+          },
+        ],
+      ),
+    ).toEqual([[['Ember Knight: Trick Shots'], { '3': 2, '6': 3, '11': 4, '17': 5 }]]);
+    expect(
+      h(
+        ['Ember Knight: Trick Shots'],
+        [
+          {
+            name: 'Marksman',
+            level: 3,
+            entries: [
+              'You learn two trick shots. You learn an additional trick shot at 6th level and when you reach 14th level.',
+            ],
+          },
+        ],
+      ),
+    ).toEqual([[['Ember Knight: Trick Shots'], { '3': 2, '6': 3, '14': 4 }]]);
+  });
+
+  it('excludes Spells Prepared and Cantrips counters, and Bound counters with a rest reset', () => {
+    const result = convertOptions(
+      [choice('Bonus Spells: Flare', 1), choice('Bonus Spells: Smoke', 1)],
+      host({
+        ctx: {
+          ...fc5Context(FILE),
+          optionLists: new Set([
+            'Ember Knight: Spells',
+            'Ember Knight: Cantrips',
+            'Ember Knight: Vestiges',
+          ]),
+        },
+        counters: [
+          counter('Spells Prepared', [1, '3']),
+          counter('Cantrips Known', [1, '2']),
+          counter('Cantrips Prepared', [1, '2']),
+          { name: 'Vestiges Bound', rows: [{ level: 1, value: '2', reset: 'L' }] },
+        ],
+      }),
+    );
+    expect(result.progression.map((p) => [p.name, p.progression])).toEqual([
+      ['Bonus Spells', { '1': 1 }],
+    ]);
+    expect(result.countersRead.size).toBe(0);
+  });
+
+  it('guards parent-class list fallback on classFixed and passes longer roots, plus symmetric subclass prefixes and case variants', () => {
+    const ctx = {
+      ...fc5Context(FILE),
+      optionLists: new Set([
+        'Ember Knight: Grand Hexes',
+        'Ember Knight: Hexes',
+        'Barbarian (Path of the Alchemical Brute): Mutagens',
+        'Ember Knight: Tricks',
+        'Ember Knight: tricks',
+      ]),
+    };
+    // Without `classFixed` (additions file), subclass does NOT claim parent-class list.
+    const noClassFixed = convertOptions(
+      [],
+      host({
+        owner: 'Ember Knight (Order)',
+        className: 'Ember Knight',
+        ctx,
+        fixed: [{ name: 'Dark Hex', level: 3, entries: ['You learn two hexes.'] }],
+      }),
+    );
+    expect(noClassFixed.progression).toEqual([]);
+
+    // With `classFixed` naming `Grand Hexes` only, subclass claims `Hexes` thanks to `longer` roots.
+    const withClassFixed = convertOptions([], {
+      ...host({
+        owner: 'Ember Knight (Order)',
+        className: 'Ember Knight',
+        ctx,
+        fixed: [{ name: 'Dark Hex', level: 3, entries: ['You learn two hexes.'] }],
+      }),
+      classFixed: [{ name: 'Greater', level: 11, entries: ['You learn one grand hex.'] }],
+    });
+    expect(withClassFixed.progression).toEqual([
+      { name: 'Hexes', featureType: ['Ember Knight: Hexes'], progression: { '3': 2 } },
+    ]);
+
+    // Reverse `SUBCLASS_PREFIX`: short subclass host `Barbarian (Alchemical Brute)` matches `Barbarian (Path of the Alchemical Brute): Mutagens`.
+    const reversePrefix = convertOptions(
+      [],
+      host({
+        owner: 'Barbarian (Alchemical Brute)',
+        className: 'Barbarian',
+        ctx,
+        fixed: [{ name: 'Alchemy', level: 3, entries: ['You learn two mutagens.'] }],
+      }),
+    );
+    expect(reversePrefix.progression).toEqual([
+      {
+        name: 'Mutagens',
+        featureType: ['Barbarian (Path of the Alchemical Brute): Mutagens'],
+        progression: { '3': 2 },
+      },
+    ]);
+    expect(foldOwner('Order Of The Alchemists')).toBe('Order of Alchemists');
+
+    // Differently-cased `featureType` variants in `optionLists` are BOTH preserved in `storedLists`.
+    const cased = convertOptions(
+      [],
+      host({
+        ctx,
+        counters: [counter('Tricks Known', [2, '2'])],
+      }),
+    );
+    expect(cased.progression).toEqual([
+      {
+        name: 'Tricks',
+        featureType: ['Ember Knight: Tricks', 'Ember Knight: tricks'],
+        progression: { '2': 2 },
+      },
+    ]);
+  });
+
+  it('resolves ranked options from class fluff, subclasses, 3-char/plural roots, and cleans notes by exact entity', () => {
+    // Two same-named ranked options from different books: one resolves via `cls.fluff`, the other stays unresolved and keeps its note.
+    const xml = `<compendium>
+      <class>
+        <name>Sage (Test)</name><hd>8</hd>
+        <trait><name>Sage</name><text>Class overview.
+Esoteric Theories:
+Level | Theory Level | Theories Known
+1st | 1st | 2
+5th | 2nd | 4</text></trait>
+        <autolevel level="1">
+          <counter><name>Theories Known</name><value>2</value></counter>
+          <feature><name>Study</name><text>You study esoteric theories.</text></feature>
+        </autolevel>
+      </class>
+      <class>
+        <name>Other (Test)</name><hd>8</hd>
+        <autolevel level="1">
+          <counter><name>Theories Known</name><value>1</value></counter>
+          <feature><name>Other Study</name><text>No table here.</text></feature>
+        </autolevel>
+      </class>
+      <spell><name>Esoteric Theory: Flux</name><level>2</level><classes>Sage (Test): Esoteric Theories</classes><text>Resolved.\nSource: Book One p. 1</text></spell>
+      <spell><name>Esoteric Theory: Flux</name><level>2</level><classes>Other (Test): Esoteric Theories</classes><text>Unresolved.\nSource: Book Two p. 1</text></spell>
+    </compendium>`;
+    const { json, report } = convertFc5Compendium(parseXml(xml), { fileName: FILE });
+    const fluxes = list(json, 'optionalfeature').filter((o) => o.name === 'Esoteric Theory: Flux');
+    expect(fluxes).toHaveLength(2);
+    const resolved = fluxes.find((o) => o.source === 'FCBookOne');
+    const unresolved = fluxes.find((o) => o.source === 'FCBookTwo');
+    expect(resolved?.prerequisite).toEqual([
+      { level: { level: 5, class: { name: 'Sage (Test)', visible: true } } },
+    ]);
+    expect(unresolved?.prerequisite).toBeUndefined();
+    // Only the unresolved entity's partial note remains.
+    expect(report.notes.filter((n) => n.name === 'Esoteric Theory: Flux')).toHaveLength(1);
+
+    // Subclass rank table with 3-char root (`Hex`), plus word-boundary check (`Art` must NOT match `Martial Level`) and stop-word check (`Power` must NOT match `Spell Power Level`).
+    const subXml = `<compendium>
+      <class>
+        <name>Witch (Test)</name><hd>8</hd>
+        <autolevel level="3">
+          <feature><name>Coven</name><text>Choose a coven.</text></feature>
+          <feature optional="YES"><name>Coven: Hexblade</name><text>Hexes.</text></feature>
+          <feature optional="YES"><name>Coven Hexes (Hexblade)</name><text>You learn two Hexes.
+Hex Progression:
+Level | Hex Level | Martial Level | Spell Power Level
+3rd | 1st | 1st | 1st
+7th | 2nd | 2nd | 2nd</text></feature>
+          <feature optional="YES"><name>Coven: Arts</name><text>Arts.</text></feature>
+          <feature optional="YES"><name>Focus Arts (Arts)</name><text>You learn two Focus Arts and two Draconic Powers.
+Unrelated:
+Level | Martial Level | Spell Power Level
+3rd | 1st | 1st
+7th | 2nd | 2nd</text></feature>
+        </autolevel>
+      </class>
+      <spell><name>Hex: Blight</name><level>2</level><classes>Witch (Test) (Hexblade): Hexes</classes><text>Rank 2 hex.</text></spell>
+      <spell><name>Focus Art: Strike</name><level>2</level><classes>Witch (Test) (Arts): Focus Arts</classes><text>Rank 2 art.</text></spell>
+      <spell><name>Draconic Power: Flame</name><level>2</level><classes>Witch (Test) (Arts): Draconic Powers</classes><text>Rank 2 power.</text></spell>
+    </compendium>`;
+    const subRes = convertFc5Compendium(parseXml(subXml), { fileName: FILE });
+    const hex = list(subRes.json, 'optionalfeature').find((o) => o.name === 'Hex: Blight');
+    const art = list(subRes.json, 'optionalfeature').find((o) => o.name === 'Focus Art: Strike');
+    const power = list(subRes.json, 'optionalfeature').find(
+      (o) => o.name === 'Draconic Power: Flame',
+    );
+    expect(hex?.prerequisite).toEqual([
+      { level: { level: 7, class: { name: 'Witch (Test)', visible: true } } },
+    ]);
+    expect(art?.prerequisite).toBeUndefined();
+    expect(power?.prerequisite).toBeUndefined();
+
+    // Conflicting unlock levels across two offering classes skip rank resolution.
+    const conflictXml = `<compendium>
+      <class>
+        <name>ClassA (Test)</name><hd>8</hd>
+        <autolevel level="1">
+          <feature><name>Runes</name><text>You learn two Runes.
+Table:
+Level | Rune Level
+1st | 1st
+5th | 2nd</text></feature>
+        </autolevel>
+      </class>
+      <class>
+        <name>ClassB (Test)</name><hd>8</hd>
+        <autolevel level="1">
+          <feature><name>Runes</name><text>You learn two Runes.
+Table:
+Level | Rune Level
+1st | 1st
+9th | 2nd</text></feature>
+        </autolevel>
+      </class>
+      <spell><name>Rune: Ember</name><level>2</level><classes>ClassA (Test): Runes, ClassB (Test): Runes</classes><text>Shared rune.</text></spell>
+    </compendium>`;
+    const conflictRes = convertFc5Compendium(parseXml(conflictXml), { fileName: FILE });
+    const rune = list(conflictRes.json, 'optionalfeature').find((o) => o.name === 'Rune: Ember');
+    expect(rune?.prerequisite).toBeUndefined();
+  });
+
+  it('computes optionListLabels majority over all options case-insensitively and classifies uncounted Class (Label) as uncounted', () => {
+    // 1 prefixed + 3 unprefixed fails majority -> no label inferred for colon-less subclass list.
+    const minority = convertFc5Compendium(
+      parseXml(`<compendium>
+        <class>
+          <name>Ember Monk</name><hd>8</hd>
+          <autolevel level="3">
+            <feature><name>Monastic Tradition</name><text>Choose.</text></feature>
+            <feature optional="YES"><name>Monastic Tradition: Way of Sparks</name><text>Sparks.</text></feature>
+            <feature optional="YES"><name>Spark Training (Way of Sparks)</name><text>You learn two Spark Arts.</text></feature>
+          </autolevel>
+        </class>
+        <spell><name>Spark Art: One</name><level>0</level><classes>Ember Monk (Way of Sparks)</classes><text>1.</text></spell>
+        <spell><name>Two</name><level>0</level><classes>Ember Monk (Way of Sparks)</classes><text>2.</text></spell>
+        <spell><name>Three</name><level>0</level><classes>Ember Monk (Way of Sparks)</classes><text>3.</text></spell>
+        <spell><name>Four</name><level>0</level><classes>Ember Monk (Way of Sparks)</classes><text>4.</text></spell>
+      </compendium>`),
+      { fileName: FILE },
+    );
+    const sparks = list(minority.json, 'subclass').find((s) => s.name === 'Way of Sparks');
+    expect(sparks?.optionalfeatureProgression).toBeUndefined();
+
+    // Case-insensitive prefix grouping: 2 `Spark Art:` + 1 `Spark art:` + 1 unprefixed -> 3/4 >= 1/2 -> `'Spark Art'`.
+    const majority = convertFc5Compendium(
+      parseXml(`<compendium>
+        <class>
+          <name>Ember Monk</name><hd>8</hd>
+          <autolevel level="3">
+            <feature><name>Monastic Tradition</name><text>Choose.</text></feature>
+            <feature optional="YES"><name>Monastic Tradition: Way of Sparks</name><text>Sparks.</text></feature>
+            <feature optional="YES"><name>Spark Training (Way of Sparks)</name><text>You learn two Spark Arts.</text></feature>
+          </autolevel>
+        </class>
+        <spell><name>Spark Art: One</name><level>0</level><classes>Ember Monk (Way of Sparks)</classes><text>1.</text></spell>
+        <spell><name>Spark Art: Two</name><level>0</level><classes>Ember Monk (Way of Sparks)</classes><text>2.</text></spell>
+        <spell><name>Spark art: Three</name><level>0</level><classes>Ember Monk (Way of Sparks)</classes><text>3.</text></spell>
+        <spell><name>Four</name><level>0</level><classes>Ember Monk (Way of Sparks)</classes><text>4.</text></spell>
+      </compendium>`),
+      { fileName: FILE },
+    );
+    const sparksMaj = list(majority.json, 'subclass').find((s) => s.name === 'Way of Sparks');
+    expect(sparksMaj?.optionalfeatureProgression).toEqual([
+      {
+        name: 'Spark Art',
+        featureType: ['Ember Monk (Way of Sparks)'],
+        progression: { '3': 2 },
+      },
+    ]);
+
+    // Uncounted colon-less `Class (Label)` for a converted class warns as `uncounted`, not `hostless`.
+    const uncountedLabel = convertFc5Compendium(
+      parseXml(`<compendium>
+        <class><name>Vessel (LaserLlama)</name><hd>8</hd><autolevel level="1"><feature><name>Pact</name><text>A pact.</text></feature></autolevel></class>
+        <spell><name>Unsealed Aspect: Wings</name><level>0</level><classes>Vessel (LaserLlama) (Unsealed Aspects)</classes><text>Fly.</text></spell>
+      </compendium>`),
+      { fileName: FILE },
+    );
+    expect(uncountedLabel.report.warnings).toEqual([
+      expect.stringMatching(
+        /^1 class option is on a list no class in this file says how many to pick from \(Vessel \(LaserLlama\) \(Unsealed Aspects\)\)/,
+      ),
+    ]);
   });
 });

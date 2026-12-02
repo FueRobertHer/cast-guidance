@@ -282,11 +282,18 @@ export function sanitizeCharacterAvatar<T extends Record<string, unknown>>(raw: 
   return rest as T;
 }
 
+const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const CAMPAIGN_LOG_KINDS = new Set(['session', 'npc', 'quest', 'location']);
+const RESERVED_CONTAINER_IDS = new Set(['stored', '__backpack__']);
+
+const ownProp = (obj: Record<string, unknown>, key: string): unknown =>
+  Object.hasOwn(obj, key) ? obj[key] : undefined;
+
 /**
  * Structural shape check for a character document at the import boundary.
- * Deliberately shallow: it enforces the *types* of the known top-level fields
- * (so `classes: "drop table"` or a giant nested `choices` cannot slip through)
- * without re-validating every game field, which the tolerant engine handles.
+ * Deliberately shallow for tolerant 5etools game data, while validating the
+ * known top-level fields and app-owned nested records (`bio`, `campaignLog`,
+ * `containers`) so malformed imports fail cleanly before migration or storage.
  * Version handling stays in `migrateCharacter`.
  */
 export function assertCharacterDoc(raw: unknown): void {
@@ -358,6 +365,73 @@ export function assertCharacterDoc(raw: unknown): void {
   for (const f of ['on', 'off'] as const) {
     if (switches?.[f] !== undefined && !Array.isArray(switches[f])) {
       throw new ValidationError(`character sourceSwitches.${f} must be an array`);
+    }
+  }
+  if (c.bio !== undefined) {
+    const bio = c.bio as Record<string, unknown>;
+    for (const key of Object.getOwnPropertyNames(bio)) {
+      if (UNSAFE_OBJECT_KEYS.has(key)) {
+        throw new ValidationError(`character bio contains unsafe key "${key}"`);
+      }
+      const value = bio[key];
+      if (value !== undefined && typeof value !== 'string') {
+        throw new ValidationError(`character bio.${key} must be a string`);
+      }
+    }
+  }
+  if (c.campaignLog !== undefined) {
+    const seen = new Set<string>();
+    for (const entry of c.campaignLog as unknown[]) {
+      if (!isPlainObject(entry)) {
+        throw new ValidationError('character campaignLog entries must be objects');
+      }
+      const id = ownProp(entry, 'id');
+      if (typeof id !== 'string' || id.trim() === '') {
+        throw new ValidationError('character campaignLog entry is missing a valid id');
+      }
+      if (seen.has(id)) {
+        throw new ValidationError('character campaignLog contains duplicate entry ids');
+      }
+      seen.add(id);
+      const kind = ownProp(entry, 'kind');
+      if (typeof kind !== 'string' || !CAMPAIGN_LOG_KINDS.has(kind)) {
+        throw new ValidationError('character campaignLog entry has an invalid kind');
+      }
+      if (typeof ownProp(entry, 'title') !== 'string') {
+        throw new ValidationError('character campaignLog entry title must be a string');
+      }
+      const body = ownProp(entry, 'body');
+      if (body !== undefined && typeof body !== 'string') {
+        throw new ValidationError('character campaignLog entry body must be a string');
+      }
+      if (typeof ownProp(entry, 'createdAt') !== 'string') {
+        throw new ValidationError('character campaignLog entry createdAt must be a string');
+      }
+    }
+  }
+  if (c.containers !== undefined) {
+    const seen = new Set<string>();
+    for (const container of c.containers as unknown[]) {
+      if (!isPlainObject(container)) {
+        throw new ValidationError('character containers entries must be objects');
+      }
+      const id = ownProp(container, 'id');
+      if (typeof id !== 'string' || id.trim() === '') {
+        throw new ValidationError('character containers entry is missing a valid id');
+      }
+      if (RESERVED_CONTAINER_IDS.has(id)) {
+        throw new ValidationError(`character containers entry cannot use reserved id "${id}"`);
+      }
+      if (seen.has(id)) {
+        throw new ValidationError('character containers contains duplicate entry ids');
+      }
+      seen.add(id);
+      if (typeof ownProp(container, 'name') !== 'string') {
+        throw new ValidationError('character containers entry name must be a string');
+      }
+      if (typeof ownProp(container, 'weightless') !== 'boolean') {
+        throw new ValidationError('character containers entry weightless must be a boolean');
+      }
     }
   }
 }

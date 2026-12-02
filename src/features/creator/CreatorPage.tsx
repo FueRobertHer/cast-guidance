@@ -14,7 +14,7 @@ import { engineContextFor } from '@/data5e/engineAdapter';
 import { useRegistryState, useTypePacks } from '@/data5e/hooks';
 import { filterByRulesVersion, type RulesVersion } from '@/data5e/rulesVersion';
 import { characterSourceList, isPolicyNarrowed } from '@/data5e/sourceFilter';
-import { characterSourceSwitches } from '@/data5e/sourceNames';
+import { characterSourceSwitches, sourceName } from '@/data5e/sourceNames';
 import { subclassOptions } from '@/data5e/subclassOptions';
 import { subraceOptions } from '@/data5e/subraceOptions';
 import { characterRepo } from '@/db/characterRepo';
@@ -28,7 +28,12 @@ import {
   type EntityRef,
   refUid,
 } from '@/engine/types';
-import { CharacterSourcesBody, sourcesSummary } from '@/features/sheet/CharacterSourcesSection';
+import {
+  CharacterSourcesBody,
+  coreBookExclusion,
+  coreBookFor,
+  sourcesSummary,
+} from '@/features/sheet/CharacterSourcesSection';
 import { SpellManager } from '@/features/sheet/SpellManager';
 import {
   classRemovalParts,
@@ -46,8 +51,9 @@ import { sameForUndo, type UndoNotice, useUndoOffer } from '@/lib/useUndoOffer';
 import { notifyFailure } from '@/stores/notices';
 import { useSourcePolicy } from '@/stores/sourcePolicy';
 import { Badge } from '@/ui/Badge';
-import { Button } from '@/ui/Button';
+import { Button, buttonClass } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
+import { EntitySourcesContext } from '@/ui/EntityCardList';
 import { GameDataProblem } from '@/ui/GameDataProblem';
 import { PackProblem } from '@/ui/PackProblem';
 import { Select } from '@/ui/Select';
@@ -123,6 +129,11 @@ const currencyCp = (c: CharacterDoc['play']['currency']) =>
 
 /** `bundleChoices` key storing the player's 2014 starting-gold amount (gp) when chosen over gear. */
 const GOLD_ALT_KEY = 'class:goldAlt';
+
+const CORE_2014_SOURCES = ['DMG', 'MM', 'PHB'];
+const CORE_2024_SOURCES = ['XDMG', 'XMM', 'XPHB'];
+const sameSorted = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((s, i) => s === b[i]);
 
 /**
  * Take back the kit when the class or background it was granted for changes
@@ -413,12 +424,26 @@ export function Component() {
   }, [opening]);
 
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const sourcesTriggerRef = useRef<HTMLButtonElement>(null);
+  const sourcesReturnFocus = useRef<HTMLElement | null>(null);
+  const [sourcesAdjustedNote, setSourcesAdjustedNote] = useState<string | null>(null);
+  const openSources = (opener: HTMLElement | null = sourcesTriggerRef.current) => {
+    sourcesReturnFocus.current = opener;
+    setSourcesAdjustedNote(null);
+    setSourcesOpen(true);
+  };
   const devicePolicy = useSourcePolicy();
   const charSources = useMemo(() => characterSourceList(doc.allowedSources), [doc.allowedSources]);
   const charSwitches = useMemo(
     () => characterSourceSwitches(doc.sourceSwitches),
     [doc.sourceSwitches],
   );
+  const entitySources = useMemo(
+    () => ({ sources: doc.allowedSources, switches: doc.sourceSwitches }),
+    [doc.allowedSources, doc.sourceSwitches],
+  );
+  const coreBook = coreBookFor(doc.rulesVersion);
+  const coreExcluded = coreBookExclusion(charSources, charSwitches, doc.rulesVersion);
   const sourcesLabel =
     charSources.length > 0 || charSwitches.on.length > 0 || charSwitches.off.length > 0
       ? sourcesSummary(charSources, charSwitches)
@@ -501,6 +526,15 @@ export function Component() {
 
   const update = (recipe: (d: CharacterDoc) => void) => {
     change((d) => recipe(d.doc));
+  };
+
+  const includeCoreBook = () => {
+    setSourcesAdjustedNote(null);
+    update((d) => {
+      const next = new Set(characterSourceList(d.allowedSources));
+      next.add(coreBook);
+      d.allowedSources = [...next].sort();
+    });
   };
 
   /**
@@ -601,15 +635,38 @@ export function Component() {
           <span className="text-caption text-ink-muted">
             Sources: <span className="text-ink">{sourcesLabel}</span>
           </span>
-          <Button
-            variant="ghost"
-            size="sm"
+          <button
+            ref={sourcesTriggerRef}
+            type="button"
             aria-haspopup="dialog"
-            onClick={() => setSourcesOpen(true)}
-            className="-mr-2"
+            onClick={() => openSources(sourcesTriggerRef.current)}
+            className={`${buttonClass({ variant: 'ghost', size: 'sm' })} -mr-2`}
           >
             <BookOpen size={15} aria-hidden /> Change sources
-          </Button>
+          </button>
+        </div>
+      )}
+      {registry !== null && coreExcluded !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-guide-soft px-3 py-2 text-caption text-ink">
+          <span className="min-w-0 flex-1">
+            {coreExcluded === 'switch'
+              ? `${sourceName(coreBook)} is switched off under Content, so core ${doc.rulesVersion} options are hidden.`
+              : `${sourceName(coreBook)} is outside this character’s sources, so core ${doc.rulesVersion} options are hidden.`}
+          </span>
+          {coreExcluded === 'list' ? (
+            <Button variant="outline" size="sm" onClick={includeCoreBook} className="shrink-0">
+              Include {sourceName(coreBook)}
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(e) => openSources(e.currentTarget)}
+              className="shrink-0"
+            >
+              Open sources
+            </Button>
+          )}
         </div>
       )}
     </header>
@@ -846,9 +903,23 @@ export function Component() {
       });
       if (!ok) return;
     }
+    let note: string | null = null;
     change((d) => {
       if (d.doc.rulesVersion === v) return;
       d.doc.rulesVersion = v;
+      const prevSources = [...characterSourceList(d.doc.allowedSources)].sort();
+      if (coreBookExclusion(prevSources, d.doc.sourceSwitches, v) === 'list') {
+        if (v === '2024' && sameSorted(prevSources, CORE_2014_SOURCES)) {
+          d.doc.allowedSources = [...CORE_2024_SOURCES];
+          note = 'Character sources updated to 2024 core only to match 2024 rules.';
+        } else if (v === '2014' && sameSorted(prevSources, CORE_2024_SOURCES)) {
+          d.doc.allowedSources = [...CORE_2014_SOURCES];
+          note = 'Character sources updated to 2014 core only to match 2014 rules.';
+        } else {
+          d.doc.allowedSources = [];
+          note = `Character sources reset to all books so ${sourceName(coreBookFor(v))} options stay available.`;
+        }
+      }
       d.doc.classes = [];
       d.doc.race = undefined;
       d.doc.subrace = undefined;
@@ -860,6 +931,7 @@ export function Component() {
       d.bundleChoices = {};
       d.slotPicks = {};
     });
+    setSourcesAdjustedNote(note);
   };
 
   /**
@@ -1042,6 +1114,7 @@ export function Component() {
    * brings the whole draft back, kit rows included.
    */
   const startOver = () => {
+    setSourcesAdjustedNote(null);
     stepBeforeStartOver.current = { id: latest.current.doc.id, step: readDraft()?.step };
     undoable(
       (d) => Object.assign(d, freshDraft()),
@@ -1094,6 +1167,11 @@ export function Component() {
                 own? Either works: 2014 has the most expansion content, 2024 is the newest rules.
                 Older books still work in a 2024 game.
               </p>
+              {sourcesAdjustedNote !== null && (
+                <p className="rounded-control bg-guide-soft px-3 py-2 text-caption text-ink">
+                  {sourcesAdjustedNote}
+                </p>
+              )}
             </fieldset>
           </div>
         );
@@ -1834,12 +1912,24 @@ export function Component() {
         </div>
       )}
 
-      {stepBody()}
+      <EntitySourcesContext value={entitySources}>{stepBody()}</EntitySourcesContext>
 
       <Sheet.Root open={sourcesOpen} onOpenChange={setSourcesOpen}>
         <Sheet.Portal>
           <Sheet.Scrim />
-          <Sheet.Panel aria-describedby={undefined} className="flex max-h-[85dvh] flex-col">
+          <Sheet.Panel
+            aria-describedby={undefined}
+            className="flex max-h-[85dvh] flex-col"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              const target =
+                sourcesReturnFocus.current?.isConnected === true
+                  ? sourcesReturnFocus.current
+                  : sourcesTriggerRef.current;
+              sourcesReturnFocus.current = null;
+              target?.focus();
+            }}
+          >
             <Sheet.Heading close>Character sources</Sheet.Heading>
             <Sheet.Body>
               {sourcesOpen && (

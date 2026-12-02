@@ -4,6 +4,7 @@ import {
   convertClassOption,
   isClassOption,
   isOnOfficialList,
+  optionListPrefix,
   readOptionPrerequisite,
 } from './classOption';
 import { fc5Context } from './compendium';
@@ -205,18 +206,85 @@ describe('readOptionPrerequisite', () => {
       { level: { level: 5, class: { name: 'Redeemer', visible: true } } },
     ]);
     expect(
-      readOptionPrerequisite(['9th level Warmage (Valda), House of Dice'], undefined, ['Warmage']),
+      readOptionPrerequisite(['9th level Warmage (Valda), House of Dice'], undefined, [
+        'Warmage (Valda)',
+      ]),
     ).toEqual([
       {
         level: { level: 9, class: { name: 'Warmage', visible: true } },
         other: 'House of Dice',
       },
     ]);
+    expect(
+      readOptionPrerequisite(['9th level Warmage (Valda (TP))'], undefined, ['Warmage (Valda)']),
+    ).toEqual([{ level: { level: 9, class: { name: 'Warmage', visible: true } } }]);
+    expect(
+      readOptionPrerequisite(['Warmage (Valda) Level 9+'], undefined, ['Warmage (Valda)']),
+    ).toEqual([{ level: { level: 9, class: { name: 'Warmage', visible: true } } }]);
+    expect(readOptionPrerequisite(['Warlock level 5 or higher'], undefined)).toEqual([
+      { level: { level: 5, class: { name: 'Warlock', visible: true } } },
+    ]);
+    expect(
+      readOptionPrerequisite(['7th-level Blood Hunter required'], undefined, ['Blood Hunter']),
+    ).toEqual([{ level: { level: 7, class: { name: 'Blood Hunter', visible: true } } }]);
     expect(readOptionPrerequisite(['7th Level or Higher'], 'Fighter')).toEqual([
       { level: { level: 7, class: { name: 'Fighter', visible: true } } },
     ]);
     expect(readOptionPrerequisite(['11th Level Required'], 'Bard')).toEqual([
       { level: { level: 11, class: { name: 'Bard', visible: true } } },
+    ]);
+  });
+
+  it('preserves parenthesized pact boons and subclass qualifiers while dropping book/edition tags', () => {
+    expect(readOptionPrerequisite(['5th-level Warlock (Pact of the Blade)'], 'Warlock')).toEqual([
+      { level: { level: 5, class: { name: 'Warlock', visible: true } }, pact: 'Blade' },
+    ]);
+    expect(readOptionPrerequisite(['Warlock (Pact of the Tome) Level 5+'], 'Warlock')).toEqual([
+      { level: { level: 5, class: { name: 'Warlock', visible: true } }, pact: 'Tome' },
+    ]);
+    expect(
+      readOptionPrerequisite(
+        ['5th-level Warlock (Pact of the Blade or Pact of the Chain)'],
+        'Warlock',
+      ),
+    ).toEqual([
+      {
+        level: { level: 5, class: { name: 'Warlock', visible: true } },
+        other: 'Pact of the Blade or Pact of the Chain',
+      },
+    ]);
+    expect(
+      readOptionPrerequisite(['7th-level Blood Hunter (Order of the Mutant)'], undefined, [
+        'Blood Hunter',
+      ]),
+    ).toEqual([
+      {
+        level: { level: 7, class: { name: 'Blood Hunter', visible: true } },
+        other: 'Order of the Mutant',
+      },
+    ]);
+    expect(readOptionPrerequisite(['5th-level Fighter (Battle Master)'], undefined)).toEqual([
+      { level: { level: 5, class: { name: 'Fighter', visible: true } }, other: 'Battle Master' },
+    ]);
+    expect(
+      readOptionPrerequisite(['5th-level Wizard (School of Necromancy) or higher'], undefined),
+    ).toEqual([
+      {
+        level: { level: 5, class: { name: 'Wizard', visible: true } },
+        other: 'School of Necromancy',
+      },
+    ]);
+    expect(readOptionPrerequisite(['5th-level Warlock (2024)'], undefined)).toEqual([
+      { level: { level: 5, class: { name: 'Warlock', visible: true } } },
+    ]);
+    expect(readOptionPrerequisite(['5th-level Warlock (UA)'], undefined)).toEqual([
+      { level: { level: 5, class: { name: 'Warlock', visible: true } } },
+    ]);
+    expect(readOptionPrerequisite(['7th-level Warmage (TP)'], undefined, ['Warmage'])).toEqual([
+      { level: { level: 7, class: { name: 'Warmage', visible: true } } },
+    ]);
+    expect(readOptionPrerequisite(['5th-level Warlock (Legacy)'], undefined)).toEqual([
+      { level: { level: 5, class: { name: 'Warlock', visible: true } } },
     ]);
   });
 
@@ -299,5 +367,117 @@ describe('convertClassOption', () => {
     if ('skip' in low) throw new Error(low.skip);
     expect(low.entity).toMatchObject({ entries: ['A spark.'] });
     expect(low.reasons).toEqual([]);
+  });
+
+  it('does not fabricate class names from bare tagged lists and handles Auxiliary Level classes', () => {
+    const withClasses = {
+      ...fc5Context('ember.xml'),
+      classes: new Map([
+        ['binder (test)', { name: 'Binder (Test)', source: 'X' }],
+        ['warmage (valda)', { name: 'Warmage (Valda)', source: 'X' }],
+        ['blood hunter', { name: 'Blood Hunter', source: 'X' }],
+        [
+          'auxiliary level: courier (valda)',
+          { name: 'Auxiliary Level: Courier (Valda)', source: 'X' },
+        ],
+      ]),
+    };
+
+    // Bare tagged lists (`Vestige (TP)`, `Combo Actions (Ryoko)`) do NOT invent class names.
+    const vestige = convertClassOption(
+      option(
+        '<name>Vestige: Astaroth</name><level>0</level><classes>Vestige (TP)</classes>' +
+          '<text>Prerequisite: 5th-level vestige\nPower.</text>',
+      ),
+      withClasses,
+    );
+    if ('skip' in vestige) throw new Error(vestige.skip);
+    expect(vestige.entity.prerequisite).toEqual([{ other: '5th-level vestige' }]);
+
+    const combo = convertClassOption(
+      option(
+        '<name>Combo Action: Sweep</name><level>0</level><classes>Combo Actions (Ryoko)</classes>' +
+          '<text>Prerequisite: 5th level\nSweep.</text>',
+      ),
+      withClasses,
+    );
+    if ('skip' in combo) throw new Error(combo.skip);
+    expect(combo.entity.prerequisite).toEqual([{ level: 5 }]);
+
+    // `Auxiliary Level: Courier (Valda)` strips the prefix so `Courier` is recognized and `Auxiliary Level` is not.
+    const courier = convertClassOption(
+      option(
+        '<name>Courier Trick: Dash</name><level>0</level><classes>Courier (Valda): Tricks</classes>' +
+          '<text>Prerequisite: 3rd-level Courier (Valda)\nDash.</text>',
+      ),
+      withClasses,
+    );
+    if ('skip' in courier) throw new Error(courier.skip);
+    expect(courier.entity.prerequisite).toEqual([
+      { level: { level: 3, class: { name: 'Courier', visible: true } } },
+    ]);
+
+    const notAux = convertClassOption(
+      option(
+        '<name>Odd Trick</name><level>0</level><classes>Combo Actions (Ryoko)</classes>' +
+          '<text>Prerequisite: 3rd-level Auxiliary Level\nOdd.</text>',
+      ),
+      withClasses,
+    );
+    if ('skip' in notAux) throw new Error(notAux.skip);
+    expect(notAux.entity.prerequisite).toEqual([{ other: '3rd-level Auxiliary Level' }]);
+
+    // Qualified class name in `ctx.classes` drops `(Valda)`, while subclass qualifier is preserved.
+    const warmage = convertClassOption(
+      option(
+        '<name>Warmage Trick: Flip</name><level>0</level><classes>Warmage (Valda): Tricks</classes>' +
+          '<text>Prerequisite: 9th level Warmage (Valda (TP)), House of Dice\nFlip.</text>',
+      ),
+      withClasses,
+    );
+    if ('skip' in warmage) throw new Error(warmage.skip);
+    expect(warmage.entity.prerequisite).toEqual([
+      { level: { level: 9, class: { name: 'Warmage', visible: true } }, other: 'House of Dice' },
+    ]);
+
+    const mutagen = convertClassOption(
+      option(
+        '<name>Mutagen: Celerity</name><level>0</level><classes>Blood Hunter (Order of the Mutant): Mutagens</classes>' +
+          '<text>Prerequisite: 7th-level Blood Hunter (Order of the Mutant)\nFast.</text>',
+      ),
+      withClasses,
+    );
+    if ('skip' in mutagen) throw new Error(mutagen.skip);
+    expect(mutagen.entity.prerequisite).toEqual([
+      {
+        level: { level: 7, class: { name: 'Blood Hunter', visible: true } },
+        other: 'Order of the Mutant',
+      },
+    ]);
+
+    // Case-insensitive deduplication of list class owners preserves single `ownerClass`.
+    const dupCase = convertClassOption(
+      option(
+        '<name>Trick: Spark</name><level>0</level><classes>Warmage: Tricks, warmage (Valda): Flairs</classes>' +
+          '<text>Prerequisite: 5th level\nSpark.</text>',
+      ),
+      withClasses,
+    );
+    if ('skip' in dupCase) throw new Error(dupCase.skip);
+    expect(dupCase.entity.prerequisite).toEqual([
+      { level: { level: 5, class: { name: 'Warmage', visible: true } } },
+    ]);
+  });
+});
+
+describe('optionListPrefix', () => {
+  it('extracts prefixes and strips trailing version tags', () => {
+    expect(optionListPrefix(option('<name>Elemental Discipline: Fangs</name>'))).toBe(
+      'Elemental Discipline',
+    );
+    expect(optionListPrefix(option('<name>Unsealed Aspect v3.0.1: Ethereal Tendril</name>'))).toBe(
+      'Unsealed Aspect',
+    );
+    expect(optionListPrefix(option('<name>Plain Feature</name>'))).toBeUndefined();
   });
 });
