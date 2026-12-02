@@ -8,24 +8,33 @@ import { rollLogStore } from '@/stores/rollLog';
  * roll does, so there is nothing to flash.
  */
 const loading = import('./RollToast');
-// Seen by the boundary below once rendered; until then, not an unhandled rejection.
-loading.catch(() => undefined);
+/** The toast's code could not load. Set before the boundary below hears of it. */
+let loadFailed = false;
+loading.catch(() => {
+  loadFailed = true;
+});
 const RollToast = lazy(() => loading.then((m) => ({ default: m.RollToast })));
 
 /**
  * Where the toast's code could not load (offline on a first visit, before the
  * service worker has it): no toast, rather than the whole app's error page.
- * Rolls still land in the roll log and the dice tray's history.
+ * Rolls still land in the roll log and the dice tray's history. Any other
+ * error from the toast goes on up, as it did when the toast was in the entry.
  */
-class WithoutToast extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
+class WithoutToast extends Component<
+  { children: ReactNode },
+  { error: { thrown: unknown } | null }
+> {
+  state: { error: { thrown: unknown } | null } = { error: null };
 
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
+  static getDerivedStateFromError(thrown: unknown): { error: { thrown: unknown } } {
+    return { error: { thrown } };
   }
 
   render() {
-    return this.state.failed ? null : this.props.children;
+    if (this.state.error === null) return this.props.children;
+    if (loadFailed) return null;
+    throw this.state.error.thrown;
   }
 }
 
