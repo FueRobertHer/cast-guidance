@@ -127,16 +127,25 @@ export const CHOICE_SETTLE_MS = 180;
 
 /**
  * Whether a click on a freshly mounted choice option looks like an accidental
- * pointer tap-through during the slide-up animation. Keyboard activation
- * (`detail === 0`), reduced motion (no slide), and synthetic clicks
- * (`!isTrusted`) pass straight through.
+ * tap-through during the slide-up animation:
+ * - Keyboard activation (`detail === 0`), reduced motion (no slide), and
+ *   synthetic clicks (`!isTrusted`) pass straight through.
+ * - Deliberate desktop mouse clicks (`pointerType === 'mouse'` that pressed on
+ *   the option itself after mount) pass straight through.
+ * - Touch taps during the slide-up (`pointerType === 'touch'`) and tap-through
+ *   clicks whose press began before the option mounted (`pointerType === null`)
+ *   wait until `CHOICE_SETTLE_MS` has elapsed.
  */
 export function isSettlingTap(
   event: Pick<ReactMouseEvent, 'isTrusted' | 'detail'>,
   elapsedMs: number,
   reducedMotion: boolean,
+  pointerType: string | null = null,
 ): boolean {
-  return !reducedMotion && event.isTrusted && event.detail > 0 && elapsedMs < CHOICE_SETTLE_MS;
+  if (reducedMotion || !event.isTrusted || event.detail === 0 || elapsedMs >= CHOICE_SETTLE_MS) {
+    return false;
+  }
+  return pointerType === null || pointerType === 'touch';
 }
 
 function ChoiceButton({
@@ -144,9 +153,10 @@ function ChoiceButton({
   pick,
 }: {
   o: ChoiceOption;
-  pick: (id: string, event: ReactMouseEvent<HTMLButtonElement>) => void;
+  pick: (id: string, event: ReactMouseEvent<HTMLButtonElement>, pointerType: string | null) => void;
 }) {
   const id = useId();
+  const lastPointer = useRef<string | null>(null);
   // A second line describes the choice: it is not part of its name.
   const named =
     o.line === undefined
@@ -159,7 +169,14 @@ function ChoiceButton({
     <button
       type="button"
       {...named}
-      onClick={(e) => pick(o.id, e)}
+      onPointerDown={(e) => {
+        lastPointer.current = e.pointerType || null;
+      }}
+      onClick={(e) => {
+        const ptr = lastPointer.current;
+        lastPointer.current = null;
+        pick(o.id, e, ptr);
+      }}
       className={`flex min-h-tap items-center justify-between gap-2 rounded-control bg-surface-raised px-4 py-2.5 text-left text-body-strong transition-colors duration-120 hover:bg-surface-hover active:bg-surface-hover ${
         o.danger === true ? 'text-danger' : 'text-ink'
       }`}
@@ -198,10 +215,14 @@ function ChoiceList({
 }) {
   const [query, setQuery] = useState('');
   const mountedAt = useRef(performance.now());
-  const pickOption = (id: string, event: ReactMouseEvent<HTMLButtonElement>) => {
+  const pickOption = (
+    id: string,
+    event: ReactMouseEvent<HTMLButtonElement>,
+    pointerType: string | null,
+  ) => {
     const reduced =
       typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (isSettlingTap(event, performance.now() - mountedAt.current, reduced)) return;
+    if (isSettlingTap(event, performance.now() - mountedAt.current, reduced, pointerType)) return;
     pick(id);
   };
   const q = query.trim();

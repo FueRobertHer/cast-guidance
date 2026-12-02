@@ -15,7 +15,7 @@
  * or text) stops that read, so a file shown as chosen is never previewed as
  * another. Switching the way alone does not: Stop follows the read.
  */
-import { ChevronDown, FileUp } from 'lucide-react';
+import { FileUp } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router';
@@ -48,6 +48,7 @@ import { Button } from '@/ui/Button';
 import { DialogFrame } from '@/ui/dialogs';
 import { formatBytes } from '@/ui/ImportPreview';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { kindOf } from './yours';
 
@@ -444,24 +445,13 @@ export default function ImportSheet({
                 <label htmlFor={`${ids}-kind`} className="pt-2 text-label text-ink-muted">
                   These words are
                 </label>
-                <div className="relative">
-                  <select
-                    id={`${ids}-kind`}
-                    value={kind}
-                    onChange={(e) => setKind(e.target.value)}
-                    className={`${fieldClass} appearance-none py-0 pr-9 leading-12`}
-                  >
-                    {WORD_KINDS.map((k) => (
-                      <option key={k} value={k}>
-                        {`A new ${kindOf(k).toLowerCase()}`}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    aria-hidden
-                    className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
-                  />
-                </div>
+                <Select id={`${ids}-kind`} value={kind} onChange={(e) => setKind(e.target.value)}>
+                  {WORD_KINDS.map((k) => (
+                    <option key={k} value={k}>
+                      {`A new ${kindOf(k).toLowerCase()}`}
+                    </option>
+                  ))}
+                </Select>
                 <p className={NOTE}>
                   The editor opens with them in Text, and reads what it can. Check it before you
                   save.

@@ -295,12 +295,12 @@ export function HpSheet({
     <Sheet.Root open={open} onOpenChange={onOpenChange}>
       <Sheet.Portal>
         <Sheet.Scrim />
-        {/* Capped to 85dvh so the keypad and confirm fit cleanly on 390×844
-            mobile without scrolling, and the confirm stays pinned below the
-            scrolling body on shorter screens or 200% text. */}
+        {/* Taller than other sheets may be: fits 320×640 and 390×844 without
+            scrolling at normal text, and keeps the confirm button pinned below
+            the scrolling body at 200% text or landscape. */}
         <Sheet.Panel
           aria-describedby={undefined}
-          className="flex max-h-[85dvh] flex-col"
+          className="flex max-h-[calc(100dvh-1.5rem)] flex-col"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             openedFrom.current?.focus({ preventScroll: true });
@@ -402,7 +402,7 @@ function HpSheetBody({
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only hears digits typed while focus is on a control inside
-    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
+    <div className="flex min-h-0 flex-col" onKeyDown={onKeyDown}>
       {/* Wraps the context under the title where both do not fit (large text). */}
       <div className="mb-2 flex shrink-0 flex-wrap items-baseline justify-between gap-x-2">
         <Sheet.Title className="min-w-0 font-display text-title-sheet">Hit points</Sheet.Title>

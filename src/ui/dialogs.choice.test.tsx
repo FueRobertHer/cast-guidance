@@ -154,16 +154,23 @@ describe('askChoice', () => {
     expect(choiceMatches(o, 'air swim')).toBe(false);
   });
 
-  it('guards trusted pointer tap-through while the sheet slides up, without blocking keyboard, reduced motion, or settled clicks', () => {
-    expect(isSettlingTap({ isTrusted: true, detail: 1 }, 0, false)).toBe(true);
-    expect(isSettlingTap({ isTrusted: true, detail: 1 }, CHOICE_SETTLE_MS - 1, false)).toBe(true);
-    expect(isSettlingTap({ isTrusted: true, detail: 1 }, CHOICE_SETTLE_MS, false)).toBe(false);
+  it('guards touch and pre-mount tap-through while the sheet slides up, without blocking deliberate mouse clicks, keyboard, reduced motion, or settled taps', () => {
+    // Pre-mount tap-through (no pointerdown on the option) and touch taps wait for settle.
+    expect(isSettlingTap({ isTrusted: true, detail: 1 }, 0, false, null)).toBe(true);
+    expect(
+      isSettlingTap({ isTrusted: true, detail: 1 }, CHOICE_SETTLE_MS - 1, false, 'touch'),
+    ).toBe(true);
+    expect(isSettlingTap({ isTrusted: true, detail: 1 }, CHOICE_SETTLE_MS, false, 'touch')).toBe(
+      false,
+    );
+    // Deliberate mouse clicks that pressed directly on the option pass immediately.
+    expect(isSettlingTap({ isTrusted: true, detail: 1 }, 0, false, 'mouse')).toBe(false);
     // Keyboard activation (detail === 0) is never blocked.
-    expect(isSettlingTap({ isTrusted: true, detail: 0 }, 0, false)).toBe(false);
+    expect(isSettlingTap({ isTrusted: true, detail: 0 }, 0, false, null)).toBe(false);
     // Reduced motion has no slide-up animation, so clicks land immediately.
-    expect(isSettlingTap({ isTrusted: true, detail: 1 }, 0, true)).toBe(false);
+    expect(isSettlingTap({ isTrusted: true, detail: 1 }, 0, true, 'touch')).toBe(false);
     // Synthetic clicks are never blocked.
-    expect(isSettlingTap({ isTrusted: false, detail: 1 }, 0, false)).toBe(false);
+    expect(isSettlingTap({ isTrusted: false, detail: 1 }, 0, false, 'touch')).toBe(false);
   });
 
   it('renders DialogFrame panel with overflow-hidden so capped sheets scroll inside', () => {

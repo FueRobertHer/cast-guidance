@@ -38,7 +38,8 @@ import { followsLabel, TOKEN_LABELS } from '@/theme/labels';
 import { VOCABULARY } from '@/theme/vocabulary';
 import { Button, buttonClass } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
-import { fieldClass, TextField } from '@/ui/TextField';
+import { Select } from '@/ui/Select';
+import { TextField } from '@/ui/TextField';
 import { CONTROLS, type ControlContext } from './themeEditor/controls';
 import { EDITOR_GROUPS } from './themeEditor/groups';
 import { ThemeSample } from './themeEditor/ThemeSample';
@@ -342,9 +343,10 @@ function Editor({
               change((d) => ({ ...d, author }), 'author');
             }}
           />
+          {/* biome-ignore lint/a11y/noLabelWithoutControl: the Select inside is its control */}
           <label className="flex flex-col gap-1.5">
             <span className="text-label text-ink">Start from</span>
-            <select
+            <Select
               value={draft.base}
               onChange={(e) => {
                 if (isBuiltInTheme(e.target.value)) {
@@ -352,14 +354,13 @@ function Editor({
                   change((d) => setBase(d, base, tables));
                 }
               }}
-              className={fieldClass}
             >
               {BUILT_IN_THEMES.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.label}
                 </option>
               ))}
-            </select>
+            </Select>
             <span className="text-caption text-ink-muted">
               Everything you have not set comes from it. What you set stays as you change it.
             </span>

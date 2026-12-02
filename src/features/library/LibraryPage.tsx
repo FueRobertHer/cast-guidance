@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, ChevronDown, GitFork, Hammer, Pencil, Plus, Search, X } from 'lucide-react';
+import { ArrowLeft, GitFork, Hammer, Pencil, Plus, Search, X } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { Entity } from '@/data5e/copyMod';
@@ -41,6 +41,7 @@ import { Button, buttonClass } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { ChangedBadge, ChangedVersions, changeIn, sameWords } from '@/ui/EntityInfoSheet';
 import { useFailureAlert } from '@/ui/failureAlert';
+import { Select } from '@/ui/Select';
 import { sourceBadgeLabel, sourceChipLabel } from '@/ui/SourceBadge';
 import { cardClass, listClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
@@ -906,32 +907,25 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
         label={`Filter ${typeLabelOf(type).toLowerCase()}`}
         placeholder={`Filter ${typeLabelOf(type).toLowerCase()}…`}
       />
-      <div className="relative">
-        <select
-          aria-label="Source"
-          value={selected}
-          onChange={(e) => setPickedSource(e.target.value)}
-          className={`${fieldClass} appearance-none pr-9`}
-        >
-          <option value={MY_SOURCES} className="bg-surface-raised text-ink">
-            {hiddenBySettings > 0 ? 'My sources' : 'All sources'}
+      <Select
+        aria-label="Source"
+        value={selected}
+        onChange={(e) => setPickedSource(e.target.value)}
+      >
+        <option value={MY_SOURCES} className="bg-surface-raised text-ink">
+          {hiddenBySettings > 0 ? 'My sources' : 'All sources'}
+        </option>
+        {sourceOptions.map(({ code, label }) => (
+          <option key={code} value={code} className="bg-surface-raised text-ink">
+            {label}
           </option>
-          {sourceOptions.map(({ code, label }) => (
-            <option key={code} value={code} className="bg-surface-raised text-ink">
-              {label}
-            </option>
-          ))}
-          {hiddenBySettings > 0 && (
-            <option value={EVERY_SOURCE} className="bg-surface-raised text-ink">
-              Everything, including {hiddenBySettings} hidden in settings
-            </option>
-          )}
-        </select>
-        <ChevronDown
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
-        />
-      </div>
+        ))}
+        {hiddenBySettings > 0 && (
+          <option value={EVERY_SOURCE} className="bg-surface-raised text-ink">
+            Everything, including {hiddenBySettings} hidden in settings
+          </option>
+        )}
+      </Select>
       {(filters.length > 0 || classOptions.length > 0) && (
         <ListFilterBar
           filters={filters}
@@ -983,8 +977,6 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
   );
 }
 
-const FILTER_SELECT = `${fieldClass} appearance-none pr-9`;
-
 /** A dropdown filter, its options those the list has, and the one picked even when none has it. */
 function FilterSelect({
   label,
@@ -1006,13 +998,8 @@ function FilterSelect({
       ? options
       : [...options, [value, value] as const];
   return (
-    <div className="relative min-w-0 flex-1 basis-36">
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={FILTER_SELECT}
-      >
+    <div className="min-w-0 flex-1 basis-36">
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="" className="bg-surface-raised text-ink">
           {any}
         </option>
@@ -1021,11 +1008,7 @@ function FilterSelect({
             {text}
           </option>
         ))}
-      </select>
-      <ChevronDown
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
-      />
+      </Select>
     </div>
   );
 }

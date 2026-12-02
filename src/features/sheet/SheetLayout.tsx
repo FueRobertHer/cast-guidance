@@ -421,7 +421,7 @@ function Sheet({ id }: { id: string | undefined }) {
             unmade choices in sight wherever the player is ("Edit 2"). On Build
             Edit is the current page, and passes Build's own state on: a link to
             the page it is on replaces that history entry. */}
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
           {rollsHere && (
             <Button
               variant="ghost"
