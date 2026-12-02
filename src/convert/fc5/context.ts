@@ -81,6 +81,13 @@ export interface Fc5Context {
    * pass.
    */
   optionLists?: ReadonlySet<string>;
+  /**
+   * The common name prefix of options on a colon-less option list (e.g.
+   * `Elemental Discipline` for `Monk (Way of the Four Elements Remastered
+   * (HB))`), so the host's prose can count them by name. Whole only in the
+   * second pass.
+   */
+  optionListLabels?: ReadonlyMap<string, string>;
 }
 
 /** A class the file converts, as a spell's class list names it. */

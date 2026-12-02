@@ -110,11 +110,13 @@ function offlineLine(
     ];
   }
   if (shell === 'unsupported') {
-    return [
-      false,
-      'This browser needs a connection to open the app. Your saved data stays on the device either way.',
-      false,
-    ];
+    const why =
+      compendium === 'complete'
+        ? import.meta.env.DEV
+          ? 'This dev build needs a connection to open the app. The compendium and your characters stay saved on this device.'
+          : 'This browser needs a connection to open the app (no service worker). The compendium and your characters stay saved on this device.'
+        : 'This browser needs a connection to open the app. Your saved data stays on the device either way.';
+    return [false, why, false];
   }
   if (shell === 'error') {
     return [false, 'Offline support could not install. Reload the page to try again.', true];

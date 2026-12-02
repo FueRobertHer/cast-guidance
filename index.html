@@ -34,9 +34,26 @@
     -->
     <script src="/theme-boot.js"></script>
     <title>Cast Guidance</title>
+    <style>
+      #cg-boot{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;font-family:system-ui,-apple-system,sans-serif;background:var(--cg-bg,#121110);color:var(--cg-ink,#f3ede1)}
+      html[data-theme="light"] #cg-boot{background:var(--cg-bg,#eee6d5);color:var(--cg-ink,#1f1b16)}
+      html[data-theme="parchment"] #cg-boot{background:var(--cg-bg,#e9dfc6);color:var(--cg-ink,#221b13)}
+      html[data-theme="modern"] #cg-boot{background:var(--cg-bg,#f2f4f7);color:var(--cg-ink,#111827)}
+      html[data-theme="contrast"] #cg-boot{background:var(--cg-bg,#000000);color:var(--cg-ink,#ffffff)}
+      #cg-boot-title{margin:0;font-size:1.25rem;font-weight:600;letter-spacing:-0.01em}
+      #cg-boot-bar{width:128px;height:4px;border-radius:999px;overflow:hidden;background:color-mix(in srgb,currentColor 18%,transparent)}
+      #cg-boot-fill{width:45%;height:100%;border-radius:999px;background:var(--cg-brand,currentColor);animation:cg-boot-slide 1.2s ease-in-out infinite}
+      @keyframes cg-boot-slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+      @media (prefers-reduced-motion:reduce){#cg-boot-fill{width:60%;animation:none;opacity:.55}}
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="cg-boot" role="status" aria-label="Loading Cast Guidance">
+        <p id="cg-boot-title">Cast Guidance</p>
+        <div id="cg-boot-bar" aria-hidden="true"><div id="cg-boot-fill"></div></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

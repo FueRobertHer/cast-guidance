@@ -183,13 +183,14 @@ function withoutPrefix(name: string): string {
 }
 
 const PREREQUISITE = /^\s*Prerequisites?:\s*(\S.*)$/i;
-const LEVEL = /\b(\d{1,2})(?:st|nd|rd|th)[- ]level\b|\blevel (\d{1,2})\+?/i;
+const BARE_LEVEL =
+  /^(?:level (\d{1,2})\+?|(\d{1,2})(?:st|nd|rd|th)[- ]level)(?:\s+(?:or higher|required))?$/i;
 const PACT = /\bPact of the (Blade|Chain|Tome|Talisman)\b/i;
-/** "Level 5+ Warlock", "5th-level Monk", "5th Level Artificer". */
+/** "Level 5+ Warlock", "5th-level Blood Hunter", "7th Level Warmage (Valda)", "5th level (Warmage)". */
 const LEVEL_THEN_CLASS =
-  /^(?:level (\d{1,2})\+?|(\d{1,2})(?:st|nd|rd|th)[- ]level) ([a-z]{4,12})$/i;
-/** "Warlock Level 5+". */
-const CLASS_THEN_LEVEL = /^([a-z]{4,12}) level (\d{1,2})\+?$/i;
+  /^(?:level (\d{1,2})\+?|(\d{1,2})(?:st|nd|rd|th)[- ]level) (?:\(([a-z][a-z' -]{1,30})\)|([a-z][a-z' -]{1,30}?)(?: \([^()]{1,60}(?:\([^()]{1,20}\))?\))?)$/i;
+/** "Warlock Level 5+", "Redeemer Level 5+", "Blood Hunter level 9+". */
+const CLASS_THEN_LEVEL = /^([a-z][a-z' -]{1,30}?) level (\d{1,2})\+?$/i;
 const CLASSES = [
   'Artificer',
   'Barbarian',
@@ -206,30 +207,46 @@ const CLASSES = [
   'Wizard',
 ];
 
-/** A class level clause's level and class, for a class of the rules or the list's own. */
+/**
+ * A class level clause's level and class, for a class of the rules, the list's
+ * own, or any extra known class names from the option's lists / file.
+ */
 function classLevel(
   text: string,
   className: string | undefined,
+  extraClasses: readonly string[] = [],
 ): { level: number; className: string } | undefined {
   const first = LEVEL_THEN_CLASS.exec(text);
   const second = first === null ? CLASS_THEN_LEVEL.exec(text) : null;
   const level = Number(first?.[1] ?? first?.[2] ?? second?.[2]);
-  const word = (first?.[3] ?? second?.[1] ?? '').toLowerCase();
-  const name = [...CLASSES, ...(className === undefined ? [] : [className])].find(
-    (c) => c.toLowerCase() === word,
-  );
-  return name === undefined || !Number.isInteger(level) ? undefined : { level, className: name };
+  const word = (first?.[3] ?? first?.[4] ?? second?.[1] ?? '').trim().toLowerCase();
+  if (word === '' || !Number.isInteger(level) || level < 1 || level > 20) return undefined;
+  const pool = [...CLASSES, ...(className === undefined ? [] : [className]), ...extraClasses];
+  const name = pool.find((c) => c.toLowerCase() === word);
+  return name === undefined ? undefined : { level, className: name };
+}
+
+/** Extract the base class name from an option list string (e.g. `Blood Hunter (Alt): Mutagens` -> `Blood Hunter`). */
+function listOwnerClassName(list: string): string | undefined {
+  const bare = withoutMarkers(list);
+  const beforeColon = bare.includes(': ') ? bare.slice(0, bare.indexOf(': ')) : bare;
+  const beforeParen = beforeColon.includes(' (')
+    ? beforeColon.slice(0, beforeColon.indexOf(' ('))
+    : beforeColon;
+  const name = beforeParen.trim();
+  return /^[A-Za-z][A-Za-z' -]{1,30}$/.test(name) ? name : undefined;
 }
 
 /**
  * `Prerequisite:` lines into 5etools' shape: a level (of the list's class,
- * when the list is official, or of the class the line names), a warlock pact,
- * and anything else as `other` text. The engine enforces the level and shows
- * the rest.
+ * when the list is official or names one class, or of a class the line names),
+ * a warlock pact, and anything else as `other` text. The engine enforces the
+ * level and shows the rest.
  */
 export function readOptionPrerequisite(
   lines: readonly string[],
   className: string | undefined,
+  extraClasses: readonly string[] = [],
 ): Record<string, unknown>[] | undefined {
   if (lines.length === 0) return undefined;
   const out: Record<string, unknown> = {};
@@ -238,15 +255,17 @@ export function readOptionPrerequisite(
     for (const clause of line.split(/[,;]/)) {
       const text = clause.trim().replace(/\.$/, '');
       if (text === '') continue;
-      const level = LEVEL.exec(text);
+      const bare = BARE_LEVEL.exec(text);
       const pact = PACT.exec(text);
-      const classed = classLevel(text, className);
+      const classed = classLevel(text, className, extraClasses);
       if (classed !== undefined) {
         out.level = { level: classed.level, class: { name: classed.className, visible: true } };
-      } else if (level !== null && text.replace(level[0], '').trim() === '') {
-        const n = Number(level[1] ?? level[2]);
-        out.level =
-          className === undefined ? n : { level: n, class: { name: className, visible: true } };
+      } else if (bare !== null) {
+        const n = Number(bare[1] ?? bare[2]);
+        if (Number.isInteger(n) && n >= 1 && n <= 20) {
+          out.level =
+            className === undefined ? n : { level: n, class: { name: className, visible: true } };
+        } else other.push(text);
       } else if (pact !== null && /^(?:the\s+)?Pact of the \w+(?: feature| boon)?$/i.test(text)) {
         out.pact = (pact[1] ?? '').charAt(0).toUpperCase() + (pact[1] ?? '').slice(1).toLowerCase();
       } else other.push(text);
@@ -310,7 +329,28 @@ export function convertClassOption(el: XmlElement, ctx: Fc5Context): Fc5Result {
   const feature: Record<string, unknown> = { name };
   placeEntity(feature, placement);
   feature.featureType = [...types];
-  const prerequisite = readOptionPrerequisite(prerequisites, official[0]?.className);
+  // Candidate class names for level prerequisites: official list's class, the
+  // option's own `<classes>` list owners (`Blood Hunter`, `Illrigger`), and any
+  // homebrew classes converted by this file.
+  const listClasses = [
+    ...new Set(
+      lists
+        .filter((l) => l.includes(': ') || l.includes(' ('))
+        .map(listOwnerClassName)
+        .filter((c): c is string => c !== undefined),
+    ),
+  ];
+  const fileClassNames: string[] = [];
+  for (const fc of ctx.classes?.values() ?? []) {
+    const bare = listOwnerClassName(fc.name);
+    if (bare !== undefined) fileClassNames.push(bare);
+  }
+  const ownerClass =
+    official[0]?.className ?? (listClasses.length === 1 ? listClasses[0] : undefined);
+  const prerequisite = readOptionPrerequisite(prerequisites, ownerClass, [
+    ...listClasses,
+    ...fileClassNames,
+  ]);
   if (prerequisite !== undefined) feature.prerequisite = prerequisite;
 
   const lead: Entry[] = [];
@@ -352,4 +392,13 @@ export function homebrewOptionLists(el: XmlElement): string[] {
 export function isOnOfficialList(entity: Record<string, unknown>): boolean {
   const types = Array.isArray(entity.featureType) ? entity.featureType : [];
   return types.some((t) => Object.values(OFFICIAL_LISTS).some((list) => list.featureType === t));
+}
+
+/** The `Label` prefix of a class option's name (`Elemental Discipline: Fangs` -> `Elemental Discipline`). */
+export function optionListPrefix(el: XmlElement): string | undefined {
+  const raw = childText(el, 'name');
+  if (raw === undefined) return undefined;
+  const name = splitName(raw).name;
+  const m = /^([^:]{1,40}): \S/.exec(name);
+  return m?.[1]?.trim();
 }

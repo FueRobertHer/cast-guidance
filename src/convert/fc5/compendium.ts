@@ -69,8 +69,9 @@ import {
   homebrewOptionLists,
   isClassOption,
   isOnOfficialList,
+  optionListPrefix,
 } from './classOption';
-import { ownerKeys } from './classOptions';
+import { foldOwner, ownerKeys } from './classOptions';
 import { giveNamedClassLists } from './classSpells';
 import {
   type ClassBinding,
@@ -140,7 +141,7 @@ const spellKey = (name: string) => name.toLowerCase().replace(/[‘’]/g, "'");
 export const FC5_FORMAT = 'fc5-compendium';
 export const FC5_FORMAT_NAME = 'Fight Club 5e';
 /** Bump when the same file would convert differently, so old imports can be told apart. */
-export const FC5_CONVERTER_VERSION = 27;
+export const FC5_CONVERTER_VERSION = 28;
 
 const CONVERTERS: Record<string, (el: XmlElement, ctx: Fc5Context) => Fc5Result> = {
   spell: convertSpell,
@@ -512,8 +513,13 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
   const fileClasses = new Map<string, FileClass>();
   ctx.classes = fileClasses;
   // The option lists of the file's class options, for the classes they are.
+  // For colon-less lists (`Monk (Way of the Four Elements Remastered)`), also
+  // record the common name prefix of their options (`Elemental Discipline`).
   const optionLists = new Set<string>();
+  const listPrefixes = new Map<string, Map<string, number>>();
+  const optionListLabels = new Map<string, string>();
   ctx.optionLists = optionLists;
+  ctx.optionListLabels = optionListLabels;
 
   // Whether the game data has an entry, when the data holds its book: in its
   // edition anywhere, for a book cited wrongly, or in any book it cites, under
@@ -660,7 +666,15 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
   const index = (el: XmlElement): void => {
     if (el.name === 'spell') {
       if (isClassOption(el)) {
-        for (const list of homebrewOptionLists(el)) optionLists.add(list);
+        const prefix = optionListPrefix(el);
+        for (const list of homebrewOptionLists(el)) {
+          optionLists.add(list);
+          if (!list.includes(': ') && prefix !== undefined) {
+            const counts = listPrefixes.get(list) ?? new Map<string, number>();
+            counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
+            listPrefixes.set(list, counts);
+          }
+        }
       }
       const named = entryName(childText(el, 'name') ?? '');
       if (isFull(el)) {
@@ -711,6 +725,19 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
 
   const prepare = (): void => {
     prepared = true;
+    for (const [list, counts] of listPrefixes) {
+      let best: string | undefined;
+      let top = 0;
+      let total = 0;
+      for (const [prefix, n] of counts) {
+        total += n;
+        if (n > top) {
+          top = n;
+          best = prefix;
+        }
+      }
+      if (best !== undefined && top * 2 >= total) optionListLabels.set(list, best);
+    }
     fullSpells = new Set(fullEditions.keys());
     // A feat's spells once every spell is known, before its copies per choice merge.
     for (const { result } of allFeats) {
@@ -1235,7 +1262,7 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
       }
     }
     // A list's owner as its name gives it, tags off: `mystic (immortal)`.
-    const ownerOf = (name: string) => ownerKey(name).key;
+    const ownerOf = (name: string) => foldOwner(ownerKey(name).key);
     const hosts = new Set<string>();
     const classHosts = new Set(
       out.class.flatMap((c) => ownerKeys(String(c.name), String(c.name), fileClasses)),
@@ -1245,6 +1272,133 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
       const className = String(s.className);
       for (const key of ownerKeys(`${className} (${String(s.name)})`, className, fileClasses))
         hosts.add(key);
+    }
+
+    // Ranked options (`{@b Level:} N` with N >= 2) whose offering class prints a
+    // rank-to-class-level table (`Level | Mutation Level`): upgrade the rank
+    // into a real class-level prerequisite and clear its text-only note.
+    const rankedNote = /^its level \((\d+)\) is kept as text; nothing stops an earlier pick$/;
+    const rankTables = new Map<string, Map<number, number>>();
+    const classFeaturesByClass = new Map<string, Record<string, unknown>[]>();
+    for (const f of out.classFeature) {
+      const key = `${String(f.className)}|${String(f.classSource)}`.toLowerCase();
+      const arr = classFeaturesByClass.get(key);
+      if (arr === undefined) classFeaturesByClass.set(key, [f]);
+      else arr.push(f);
+    }
+    const offeredBy = new Map<string, { className: string; classSource: string; label: string }>();
+    for (const c of out.class) {
+      const progs = Array.isArray(c.optionalfeatureProgression)
+        ? (c.optionalfeatureProgression as { name?: unknown; featureType?: unknown }[])
+        : [];
+      for (const p of progs) {
+        const label = typeof p.name === 'string' ? p.name : '';
+        for (const t of Array.isArray(p.featureType) ? p.featureType : []) {
+          offeredBy.set(String(t), {
+            className: String(c.name),
+            classSource: String(c.source),
+            label,
+          });
+        }
+      }
+    }
+    const findRankTable = (
+      className: string,
+      classSource: string,
+      label: string,
+    ): Map<number, number> | undefined => {
+      const cacheKey = `${className}|${classSource}|${label}`.toLowerCase();
+      if (rankTables.has(cacheKey)) return rankTables.get(cacheKey);
+      const labelWords = label
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))
+        .filter((w) => w.length >= 4);
+      const feats = classFeaturesByClass.get(`${className}|${classSource}`.toLowerCase()) ?? [];
+      const tables: Record<string, unknown>[] = [];
+      const walk = (v: unknown) => {
+        if (Array.isArray(v)) v.forEach(walk);
+        else if (v !== null && typeof v === 'object') {
+          const o = v as Record<string, unknown>;
+          if (o.type === 'table') tables.push(o);
+          walk(o.entries);
+          walk(o.items);
+        }
+      };
+      for (const f of feats) walk(f.entries);
+      for (const table of tables) {
+        const cols = Array.isArray(table.colLabels) ? table.colLabels.map(String) : [];
+        if (cols.length < 2 || !/\blevel\b/i.test(cols[0] ?? '')) continue;
+        const colIdx = cols.findIndex(
+          (c, i) =>
+            i > 0 && /\blevel\b/i.test(c) && labelWords.some((w) => c.toLowerCase().includes(w)),
+        );
+        if (colIdx < 0) continue;
+        const map = new Map<number, number>();
+        for (const row of Array.isArray(table.rows) ? table.rows : []) {
+          if (!Array.isArray(row)) continue;
+          const clsLv = Number.parseInt(String(row[0] ?? ''), 10);
+          const rank = Number.parseInt(String(row[colIdx] ?? ''), 10);
+          if (
+            Number.isInteger(clsLv) &&
+            clsLv >= 1 &&
+            clsLv <= 20 &&
+            Number.isInteger(rank) &&
+            rank >= 1 &&
+            rank <= 9
+          ) {
+            const prev = map.get(rank);
+            if (prev === undefined || clsLv < prev) map.set(rank, clsLv);
+          }
+        }
+        if (map.size >= 2) {
+          rankTables.set(cacheKey, map);
+          return map;
+        }
+      }
+      return undefined;
+    };
+    const resolvedRankedNames = new Set<string>();
+    for (const option of storedOptions) {
+      const entries = Array.isArray(option.entries) ? option.entries : [];
+      const levelLine = entries.find(
+        (e): e is string => typeof e === 'string' && /^\{@b Level:\} \d+$/.test(e),
+      );
+      if (levelLine === undefined) continue;
+      const rank = Number.parseInt(levelLine.slice('{@b Level:} '.length), 10);
+      if (!Number.isInteger(rank) || rank < 2) continue;
+      const existingPrereqs = Array.isArray(option.prerequisite)
+        ? (option.prerequisite as Record<string, unknown>[])
+        : [];
+      if (existingPrereqs.some((p) => p.level !== undefined)) continue;
+      const types = (option.featureType ?? []) as string[];
+      for (const t of types) {
+        const hostInfo = offeredBy.get(t);
+        if (hostInfo === undefined) continue;
+        const table = findRankTable(hostInfo.className, hostInfo.classSource, hostInfo.label);
+        const unlock = table?.get(rank);
+        if (unlock === undefined) continue;
+        const levelReq = {
+          level: unlock,
+          class: { name: hostInfo.className, visible: true },
+        };
+        if (existingPrereqs.length === 0) {
+          option.prerequisite = [{ level: levelReq }];
+        } else {
+          option.prerequisite = existingPrereqs.map((p) => ({ level: levelReq, ...p }));
+        }
+        resolvedRankedNames.add(String(option.name));
+        break;
+      }
+    }
+    if (resolvedRankedNames.size > 0) {
+      for (let i = notes.length - 1; i >= 0; i -= 1) {
+        const n = notes[i];
+        if (n === undefined || n.status !== 'partial' || !resolvedRankedNames.has(n.name)) continue;
+        const kept = n.reasons.filter((r) => !rankedNote.test(r));
+        if (kept.length === 0) notes.splice(i, 1);
+        else n.reasons = kept;
+      }
     }
     // Of a class or subclass the file converts, or stored with no class's
     // name: nothing says how many to pick. Else its class is not converted.

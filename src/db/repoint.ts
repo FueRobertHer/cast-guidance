@@ -552,6 +552,8 @@ const DOC: Walkers<CharacterDoc> = {
   createdAt: null,
   updatedAt: null,
   name: null,
+  campaign: null,
+  pinned: null,
   avatar: null,
   rulesVersion: null,
   // Whole collections' sources: a moved entry follows its new collection's switch (D5).
@@ -571,6 +573,7 @@ const DOC: Walkers<CharacterDoc> = {
   feats: list(fields(FEAT)),
   choices,
   equipment: list(fields(EQUIPMENT)),
+  containers: null,
   // Keyed by its class's uid.
   spellcasting: record(
     (key, c) => c.find((x) => x.type === 'class' && x.was === key)?.now ?? key,
@@ -584,6 +587,8 @@ const DOC: Walkers<CharacterDoc> = {
   // Joined after the walk, by a character it re-pointed (`withDeps`).
   homebrewDeps: null,
   notes: null,
+  bio: null,
+  campaignLog: null,
 };
 
 /** Every walker map, for the test that each field they walk is re-pointed. */

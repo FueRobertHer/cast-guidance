@@ -1,4 +1,14 @@
-import { AlertTriangle, Archive, Package, Plus, Search, Sparkle, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Archive,
+  Ellipsis,
+  FolderPlus,
+  Package,
+  Plus,
+  Search,
+  Sparkle,
+  Trash2,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import type { Entity } from '@/data5e/copyMod';
@@ -15,19 +25,20 @@ import { sourceName } from '@/data5e/sourceNames';
 import type { ArmorCategory } from '@/engine/calc/ac';
 import { isArmor, isShield, isWeapon, itemTypeCode, needsAttunement } from '@/engine/effects/item';
 import { sheetRules } from '@/engine/rules';
-import type { CharacterDoc, EquipmentEntry } from '@/engine/types';
+import type { CharacterDoc, EquipmentEntry, InventoryContainer } from '@/engine/types';
 import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';
 import { useStickyHeight } from '@/lib/useStickyHeight';
 import { captureUpdate, sameForUndo, useUndoOffer } from '@/lib/useUndoOffer';
 import { Badge } from '@/ui/Badge';
 import { Button, buttonClass } from '@/ui/Button';
-import { chipClass } from '@/ui/Chip';
+import { Chip, chipClass } from '@/ui/Chip';
+import { askChoice, askText } from '@/ui/dialogs';
 import { EntityInfoSheet } from '@/ui/EntityInfoSheet';
 import { FilterChips } from '@/ui/FilterChips';
 import { OutsideSourcesChip } from '@/ui/OutsideSourcesChip';
 import { focusSheetOnTouch, Sheet } from '@/ui/sheet';
 import { listClass } from '@/ui/surfaces';
-import { fieldClass } from '@/ui/TextField';
+import { fieldClass, TextField } from '@/ui/TextField';
 import { UndoBar } from '@/ui/UndoBar';
 import { readableName } from '../readableNames';
 import type { CharacterSheetState } from '../useCharacterSheet';
@@ -119,6 +130,13 @@ const isStored = (entry: EquipmentEntry): boolean =>
   !entry.equipped && entry.location === STORED_LOCATION;
 
 const formatWeight = (lb: number): string => `${Math.round(lb * 10) / 10} lb`;
+
+const CONTAINER_PRESETS: ReadonlyArray<{ name: string; weightless: boolean }> = [
+  { name: 'Bag of Holding', weightless: true },
+  { name: 'Saddlebags', weightless: true },
+  { name: 'Cart / Wagon', weightless: true },
+  { name: 'Belt Pouch', weightless: false },
+];
 
 /**
  * What wearing armor or a shield without training costs, by the character's
@@ -402,6 +420,9 @@ export function Component() {
   const bar = useStickyHeight('--sheet-bar-h');
   // The row goes with its Remove button, so focus goes on to the offer.
   const [undoFocus, setUndoFocus] = useState(0);
+  const [containerOpen, setContainerOpen] = useState(false);
+  const [containerName, setContainerName] = useState('');
+  const [containerWeightless, setContainerWeightless] = useState(true);
   if (sheet === null || doc === null) return <p className="text-body text-ink-muted">Deriving…</p>;
 
   /**
@@ -452,19 +473,138 @@ export function Component() {
     return typeof entry.custom?.weightLb === 'number' ? entry.custom.weightLb * entry.qty : 0;
   };
 
-  // What everything carried weighs, excluding items stored outside encumbrance
-  // (e.g. Bag of Holding). Coins count nothing; capacity varies by size/traits.
+  const containers = doc.containers ?? [];
+  const containerById = new Map(containers.map((c) => [c.id, c]));
+
+  const addContainer = (name: string, weightless: boolean) => {
+    const trimmed = name.trim();
+    if (trimmed === '') return;
+    const next: InventoryContainer = { id: crypto.randomUUID(), name: trimmed, weightless };
+    update((d) => {
+      d.containers = [...(d.containers ?? []), next];
+    });
+    setContainerName('');
+    setContainerWeightless(true);
+    setContainerOpen(false);
+  };
+
+  const manageContainer = async (container: InventoryContainer) => {
+    const picked = await askChoice({
+      title: container.name,
+      options: [
+        { id: 'rename', label: 'Rename' },
+        {
+          id: 'weightless',
+          label: container.weightless
+            ? 'Count toward carried weight'
+            : 'Make weightless (exclude from carried)',
+        },
+        {
+          id: 'delete',
+          label: 'Delete container',
+          hint: 'Items move back to Backpack',
+          danger: true,
+        },
+      ],
+    });
+    if (picked === 'rename') {
+      const nextName = await askText({ title: 'Rename container', initial: container.name });
+      if (nextName === null || nextName.trim() === '') return;
+      update((d) => {
+        const found = d.containers?.find((c) => c.id === container.id);
+        if (found !== undefined) found.name = nextName.trim();
+      });
+    } else if (picked === 'weightless') {
+      update((d) => {
+        const found = d.containers?.find((c) => c.id === container.id);
+        if (found !== undefined) found.weightless = !found.weightless;
+      });
+    } else if (picked === 'delete') {
+      update((d) => {
+        for (const item of d.equipment) {
+          if (item.location === container.id) delete item.location;
+        }
+        const rest = (d.containers ?? []).filter((c) => c.id !== container.id);
+        if (rest.length === 0) delete d.containers;
+        else d.containers = rest;
+      });
+    }
+  };
+
+  const moveItemToContainer = async (entry: EquipmentEntry, name: string) => {
+    const current = entry.location;
+    const options = [
+      {
+        id: '__backpack__',
+        label: 'Backpack',
+        hint: current === undefined ? 'Current · carried' : 'Carried',
+      },
+      ...containers.map((c) => ({
+        id: c.id,
+        label: c.name,
+        hint:
+          current === c.id
+            ? `Current · ${c.weightless ? 'weightless' : 'carried'}`
+            : c.weightless
+              ? 'Weightless'
+              : 'Carried',
+      })),
+      ...(doc.equipment.some(isStored)
+        ? [
+            {
+              id: STORED_LOCATION,
+              label: 'Stored / Bag of Holding',
+              hint: current === STORED_LOCATION ? 'Current · weightless' : 'Weightless',
+            },
+          ]
+        : []),
+    ];
+    const picked = await askChoice({ title: `Move ${name}`, options });
+    if (picked === null) return;
+    update((d) => {
+      const it = d.equipment.find((x) => x.id === entry.id);
+      if (it === undefined) return;
+      if (picked === '__backpack__') delete it.location;
+      else {
+        it.equipped = false;
+        it.location = picked;
+      }
+    });
+  };
+
+  // What everything carried weighs, excluding weightless containers and legacy
+  // `stored` items (e.g. Bag of Holding). Coins count nothing.
   let carried = 0;
   let storedWeight = 0;
+  const containerWeights = new Map<string, number>();
   for (const entry of doc.equipment) {
     const w = entryWeight(entry);
-    if (isStored(entry)) storedWeight += w;
-    else carried += w;
+    if (entry.equipped) {
+      carried += w;
+      continue;
+    }
+    if (entry.location === STORED_LOCATION) {
+      storedWeight += w;
+      continue;
+    }
+    const container = entry.location !== undefined ? containerById.get(entry.location) : undefined;
+    if (container !== undefined) {
+      containerWeights.set(container.id, (containerWeights.get(container.id) ?? 0) + w);
+      if (container.weightless) storedWeight += w;
+      else carried += w;
+    } else {
+      carried += w;
+    }
   }
 
   const equipped = doc.equipment.filter((e) => e.equipped);
-  const backpack = doc.equipment.filter((e) => !e.equipped && e.location !== STORED_LOCATION);
   const stored = doc.equipment.filter(isStored);
+  const backpack = doc.equipment.filter(
+    (e) =>
+      !e.equipped &&
+      e.location !== STORED_LOCATION &&
+      (e.location === undefined || !containerById.has(e.location)),
+  );
 
   // Each control names the item it acts on: the rows repeat the same glyphs.
   // The toggles keep a stable verb, so aria-pressed alone says the state.
@@ -549,12 +689,25 @@ export function Component() {
             <button
               type="button"
               aria-label={
-                inStorage
-                  ? `Move ${name} to backpack`
-                  : `Store ${name} (Bag of Holding / weightless)`
+                containers.length > 0
+                  ? `Move ${name} to a container`
+                  : inStorage
+                    ? `Move ${name} to backpack`
+                    : `Store ${name} (Bag of Holding / weightless)`
               }
-              title={inStorage ? 'Move to backpack' : 'Store (Bag of Holding / weightless)'}
-              onClick={() =>
+              aria-haspopup={containers.length > 0 ? 'dialog' : undefined}
+              title={
+                containers.length > 0
+                  ? 'Move to container'
+                  : inStorage
+                    ? 'Move to backpack'
+                    : 'Store (Bag of Holding / weightless)'
+              }
+              onClick={() => {
+                if (containers.length > 0) {
+                  void moveItemToContainer(entry, name);
+                  return;
+                }
                 update((d) => {
                   const it = d.equipment.find((x) => x.id === entry.id);
                   if (it === undefined) return;
@@ -564,13 +717,15 @@ export function Component() {
                     it.equipped = false;
                     it.location = STORED_LOCATION;
                   }
-                })
-              }
+                });
+              }}
               className={`inline-flex h-tap w-8 items-center justify-center rounded-control transition-colors duration-120 hover:bg-surface-raised ${
-                inStorage ? 'text-guide' : 'text-ink-muted'
+                inStorage || (entry.location !== undefined && containerById.has(entry.location))
+                  ? 'text-guide'
+                  : 'text-ink-muted'
               }`}
             >
-              {inStorage ? (
+              {inStorage || (entry.location !== undefined && containerById.has(entry.location)) ? (
                 <Package size={16} aria-hidden="true" />
               ) : (
                 <Archive size={16} aria-hidden="true" />
@@ -713,6 +868,46 @@ export function Component() {
         </div>
       </section>
 
+      {containers.map((container) => {
+        const items = doc.equipment.filter((e) => !e.equipped && e.location === container.id);
+        const weight = containerWeights.get(container.id) ?? 0;
+        return (
+          <section key={container.id} className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1">
+              <h2 className="text-heading">{container.name}</h2>
+              <div className="ml-auto flex items-center gap-1">
+                <span className="text-caption text-ink-muted tabular-nums">
+                  {items.length === 0
+                    ? 'Empty'
+                    : weight > 0
+                      ? formatWeight(weight)
+                      : `${items.length} ${items.length === 1 ? 'item' : 'items'}`}
+                  {container.weightless ? ' · weightless' : ''}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Manage ${container.name}`}
+                  aria-haspopup="dialog"
+                  title="Container options"
+                  onClick={() => void manageContainer(container)}
+                  className="inline-flex min-h-tap min-w-tap items-center justify-center rounded-control text-ink-muted transition-colors duration-120 hover:bg-surface-raised hover:text-ink"
+                >
+                  <Ellipsis size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <div className={listClass}>
+              {items.length === 0 && (
+                <p className="px-4 py-3 text-body text-ink-muted">
+                  No items here yet. Use the container icon on any backpack item to move it here.
+                </p>
+              )}
+              {items.map(row)}
+            </div>
+          </section>
+        );
+      })}
+
       {stored.length > 0 && (
         <section className="flex flex-col gap-2">
           <h2 className={`flex items-baseline justify-between gap-2 ${H2}`}>
@@ -727,11 +922,75 @@ export function Component() {
         </section>
       )}
 
-      <AddItemDrawer
-        sources={doc.allowedSources}
-        switches={doc.sourceSwitches}
-        onAdd={(entry) => update((d) => void d.equipment.push(entry))}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1 basis-36">
+          <AddItemDrawer
+            sources={doc.allowedSources}
+            switches={doc.sourceSwitches}
+            onAdd={(entry) => update((d) => void d.equipment.push(entry))}
+          />
+        </div>
+        <Button
+          variant="outline"
+          aria-haspopup="dialog"
+          onClick={() => setContainerOpen(true)}
+          className="shrink-0"
+        >
+          <FolderPlus size={16} aria-hidden /> Add container
+        </Button>
+      </div>
+
+      <Sheet.Root open={containerOpen} onOpenChange={setContainerOpen}>
+        <Sheet.Portal>
+          <Sheet.Scrim />
+          <Sheet.Panel aria-describedby={undefined} className="flex max-h-[85dvh] flex-col">
+            <Sheet.Heading close>Add container</Sheet.Heading>
+            <Sheet.Body className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-label text-ink-muted">Quick add</span>
+                <div className="-mx-1.5 flex flex-wrap">
+                  {CONTAINER_PRESETS.map((preset) => (
+                    <Chip
+                      key={preset.name}
+                      tone="outline"
+                      onClick={() => addContainer(preset.name, preset.weightless)}
+                    >
+                      {preset.name}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+              <form
+                className="flex flex-col gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addContainer(containerName, containerWeightless);
+                }}
+              >
+                <TextField
+                  label="Custom container name"
+                  value={containerName}
+                  onChange={(e) => setContainerName(e.target.value)}
+                  placeholder="For example, Handy Haversack"
+                />
+                <label className="flex min-h-tap cursor-pointer items-center gap-2.5 text-body">
+                  <input
+                    type="checkbox"
+                    checked={containerWeightless}
+                    onChange={(e) => setContainerWeightless(e.target.checked)}
+                    className="size-4 shrink-0 accent-ink"
+                  />
+                  <span>Weightless (exclude contents from carried weight)</span>
+                </label>
+                <Button type="submit" variant="brand" block disabled={containerName.trim() === ''}>
+                  Create container
+                </Button>
+              </form>
+            </Sheet.Body>
+            <Sheet.CloseButton />
+          </Sheet.Panel>
+        </Sheet.Portal>
+      </Sheet.Root>
 
       <section className="flex flex-col gap-2">
         <h2 className={H2}>Currency</h2>

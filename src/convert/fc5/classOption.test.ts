@@ -192,6 +192,32 @@ describe('readOptionPrerequisite', () => {
     expect(readOptionPrerequisite(['5th-level tamer'], undefined)).toEqual([
       { other: '5th-level tamer' },
     ]);
+    expect(readOptionPrerequisite(['5th-level vestige'], 'Binder')).toEqual([
+      { other: '5th-level vestige' },
+    ]);
+  });
+
+  it('reads multi-word homebrew class levels, parenthesized classes, and trailing qualifiers', () => {
+    expect(readOptionPrerequisite(['7th-level Blood Hunter'], undefined, ['Blood Hunter'])).toEqual(
+      [{ level: { level: 7, class: { name: 'Blood Hunter', visible: true } } }],
+    );
+    expect(readOptionPrerequisite(['Redeemer Level 5+'], undefined, ['Redeemer'])).toEqual([
+      { level: { level: 5, class: { name: 'Redeemer', visible: true } } },
+    ]);
+    expect(
+      readOptionPrerequisite(['9th level Warmage (Valda), House of Dice'], undefined, ['Warmage']),
+    ).toEqual([
+      {
+        level: { level: 9, class: { name: 'Warmage', visible: true } },
+        other: 'House of Dice',
+      },
+    ]);
+    expect(readOptionPrerequisite(['7th Level or Higher'], 'Fighter')).toEqual([
+      { level: { level: 7, class: { name: 'Fighter', visible: true } } },
+    ]);
+    expect(readOptionPrerequisite(['11th Level Required'], 'Bard')).toEqual([
+      { level: { level: 11, class: { name: 'Bard', visible: true } } },
+    ]);
   });
 
   it('reads nothing from no lines', () => {

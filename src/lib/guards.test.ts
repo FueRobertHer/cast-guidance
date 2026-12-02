@@ -252,12 +252,32 @@ describe('assertCharacterDoc', () => {
     }
   });
 
+  it('accepts campaign, pinned, bio, campaignLog, and containers', () => {
+    expect(() =>
+      assertCharacterDoc({
+        id: 'abc',
+        name: 'Hero',
+        campaign: 'Curse of Strahd',
+        pinned: true,
+        bio: { appearance: 'Tall', backstory: 'From Barovia' },
+        campaignLog: [{ id: 'l1', kind: 'session', title: 'Session 1', createdAt: '2026-01-01' }],
+        containers: [{ id: 'c1', name: 'Bag of Holding', weightless: true }],
+      }),
+    ).not.toThrow();
+  });
+
   const bad: Array<[string, unknown]> = [
     ['not an object', 'nope'],
     ['array', []],
     ['missing id', { name: 'Hero' }],
     ['empty id', { id: '   ' }],
     ['non-string name', { id: 'x', name: 42 }],
+    ['non-string campaign', { id: 'x', campaign: 42 }],
+    ['non-boolean pinned', { id: 'x', pinned: 'yes' }],
+    ['non-object bio', { id: 'x', bio: 'plain text' }],
+    ['array bio', { id: 'x', bio: [] }],
+    ['non-array campaignLog', { id: 'x', campaignLog: {} }],
+    ['non-array containers', { id: 'x', containers: {} }],
     ['non-number schemaVersion', { id: 'x', schemaVersion: 'v1' }],
     ['non-array classes', { id: 'x', classes: {} }],
     ['non-object play', { id: 'x', play: [] }],

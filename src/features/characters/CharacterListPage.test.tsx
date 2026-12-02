@@ -16,6 +16,7 @@ const live = vi.hoisted(() => ({ characters: [] as unknown[] }));
 const repo = vi.hoisted(() => ({
   put: vi.fn(() => Promise.resolve()),
   save: vi.fn(async () => ({ status: 'saved' as const, revision: 'r1' })),
+  patchMeta: vi.fn(async () => true),
 }));
 
 vi.mock('dexie-react-hooks', () => ({
@@ -43,6 +44,7 @@ afterEach(() => {
   vi.mocked(askChoice).mockReset();
   repo.put.mockClear();
   repo.save.mockClear();
+  repo.patchMeta.mockClear();
   noticeStore.setState({ notice: null, seq: 0 });
   vi.useRealTimers();
 });
@@ -326,5 +328,41 @@ describe('the unfinished draft card', () => {
     renderRoster();
     expect(screen.queryByText(/Unfinished character/)).toBeNull();
     expect(screen.getByRole('button', { name: 'New character' })).toBeTruthy();
+  });
+});
+
+describe('roster pinning and campaign filters', () => {
+  it('sorts pinned characters first, filters by campaign chips, and updates pin/campaign via actions', async () => {
+    const { askText } = await import('@/ui/dialogs');
+    const a = { ...ARIA, id: 'h1', name: 'Aria', campaign: 'Curse of Strahd' };
+    const b = { ...ARIA, id: 'h2', name: 'Bram', pinned: true, campaign: 'Waterdeep' };
+    const c = { ...ARIA, id: 'h3', name: 'Cora', campaign: 'Curse of Strahd' };
+    live.characters = [a, b, c];
+    renderRoster();
+
+    // Pinned Bram appears first despite being second in the source array.
+    const links = screen.getAllByRole('link');
+    expect(links[0]?.getAttribute('href')).toBe('/c/h2');
+    expect(links[0]?.textContent).toContain('Bram');
+    expect(links[0]?.textContent).toContain('Waterdeep');
+
+    // Campaign filter chips narrow to Curse of Strahd.
+    fireEvent.click(screen.getByRole('button', { name: 'Curse of Strahd, 2' }));
+    expect(screen.queryByRole('link', { name: /^Bram\b/ })).toBeNull();
+    expect(screen.getByRole('link', { name: /^Aria\b/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Cora\b/ })).toBeTruthy();
+
+    // Pin action calls patchMeta({ pinned: true }).
+    vi.mocked(askChoice).mockResolvedValueOnce('pin');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Aria' }));
+    await waitFor(() => expect(repo.patchMeta).toHaveBeenCalledWith('h1', { pinned: true }));
+
+    // Set campaign action calls patchMeta({ campaign: '...' }).
+    vi.mocked(askChoice).mockResolvedValueOnce('campaign');
+    vi.mocked(askText).mockResolvedValueOnce('Icewind Dale');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Aria' }));
+    await waitFor(() =>
+      expect(repo.patchMeta).toHaveBeenCalledWith('h1', { campaign: 'Icewind Dale' }),
+    );
   });
 });

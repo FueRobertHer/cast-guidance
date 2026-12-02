@@ -728,4 +728,14 @@ describe('SettingsPage layout', () => {
     const terms = Array.from(details.querySelectorAll('dt'), (dt) => dt.textContent);
     expect(terms).toEqual(['Game data', 'Browser storage used']);
   });
+
+  it('shows Offline app status separately from Offline compendium when service worker is unavailable', async () => {
+    loader.verifyFullOffline.mockResolvedValue({ cached: 48, total: 48 });
+    dataStatusStore.setState({ phase: 'done' });
+    render(<SettingsPage />);
+    const compendium = screen.getByText('Offline compendium', { selector: 'dt' });
+    await waitFor(() => expect(compendium.nextElementSibling?.textContent).toBe('Ready'));
+    const offlineApp = screen.getByText('Offline app', { selector: 'dt' });
+    expect(offlineApp.nextElementSibling?.textContent).toMatch(/needs a connection to open/i);
+  });
 });

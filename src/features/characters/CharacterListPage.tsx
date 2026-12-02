@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronRight, Ellipsis, FileUp, Search, UserPlus, X } from 'lucide-react';
+import { ChevronRight, Ellipsis, FileUp, Pin, Search, UserPlus, X } from 'lucide-react';
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { DATA_TAG } from '@/data5e/config';
@@ -32,6 +32,7 @@ import { useDataStatus } from '@/stores/dataStatus';
 import { errorText, notify, notifyFailure } from '@/stores/notices';
 import { Button, buttonClass } from '@/ui/Button';
 import { askChoice, askText } from '@/ui/dialogs';
+import { FilterChips } from '@/ui/FilterChips';
 import { cardClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 import { UndoBar } from '@/ui/UndoBar';
@@ -88,7 +89,12 @@ function classSummary(doc: CharacterDoc): string {
     .join(' / ');
 }
 
-/** Whether every word of `query` appears in the character's name, species, or class label. */
+/** Normalized campaign label for a character, or empty when unset. */
+function campaignOf(doc: CharacterDoc): string {
+  return typeof doc.campaign === 'string' ? doc.campaign.trim() : '';
+}
+
+/** Whether every word of `query` appears in the character's name, campaign, species, or class label. */
 function matchesCharacterFilter(doc: CharacterDoc, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (q === '') return true;
@@ -96,7 +102,7 @@ function matchesCharacterFilter(doc: CharacterDoc, query: string): boolean {
   const classes = classesOf(doc)
     .map((c) => `${c.ref?.name ?? ''} ${c.levels} ${c.subclass?.name ?? ''}`)
     .join(' ');
-  const haystack = `${doc.name} ${species} ${classes}`.toLowerCase();
+  const haystack = `${doc.name} ${campaignOf(doc)} ${species} ${classes}`.toLowerCase();
   return q.split(/\s+/).every((word) => haystack.includes(word));
 }
 
@@ -228,9 +234,18 @@ function CharacterCard({
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate font-display text-title-card">{c.name}</div>
+          {c.pinned === true ? (
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 truncate font-display text-title-card">{c.name}</span>
+              <Pin size={14} aria-hidden="true" className="shrink-0 text-guide" />
+              <span className="sr-only"> (Pinned)</span>
+            </div>
+          ) : (
+            <div className="truncate font-display text-title-card">{c.name}</div>
+          )}
           <div className="truncate text-caption text-ink-muted">
             {whoSummary(c)}
+            {campaignOf(c) !== '' ? ` · ${campaignOf(c)}` : ''}
             {changed !== undefined ? ` · ${changed}` : ''}
           </div>
           {(vitals !== undefined || vitalsDue) && <VitalsLine v={vitals} />}
@@ -268,6 +283,7 @@ export function Component() {
   const filterInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [filter, setFilter] = useState('');
+  const [campaignFilter, setCampaignFilter] = useState<string>('all');
   const [importStatus, setImportStatusText] = useState<string>();
   /**
    * The import line, on screen and said (A11Y-002): the line below is a plain
@@ -462,11 +478,47 @@ export function Component() {
    * The sheet is titled with the character, because by the time it opens the
    * row that summoned it is behind an overlay.
    */
+  const togglePin = async (c: CharacterDoc) => {
+    const next = c.pinned !== true;
+    try {
+      await characterRepo.patchMeta(c.id, { pinned: next });
+      notify({ title: next ? `Pinned ${c.name} to top` : `Unpinned ${c.name}`, tone: 'good' });
+    } catch (err) {
+      notifyFailure('Pin', err);
+    }
+  };
+
+  const setCampaign = async (c: CharacterDoc) => {
+    const value = await askText({
+      title: 'Campaign',
+      initial: campaignOf(c),
+      placeholder: 'For example, Curse of Strahd (blank to clear)',
+    });
+    if (value === null) return;
+    const trimmed = value.trim();
+    try {
+      await characterRepo.patchMeta(c.id, { campaign: trimmed });
+      notify({
+        title: trimmed !== '' ? `Campaign set to ${trimmed}` : `Cleared campaign for ${c.name}`,
+        tone: 'good',
+      });
+    } catch (err) {
+      notifyFailure('Campaign', err);
+    }
+  };
+
   const rowActions = async (c: CharacterDoc) => {
+    const currentCampaign = campaignOf(c);
     const picked = await askChoice({
       title: c.name,
       options: [
         { id: 'rename', label: 'Rename' },
+        { id: 'pin', label: c.pinned === true ? 'Unpin' : 'Pin to top' },
+        {
+          id: 'campaign',
+          label: currentCampaign !== '' ? 'Change campaign' : 'Set campaign',
+          ...(currentCampaign !== '' ? { hint: currentCampaign } : {}),
+        },
         { id: 'duplicate', label: 'Duplicate' },
         { id: 'export', label: 'Export', hint: 'JSON file' },
         { id: 'delete', label: 'Delete', danger: true },
@@ -475,6 +527,12 @@ export function Component() {
     switch (picked) {
       case 'rename':
         await rename(c);
+        break;
+      case 'pin':
+        await togglePin(c);
+        break;
+      case 'campaign':
+        await setCampaign(c);
         break;
       case 'duplicate':
         try {
@@ -499,16 +557,29 @@ export function Component() {
     }
   };
 
+  const campaigns = useMemo(() => {
+    const names = new Set<string>();
+    for (const c of characters) {
+      const name = campaignOf(c);
+      if (name !== '') names.add(name);
+    }
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [characters]);
+  const activeCampaign =
+    campaignFilter === 'all' || campaigns.includes(campaignFilter) ? campaignFilter : 'all';
+
   const showFilter = characters.length >= 3;
   const filterQuery = showFilter ? filter.trim() : '';
-  const visibleCharacters = useMemo(
-    () =>
-      filterQuery === ''
-        ? characters
-        : characters.filter((c) => matchesCharacterFilter(c, filterQuery)),
-    [characters, filterQuery],
-  );
-  const filteredEmpty = showFilter && filterQuery !== '' && visibleCharacters.length === 0;
+  const visibleCharacters = useMemo(() => {
+    const filtered = characters.filter((c) => {
+      if (activeCampaign !== 'all' && campaignOf(c) !== activeCampaign) return false;
+      return filterQuery === '' || matchesCharacterFilter(c, filterQuery);
+    });
+    return [...filtered].sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true));
+  }, [characters, activeCampaign, filterQuery]);
+  const filteredEmpty =
+    (showFilter && filterQuery !== '' && visibleCharacters.length === 0) ||
+    (activeCampaign !== 'all' && visibleCharacters.length === 0);
 
   return (
     <main className="flex flex-1 flex-col gap-4 p-4">
@@ -600,9 +671,29 @@ export function Component() {
         </div>
       )}
 
-      {showFilter && (
+      {campaigns.length > 0 && (
+        <FilterChips
+          label="Campaigns"
+          value={activeCampaign}
+          onChange={setCampaignFilter}
+          options={[
+            { value: 'all', label: 'All', count: characters.length },
+            ...campaigns.map((name) => ({
+              value: name,
+              label: name,
+              count: characters.filter((c) => campaignOf(c) === name).length,
+            })),
+          ]}
+        />
+      )}
+
+      {(showFilter || campaigns.length > 0) && (
         <p role="status" className={filteredEmpty ? 'text-body text-ink-muted' : 'sr-only'}>
-          {filteredEmpty ? `No characters match "${filterQuery}".` : ''}
+          {filteredEmpty
+            ? filterQuery !== ''
+              ? `No characters match "${filterQuery}".`
+              : `No characters in "${activeCampaign}".`
+            : ''}
         </p>
       )}
 

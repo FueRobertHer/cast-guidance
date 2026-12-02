@@ -303,10 +303,21 @@ export function assertCharacterDoc(raw: unknown): void {
   ) {
     throw new ValidationError('character schemaVersion must be a finite number');
   }
-  for (const f of ['name', 'rulesVersion', 'dataTag', 'createdAt', 'updatedAt', 'notes'] as const) {
+  for (const f of [
+    'name',
+    'campaign',
+    'rulesVersion',
+    'dataTag',
+    'createdAt',
+    'updatedAt',
+    'notes',
+  ] as const) {
     if (c[f] !== undefined && typeof c[f] !== 'string') {
       throw new ValidationError(`character ${f} must be a string`);
     }
+  }
+  if (c.pinned !== undefined && typeof c.pinned !== 'boolean') {
+    throw new ValidationError('character pinned must be a boolean');
   }
   // An invalid or oversized portrait is dropped safely rather than blocking
   // the rest of the character import.
@@ -317,6 +328,8 @@ export function assertCharacterDoc(raw: unknown): void {
     'classes',
     'feats',
     'equipment',
+    'containers',
+    'campaignLog',
     'customEffects',
     'allowedSources',
     'homebrewDeps',
@@ -332,6 +345,7 @@ export function assertCharacterDoc(raw: unknown): void {
     'overrides',
     'play',
     'sourceSwitches',
+    'bio',
   ] as const) {
     const v = c[f];
     if (v !== undefined && (v === null || typeof v !== 'object' || Array.isArray(v))) {

@@ -257,6 +257,7 @@ describe('GettingStarted', () => {
     renderCard();
     expect(state(offlineItem())).toBe('todo');
     expect(within(offlineItem()).getByText(/needs a connection to open/)).toBeTruthy();
+    expect(within(offlineItem()).getByText(/dev build/i)).toBeTruthy();
   });
 
   it('suggests a reload when the worker fails or never finishes installing', () => {

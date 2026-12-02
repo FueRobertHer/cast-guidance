@@ -89,6 +89,84 @@ export function fromDevice(
   return list.length > 0 ? list : undefined;
 }
 
+export function CharacterSourcesBody({
+  doc,
+  sheet,
+  update,
+  showChecklist = true,
+}: {
+  doc: CharacterDoc;
+  sheet: DerivedSheet | null;
+  update: DocUpdater;
+  showChecklist?: boolean;
+}) {
+  const list = useMemo(() => sorted(characterSourceList(doc.allowedSources)), [doc.allowedSources]);
+  // Read as the pickers read them: the reader lets off win.
+  const switches = useMemo(() => characterSourceSwitches(doc.sourceSwitches), [doc.sourceSwitches]);
+  const hasSwitches = switches.on.length > 0 || switches.off.length > 0;
+  const outside = useMemo(
+    () => (sheet !== null ? outOfPolicyPicks(doc, sheet.resolvedChoices) : []),
+    [doc, sheet],
+  );
+  const write = (next: string[]) => {
+    if (sameList(next, list)) return;
+    update((d) => {
+      d.allowedSources = next;
+    });
+  };
+  const active = PRESETS.find((p) => sameList(p.sources(), list));
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-caption text-ink-muted">
+        The books this character&apos;s table allows. With a list here, this character&apos;s
+        pickers show only these books instead of this device&apos;s source settings. Nothing already
+        on the character is removed.
+        {hasSwitches &&
+          ' The switches under Content go over this list: a book switched off there stays off here.'}
+      </p>
+      {/* Chips with a 44px tap from their transparent border, so the row
+          pulls in by that border to line up with the text (as Settings'
+          presets do). */}
+      <fieldset className="-mx-1.5 flex flex-wrap">
+        <legend className="sr-only">Source presets</legend>
+        {PRESETS.map((p) => (
+          <Chip
+            key={p.id}
+            tone="outline"
+            pressed={active?.id === p.id}
+            onClick={() => write(p.sources())}
+          >
+            {p.label}
+          </Chip>
+        ))}
+      </fieldset>
+      {list.length > 0 && (
+        <p className="text-caption text-ink-muted">
+          A list is fixed: books added later and homebrew imported afterwards are not on it until
+          you add them.
+        </p>
+      )}
+      {outside.length > 0 && (
+        <div className="flex flex-col gap-1 rounded-control p-3 text-caption ring ring-line ring-inset">
+          <span className="font-semibold text-ink-muted">
+            Already on this character from books outside its sources ({outside.length})
+          </span>
+          <p>{outside.map((p) => `${p.label} (${sourceName(p.source)})`).join(', ')}.</p>
+          <p className="text-ink-muted">
+            {hasSwitches
+              ? 'These stay. The list only narrows what you pick next; Content says what each switch there changes.'
+              : 'These stay. The list only narrows what you pick next.'}
+          </p>
+        </div>
+      )}
+      {/* The full checklist only renders while visible: it can run to a couple
+          of hundred books, and it needs the registry. */}
+      {showChecklist && <SourceChecklist list={list} switches={switches} onChange={write} />}
+    </div>
+  );
+}
+
 /**
  * One character's own book list, on its Build page: the books its table
  * allows. A non-empty list replaces this device's source settings in this
@@ -106,20 +184,7 @@ export function CharacterSourcesSection({
 }) {
   const [open, setOpen] = useState(false);
   const list = useMemo(() => sorted(characterSourceList(doc.allowedSources)), [doc.allowedSources]);
-  // Read as the pickers read them: the reader lets off win.
   const switches = useMemo(() => characterSourceSwitches(doc.sourceSwitches), [doc.sourceSwitches]);
-  const hasSwitches = switches.on.length > 0 || switches.off.length > 0;
-  const outside = useMemo(
-    () => outOfPolicyPicks(doc, sheet.resolvedChoices),
-    [doc, sheet.resolvedChoices],
-  );
-  const write = (next: string[]) => {
-    if (sameList(next, list)) return;
-    update((d) => {
-      d.allowedSources = next;
-    });
-  };
-  const active = PRESETS.find((p) => sameList(p.sources(), list));
 
   return (
     <details
@@ -136,52 +201,8 @@ export function CharacterSourcesSection({
           <ChevronUp size={16} aria-hidden className="transition-transform group-open:rotate-180" />
         </span>
       </summary>
-      <div className="flex flex-col gap-3 border-line border-t p-4">
-        <p className="text-caption text-ink-muted">
-          The books this character&apos;s table allows. With a list here, this character&apos;s
-          pickers show only these books instead of this device&apos;s source settings. Nothing
-          already on the character is removed.
-          {hasSwitches &&
-            ' The switches under Content go over this list: a book switched off there stays off here.'}
-        </p>
-        {/* Chips with a 44px tap from their transparent border, so the row
-            pulls in by that border to line up with the text (as Settings'
-            presets do). */}
-        <fieldset className="-mx-1.5 flex flex-wrap">
-          <legend className="sr-only">Source presets</legend>
-          {PRESETS.map((p) => (
-            <Chip
-              key={p.id}
-              tone="outline"
-              pressed={active?.id === p.id}
-              onClick={() => write(p.sources())}
-            >
-              {p.label}
-            </Chip>
-          ))}
-        </fieldset>
-        {list.length > 0 && (
-          <p className="text-caption text-ink-muted">
-            A list is fixed: books added later and homebrew imported afterwards are not on it until
-            you add them.
-          </p>
-        )}
-        {outside.length > 0 && (
-          <div className="flex flex-col gap-1 rounded-control p-3 text-caption ring ring-line ring-inset">
-            <span className="font-semibold text-ink-muted">
-              Already on this character from books outside its sources ({outside.length})
-            </span>
-            <p>{outside.map((p) => `${p.label} (${sourceName(p.source)})`).join(', ')}.</p>
-            <p className="text-ink-muted">
-              {hasSwitches
-                ? 'These stay. The list only narrows what you pick next; Content says what each switch there changes.'
-                : 'These stay. The list only narrows what you pick next.'}
-            </p>
-          </div>
-        )}
-        {/* The full checklist only renders while the section is open: it can
-            run to a couple of hundred books, and it needs the registry. */}
-        {open && <SourceChecklist list={list} switches={switches} onChange={write} />}
+      <div className="border-line border-t p-4">
+        <CharacterSourcesBody doc={doc} sheet={sheet} update={update} showChecklist={open} />
       </div>
     </details>
   );

@@ -1,10 +1,20 @@
-import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleCheck, History } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
+  ChevronRight,
+  CircleCheck,
+  History,
+} from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { Entity } from '@/data5e/copyMod';
 import { engineContextFor } from '@/data5e/engineAdapter';
 import { useRegistryState, useTypePacks } from '@/data5e/hooks';
 import { filterByRulesVersion, type RulesVersion } from '@/data5e/rulesVersion';
+import { characterSourceList, isPolicyNarrowed } from '@/data5e/sourceFilter';
+import { characterSourceSwitches } from '@/data5e/sourceNames';
 import { subclassOptions } from '@/data5e/subclassOptions';
 import { subraceOptions } from '@/data5e/subraceOptions';
 import { characterRepo } from '@/db/characterRepo';
@@ -18,6 +28,7 @@ import {
   type EntityRef,
   refUid,
 } from '@/engine/types';
+import { CharacterSourcesBody, sourcesSummary } from '@/features/sheet/CharacterSourcesSection';
 import { SpellManager } from '@/features/sheet/SpellManager';
 import {
   classRemovalParts,
@@ -33,12 +44,14 @@ import { signed } from '@/lib/signed';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { sameForUndo, type UndoNotice, useUndoOffer } from '@/lib/useUndoOffer';
 import { notifyFailure } from '@/stores/notices';
+import { useSourcePolicy } from '@/stores/sourcePolicy';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
 import { GameDataProblem } from '@/ui/GameDataProblem';
 import { PackProblem } from '@/ui/PackProblem';
 import { Select } from '@/ui/Select';
+import { Sheet } from '@/ui/sheet';
 import { cardClass } from '@/ui/surfaces';
 import { TextField } from '@/ui/TextField';
 import { UndoBar } from '@/ui/UndoBar';
@@ -399,6 +412,20 @@ export function Component() {
     return () => clearTimeout(timer);
   }, [opening]);
 
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const devicePolicy = useSourcePolicy();
+  const charSources = useMemo(() => characterSourceList(doc.allowedSources), [doc.allowedSources]);
+  const charSwitches = useMemo(
+    () => characterSourceSwitches(doc.sourceSwitches),
+    [doc.sourceSwitches],
+  );
+  const sourcesLabel =
+    charSources.length > 0 || charSwitches.on.length > 0 || charSwitches.off.length > 0
+      ? sourcesSummary(charSources, charSwitches)
+      : isPolicyNarrowed(devicePolicy)
+        ? 'Device settings'
+        : 'All books';
+
   const ctx = registry !== null ? engineContextFor(registry) : null;
   const sheet = useMemo(() => (ctx !== null ? deriveSheet(doc, ctx) : null), [doc, ctx]);
 
@@ -569,6 +596,22 @@ export function Component() {
           />
         ))}
       </div>
+      {registry !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span className="text-caption text-ink-muted">
+            Sources: <span className="text-ink">{sourcesLabel}</span>
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-haspopup="dialog"
+            onClick={() => setSourcesOpen(true)}
+            className="-mr-2"
+          >
+            <BookOpen size={15} aria-hidden /> Change sources
+          </Button>
+        </div>
+      )}
     </header>
   );
 
@@ -1068,6 +1111,8 @@ export function Component() {
               describe={classBlurb}
               infoType="class"
               entities={classes}
+              sources={doc.allowedSources}
+              switches={doc.sourceSwitches}
               selectedUid={
                 entry !== undefined
                   ? `${entry.ref.name}|${entry.ref.source}`.toLowerCase()
@@ -1139,6 +1184,8 @@ export function Component() {
                       noun="subclass"
                       heading="h4"
                       entities={subclasses}
+                      sources={doc.allowedSources}
+                      switches={doc.sourceSwitches}
                       describe={makeSubclassBlurb(registry)}
                       infoType="subclass"
                       infoEntries={makeSubclassEntries(registry)}
@@ -1179,6 +1226,8 @@ export function Component() {
               describe={raceBlurb}
               infoType="race"
               entities={races}
+              sources={doc.allowedSources}
+              switches={doc.sourceSwitches}
               selectedUid={
                 doc.race !== undefined
                   ? `${doc.race.name}|${doc.race.source}`.toLowerCase()
@@ -1203,6 +1252,8 @@ export function Component() {
                   noun="subrace"
                   heading="h4"
                   entities={subraces}
+                  sources={doc.allowedSources}
+                  switches={doc.sourceSwitches}
                   describe={raceBlurb}
                   infoType="subrace"
                   selectedUid={
@@ -1258,6 +1309,8 @@ export function Component() {
               describe={makeBackgroundBlurb(sheet?.skills)}
               infoType="background"
               entities={backgrounds}
+              sources={doc.allowedSources}
+              switches={doc.sourceSwitches}
               selectedUid={
                 doc.background !== undefined
                   ? `${doc.background.name}|${doc.background.source}`.toLowerCase()
@@ -1782,6 +1835,21 @@ export function Component() {
       )}
 
       {stepBody()}
+
+      <Sheet.Root open={sourcesOpen} onOpenChange={setSourcesOpen}>
+        <Sheet.Portal>
+          <Sheet.Scrim />
+          <Sheet.Panel aria-describedby={undefined} className="flex max-h-[85dvh] flex-col">
+            <Sheet.Heading close>Character sources</Sheet.Heading>
+            <Sheet.Body>
+              {sourcesOpen && (
+                <CharacterSourcesBody doc={doc} sheet={sheet} update={update} showChecklist />
+              )}
+            </Sheet.Body>
+            <Sheet.CloseButton />
+          </Sheet.Panel>
+        </Sheet.Portal>
+      </Sheet.Root>
 
       {/* Room for the fixed block below, measured so a long undo line fits.
           A short screen (a phone on its side, 200% text) has the block in

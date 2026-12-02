@@ -40,6 +40,7 @@ export async function duplicateCharacter(doc: CharacterDoc): Promise<CharacterDo
     createdAt: now,
     updatedAt: now,
   };
+  delete copy.pinned;
   const saved = await characterRepo.save(copy, { kind: 'absent' });
   if (saved.status !== 'saved') {
     throw new Error('Could not save character copy.');

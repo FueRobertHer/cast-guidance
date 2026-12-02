@@ -1209,4 +1209,113 @@ describe('class options in a file', () => {
       ],
     ]);
   });
+
+  it('links normalized subclass owners, quoted list citations, Bound counters, and colon-less lists', () => {
+    const xml = `<compendium>
+      <class>
+        <name>Binder (Test)</name><hd>8</hd>
+        <autolevel level="1">
+          <counter><name>Vestiges Bound</name><value>1</value></counter>
+          <feature><name>Soul Binding</name><text>At 1st level, you can bind one vestige.</text></feature>
+        </autolevel>
+        <autolevel level="5">
+          <counter><name>Vestiges Bound</name><value>2</value></counter>
+        </autolevel>
+      </class>
+      <spell><name>Vestige: Astaroth</name><level>0</level><classes>Binder (Test): Vestiges</classes><text>Power.</text></spell>
+      <class>
+        <name>Bard</name><hd>8</hd>
+        <autolevel level="3">
+          <feature><name>Bard College</name><text>At 3rd level, you delve into the advanced techniques of a bard college of your choice.</text></feature>
+          <feature optional="YES"><name>Bard College: College of Masks</name><text>Masks.</text></feature>
+          <feature optional="YES"><name>Tools of Performance (College of Masks)</name><text>You craft two masks of your choice, which are detailed under the "College of Masks (TP): Masks" spell list. You're able to craft one additional mask of your choice when you reach 7th, 11th, and 15th level in this class.</text></feature>
+        </autolevel>
+      </class>
+      <spell><name>Mask: Demon</name><level>0</level><classes>Bard (College of Masks (TP)): Masks</classes><text>Prerequisite: 7th Level Required\nMask power.</text></spell>
+      <class>
+        <name>Monk</name><hd>8</hd>
+        <autolevel level="3">
+          <feature><name>Monastic Tradition</name><text>When you reach 3rd level, you commit yourself to a monastic tradition.</text></feature>
+          <feature optional="YES"><name>Monastic Tradition: Way of Four Elements Remastered</name><text>Elements.</text></feature>
+          <feature optional="YES"><name>Disciple of the Elements (Way of Four Elements Remastered)</name><text>Whenever you finish a long rest, you can prepare two Elemental Disciplines of your choice. You can prepare one additional Elemental Discipline at a time at 6th, 11th, and 17th levels.</text></feature>
+        </autolevel>
+      </class>
+      <spell><name>Elemental Discipline: Flame Fang</name><level>0</level><classes>Monk (Way of Four Elements Remastered (HB))</classes><text>Fire.</text></spell>
+    </compendium>`;
+    const { json, report } = convertFc5Compendium(parseXml(xml), { fileName: FILE });
+    expect(report.warnings).toEqual([]);
+    const binder = list(json, 'class').find((c) => c.name === 'Binder (Test)');
+    expect(binder?.optionalfeatureProgression).toEqual([
+      {
+        name: 'Vestiges',
+        featureType: ['Binder (Test): Vestiges'],
+        progression: { '1': 1, '5': 2 },
+      },
+    ]);
+    const masks = list(json, 'subclass').find((s) => s.name === 'College of Masks');
+    expect(masks?.optionalfeatureProgression).toEqual([
+      {
+        name: 'Masks',
+        featureType: ['Bard (College of Masks (TP)): Masks'],
+        progression: { '3': 2, '7': 3, '11': 4, '15': 5 },
+      },
+    ]);
+    const maskOpt = list(json, 'optionalfeature').find((o) => o.name === 'Mask: Demon');
+    expect(maskOpt?.prerequisite).toEqual([
+      { level: { level: 7, class: { name: 'Bard', visible: true } } },
+    ]);
+    const monkSub = list(json, 'subclass').find(
+      (s) => s.name === 'Way of Four Elements Remastered',
+    );
+    expect(monkSub?.optionalfeatureProgression).toEqual([
+      {
+        name: 'Elemental Discipline',
+        featureType: ['Monk (Way of Four Elements Remastered (HB))'],
+        progression: { '3': 2, '6': 3, '11': 4, '17': 5 },
+      },
+    ]);
+  });
+
+  it('turns ranked option levels into enforced class-level prerequisites when the class prints a rank table', () => {
+    const xml = `<compendium>
+      <class>
+        <name>Madwalker (Test)</name><hd>8</hd>
+        <autolevel level="1">
+          <counter><name>Mutations Known</name><value>2</value></counter>
+          <feature><name>Aberrant Mutation</name><text>Known Aberrant Mutations:
+Aberrant Mutations:
+Level | Mutation Level | Mutations Known
+1st | 1st | 2
+5th | 2nd | 4
+9th | 3rd | 6</text></feature>
+        </autolevel>
+      </class>
+      <spell><name>Aberrant Mutation: Dark Sight</name><level>1</level><classes>Madwalker: Aberrant Mutations</classes><text>Rank 1.</text></spell>
+      <spell><name>Aberrant Mutation: Shadow Leap</name><level>2</level><classes>Madwalker: Aberrant Mutations</classes><text>Rank 2.</text></spell>
+    </compendium>`;
+    const { json, report } = convertFc5Compendium(parseXml(xml), { fileName: FILE });
+    const leap = list(json, 'optionalfeature').find(
+      (o) => o.name === 'Aberrant Mutation: Shadow Leap',
+    );
+    expect(leap?.prerequisite).toEqual([
+      { level: { level: 5, class: { name: 'Madwalker (Test)', visible: true } } },
+    ]);
+    expect(report.notes.filter((n) => n.name === 'Aberrant Mutation: Shadow Leap')).toEqual([]);
+
+    // Engine enforces the level-5 gate on a level-1 character.
+    const reg = normalizeDataset(new Map());
+    mergeHomebrew(reg, new Map([['mad', json]]));
+    const [cls] = list(json, 'class');
+    const doc = newCharacterDoc('m1', 'M', 'v2.41.0');
+    doc.classes = [
+      { ref: { name: String(cls?.name), source: String(cls?.source) }, levels: 1, hp: ['avg'] },
+    ];
+    const prompt = pendingChoices(doc, engineContextFor(reg)).find(
+      (p) => p.kind === 'optionalfeature',
+    );
+    const leapOpt = prompt?.options.find((o) =>
+      o.label.startsWith('Aberrant Mutation: Shadow Leap'),
+    );
+    expect(leapOpt?.disabled).toEqual({ reason: 'Requires level 5' });
+  });
 });

@@ -31,6 +31,12 @@ vi.mock('@/stores/sourcePolicy', async () => {
   return { useSourcePolicy: () => device.current ?? ALLOW_ALL };
 });
 
+const dialogs = vi.hoisted(() => ({
+  askChoice: vi.fn<(...args: unknown[]) => Promise<string | null>>(() => Promise.resolve(null)),
+  askText: vi.fn<(...args: unknown[]) => Promise<string | null>>(() => Promise.resolve(null)),
+}));
+vi.mock('@/ui/dialogs', () => dialogs);
+
 // vaul renders through a portal with animation; a pass-through keeps the test
 // about the drawer's own states rather than the library's.
 vi.mock('vaul', async () => {
@@ -777,5 +783,64 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
     expect(
       screen.queryByRole('button', { name: 'Store Longsword (Bag of Holding / weightless)' }),
     ).toBeNull();
+  });
+
+  it('creates named containers, moves items between them, tracks weights, and returns items on delete', async () => {
+    const { getDoc } = renderStateful([
+      {
+        id: 'rope',
+        ref: { name: 'Hempen Rope', source: 'PHB' },
+        qty: 1,
+        equipped: false,
+        attuned: false,
+      },
+      {
+        id: 'rations',
+        ref: { name: 'Rations', source: 'PHB' },
+        qty: 5,
+        equipped: false,
+        attuned: false,
+      },
+    ]);
+
+    // Quick-add Bag of Holding (weightless) and custom carried Belt Pouch.
+    fireEvent.click(screen.getByRole('button', { name: 'Add container' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bag of Holding' }));
+    expect(getDoc().containers).toHaveLength(1);
+    const bagId = getDoc().containers?.[0]?.id ?? '';
+    expect(getDoc().containers?.[0]).toMatchObject({ name: 'Bag of Holding', weightless: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add container' }));
+    fireEvent.change(screen.getByLabelText('Custom container name'), {
+      target: { value: 'Satchel' },
+    });
+    fireEvent.click(screen.getByLabelText(/Weightless/));
+    fireEvent.click(screen.getByRole('button', { name: 'Create container' }));
+    expect(getDoc().containers).toHaveLength(2);
+    const satchelId = getDoc().containers?.[1]?.id ?? '';
+    expect(getDoc().containers?.[1]).toMatchObject({ name: 'Satchel', weightless: false });
+
+    // Move Hempen Rope (10 lb) into weightless Bag of Holding -> carried drops from 20 lb to 10 lb.
+    dialogs.askChoice.mockResolvedValueOnce(bagId);
+    fireEvent.click(screen.getByRole('button', { name: 'Move Hempen Rope to a container' }));
+    await vi.waitFor(() =>
+      expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBe(bagId),
+    );
+    expect(screen.getByText('carrying 10 lb · 10 lb stored')).toBeTruthy();
+
+    // Move Rations (10 lb) into carried Satchel -> still counts toward carried weight (10 lb).
+    dialogs.askChoice.mockResolvedValueOnce(satchelId);
+    fireEvent.click(screen.getByRole('button', { name: 'Move Rations to a container' }));
+    await vi.waitFor(() =>
+      expect(getDoc().equipment.find((e) => e.id === 'rations')?.location).toBe(satchelId),
+    );
+    expect(screen.getByText('carrying 10 lb · 10 lb stored')).toBeTruthy();
+
+    // Delete Bag of Holding -> Hempen Rope moves safely back to Backpack and carried rises to 20 lb.
+    dialogs.askChoice.mockResolvedValueOnce('delete');
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Bag of Holding' }));
+    await vi.waitFor(() => expect(getDoc().containers).toHaveLength(1));
+    expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBeUndefined();
+    expect(screen.getByText('carrying 20 lb')).toBeTruthy();
   });
 });

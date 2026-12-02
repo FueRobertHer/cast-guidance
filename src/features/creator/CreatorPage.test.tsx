@@ -1705,4 +1705,45 @@ describe('2014 starting gold alternative & Dragonborn species collapse', () => {
     expect(screen.queryByRole('button', { name: /Dragonborn \(Black\)/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Dragonborn \(Red\)/ })).toBeNull();
   });
+
+  it('lets the player adjust character sources inline and immediately filters wizard pickers', () => {
+    const base = makeTestContext();
+    const races = [
+      { name: 'Human', source: 'PHB' },
+      { name: 'Warforged', source: 'ERLW' },
+    ];
+    registry.current = {
+      get: (type: string, name: string, source?: string) =>
+        type === 'race'
+          ? races.find((r) => r.name.toLowerCase() === name.toLowerCase())
+          : base.get(type as never, name, source),
+      byType: (type: string) => (type === 'race' ? races : base.byType(type as never)),
+      sourceCounts: () =>
+        new Map([
+          ['PHB', 1],
+          ['ERLW', 1],
+        ]),
+    };
+
+    const doc = newCharacterDoc('src-1', 'Lyra', 't');
+    doc.rulesVersion = '2014';
+    seedDoc(doc);
+    renderCreator(['/', { pathname: '/create', search: '?step=species', state: wizardState(1) }]);
+
+    // Both books appear before narrowing sources.
+    expect(screen.getByRole('button', { name: 'Human' })).toBeTruthy();
+    expect(screen.getByText(/Sources:/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Change sources/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Character sources' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '2014 core only' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    // Draft updates allowedSources and keeps PHB while hiding ERLW.
+    expect(saved().allowedSources).toContain('PHB');
+    expect(saved().allowedSources).not.toContain('ERLW');
+    expect(screen.getByText('3 books')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Human' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Warforged' })).toBeNull();
+  });
 });

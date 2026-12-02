@@ -197,6 +197,27 @@ export const characterRepo = {
   },
 
   /**
+   * Patch roster metadata (`pinned`, `campaign`) in place without overwriting
+   * concurrent edits in another tab. Uses `undefined` to clear an optional field.
+   */
+  async patchMeta(id: string, patch: { pinned?: boolean; campaign?: string }): Promise<boolean> {
+    const changed = await db.characters.update(id, (row) => {
+      row.updatedAt = new Date().toISOString();
+      row.revision = randomId();
+      if ('pinned' in patch) {
+        if (patch.pinned === true) row.pinned = true;
+        else delete row.pinned;
+      }
+      if ('campaign' in patch) {
+        const trimmed = patch.campaign?.trim() ?? '';
+        if (trimmed !== '') row.campaign = trimmed;
+        else delete row.campaign;
+      }
+    });
+    return changed > 0;
+  },
+
+  /**
    * Call `listener` after any committed write to the characters table, by
    * this tab or another one (Dexie relays its own change events between tabs
    * over a BroadcastChannel), and when Dexie says anything may have changed
@@ -231,6 +252,7 @@ export const characterRepo = {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
+    delete copy.pinned;
     await db.characters.put(rowFor(copy));
     return copy;
   },
