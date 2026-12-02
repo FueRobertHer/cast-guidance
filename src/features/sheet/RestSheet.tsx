@@ -1,12 +1,11 @@
-import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { TableRuleChoices } from '@/engine/castGuidance';
 import { endsAtRest } from '@/engine/effectLife';
 import { restTakes } from '@/engine/rules';
 import type { ActiveEffect } from '@/engine/types';
 import { Button } from '@/ui/Button';
+import { Select } from '@/ui/Select';
 import { Sheet } from '@/ui/sheet';
-import { fieldClass } from '@/ui/TextField';
 import { ordinal } from './castResources';
 import { andList, restLasts } from './effectsInPlay';
 import type { PickedExtra, RestExtra } from './hitDieHeal';
@@ -403,23 +402,18 @@ function RestExtras({
           {words(x, picked)}
         </label>
         {x.ally !== undefined && x.ally.dice.length > 1 && (
-          <div className="relative w-24 shrink-0">
-            <select
+          <div className="w-24 shrink-0">
+            <Select
               aria-label={`${x.source}: die`}
               value={picked ?? x.dice}
               onChange={(event) => onAllyDie(x.id, event.target.value)}
-              className={`${fieldClass} appearance-none pr-9`}
             >
               {x.ally.dice.map((d) => (
                 <option key={d} value={d} className="bg-surface-raised text-ink">
                   {d}
                 </option>
               ))}
-            </select>
-            <ChevronDown
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
-            />
+            </Select>
           </div>
         )}
       </li>

@@ -38,8 +38,9 @@ import { Button } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
 import { GameDataProblem } from '@/ui/GameDataProblem';
 import { PackProblem } from '@/ui/PackProblem';
+import { Select } from '@/ui/Select';
 import { cardClass } from '@/ui/surfaces';
-import { fieldClass, TextField } from '@/ui/TextField';
+import { TextField } from '@/ui/TextField';
 import { UndoBar } from '@/ui/UndoBar';
 import { AbilitiesStep, type ShownMethod } from './AbilitiesStep';
 import { abilityIssue, allAt, keepsOnPointBuySwitch } from './abilityMethods';
@@ -1268,27 +1269,29 @@ export function Component() {
                     ).sort((a, b) => String(a.name).localeCompare(String(b.name)));
                     if (options.length === 0) return null;
                     return (
+                      // biome-ignore lint/a11y/noLabelWithoutControl: the Select inside is its control
                       <label key={slotKey} className="flex items-center gap-2">
                         <span className="shrink-0 text-caption text-ink-muted">
                           {item.label}: pick one
                         </span>
-                        <select
-                          value={slotPicks[slotKey] ?? ''}
-                          onChange={(e) => pickSlot(slotKey, e.target.value)}
-                          className={`${fieldClass} min-w-0 flex-1`}
-                        >
-                          <option value="" disabled>
-                            Choose…
-                          </option>
-                          {options.map((o) => (
-                            <option
-                              key={String(o.name)}
-                              value={`${String(o.name)}|${String(o.source ?? '')}`.toLowerCase()}
-                            >
-                              {String(o.name)}
+                        <div className="min-w-0 flex-1">
+                          <Select
+                            value={slotPicks[slotKey] ?? ''}
+                            onChange={(e) => pickSlot(slotKey, e.target.value)}
+                          >
+                            <option value="" disabled>
+                              Choose…
                             </option>
-                          ))}
-                        </select>
+                            {options.map((o) => (
+                              <option
+                                key={String(o.name)}
+                                value={`${String(o.name)}|${String(o.source ?? '')}`.toLowerCase()}
+                              >
+                                {String(o.name)}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
                       </label>
                     );
                   })}

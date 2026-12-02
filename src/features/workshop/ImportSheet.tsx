@@ -48,6 +48,7 @@ import { Button } from '@/ui/Button';
 import { DialogFrame } from '@/ui/dialogs';
 import { formatBytes } from '@/ui/ImportPreview';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { kindOf } from './yours';
 
@@ -444,18 +445,13 @@ export default function ImportSheet({
                 <label htmlFor={`${ids}-kind`} className="pt-2 text-label text-ink-muted">
                   These words are
                 </label>
-                <select
-                  id={`${ids}-kind`}
-                  value={kind}
-                  onChange={(e) => setKind(e.target.value)}
-                  className={fieldClass}
-                >
+                <Select id={`${ids}-kind`} value={kind} onChange={(e) => setKind(e.target.value)}>
                   {WORD_KINDS.map((k) => (
                     <option key={k} value={k}>
                       {`A new ${kindOf(k).toLowerCase()}`}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <p className={NOTE}>
                   The editor opens with them in Text, and reads what it can. Check it before you
                   save.
