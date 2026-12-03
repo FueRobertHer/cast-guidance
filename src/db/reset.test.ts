@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./db', () => ({ db: { close: vi.fn(), delete: vi.fn(() => Promise.resolve()) } }));
 
+import { collapsedKey, SHOW_SAVES_KEY, setSectionCollapsed, setShowSaves } from '@/lib/playPrefs';
 import { journalKey } from '@/stores/saveJournal';
 import { resetAppData } from './reset';
 
@@ -35,6 +36,14 @@ describe('resetAppData', () => {
     expect(sessionStorage.getItem('cast-guidance:creator-draft')).toBeNull();
     expect(localStorage.getItem('someone-else')).toBe('keep');
     expect(sessionStorage.getItem('other')).toBe('keep');
+  });
+
+  it("clears the Play tab's preferences, the global one and each character's", async () => {
+    setShowSaves(true);
+    setSectionCollapsed('c1', 'spells', true);
+    await resetAppData();
+    expect(localStorage.getItem(SHOW_SAVES_KEY)).toBeNull();
+    expect(localStorage.getItem(collapsedKey('c1'))).toBeNull();
   });
 
   it("clears the session's journal of unsaved edits (#123)", async () => {

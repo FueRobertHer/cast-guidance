@@ -1,5 +1,6 @@
-import { Ellipsis, type LucideIcon } from 'lucide-react';
+import { Check, Ellipsis, type LucideIcon } from 'lucide-react';
 import {
+  Fragment,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
   useEffect,
@@ -16,6 +17,14 @@ export interface SheetMenuItem {
   danger?: boolean;
   /** Opens a dialog, which the item advertises as a menu button does. */
   dialog?: boolean;
+  /**
+   * A setting the item turns on and off: announced as a checkbox
+   * (`menuitemcheckbox`) that is checked or not, with a box drawn to match.
+   * `onSelect` flips it. Left out, the item is a plain action.
+   */
+  checked?: boolean;
+  /** Drawn below a separator line, which the arrow keys and letters pass over. */
+  separatorBefore?: boolean;
   onSelect: () => void;
 }
 
@@ -30,7 +39,8 @@ export interface SheetMenuItem {
  * closes it with focus back on the button, Tab closes it and moves on, and so
  * does a press anywhere outside it. Picking an item puts focus back on the
  * button before the item runs, so the dialog an item opens hands focus back
- * there too (`dialogs.tsx` keeps whatever had focus when it opened).
+ * there too (`dialogs.tsx` keeps whatever had focus when it opened). A
+ * checkbox item is picked the same way: it flips its setting and closes.
  */
 export function SheetMenu({
   label,
@@ -133,26 +143,55 @@ export function SheetMenu({
         >
           {items.map((item, i) => {
             const Icon = item.icon;
-            return (
-              <button
-                key={item.label}
-                ref={(el) => {
-                  itemRefs.current[i] = el;
-                }}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                aria-haspopup={item.dialog ? 'dialog' : undefined}
-                onFocus={() => setActive(i)}
-                onClick={() => {
-                  close();
-                  item.onSelect();
-                }}
-                className={`flex min-h-tap items-center gap-3 rounded-control px-3 text-left text-body-strong hover:bg-surface-raised ${item.danger ? 'text-danger' : 'text-ink'}`}
-              >
+            const shared = {
+              ref: (el: HTMLButtonElement | null) => {
+                itemRefs.current[i] = el;
+              },
+              tabIndex: -1,
+              onFocus: () => setActive(i),
+              onClick: () => {
+                close();
+                item.onSelect();
+              },
+              className: `flex min-h-tap items-center gap-3 rounded-control px-3 text-left text-body-strong hover:bg-surface-raised ${item.danger ? 'text-danger' : 'text-ink'}`,
+            };
+            const name = (
+              <>
                 <Icon size={18} aria-hidden="true" className="shrink-0" />
                 {item.label}
-              </button>
+              </>
+            );
+            return (
+              <Fragment key={item.label}>
+                {item.separatorBefore && <hr className="my-1 border-line" />}
+                {item.checked === undefined ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-haspopup={item.dialog ? 'dialog' : undefined}
+                    {...shared}
+                  >
+                    {name}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={item.checked}
+                    {...shared}
+                  >
+                    {name}
+                    <span
+                      aria-hidden="true"
+                      className={`ml-auto flex size-5 shrink-0 items-center justify-center rounded-control ${
+                        item.checked ? 'bg-brand text-on-brand' : 'ring ring-line-strong ring-inset'
+                      }`}
+                    >
+                      {item.checked && <Check size={14} strokeWidth={3} />}
+                    </span>
+                  </button>
+                )}
+              </Fragment>
             );
           })}
         </div>
