@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// DS-001 Iconography: the turn-economy marks. Triangle, Diamond and
-// ChevronsRight, nothing for an action, named for their economy on a row.
+// DS-001 Iconography: the turn-economy marks. A flat-top Hexagon, Triangle,
+// Diamond and ChevronsRight, named for their economy on a row.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -17,14 +17,26 @@ function drawn(container: HTMLElement): string | null {
 }
 
 describe('EconomyIcon', () => {
-  it('draws Triangle, Diamond and ChevronsRight, and nothing for an action', () => {
+  it('draws Hexagon, Triangle, Diamond and ChevronsRight', () => {
+    expect(drawn(render(<EconomyIcon economy="action" />).container)).toBe('lucide-hexagon');
+    cleanup();
     expect(drawn(render(<EconomyIcon economy="bonus" />).container)).toBe('lucide-triangle');
     cleanup();
     expect(drawn(render(<EconomyIcon economy="reaction" />).container)).toBe('lucide-diamond');
     cleanup();
     expect(drawn(render(<EconomyIcon economy="none" />).container)).toBe('lucide-chevrons-right');
-    cleanup();
-    expect(render(<EconomyIcon economy="action" />).container.innerHTML).toBe('');
+  });
+
+  it("turns the action's Hexagon flat-top, so it is never the d20's outline", () => {
+    const turned = (economy: 'action' | 'bonus' | 'reaction' | 'none') => {
+      const svg = render(<EconomyIcon economy={economy} />).container.querySelector('svg');
+      cleanup();
+      return svg?.classList.contains('rotate-90');
+    };
+    expect(turned('action')).toBe(true);
+    expect(turned('bonus')).toBe(false);
+    expect(turned('reaction')).toBe(false);
+    expect(turned('none')).toBe(false);
   });
 
   it('is hidden from assistive tech and adds no text', () => {
@@ -38,18 +50,16 @@ describe('EconomyMark', () => {
   it('is named for its economy, to assistive tech and in its tooltip', () => {
     render(
       <>
+        <EconomyMark economy="action" />
         <EconomyMark economy="bonus" />
         <EconomyMark economy="reaction" />
         <EconomyMark economy="none" />
       </>,
     );
+    expect(screen.getByRole('img', { name: 'Action' }).title).toBe('Action');
     expect(screen.getByRole('img', { name: 'Bonus action' }).title).toBe('Bonus action');
     expect(screen.getByRole('img', { name: 'Reaction' }).title).toBe('Reaction');
     expect(screen.getByRole('img', { name: 'Free' }).title).toBe('Free: takes no action');
-  });
-
-  it('is nothing for an action', () => {
-    expect(render(<EconomyMark economy="action" />).container.innerHTML).toBe('');
   });
 });
 

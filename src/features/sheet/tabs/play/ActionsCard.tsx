@@ -229,7 +229,7 @@ export function ActionsCard({
               <span className="flex flex-wrap items-center gap-1.5">
                 {name}
                 {/* Beside the name, not in it, so the name's button keeps its
-                    accessible name. Nothing for an action. */}
+                    accessible name. */}
                 <EconomyMark economy={a.economy} />
                 {blocked.length > 0 && (
                   <span

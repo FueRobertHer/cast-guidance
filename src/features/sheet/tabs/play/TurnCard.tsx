@@ -98,9 +98,9 @@ export function TurnCard({
                 used ? `${label} used: tap to undo` : `Tap when you use your ${label.toLowerCase()}`
               }
             >
-              {/* Bonus action's Triangle and Reaction's Diamond, so this card
-                  is the key to the marks on the rows below. Action has none,
-                  and keeps the line so the three names stay level. */}
+              {/* Each tile's mark above its name (Action's flat-top Hexagon,
+                  Bonus action's Triangle, Reaction's Diamond), so this card
+                  is the key to the marks on the rows below. */}
               <span aria-hidden="true" className="flex h-3.5 items-center text-ink-muted">
                 <EconomyIcon economy={key} />
               </span>

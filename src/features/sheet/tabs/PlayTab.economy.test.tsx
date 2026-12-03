@@ -113,20 +113,20 @@ const FIVE = [
 ];
 
 describe('This turn marks (DS-001 TurnTracker)', () => {
-  it('shows the Triangle and Diamond above Bonus action and Reaction, none above Action', () => {
+  it('shows the Hexagon, Triangle and Diamond above Action, Bonus action and Reaction', () => {
     renderActions([]);
     const icon = (name: string) =>
       [...(screen.getByRole('button', { name }).querySelector('svg')?.classList ?? [])].find((c) =>
         c.startsWith('lucide-'),
       );
+    expect(icon('Action')).toBe('lucide-hexagon');
     expect(icon('Bonus action')).toBe('lucide-triangle');
     expect(icon('Reaction')).toBe('lucide-diamond');
-    expect(screen.getByRole('button', { name: 'Action' }).querySelector('svg')).toBeNull();
-    // Action keeps the mark's line, empty, so the three names stay level.
+    // Each mark on its own hidden line, above the name.
     for (const name of ['Action', 'Bonus action', 'Reaction']) {
       const line = screen.getByRole('button', { name }).firstElementChild;
       expect(line?.getAttribute('aria-hidden')).toBe('true');
-      expect(line?.childElementCount).toBe(name === 'Action' ? 0 : 1);
+      expect(line?.childElementCount).toBe(1);
       expect(line?.nextElementSibling?.textContent).toBe(name);
     }
     // The words still say it: the marks add nothing to read.
@@ -137,12 +137,12 @@ describe('This turn marks (DS-001 TurnTracker)', () => {
 });
 
 describe('Actions card marks (DS-001 Iconography)', () => {
-  it('trails a name with its mark, named for its economy, and an action with none', () => {
+  it('trails each name with its mark, named for its economy', () => {
     renderActions(FIVE.slice(0, 4));
+    expect(within(row('Strike')).getByRole('img', { name: 'Action' })).toBeTruthy();
     expect(within(row('Dash Step')).getByRole('img', { name: 'Bonus action' })).toBeTruthy();
     expect(within(row('Parry')).getByRole('img', { name: 'Reaction' })).toBeTruthy();
     expect(within(row('Stunning Strike')).getByRole('img', { name: 'Free' })).toBeTruthy();
-    expect(within(row('Strike')).queryByRole('img')).toBeNull();
     // After the name, and outside its controls, so Use keeps its name.
     const mark = within(row('Parry')).getByRole('img');
     expect(row('Parry').firstChild?.textContent).toBe('Parry');
@@ -183,6 +183,18 @@ describe('Actions card casting-time chips (DS-001 FilterChips)', () => {
   it('offers a chip for each economy an action takes, in turn order', () => {
     renderActions([action('Parry', 'reaction'), ...FIVE.filter((a) => a.economy !== 'reaction')]);
     expect(chips()).toEqual(['Action', 'Bonus', 'Reaction', 'Free']);
+    // Each chip carries its economy's mark, Action's Hexagon too.
+    const marks = within(group())
+      .getAllByRole('button')
+      .map((b) =>
+        [...(b.querySelector('svg')?.classList ?? [])].find((c) => c.startsWith('lucide-')),
+      );
+    expect(marks).toEqual([
+      'lucide-hexagon',
+      'lucide-triangle',
+      'lucide-diamond',
+      'lucide-chevrons-right',
+    ]);
     cleanup();
     renderActions(FIVE.filter((a) => a.economy !== 'none').concat(action('Kick', 'bonus')));
     expect(chips()).toEqual(['Action', 'Bonus', 'Reaction']);
