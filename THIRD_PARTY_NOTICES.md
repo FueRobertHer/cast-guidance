@@ -60,7 +60,7 @@ The production build ships code and fonts from the open source packages below: t
 | use-sidecar | 1.1.3 | MIT | app |
 | vaul | 1.1.2 | MIT | app |
 | vite | 8.1.3 | MIT | app |
-| vite-plugin-pwa | 1.3.0 | MIT | app |
+| vite-plugin-pwa | 2.0.0 | MIT | app |
 | workbox-build | 7.4.1 | MIT | service worker |
 | workbox-core | 7.4.1 | MIT | service worker |
 | workbox-expiration | 7.4.1 | MIT | service worker |
@@ -2821,7 +2821,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## vite-plugin-pwa 1.3.0
+## vite-plugin-pwa 2.0.0
 
 License: MIT
 
