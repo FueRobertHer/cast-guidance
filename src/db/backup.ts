@@ -14,6 +14,8 @@ import {
   ValidationError,
 } from '@/lib/guards';
 import { SHOW_SAVES_KEY, setShowSaves } from '@/lib/playPrefs';
+import { setQuickRoll } from '@/lib/quickRoll';
+import { QUICK_ROLL_KEY, quickRollStoredOn } from '@/lib/quickRollKey';
 import { randomId } from '@/lib/randomId';
 import { setThemeChoice, THEME_KEY, type ThemeChoice } from '@/lib/theme';
 import { ONBOARDING_KEY, onboardingStore } from '@/stores/onboarding';
@@ -74,8 +76,6 @@ const TABLE_RULE_KEY_TO_ID: Readonly<Record<string, TableRuleId>> = {
   'cast-guidance:one-use-dice': 'oneUseDice',
   'cast-guidance:table-rule:armorTraining': 'armorTraining',
 };
-
-const QUICK_ROLL_KEY = 'cast-guidance:quick-roll';
 
 const BACKUP_LOCAL_STORAGE_KEYS: ReadonlySet<string> = new Set([
   THEME_KEY,
@@ -179,6 +179,8 @@ function applyBackupLocalStorageSettings(
           onboardingStore.getState().reopen();
         } else if (key === SHOW_SAVES_KEY) {
           setShowSaves(false);
+        } else if (key === QUICK_ROLL_KEY) {
+          setQuickRoll(false);
         } else if (Object.hasOwn(TABLE_RULE_KEY_TO_ID, key)) {
           const id = TABLE_RULE_KEY_TO_ID[key];
           if (id !== undefined) setAppTableRule(id, undefined);
@@ -210,6 +212,10 @@ function applyBackupLocalStorageSettings(
         // Through the setter, so an open Play tab shows or hides the strip now
         // (a restore does not reload the app).
         setShowSaves(value === '1');
+      } else if (key === QUICK_ROLL_KEY) {
+        // Through the setter too, so the Settings switch and every roll button
+        // follow at once.
+        setQuickRoll(quickRollStoredOn(value));
       } else if (Object.hasOwn(TABLE_RULE_KEY_TO_ID, key)) {
         const id = TABLE_RULE_KEY_TO_ID[key];
         if (id !== undefined && (TABLE_RULES[id] as readonly string[]).includes(value)) {

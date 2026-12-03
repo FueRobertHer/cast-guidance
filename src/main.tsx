@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
 import { router } from '@/app/router';
 import { initDataLayer } from '@/data5e/loader';
+import { moveQuickRollKey } from '@/lib/quickRollKey';
 // The default themes' two type families, self-hosted as Latin-subset woff2
 // so they work offline (the workbox glob precaches them) and need no font origin in the
 // CSP. Imported here rather than from app.css so each package is a module in
@@ -35,6 +36,10 @@ import '@fontsource-variable/inter/wght.css';
 // instead of queueing behind them. It is idempotent, and the shell asks again
 // on mount for anything that renders without this entry point (tests).
 void initDataLayer();
+
+// Before anything reads Quick Roll, and before a backup or Reset can look for
+// it under its current key.
+moveQuickRollKey();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('#root element missing');

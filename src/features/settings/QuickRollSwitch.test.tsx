@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { QUICK_ROLL_KEY, setQuickRoll } from '@/lib/quickRoll';
+import { setQuickRoll } from '@/lib/quickRoll';
+import { QUICK_ROLL_KEY } from '@/lib/quickRollKey';
 import { QuickRollSwitch } from './QuickRollSwitch';
 
 const getSwitch = () => screen.getByRole('switch', { name: 'Quick roll' });
@@ -27,7 +28,7 @@ describe('the "Quick roll" switch', () => {
     );
   });
 
-  it('turns on, remembers it under cg.quickRoll, and turns back off leaving nothing stored', () => {
+  it('turns on, remembers it on this device, and turns back off leaving nothing stored', () => {
     render(<QuickRollSwitch />);
     fireEvent.click(getSwitch());
     expect(checked()).toBe('true');

@@ -1,7 +1,14 @@
+import { LEGACY_QUICK_ROLL_KEY } from '@/lib/quickRollKey';
 import { db } from './db';
 
 /** Every key the app writes to Web Storage starts with this. */
 const STORAGE_PREFIX = 'cast-guidance:';
+
+/**
+ * Keys earlier builds wrote outside the prefix. The next start would bring one
+ * back (`moveQuickRollKey`), so it goes too. From a module with no imports.
+ */
+const EARLIER_KEYS: ReadonlySet<string> = new Set([LEGACY_QUICK_ROLL_KEY]);
 
 /**
  * Drop the app's own keys from one Web Storage area and nothing else. A
@@ -15,7 +22,7 @@ function sweepStorage(area: () => Storage): void {
     const keys: string[] = [];
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i);
-      if (key?.startsWith(STORAGE_PREFIX)) keys.push(key);
+      if (key !== null && (key.startsWith(STORAGE_PREFIX) || EARLIER_KEYS.has(key))) keys.push(key);
     }
     for (const key of keys) storage.removeItem(key);
   } catch {
