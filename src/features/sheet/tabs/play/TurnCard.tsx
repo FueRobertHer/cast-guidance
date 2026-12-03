@@ -5,6 +5,7 @@ import { momentLines, newTurnLines, withMoments } from '@/features/sheet/effects
 import type { DocUpdater } from '@/stores/characterSession';
 import { type Notice, notify } from '@/stores/notices';
 import { Button } from '@/ui/Button';
+import { EconomyIcon } from '@/ui/EconomyIcon';
 import { cardClass } from '@/ui/surfaces';
 
 /** The turn tracker: the action economy of this turn. */
@@ -97,6 +98,12 @@ export function TurnCard({
                 used ? `${label} used: tap to undo` : `Tap when you use your ${label.toLowerCase()}`
               }
             >
+              {/* Bonus action's Triangle and Reaction's Diamond, so this card
+                  is the key to the marks on the rows below. Action has none,
+                  and keeps the line so the three names stay level. */}
+              <span aria-hidden="true" className="flex h-3.5 items-center text-ink-muted">
+                <EconomyIcon economy={key} />
+              </span>
               <span className={used ? 'line-through decoration-[1.5px]' : undefined}>{label}</span>
               <span
                 aria-hidden="true"
