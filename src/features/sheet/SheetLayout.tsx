@@ -443,7 +443,10 @@ function Sheet({ id }: { id: string | undefined }) {
             }
           >
             <Pencil size={16} aria-hidden="true" />
-            Edit
+            {/* Below 640px the Pencil and the count stand alone, so a long
+                name and class line keep their room; the link's name still
+                says Edit. */}
+            <span className="hidden sm:inline">Edit</span>
             {pending > 0 && <ButtonCount>{pending}</ButtonCount>}
           </NavLink>
           <SheetMenu
