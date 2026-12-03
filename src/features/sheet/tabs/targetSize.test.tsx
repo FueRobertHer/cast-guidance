@@ -53,7 +53,7 @@ function render13(page: 'play' | 'build' | 'stats', hp?: number) {
   const sheet = deriveSheet(doc, makeTestContext());
   doc.play.currentHp = hp ?? sheet.maxHp.value;
   doc.play.hpInitialized = true;
-  doc.play.conditions = [{ id: 'exhaustion', level: 1 }];
+  doc.play.conditions = [{ id: 'Exhaustion', level: 1 }];
   const ctx = {
     doc,
     sheet,

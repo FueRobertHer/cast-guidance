@@ -155,7 +155,7 @@ export function casterFile(
     ...(filled && {
       equipment: [{ id: 'sunforged', ref: SWORD, qty: 1, equipped: true, attuned: false }],
     }),
-    play: { ...play, conditions: [{ id: 'exhaustion', level: 1 }] },
+    play: { ...play, conditions: [{ id: 'Exhaustion', level: 1 }] },
   };
   return {
     file: jsonFile(`${id}.json`, {

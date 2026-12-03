@@ -21,6 +21,7 @@ import { useTypePacks } from '@/data5e/hooks';
 import { type EntityRegistry, identityKey } from '@/data5e/normalize';
 import { characterRepo } from '@/db/characterRepo';
 import { isRecord } from '@/engine/castGuidance';
+import { builtInConditionId } from '@/engine/conditionNames';
 import { hasMissingData, missingCharacterData } from '@/engine/dataNeeds';
 import { deriveSheet } from '@/engine/derive';
 import { needsAttunement } from '@/engine/effects/item';
@@ -237,10 +238,13 @@ export function wearing(
       for (const row of rows) row.subclass = ref;
       return next;
     }
-    case 'condition':
-      if (!next.play.conditions.some((c) => lower(c.id) === lower(ref.name)))
-        next.play.conditions.push({ id: ref.name });
+    case 'condition': {
+      // A copy named for a built-in condition tries on as that condition's id.
+      const id = builtInConditionId(ref.name) ?? ref.name;
+      if (!next.play.conditions.some((c) => lower(c.id) === lower(id)))
+        next.play.conditions.push({ id });
       return next;
+    }
     default:
       return undefined;
   }

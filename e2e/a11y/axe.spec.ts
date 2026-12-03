@@ -298,7 +298,8 @@ test.describe('axe: pages and overlays', () => {
     await page.getByRole('button', { name: 'Dice tray' }).click();
     const dice = page.getByRole('dialog', { name: 'Dice' });
     await opened(page, dice);
-    await expect(dice.getByText('Disadvantage: Poisoned')).toBeVisible();
+    // The caster carries a level of exhaustion, which counts on checks too.
+    await expect(dice.getByText('Disadvantage: Exhaustion 1, Poisoned')).toBeVisible();
     await scanState(page, 'dice-tray-roll-cue');
     await closeWithEscape(page, dice);
   });

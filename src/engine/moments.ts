@@ -26,6 +26,7 @@ import {
   own,
   RULE_PACK_TYPE,
 } from './castGuidance';
+import { builtInConditionId } from './conditionNames';
 import {
   type EffectTemplate,
   inPlayRefusal,
@@ -97,26 +98,6 @@ const DICE = /^\d{0,3}d\d{1,3}(\s*[+-]\s*(\d{0,3}d\d{1,3}|\d{1,4}))*$/;
 const MOST_LEVELS = 6;
 const AMOUNT_NAMES = formulaNamesFor('resourceRegain');
 const TEMP_HP_NAMES = formulaNamesFor('tempHpEachTurn');
-
-/** The built-in conditions as the sheet spells their ids; a homebrew one is kept as written. */
-const BUILT_IN = [
-  'Blinded',
-  'Charmed',
-  'Deafened',
-  'Exhaustion',
-  'Frightened',
-  'Grappled',
-  'Incapacitated',
-  'Invisible',
-  'Paralyzed',
-  'Petrified',
-  'Poisoned',
-  'Prone',
-  'Restrained',
-  'Stunned',
-  'Unconscious',
-];
-const BUILT_IN_BY_LOWER = new Map(BUILT_IN.map((c) => [c.toLowerCase(), c]));
 
 function words(o: Record<string, unknown>, key: string, max: number = L.labelLength): string {
   const v = own(o, key);
@@ -193,7 +174,8 @@ function readOutcome(raw: unknown, problems: string[], where: string): ReadOutco
       const name = words(raw, 'condition');
       return {
         kind,
-        condition: BUILT_IN_BY_LOWER.get(name.toLowerCase()) ?? name,
+        // A built-in condition as the sheet spells its id; a homebrew one as written.
+        condition: builtInConditionId(name) ?? name,
         level: typeof level === 'number' ? level : 1,
       };
     }

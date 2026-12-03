@@ -204,6 +204,17 @@ describe('characterRepo.prepareImport and commitImport (IndexedDB-backed)', () =
     expect(await db.characters.count()).toBe(2);
   });
 
+  it('stores a built-in condition another tool spelled in lowercase as the sheet spells it', async () => {
+    const doc = newCharacterDoc('hero-2', 'Hand-written', 'tag');
+    doc.play.conditions = [{ id: 'exhaustion', level: 1 }];
+    const prepared = await characterRepo.prepareImport(exportText(doc));
+    expect(prepared.doc.play.conditions).toEqual([{ id: 'Exhaustion', level: 1 }]);
+    await characterRepo.commitImport(prepared);
+    expect((await db.characters.get('hero-2'))?.play.conditions).toEqual([
+      { id: 'Exhaustion', level: 1 },
+    ]);
+  });
+
   it('stamps embedded homebrew with the time of the commit', async () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
     const prepared = await characterRepo.prepareImport(text());
