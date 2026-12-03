@@ -1,7 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
-import type { RefObject } from 'react';
+import { type RefObject, useState } from 'react';
 import { applyEffect, endEffect, setConcentration } from '@/engine/effectLife';
-import type { CharacterDoc, DerivedSheet, PlayState } from '@/engine/types';
+import type { ActionEconomy, CharacterDoc, DerivedSheet, PlayState } from '@/engine/types';
 import { actionUse } from '@/features/sheet/actionUse';
 import { capabilityKey } from '@/features/sheet/combatCapabilities';
 import { entriesText, oncePerTurn } from '@/features/sheet/damageAdds';
@@ -10,7 +10,9 @@ import { randomId } from '@/lib/randomId';
 import type { DocUpdater } from '@/stores/characterSession';
 import { Button } from '@/ui/Button';
 import { askChoice } from '@/ui/dialogs';
+import { ECONOMY_ORDER, EconomyIcon, EconomyMark } from '@/ui/EconomyIcon';
 import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
+import { FilterToggles } from '@/ui/FilterToggles';
 import { Tip, type useTip } from '@/ui/Hint';
 import { RollChip } from '@/ui/RollChip';
 import type { AttackRolls } from './attackRolls';
@@ -18,6 +20,17 @@ import type { AttackTurn } from './attackTurn';
 import type { InForce } from './inForce';
 import type { Payments } from './payments';
 import { FLUSH, H2, RULES } from './styles';
+
+/** Past this many actions, the card can narrow to what a turn has left. */
+export const ACTIONS_BEFORE_FILTER = 4;
+
+/** The casting-time chips' words (DS-001 FilterChips), short beside their marks. */
+const CHIP_WORDS: Record<ActionEconomy, string> = {
+  action: 'Action',
+  bonus: 'Bonus',
+  reaction: 'Reaction',
+  none: 'Free',
+};
 
 /** The actions, each with its Use, its roll, and what it spends. */
 export function ActionsCard({
@@ -63,6 +76,18 @@ export function ActionsCard({
     | 'usedOf'
   > &
   Pick<AttackTurn, 'markSurge' | 'opportunityInPlay' | 'markOnce'>) {
+  // Past four actions, chips narrow the card to what the turn has left, one
+  // chip for each economy some action takes. Only what is offered counts, so
+  // a chip that goes with its last action can never hide the list unseen.
+  const [picked, setPicked] = useState<ActionEconomy[]>([]);
+  const present = ECONOMY_ORDER.filter((e) => sheet.actions.some((a) => a.economy === e));
+  const filterable = sheet.actions.length > ACTIONS_BEFORE_FILTER && present.length > 1;
+  const on = filterable ? picked.filter((e) => present.includes(e)) : [];
+  // A chip that goes takes its choice with it, so the filter does not come
+  // back on by itself when those actions return.
+  if (on.length !== picked.length) setPicked(on);
+  const shown =
+    on.length === 0 ? sheet.actions : sheet.actions.filter((a) => on.includes(a.economy));
   return (
     <section className="flex flex-col gap-1.5">
       <h2 className={H2}>Actions</h2>
@@ -70,8 +95,20 @@ export function ActionsCard({
       {rulesTip.shown && !hpTip.shown && (
         <Tip onDismiss={rulesTip.dismiss}>Tap a name for its rules.</Tip>
       )}
+      {filterable && (
+        <FilterToggles
+          label="Casting time"
+          options={present.map((e) => ({
+            value: e,
+            label: CHIP_WORDS[e],
+            icon: <EconomyIcon economy={e} />,
+          }))}
+          value={on}
+          onChange={setPicked}
+        />
+      )}
       <div className="flex flex-wrap gap-1.5">
-        {sheet.actions.map((a) => {
+        {shown.map((a) => {
           const info = findFeatureInfo(sheet.features, a.label, a.origin);
           // Damage added to a hit once a turn (Sneak Attack): rolled here,
           // it is marked used for the turn, as the damage prompt marks it.
@@ -191,6 +228,9 @@ export function ActionsCard({
               {/* With large text, Use or the roll wraps under the name. */}
               <span className="flex flex-wrap items-center gap-1.5">
                 {name}
+                {/* Beside the name, not in it, so the name's button keeps its
+                    accessible name. */}
+                <EconomyMark economy={a.economy} />
                 {blocked.length > 0 && (
                   <span
                     className="text-guide"

@@ -4,11 +4,11 @@
 // target. jsdom has no layout, so this only checks that each one carries the
 // sizing class: a regression guard for someone shrinking one back. The E2E
 // check (e2e/a11y/target-size.spec.ts) measures the real boxes.
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deriveSheet } from '@/engine/derive';
-import { newCharacterDoc } from '@/engine/types';
+import { type DerivedSheet, newCharacterDoc } from '@/engine/types';
 import type { DocUpdater } from '@/stores/characterSession';
 import { makeTestContext } from '../../../../tests-fixtures/testWorld';
 import { Component as BuildPage } from '../BuildPage';
@@ -42,15 +42,21 @@ const PAGES = { play: <PlayTab />, build: <BuildPage />, stats: <StatsTab /> };
 
 /**
  * A level 13 sorcerer: slots draw pips, and 13 sorcery points is past the
- * twelve pips can show, so the pool gets its stepper.
+ * twelve pips can show, so the pool gets its stepper. `actions` join what the
+ * sheet derives.
  */
-function render13(page: 'play' | 'build' | 'stats', hp?: number) {
+function render13(
+  page: 'play' | 'build' | 'stats',
+  hp?: number,
+  actions: DerivedSheet['actions'] = [],
+) {
   const doc = newCharacterDoc('t1', 'Sparks', 't');
   doc.abilities.method = 'manual';
   doc.classes = [
     { ref: { name: 'Sorcerer', source: 'TST' }, levels: 13, hp: Array(13).fill('avg') },
   ];
   const sheet = deriveSheet(doc, makeTestContext());
+  sheet.actions.push(...actions);
   doc.play.currentHp = hp ?? sheet.maxHp.value;
   doc.play.hpInitialized = true;
   doc.play.conditions = [{ id: 'Exhaustion', level: 1 }];
@@ -127,6 +133,20 @@ describe('touch targets (A11Y-002)', () => {
     for (const name of ['Poisoned', 'Exhausted 2', 'Add an effect']) {
       expect(screen.getByRole('button', { name }).className.split(' ')).toContain('min-h-tap');
     }
+  });
+
+  it("sizes the Actions card's casting-time chips for a thumb", () => {
+    const economies = ['action', 'bonus', 'reaction', 'none', 'action'] as const;
+    render13(
+      'play',
+      undefined,
+      economies.map((economy, i) => ({ label: `Move ${i}`, economy, origin: 'Test feature' })),
+    );
+    const chips = within(screen.getByRole('group', { name: 'Casting time' })).getAllByRole(
+      'button',
+    );
+    expect(chips.map((c) => c.textContent)).toEqual(['Action', 'Bonus', 'Reaction', 'Free']);
+    for (const chip of chips) expect(chip.className.split(' ')).toContain('min-h-tap');
   });
 
   it('sizes the death saves for a thumb, at 0 HP', () => {

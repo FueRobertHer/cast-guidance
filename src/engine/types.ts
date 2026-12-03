@@ -840,8 +840,12 @@ export type EffectInput = {
   | ({ kind: 'rollReroll'; on: RollFilter } & Reroll)
   /** Temporary hit points at the start of each of the character's turns (Heroism). */
   | { kind: 'tempHpEachTurn'; amount: number }
-  /** One more thing to do each turn, with what it may be spent on (Haste). */
-  | { kind: 'extraAction'; label: string; note?: string }
+  /**
+   * One more thing to do each turn, with what it may be spent on (Haste). An
+   * action, unless `economy` makes it one more bonus action or reaction (an
+   * effect the player describes); absent, as Haste and every older one store it.
+   */
+  | { kind: 'extraAction'; label: string; note?: string; economy?: 'bonus' | 'reaction' }
   /** Attacks score a critical hit on this number or higher on the d20. */
   | { kind: 'critRange'; min: number }
   /** What changes each of the character's own Hit Point Dice rolled to regain hit points (`HitDieRule`). */
@@ -1463,7 +1467,13 @@ export interface DerivedSheet {
   conditionImmunities: Array<{ condition: string; origin: string; note?: string }>;
   /** Dice and advantage effects bring to rolls; the roll decides which reach it. */
   rollRiders: RollRider[];
-  extraActions: Array<{ label: string; note?: string; origin: string }>;
+  /** One more of a slot each turn, as an effect gives it (Haste's action). */
+  extraActions: Array<{
+    label: string;
+    note?: string;
+    origin: string;
+    economy: Exclude<ActionEconomy, 'none'>;
+  }>;
   /** The lowest d20 that crits on an attack, when something lowers it from 20. */
   critRange?: { min: number; origin: string };
   /** What adds to spells' damage, worked out, with the limits of each (`spellDamageBonus`). */

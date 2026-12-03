@@ -93,7 +93,10 @@ const VALID: Record<ActivePartKind, (p: Raw) => boolean> = {
     optStr(p.damageType) &&
     optStr(p.weapon) &&
     optBool(p.weaponsOnly),
-  extraAction: (p) => isStr(p.label) && optStr(p.note),
+  extraAction: (p) =>
+    isStr(p.label) &&
+    optStr(p.note) &&
+    (p.economy === undefined || p.economy === 'bonus' || p.economy === 'reaction'),
   immune: (p) => isStr(p.damageType) && optStr(p.note),
   initiativeBonus: (p) => isNum(p.amount),
   maxHpBonus: (p) => isNum(p.amount),
@@ -143,7 +146,7 @@ const FIELDS: Record<ActivePartKind, readonly string[]> = {
   cue: ['tone', 'text'],
   damageBonus: ['scope', 'amount', 'ability', 'weapon', 'weaponsOnly', 'weapons'],
   damageDie: ['scope', 'dice', 'damageType', 'weapon', 'weaponsOnly'],
-  extraAction: ['label', 'note'],
+  extraAction: ['label', 'note', 'economy'],
   immune: ['damageType', 'note'],
   initiativeBonus: ['amount'],
   maxHpBonus: ['amount'],

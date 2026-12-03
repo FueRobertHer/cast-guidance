@@ -46,7 +46,8 @@ describe('One more action', () => {
     noProblems(cards.written());
     expect(extra([])).toEqual([]);
     expect(extra(cards.written())).toEqual([
-      { label: 'Dash or Hide', note: 'Only while hasted', origin: 'Card Feat' },
+      // One more action, as every Workshop card writes it.
+      { label: 'Dash or Hide', note: 'Only while hasted', origin: 'Card Feat', economy: 'action' },
     ]);
 
     cleanup();
