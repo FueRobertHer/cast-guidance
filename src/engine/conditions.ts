@@ -13,6 +13,7 @@
 import { pickForVersion } from '../data5e/rulesVersion';
 import { type StoredProblem, storedInPlay } from './activeEffects';
 import { guidanceVersion, isRecord, own } from './castGuidance';
+import { type BuiltInCondition, builtInConditionId, isBuiltInCondition } from './conditionNames';
 import type { MomentSubject } from './moments';
 import type { Ability, ActiveEffect, EffectPart, RollFilter } from './types';
 
@@ -95,8 +96,12 @@ const STR_DEX: readonly Ability[] = ['str', 'dex'];
 const FAILS_STR_DEX: RollRule = { on: 'save', mode: 'fail', abilities: STR_DEX };
 const INCAPACITATED = ['Incapacitated'];
 
-/** The rules both editions share; `RULES_2024` overrides where they part. */
-const RULES_2014: Record<string, ConditionRules> = {
+/**
+ * The rules both editions share; `RULES_2024` overrides where they part. Typed
+ * by the built-in names, so a condition added to one list and not the other is
+ * a type error.
+ */
+const RULES_2014: Record<Exclude<BuiltInCondition, 'Exhaustion'>, ConditionRules> = {
   Blinded: {
     rolls: [{ on: 'attack', mode: 'dis' }],
     notes: [{ on: ['check'], text: 'you fail checks that need sight' }],
@@ -190,17 +195,7 @@ const RULES: Record<Edition, Record<string, ConditionRules>> = {
   '2024': RULES_2024,
 };
 
-/**
- * The conditions the app counts by its own rules, as the sheet spells their
- * ids. Any other name is homebrew: what it does is its entry's to say (H5).
- */
-export const BUILT_IN_CONDITIONS: readonly string[] = [...Object.keys(RULES_2014), 'Exhaustion'];
-const BUILT_IN_LOWER = new Set(BUILT_IN_CONDITIONS.map((c) => c.toLowerCase()));
-
-/** One of the conditions the app counts by its own rules, whatever its case. */
-export function isBuiltInCondition(name: string): boolean {
-  return BUILT_IN_LOWER.has(name.trim().toLowerCase());
-}
+export { BUILT_IN_CONDITIONS, builtInConditionId, isBuiltInCondition } from './conditionNames';
 
 const clampLevel = (level: number | undefined) => Math.max(0, Math.min(6, level ?? 0));
 
@@ -759,7 +754,7 @@ function partsOfRules(name: string, rules: ConditionRules, out: EffectPart[]): v
  * Empty for a name that is not built in, and for Exhaustion, counted by level.
  */
 export function builtInConditionParts(name: string, edition: Edition): EffectPart[] {
-  const id = BUILT_IN_CONDITIONS.find((c) => c.toLowerCase() === name.trim().toLowerCase());
+  const id = builtInConditionId(name);
   const table = RULES[edition];
   const rules = id === undefined ? undefined : table[id];
   if (id === undefined || rules === undefined) return [];

@@ -4,6 +4,7 @@ import { readActiveEffects } from './activeEffects';
 import {
   type ActiveCondition,
   BUILT_IN_CONDITIONS,
+  builtInConditionId,
   builtInConditionParts,
   conditionEntries,
   conditionMechanics,
@@ -265,6 +266,13 @@ describe('builtInConditionParts', () => {
     expect(isBuiltInCondition('exhaustion')).toBe(true);
     expect(isBuiltInCondition(' Prone ')).toBe(true);
     expect(isBuiltInCondition('Dazed')).toBe(false);
+  });
+
+  it('spells a built-in condition the way the sheet stores its id, and leaves homebrew alone', () => {
+    expect(builtInConditionId('exhaustion')).toBe('Exhaustion');
+    expect(builtInConditionId(' PRONE ')).toBe('Prone');
+    expect(builtInConditionId('Dazed')).toBeUndefined();
+    for (const c of BUILT_IN_CONDITIONS) expect(builtInConditionId(c.toLowerCase())).toBe(c);
   });
 
   it('starts a copy of Poisoned with its two disadvantages', () => {

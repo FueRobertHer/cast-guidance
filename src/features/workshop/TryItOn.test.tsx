@@ -164,6 +164,15 @@ describe('Try it on', () => {
     expect(feat.state === 'changed' && feat.changes.map((c) => c.label)).toContain('Armor Class');
   });
 
+  it('puts on a condition named for a built-in one as that condition, whatever its case', () => {
+    const poisoned = { name: 'poisoned', source: 'MyHomebrew', entries: [] };
+    const doc = wearing(hild(), 'condition', poisoned);
+    expect(doc?.play.conditions).toEqual([{ id: 'Poisoned' }]);
+    expect(
+      wearing(doc ?? hild(), 'condition', { ...poisoned, name: 'Poisoned' })?.play.conditions,
+    ).toEqual([{ id: 'Poisoned' }]);
+  });
+
   it('makes a fighter-like sample and a caster with Strength 8 from the classes the data has', () => {
     const samples = samplesOf(makeTestContext());
     expect(samples.map((s) => s.label)).toEqual(['A level 5 warrior', 'A level 5 sorcerer']);

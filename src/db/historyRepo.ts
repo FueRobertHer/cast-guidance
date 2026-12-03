@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { migrateCharacter } from '@/engine/migrate';
 import type { CharacterDoc } from '@/engine/types';
 import { sameContent } from '@/lib/docDiff';
 import { type CharacterHistoryRow, db } from './db';
@@ -95,10 +96,20 @@ export const historyRepo = {
   /**
    * Every snapshot for a character, newest first. This one does need the whole
    * rows, because restoring hands a stored document straight back, so the
-   * drawer only asks for it while it is open.
+   * drawer only asks for it while it is open. Each crosses the migration
+   * boundary, as a character read does, so a restore cannot bring back what a
+   * read repairs (a condition id in the wrong case). One this app cannot
+   * migrate is listed as stored, as before.
    */
   async list(charId: string): Promise<CharacterHistoryRow[]> {
-    return (await snapshotsOf(charId).toArray()).reverse();
+    const rows = (await snapshotsOf(charId).toArray()).reverse();
+    return rows.map((row) => {
+      try {
+        return { ...row, doc: migrateCharacter(row.doc) };
+      } catch {
+        return row;
+      }
+    });
   },
 
   async clear(charId: string): Promise<void> {

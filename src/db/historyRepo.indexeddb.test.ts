@@ -17,6 +17,23 @@ describe('historyRepo', () => {
     expect(list[0]).toMatchObject({ charId: 'c1', label: 'Snapshot' });
   });
 
+  it('lists a snapshot as a read would, so a restore brings back no lowercase condition', async () => {
+    const doc = newCharacterDoc('c1', 'Hero', 't');
+    doc.play.conditions = [{ id: 'exhaustion', level: 2 }];
+    await historyRepo.record(doc, 'Before the fix');
+    const [row] = await historyRepo.list('c1');
+    expect(row?.doc.play.conditions).toEqual([{ id: 'Exhaustion', level: 2 }]);
+    // One this app cannot read is still listed, as stored.
+    await db.characterHistory.put({
+      id: 'later',
+      charId: 'c1',
+      at: Date.now() + 1000,
+      label: 'From a newer app',
+      doc: { ...doc, schemaVersion: 99 },
+    });
+    expect((await historyRepo.list('c1')).map((r) => r.doc.schemaVersion)).toEqual([99, 1]);
+  });
+
   it('skips an exact-duplicate consecutive snapshot', async () => {
     const doc = newCharacterDoc('c1', 'Hero', 't');
     await historyRepo.record(doc, 'A');
