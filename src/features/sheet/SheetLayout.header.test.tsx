@@ -315,6 +315,18 @@ describe('SheetLayout header (design system)', () => {
     expect(editLink().getAttribute('aria-label')).toBe('Edit character, 1 choice to make');
   });
 
+  it('drops the word Edit below 640px, keeping the Pencil, the count and the name', () => {
+    renderAt('/c/x');
+    act(() => sheetState.set({ pending: 2 }));
+    const word = within(editLink()).getByText('Edit');
+    expect(word.className.split(' ')).toEqual(['hidden', 'sm:inline']);
+    const pencil = editLink().querySelector('svg');
+    expect(pencil).not.toBeNull();
+    expect(pencil?.closest('[class~="hidden"]')).toBeNull();
+    expect(within(editLink()).getByText('2').closest('[class~="hidden"]')).toBeNull();
+    expect(editLink().getAttribute('aria-label')).toBe('Edit character, 2 choices to make');
+  });
+
   it('returns from Build to the tab Edit was pressed on, a step back through history', async () => {
     const router = renderAt('/c/x/stats');
     fireEvent.click(editLink());
