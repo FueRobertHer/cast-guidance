@@ -13,6 +13,7 @@ import {
   sanitizeCharacterAvatar,
   ValidationError,
 } from '@/lib/guards';
+import { SHOW_SAVES_KEY, setShowSaves } from '@/lib/playPrefs';
 import { randomId } from '@/lib/randomId';
 import { setThemeChoice, THEME_KEY, type ThemeChoice } from '@/lib/theme';
 import { ONBOARDING_KEY, onboardingStore } from '@/stores/onboarding';
@@ -81,6 +82,9 @@ const BACKUP_LOCAL_STORAGE_KEYS: ReadonlySet<string> = new Set([
   CONDITION_MOTION_KEY,
   ONBOARDING_KEY,
   QUICK_ROLL_KEY,
+  // One setting for every character. Which Play sections a character has
+  // folded stays on its device and is not carried.
+  SHOW_SAVES_KEY,
   ...Object.keys(TABLE_RULE_KEY_TO_ID),
 ]);
 
@@ -173,6 +177,8 @@ function applyBackupLocalStorageSettings(
           setAnimateConditions(true);
         } else if (key === ONBOARDING_KEY) {
           onboardingStore.getState().reopen();
+        } else if (key === SHOW_SAVES_KEY) {
+          setShowSaves(false);
         } else if (Object.hasOwn(TABLE_RULE_KEY_TO_ID, key)) {
           const id = TABLE_RULE_KEY_TO_ID[key];
           if (id !== undefined) setAppTableRule(id, undefined);
@@ -200,6 +206,10 @@ function applyBackupLocalStorageSettings(
         } catch {
           // Leave store as-is for unreadable JSON.
         }
+      } else if (key === SHOW_SAVES_KEY) {
+        // Through the setter, so an open Play tab shows or hides the strip now
+        // (a restore does not reload the app).
+        setShowSaves(value === '1');
       } else if (Object.hasOwn(TABLE_RULE_KEY_TO_ID, key)) {
         const id = TABLE_RULE_KEY_TO_ID[key];
         if (id !== undefined && (TABLE_RULES[id] as readonly string[]).includes(value)) {

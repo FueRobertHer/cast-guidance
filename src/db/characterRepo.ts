@@ -11,6 +11,7 @@ import {
   IMPORT_LIMITS,
   ValidationError,
 } from '@/lib/guards';
+import { forgetPlayPrefs } from '@/lib/playPrefs';
 import { randomId } from '@/lib/randomId';
 import { type CharacterRow, db, type HomebrewFileRow } from './db';
 import {
@@ -250,6 +251,9 @@ export const characterRepo = {
       await db.characters.delete(id);
       await db.characterHistory.where('charId').equals(id).delete();
     });
+    // Its Play tab preferences (folded sections) live in localStorage, outside
+    // the transaction, so they go once the character has.
+    forgetPlayPrefs(id);
   },
 
   async duplicate(id: string): Promise<CharacterDoc | undefined> {

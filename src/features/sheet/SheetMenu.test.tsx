@@ -3,9 +3,9 @@
 // choices: the keys a menu answers to, focus kept on the button or an item,
 // and a picked item that runs with focus already back on the button, where
 // the dialog it opens returns it.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Download, History, Trash2 } from 'lucide-react';
-import { useRef } from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Download, History, Shield, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SheetMenu, type SheetMenuItem } from './SheetMenu';
 
@@ -145,5 +145,90 @@ describe('the sheet overflow menu', () => {
     // A native button turns Enter into a click.
     fireEvent.click(document.activeElement as HTMLElement);
     expect(onSelect).toHaveBeenCalledWith('Export');
+  });
+});
+
+// The Play tab's overflow ends with a setting: a separator, then a checkbox
+// item that says whether it is on.
+describe('a setting in the overflow menu', () => {
+  const SETTING = 'Saving throws on Play';
+
+  function renderWithSetting(onToggle = vi.fn()) {
+    function Harness() {
+      const button = useRef<HTMLButtonElement>(null);
+      const [on, setOn] = useState(false);
+      const items: SheetMenuItem[] = [
+        { label: 'History', icon: History, dialog: true, onSelect: () => {} },
+        { label: 'Export', icon: Download, onSelect: () => {} },
+        { label: 'Delete', icon: Trash2, danger: true, onSelect: () => {} },
+        {
+          label: SETTING,
+          icon: Shield,
+          checked: on,
+          separatorBefore: true,
+          onSelect: () => {
+            onToggle(document.activeElement);
+            setOn(!on);
+          },
+        },
+      ];
+      return <SheetMenu label="More" items={items} buttonRef={button} />;
+    }
+    render(<Harness />);
+    return { button: screen.getByRole('button', { name: 'More' }) };
+  }
+
+  it('is announced as a checkbox, checked or not, after a separator', () => {
+    const { button } = renderWithSetting();
+    fireEvent.click(button);
+    const menu = screen.getByRole('menu');
+    const setting = screen.getByRole('menuitemcheckbox', { name: SETTING });
+    expect(setting.getAttribute('aria-checked')).toBe('false');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['History', 'Export', 'Delete']);
+    // The usual items say nothing about being checked.
+    for (const item of within(menu).getAllByRole('menuitem')) {
+      expect(item.hasAttribute('aria-checked')).toBe(false);
+    }
+    const separator = within(menu).getByRole('separator');
+    expect(separator.nextElementSibling).toBe(setting);
+  });
+
+  it('flips with the menu closed and focus on the button, and says so when reopened', () => {
+    const onToggle = vi.fn();
+    const { button } = renderWithSetting(onToggle);
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: SETTING }));
+    expect(onToggle).toHaveBeenCalledWith(button);
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    fireEvent.click(button);
+    expect(
+      screen.getByRole('menuitemcheckbox', { name: SETTING }).getAttribute('aria-checked'),
+    ).toBe('true');
+  });
+
+  it('is reached past the separator by Up, End, the arrows round the ends and its first letter', () => {
+    const { button } = renderWithSetting();
+    button.focus();
+    key('ArrowUp');
+    expect(focused()).toBe(SETTING);
+    key('ArrowDown');
+    expect(focused()).toBe('History');
+    key('ArrowUp');
+    expect(focused()).toBe(SETTING);
+    key('Home');
+    key('s');
+    expect(focused()).toBe(SETTING);
+    key('ArrowUp');
+    expect(focused()).toBe('Delete');
+    key('ArrowDown');
+    expect(focused()).toBe(SETTING);
+    key('Home');
+    key('End');
+    expect(focused()).toBe(SETTING);
   });
 });
