@@ -16,12 +16,12 @@ import { d20Ask } from '@/ui/d20Tests';
 import {
   isQuickRoll,
   QUICK_ROLL_HOLD_MS,
-  QUICK_ROLL_KEY,
   quickRollFrom,
   setQuickRoll,
   useQuickRoll,
   useQuickRollHold,
 } from './quickRoll';
+import { LEGACY_QUICK_ROLL_KEY, moveQuickRollKey, QUICK_ROLL_KEY } from './quickRollKey';
 
 function QuickRollProbe() {
   return createElement('span', { 'data-testid': 'qr' }, String(useQuickRoll()));
@@ -109,6 +109,67 @@ describe('quickRoll preference store', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: QUICK_ROLL_KEY }));
     });
     expect(screen.getByTestId('qr').textContent).toBe('false');
+  });
+});
+
+describe('moving the choice off the old key', () => {
+  it('lives under a cast-guidance: key, which backups carry and Reset sweeps', () => {
+    expect(QUICK_ROLL_KEY.startsWith('cast-guidance:')).toBe(true);
+  });
+
+  it('brings an on across and drops the old key', () => {
+    localStorage.setItem(LEGACY_QUICK_ROLL_KEY, '1');
+    expect(isQuickRoll()).toBe(false);
+    moveQuickRollKey();
+    expect(localStorage.getItem(QUICK_ROLL_KEY)).toBe('1');
+    expect(localStorage.getItem(LEGACY_QUICK_ROLL_KEY)).toBeNull();
+    expect(isQuickRoll()).toBe(true);
+  });
+
+  it("reads 'true' and 'on' as on, anything else as nothing to bring", () => {
+    localStorage.setItem(LEGACY_QUICK_ROLL_KEY, 'true');
+    moveQuickRollKey();
+    expect(localStorage.getItem(QUICK_ROLL_KEY)).toBe('1');
+
+    localStorage.clear();
+    localStorage.setItem(LEGACY_QUICK_ROLL_KEY, 'on');
+    moveQuickRollKey();
+    expect(localStorage.getItem(QUICK_ROLL_KEY)).toBe('1');
+
+    localStorage.clear();
+    localStorage.setItem(LEGACY_QUICK_ROLL_KEY, '0');
+    moveQuickRollKey();
+    expect(localStorage.getItem(QUICK_ROLL_KEY)).toBeNull();
+    expect(localStorage.getItem(LEGACY_QUICK_ROLL_KEY)).toBeNull();
+  });
+
+  it('leaves a choice already under the new key alone when the old key is absent or off', () => {
+    localStorage.setItem(QUICK_ROLL_KEY, '1');
+    moveQuickRollKey();
+    expect(localStorage.getItem(QUICK_ROLL_KEY)).toBe('1');
+
+    localStorage.setItem(LEGACY_QUICK_ROLL_KEY, 'false');
+    moveQuickRollKey();
+    expect(localStorage.getItem(QUICK_ROLL_KEY)).toBe('1');
+    expect(localStorage.getItem(LEGACY_QUICK_ROLL_KEY)).toBeNull();
+  });
+
+  it('keeps the old key for the next start when storage refuses the write, and never throws', () => {
+    localStorage.setItem(LEGACY_QUICK_ROLL_KEY, '1');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    expect(() => moveQuickRollKey()).not.toThrow();
+    vi.restoreAllMocks();
+    expect(localStorage.getItem(LEGACY_QUICK_ROLL_KEY)).toBe('1');
+    expect(localStorage.getItem(QUICK_ROLL_KEY)).toBeNull();
+  });
+
+  it('never throws when storage is blocked outright', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    expect(() => moveQuickRollKey()).not.toThrow();
   });
 });
 

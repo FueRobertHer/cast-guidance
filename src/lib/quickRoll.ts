@@ -19,6 +19,7 @@ import {
 import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
 import type { D20Ask } from '@/ui/d20Tests';
+import { QUICK_ROLL_KEY, quickRollStoredOn } from './quickRollKey';
 
 /**
  * "Quick roll" in Settings: off by default so players see the guided
@@ -27,10 +28,9 @@ import type { D20Ask } from '@/ui/d20Tests';
  * cantrip spell attack) rolls immediately using the sheet's preset mode,
  * while right-clicking or holding opens the full prompt.
  *
- * A preference of this device, not character data, so it lives in localStorage
- * like the theme and condition-motion preferences.
+ * The stored choice, its key and the move off the old key live in
+ * `quickRollKey.ts`, which the entry point loads without this module's dice.
  */
-export const QUICK_ROLL_KEY = 'cg.quickRoll';
 
 /** How long a touch/pen press rests before opening the Adv/Dis prompt under Quick Roll. */
 export const QUICK_ROLL_HOLD_MS = 450;
@@ -45,8 +45,7 @@ let unstored: boolean | null = null;
 export function isQuickRoll(): boolean {
   if (unstored !== null) return unstored;
   try {
-    const stored = localStorage.getItem(QUICK_ROLL_KEY);
-    return stored === '1' || stored === 'true' || stored === 'on';
+    return quickRollStoredOn(localStorage.getItem(QUICK_ROLL_KEY));
   } catch {
     return false;
   }
