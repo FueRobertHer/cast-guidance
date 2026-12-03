@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { fixExtraActionKinds } from '@/engine/migrate';
+import type { EffectPart } from '@/engine/types';
 import {
   type Draft,
   type DraftPart,
@@ -97,8 +99,33 @@ describe('a described part as stored parts', () => {
         kind: 'extraAction',
         label: 'Ember blessing bonus action',
         note: 'one more bonus action each turn',
+        economy: 'bonus',
       },
     ]);
+  });
+
+  it('names the slot of one more bonus action or reaction, and an action by leaving it out', () => {
+    const economy = (what: 'action' | 'bonus' | 'reaction') =>
+      partsOf({ kind: 'turn', what }, 'Ember').parts.map(
+        (p) => (p as Extract<EffectPart, { kind: 'extraAction' }>).economy,
+      );
+    expect(economy('action')).toEqual([undefined]);
+    expect(economy('bonus')).toEqual(['bonus']);
+    expect(economy('reaction')).toEqual(['reaction']);
+  });
+
+  it('writes the words the load repair reads a slot back from, for one described before parts named it', () => {
+    for (const what of ['action', 'bonus', 'reaction'] as const) {
+      const now = partsOf({ kind: 'turn', what }, 'Ember').parts;
+      // As stored before: the same part, without its slot.
+      const before = now.map((p) => {
+        const { economy: _, ...rest } = p as Extract<EffectPart, { kind: 'extraAction' }>;
+        return rest;
+      });
+      const doc = { play: { activeEffects: [{ id: 'e', name: 'Ember', parts: before }] } };
+      const fixed = fixExtraActionKinds(doc) as typeof doc;
+      expect(fixed.play.activeEffects[0]?.parts).toEqual(now);
+    }
   });
 
   it('writes what it does, what it costs and a note as lines, and nothing while empty', () => {

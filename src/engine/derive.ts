@@ -338,6 +338,9 @@ export function deriveSheet(
       label: e.label,
       ...(e.note !== undefined ? { note: e.note } : {}),
       origin: e.origin.label,
+      // An action unless it names another slot; a modifier list read from
+      // a file is not checked part by part, so anything else is one too.
+      economy: e.economy === 'bonus' || e.economy === 'reaction' ? e.economy : 'action',
     })),
     critRange: effectsOf(effects, 'critRange').reduce<DerivedSheet['critRange']>(
       (best, e) =>

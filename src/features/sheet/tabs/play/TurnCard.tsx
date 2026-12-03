@@ -148,6 +148,11 @@ export function TurnCard({
                 }`}
                 title={used ? `${x.label} used: tap to undo` : `Tap when you use your ${x.label}`}
               >
+                {/* The mark of the slot it is one more of, as on the tile
+                    above for that slot: Haste's takes Action's Hexagon. */}
+                <span aria-hidden="true" className="flex h-3.5 items-center text-ink-muted">
+                  <EconomyIcon economy={x.economy} />
+                </span>
                 <span className={used ? 'line-through decoration-[1.5px]' : undefined}>
                   {x.label}
                 </span>

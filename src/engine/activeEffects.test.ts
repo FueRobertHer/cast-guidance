@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeTestContext } from '../../tests-fixtures/testWorld';
 import { countingEffects, countsAs, readActiveEffects, storedInPlay } from './activeEffects';
 import { deriveSheet } from './derive';
+import { migrateCharacter } from './migrate';
 import {
   type ActiveEffect,
   type CharacterDoc,
@@ -111,6 +112,24 @@ describe('readActiveEffects', () => {
     expect(read.effects[0]?.parts).toEqual([{ kind: 'acBonus', amount: 1 }]);
     expect(read.problems).toEqual([
       'Odd Potion: 4 parts of it this version of the app cannot read, so those do not count.',
+    ]);
+  });
+
+  it('keeps the slot one more of a turn names, and leaves out one it does not know', () => {
+    const read = readActiveEffects([
+      {
+        id: 'x',
+        name: 'Ember',
+        parts: [
+          { kind: 'extraAction', label: 'Ember reaction', economy: 'reaction' },
+          { kind: 'extraAction', label: 'Ember action' },
+          { kind: 'extraAction', label: 'Ember free', economy: 'none' },
+        ],
+      },
+    ]);
+    expect(read.effects[0]?.parts).toEqual([
+      { kind: 'extraAction', label: 'Ember reaction', economy: 'reaction' },
+      { kind: 'extraAction', label: 'Ember action' },
     ]);
   });
 
@@ -619,6 +638,37 @@ describe('deriveSheet with effects in play', () => {
     expect(base.speedMultiplier).toEqual({ factor: 1, sources: [] });
   });
 
+  it('gives each extra slot its kind, as loaded, an older described one too', () => {
+    const doc = withEffects(
+      warrior(),
+      fx('Haste', [{ kind: 'extraAction', label: 'Haste action', note: 'Attack, Dash' }]),
+      fx('Ember', [{ kind: 'extraAction', label: 'Ember reaction', economy: 'reaction' }]),
+      // Described before parts named their slot: only its words say so.
+      fx('Old', [
+        { kind: 'extraAction', label: 'Old bonus action', note: 'one more bonus action each turn' },
+      ]),
+    );
+    const sheet = derive(migrateCharacter(structuredClone(doc)));
+    expect(sheet.extraActions.map((x) => [x.label, x.economy])).toEqual([
+      ['Haste action', 'action'],
+      ['Ember reaction', 'reaction'],
+      ['Old bonus action', 'bonus'],
+    ]);
+  });
+
+  it('takes an extra slot whose kind it does not know, as a modifier file can hold, for an action', () => {
+    const doc = warrior();
+    doc.customEffects = [
+      {
+        kind: 'extraAction',
+        label: 'Odd',
+        economy: 'free',
+        origin: { type: 'custom', label: 'Odd', uid: 'o' },
+      } as unknown as CharacterDoc['customEffects'][number],
+    ];
+    expect(derive(doc).extraActions.map((x) => x.economy)).toEqual(['action']);
+  });
+
   it('counts Haste once beside a Potion of Speed', () => {
     const sheet = derive(withEffects(warrior(), haste(), haste('Potion of Speed', 'Haste')));
     expect(sheet.ac.value).toBe(base.ac.value + 2);
@@ -822,6 +872,7 @@ describe('deriveSheet with effects in play', () => {
         label: 'Haste action',
         note: 'Attack once, Dash, Disengage, Hide or Use an Object',
         origin: 'Haste',
+        economy: 'action',
       },
     ]);
     expect(sheet.cues).toEqual([

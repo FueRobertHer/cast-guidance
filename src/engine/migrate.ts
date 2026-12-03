@@ -35,7 +35,7 @@ export function migrateCharacter(raw: unknown): CharacterDoc {
     doc = step(doc);
     doc.schemaVersion = v + 1;
   }
-  return fixConditionIds(doc).doc as unknown as CharacterDoc;
+  return fixExtraActionKinds(fixConditionIds(doc).doc) as unknown as CharacterDoc;
 }
 
 /** A condition held under another spelling of a built-in one's id, and what became of it. */
@@ -105,4 +105,65 @@ export function fixConditionIds(doc: Record<string, unknown>): {
     }
   }
   return { doc: { ...doc, play: { ...play, conditions: fixed } }, fixes };
+}
+
+/**
+ * What + Effect's "One more" wrote for a bonus action and a reaction before
+ * a part said which slot it gives one more of (`economy`): its note, and how
+ * its label ends ("Ember reaction"). Both are the builder's own words
+ * (`describedEffect.ts`, whose tests hold them to these). A Workshop author
+ * can type any note, so the label must end the builder's way too.
+ */
+const OLD_EXTRA: ReadonlyMap<unknown, { economy: 'bonus' | 'reaction'; labelEnd: string }> =
+  new Map([
+    ['one more bonus action each turn', { economy: 'bonus', labelEnd: ' bonus action' }],
+    ['one more reaction each turn', { economy: 'reaction', labelEnd: ' reaction' }],
+  ]);
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** The part with the slot its words name, or the part itself when it needs none. */
+function fixExtraPart(part: unknown): unknown {
+  if (!isRecord(part) || part.kind !== 'extraAction' || part.economy !== undefined) return part;
+  const old = OLD_EXTRA.get(part.note);
+  return old !== undefined && typeof part.label === 'string' && part.label.endsWith(old.labelEnd)
+    ? { ...part, economy: old.economy }
+    : part;
+}
+
+/** Each effect with its parts fixed, or the list itself when none needed it. */
+function fixExtraEffects(list: unknown): unknown {
+  if (!Array.isArray(list)) return list;
+  let changed = false;
+  const fixed = list.map((e: unknown) => {
+    if (!isRecord(e) || !Array.isArray(e.parts)) return e;
+    const was: unknown[] = e.parts;
+    const parts = was.map(fixExtraPart);
+    if (parts.every((p, i) => p === was[i])) return e;
+    changed = true;
+    return { ...e, parts };
+  });
+  return changed ? fixed : list;
+}
+
+/**
+ * One more bonus action or reaction that a described effect gives, in play
+ * or kept, saying so (`economy`), so This turn marks its tile for its slot
+ * and not as an action. An effect described before parts said so held it
+ * only in its words; the rest (Haste, one more action, anything this does
+ * not recognize) is an action, as a part without `economy` is. A repair
+ * like `fixConditionIds`: it runs on every read, never throws on a shape it
+ * does not expect, and returns `doc` itself when there is nothing to fix.
+ */
+export function fixExtraActionKinds(doc: Record<string, unknown>): Record<string, unknown> {
+  let out = doc;
+  const play = doc.play;
+  if (isRecord(play)) {
+    const effects = fixExtraEffects(play.activeEffects);
+    if (effects !== play.activeEffects) out = { ...out, play: { ...play, activeEffects: effects } };
+  }
+  const kept = fixExtraEffects(doc.keptEffects);
+  if (kept !== doc.keptEffects) out = { ...out, keptEffects: kept };
+  return out;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixConditionIds, MigrationError, migrateCharacter } from './migrate';
+import { fixConditionIds, fixExtraActionKinds, MigrationError, migrateCharacter } from './migrate';
 import { CHARACTER_SCHEMA_VERSION, newCharacterDoc } from './types';
 
 describe('migrateCharacter', () => {
@@ -113,5 +113,127 @@ describe('fixConditionIds', () => {
     expect(fixConditionIds(docWith([null, { id: 'prone' }])).doc).toEqual(
       docWith([null, { id: 'Prone' }]),
     );
+  });
+});
+
+describe('fixExtraActionKinds', () => {
+  const extra = (label: string, note: string | undefined, more: Record<string, unknown> = {}) => ({
+    kind: 'extraAction',
+    label,
+    ...(note === undefined ? {} : { note }),
+    ...more,
+  });
+  const effect = (id: string, parts: unknown[]) => ({ id, name: id, parts });
+  const docWith = (activeEffects: unknown, keptEffects?: unknown): Record<string, unknown> => ({
+    id: 'c1',
+    play: { conditions: [], activeEffects },
+    ...(keptEffects === undefined ? {} : { keptEffects }),
+  });
+
+  it("names the slot of one more bonus action or reaction from the builder's words, in play and kept", () => {
+    const doc = docWith(
+      [
+        effect('a', [
+          { kind: 'acBonus', amount: 1 },
+          extra('Ember bonus action', 'one more bonus action each turn'),
+        ]),
+      ],
+      [effect('k', [extra('Ember reaction', 'one more reaction each turn')])],
+    );
+    const out = fixExtraActionKinds(doc);
+    expect(out).toEqual(
+      docWith(
+        [
+          effect('a', [
+            { kind: 'acBonus', amount: 1 },
+            extra('Ember bonus action', 'one more bonus action each turn', { economy: 'bonus' }),
+          ]),
+        ],
+        [
+          effect('k', [
+            extra('Ember reaction', 'one more reaction each turn', { economy: 'reaction' }),
+          ]),
+        ],
+      ),
+    );
+    // What it read is left as it was, and a second pass changes nothing.
+    expect(
+      (doc.play as { activeEffects: Array<{ parts: object[] }> }).activeEffects[0]?.parts[1],
+    ).toEqual(extra('Ember bonus action', 'one more bonus action each turn'));
+    expect(fixExtraActionKinds(out)).toBe(out);
+  });
+
+  it('leaves an action, Haste, a slot already named and words it does not know alone, returning the same document', () => {
+    const doc = docWith(
+      [
+        effect('haste', [
+          extra('Haste action', 'Attack (one attack only), Dash, Disengage, Hide or Utilize'),
+        ]),
+        effect('one', [extra('Ember action', 'one more action each turn')]),
+        effect('named', [
+          extra('Ember reaction', 'one more reaction each turn', { economy: 'bonus' }),
+        ]),
+        effect('mine', [extra('Ember bonus action', 'One more bonus action each turn')]),
+        effect('none', [extra('Ember reaction', undefined)]),
+        // A Workshop author's own label, whatever note was typed: not the builder's.
+        effect('workshop', [extra('Dash or Hide', 'one more reaction each turn')]),
+        effect('crossed', [extra('Ember reaction', 'one more bonus action each turn')]),
+        effect('glued', [extra('Overreaction', 'one more reaction each turn')]),
+        effect('other', [{ kind: 'acBonus', amount: 1, note: 'one more reaction each turn' }]),
+      ],
+      [effect('k', [extra('Ember reaction', 'constructor'), extra('Ember reaction', 'toString')])],
+    );
+    expect(fixExtraActionKinds(doc)).toBe(doc);
+  });
+
+  it('leaves a shape it does not expect alone, never throwing', () => {
+    const odd: Array<Record<string, unknown>> = [
+      { id: 'c1' },
+      { id: 'c1', play: null },
+      { id: 'c1', play: [] },
+      docWith('nope', { parts: [] }),
+      docWith([null, 3, 'x', { id: 'e' }, { id: 'e', parts: 'x' }], [null]),
+      docWith([effect('e', [null, 7, [extra('Ember reaction', 'one more reaction each turn')]])]),
+    ];
+    for (const doc of odd) expect(fixExtraActionKinds(doc)).toBe(doc);
+  });
+
+  it('fixes a kept one when play is not an object', () => {
+    const doc = {
+      id: 'c1',
+      play: null,
+      keptEffects: [effect('k', [extra('Its reaction', 'one more reaction each turn')])],
+    };
+    expect(fixExtraActionKinds(doc)).toEqual({
+      ...doc,
+      keptEffects: [
+        effect('k', [
+          extra('Its reaction', 'one more reaction each turn', { economy: 'reaction' }),
+        ]),
+      ],
+    });
+  });
+
+  it('runs on every read, with no version step', () => {
+    const doc = newCharacterDoc('c1', 'Hero', 'tag');
+    doc.play.activeEffects = [
+      {
+        id: 'e1',
+        name: 'Ember',
+        parts: [
+          { kind: 'extraAction', label: 'Ember reaction', note: 'one more reaction each turn' },
+        ],
+      },
+    ];
+    const out = migrateCharacter(doc);
+    expect(out.play.activeEffects?.[0]?.parts).toEqual([
+      {
+        kind: 'extraAction',
+        label: 'Ember reaction',
+        note: 'one more reaction each turn',
+        economy: 'reaction',
+      },
+    ]);
+    expect(out.schemaVersion).toBe(CHARACTER_SCHEMA_VERSION);
   });
 });

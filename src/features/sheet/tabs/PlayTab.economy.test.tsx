@@ -41,7 +41,14 @@ const action = (label: string, economy: ActionEconomy) =>
  * to what it derives; `actions` can be swapped and the tab drawn again,
  * keeping its state.
  */
-function renderActions(first: SheetAction[], { name = 'Warrior', levels = 3 } = {}) {
+function renderActions(
+  first: SheetAction[],
+  {
+    name = 'Warrior',
+    levels = 3,
+    extra = [] as NonNullable<CharacterSheetState['sheet']>['extraActions'],
+  } = {},
+) {
   const doc = newCharacterDoc('p1', 'Hero', 't');
   doc.abilities.method = 'manual';
   doc.classes = [{ ref: { name, source: 'TST' }, levels, hp: Array(levels).fill('avg') }];
@@ -52,6 +59,7 @@ function renderActions(first: SheetAction[], { name = 'Warrior', levels = 3 } = 
   const ctxValue = () => {
     const sheet = deriveSheet(current, makeTestContext());
     sheet.actions.push(...actions);
+    sheet.extraActions.push(...extra);
     return {
       doc: current,
       sheet,
@@ -132,6 +140,38 @@ describe('This turn marks (DS-001 TurnTracker)', () => {
     // The words still say it: the marks add nothing to read.
     expect(screen.getByRole('button', { name: 'Bonus action' }).textContent).toBe(
       'Bonus actionReady',
+    );
+  });
+});
+
+describe("This turn's tiles for an effect's extra slots (Haste)", () => {
+  it('carries the mark of the slot each is one more of, above its name', () => {
+    renderActions([], {
+      extra: [
+        { label: 'Haste action', note: 'Attack, Dash', origin: 'Haste', economy: 'action' },
+        { label: 'Ember bonus action', origin: 'Ember', economy: 'bonus' },
+        { label: 'Ember reaction', origin: 'Ember', economy: 'reaction' },
+      ],
+    });
+    const marks: Array<[string, string]> = [
+      ['Haste action', 'lucide-hexagon'],
+      ['Ember bonus action', 'lucide-triangle'],
+      ['Ember reaction', 'lucide-diamond'],
+    ];
+    for (const [label, icon] of marks) {
+      const tile = screen.getByText(label).closest('button');
+      const line = tile?.firstElementChild;
+      expect(line?.getAttribute('aria-hidden')).toBe('true');
+      const svg = line?.querySelector('svg');
+      expect(svg?.classList.contains(icon)).toBe(true);
+      // Only an action's Hexagon is turned flat-top.
+      expect(svg?.classList.contains('rotate-90')).toBe(icon === 'lucide-hexagon');
+      expect(line?.nextElementSibling?.textContent).toBe(label);
+    }
+    // The mark is hidden, so each tile keeps its name: its label, then its
+    // note (run together here, as jsdom joins inline spans).
+    expect(screen.getByRole('button', { name: 'Haste actionAttack, Dash' })).toBe(
+      screen.getByText('Haste action').closest('button'),
     );
   });
 });

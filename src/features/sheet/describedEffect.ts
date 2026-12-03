@@ -260,6 +260,8 @@ function plainParts(p: DraftPart, name: string): { parts: EffectPart[]; tempHp?:
             kind: 'extraAction',
             label: `${name || 'Its'} ${EXTRA[p.what]}`,
             note: `one more ${EXTRA[p.what]} each turn`,
+            // An action is the part's default; the rest say which slot.
+            ...(p.what === 'action' ? {} : { economy: p.what }),
           },
         ],
       };
