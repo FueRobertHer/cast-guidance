@@ -199,13 +199,21 @@ async function checkDialog(
 /**
  * Stores the caster (fixtures/caster.ts), built on a blank character, and
  * returns its id: a character whose tab bar has all five tabs. `known` lists
- * spells on its Play tab.
+ * spells on its Play tab; `backpack` fills its sheet out with that many
+ * swords in the backpack.
  */
-async function importCaster(page: Page, known: readonly SpellRef[] = []): Promise<string> {
+async function importCaster(
+  page: Page,
+  known: readonly SpellRef[] = [],
+  backpack = 0,
+): Promise<string> {
   const blank = await getCharacter(page, await createBlankCharacter(page));
   if (blank === undefined) throw new Error('The blank character was not stored');
   const id = 'keyboard-caster';
-  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { known });
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', {
+    known,
+    ...(backpack > 0 && { filled: true, backpack }),
+  });
   await gotoRoster(page);
   await importCharacterFile(page, file);
   await answerImportPreview(page, previewTitle);
@@ -770,6 +778,110 @@ test.describe('keyboard: pages', () => {
     await escapeReturnsTo(page, confirm, menuButton);
     await expect(page).toHaveURL(new RegExp(`/c/${id}/stats$`));
   });
+
+  // Build's change bar and Items' Undo bar stick under the header, and the
+  // page's top scroll padding counts them too, so their own controls sit
+  // inside it. A focus that scrolls (an Undo offer taking focus as the row it
+  // replaces goes, the bar's status after Undo, Tab into the bar) centred the
+  // control in the rest of the screen, and as the bar sticks the page jumped
+  // about 300px every time. On a short screen the header scrolls away; Items'
+  // bar still sticks, at the top, and Build's scrolls with the page.
+  for (const [screen, viewport] of [
+    ['a desktop', { width: 1280, height: 720 }],
+    ['a short screen', { width: 667, height: 375 }],
+  ] as const) {
+    test(`Build and Items scrolled down, on ${screen}: focus in the bar under the header never moves the page while it sticks`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await gotoRosterSettled(page);
+      const id = await importCaster(page, [], 40);
+      const at = 800;
+      const scrollY = () => page.evaluate(() => window.scrollY);
+      const scrollTo = async (y: number) => {
+        await page.evaluate((to) => window.scrollTo(0, to), y);
+        await expect.poll(scrollY).toBe(y);
+      };
+      const stays = async (when: string) => expect(await scrollY(), `${screen}: ${when}`).toBe(at);
+
+      // Items: a removal at the top puts an Undo offer up, so the bar is in
+      // place before the page is scrolled.
+      await gotoSheetTab(page, id, 'Items');
+      await animationsSettled(page);
+      const removes = page.getByRole('button', { name: 'Remove Sunforged Longsword' });
+      const undo = page.getByRole('button', { name: 'Undo: Removed Sunforged Longsword' });
+      await removes.first().click();
+      await expect(undo).toBeFocused();
+      await scrollTo(at);
+
+      // Another from mid-screen: the new offer's Undo takes focus, then Undo
+      // hands it to the bar's status line. The row above it holds still;
+      // scrollY itself moves by the few pixels the bar loses as its line
+      // changes, which scroll anchoring makes up.
+      const middle = await removes.evaluateAll((buttons) => {
+        const mid = window.innerHeight / 2;
+        const gaps = buttons.map((b) => {
+          const box = b.getBoundingClientRect();
+          return Math.abs(box.top + box.height / 2 - mid);
+        });
+        return gaps.indexOf(Math.min(...gaps));
+      });
+      expect(middle, `${screen}: a row above the one removed`).toBeGreaterThan(0);
+      const aboveTop = () =>
+        removes.nth(middle - 1).evaluate((el) => el.getBoundingClientRect().top);
+      const was = await aboveTop();
+      const holds = async (when: string) =>
+        expect(await aboveTop(), `${screen}: ${when}`).toBeCloseTo(was, 0);
+      await removes.nth(middle).click();
+      await expect(undo).toBeFocused();
+      await holds('an Undo offer took focus');
+      // Shifted by the bar's own height, not the header's as well, which
+      // under a tall header (large text) would pass the foot sooner.
+      const shift = await undo.evaluate((el) => ({
+        margin: getComputedStyle(el).scrollMarginTop,
+        bar: (el.closest('[data-sheet-bar]') as HTMLElement | null)?.offsetHeight,
+      }));
+      expect(shift.margin, `${screen}: the Undo button's shift`).toBe(`-${shift.bar}px`);
+      await page.keyboard.press('Enter');
+      const status = page
+        .getByRole('status')
+        .filter({ hasText: 'Undone: Removed Sunforged Longsword' });
+      await expect(status).toBeFocused();
+      await holds('Undo handed focus to the status line');
+
+      // The page's own controls still clear the bar: a Remove button 20px
+      // under it, given focus.
+      const barBottom = await status.evaluate(
+        (el) => el.parentElement?.getBoundingClientRect().bottom ?? 0,
+      );
+      const remove = removes.nth(middle + 2);
+      const removeTop = () => remove.evaluate((el) => el.getBoundingClientRect().top);
+      await scrollTo(Math.round((await removeTop()) + (await scrollY()) - barBottom + 20));
+      expect(await removeTop(), `${screen}: the row starts under the bar`).toBeLessThan(barBottom);
+      await remove.focus();
+      expect(
+        await removeTop(),
+        `${screen}: the row, focused, clears the bar`,
+      ).toBeGreaterThanOrEqual(barBottom - 1);
+
+      // Build: a change to a score shows on the change bar, with Dismiss.
+      await gotoSheetTab(page, id, 'Build');
+      await animationsSettled(page);
+      await page.getByText('Abilities', { exact: true }).click();
+      await page.getByRole('button', { name: 'Decrease DEX' }).click();
+      const dismiss = page.getByRole('button', { name: 'Dismiss stat changes' });
+      await expect(dismiss).toBeVisible();
+      await scrollTo(at);
+      await dismiss.focus();
+      if (viewport.height > 500) await stays('focus on Dismiss');
+      else {
+        // Here Build's bar scrolls with the page, and focus still scrolls
+        // back up to it, as before.
+        await expect.poll(scrollY, `${screen}: focus scrolls back to Dismiss`).toBeLessThan(at);
+        await expect(dismiss).toBeInViewport();
+      }
+    });
+  }
 
   test('the Workshop editor: a feat named, given a card and saved by keyboard alone', async ({
     page,

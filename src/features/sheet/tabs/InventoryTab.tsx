@@ -27,7 +27,6 @@ import { isArmor, isShield, isWeapon, itemTypeCode, needsAttunement } from '@/en
 import { sheetRules } from '@/engine/rules';
 import type { CharacterDoc, EquipmentEntry, InventoryContainer } from '@/engine/types';
 import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';
-import { useStickyHeight } from '@/lib/useStickyHeight';
 import { captureUpdate, sameForUndo, useUndoOffer } from '@/lib/useUndoOffer';
 import { Badge } from '@/ui/Badge';
 import { Button, buttonClass } from '@/ui/Button';
@@ -42,6 +41,7 @@ import { fieldClass, TextField } from '@/ui/TextField';
 import { UndoBar } from '@/ui/UndoBar';
 import { readableName } from '../readableNames';
 import type { CharacterSheetState } from '../useCharacterSheet';
+import { useSheetBar } from '../useSheetBar';
 
 const nameOf = (e: Entity) => String(e.name ?? '?');
 const sourceOf = (e: Entity) => String(e.source ?? '?');
@@ -450,7 +450,7 @@ export function Component() {
     [registry, doc],
   );
   // Under the sheet header, so the scroll padding counts it too (A11Y-003).
-  const bar = useStickyHeight('--sheet-bar-h');
+  const bar = useSheetBar();
   // The row goes with its Remove button, so focus goes on to the offer.
   const [undoFocus, setUndoFocus] = useState(0);
   const [containerOpen, setContainerOpen] = useState(false);
@@ -905,7 +905,7 @@ export function Component() {
     <div className="flex flex-col gap-6">
       {/* Under the header while it is up. Empty, it stays mounted, as a live
           region has to be, and gives back the gap it would leave. */}
-      <div ref={bar} className="sticky top-(--sheet-header-h,0px) z-10 has-[>:empty]:-mb-6">
+      <div {...bar} className="sticky top-(--sheet-header-h,0px) z-10 has-[>:empty]:-mb-6">
         <UndoBar
           pending={undo.pending}
           undone={undo.undone}

@@ -45,7 +45,6 @@ import { pruneChoicesFor, pruneClass, pruneOrigin } from '@/lib/pruneChoices';
 import { raceDisplayName } from '@/lib/raceDisplayName';
 import { signed } from '@/lib/signed';
 import { useClassLookup } from '@/lib/useClassLookup';
-import { useStickyHeight } from '@/lib/useStickyHeight';
 import { captureUpdate, sameForUndo, type UndoNotice, useUndoOffer } from '@/lib/useUndoOffer';
 import { rollLogStore } from '@/stores/rollLog';
 import { badgeClass } from '@/ui/Badge';
@@ -75,6 +74,7 @@ import { readableNote } from './readableNames';
 import { SpellInfoSheet } from './SpellInfoSheet';
 import { distinctGrants } from './spellData';
 import type { CharacterSheetState } from './useCharacterSheet';
+import { useSheetBar } from './useSheetBar';
 
 const nameOf = (e: Entity) => String(e.name ?? '?');
 const sourceOf = (e: Entity) => String(e.source ?? '?');
@@ -266,7 +266,7 @@ export function Component() {
   const registry = useRegistry(['essentials']);
   const undo = useUndoOffer({ current: doc, same: sameForUndo, restore });
   // Under the sheet header, so the scroll padding counts it too (A11Y-003).
-  const bar = useStickyHeight('--sheet-bar-h');
+  const bar = useSheetBar();
   // Tap-to-swap for ability scores (tap one value, then another).
   const [swapFrom, setSwapFrom] = useState<(typeof ABILITIES)[number] | null>(null);
 
@@ -566,7 +566,7 @@ export function Component() {
       {/* Sticks under the sheet header, but not on a short screen (a phone
           on its side), where the bar would hide most of what it is about. */}
       <div
-        ref={bar}
+        {...bar}
         className="sticky top-(--sheet-header-h,0px) z-10 flex flex-col gap-1.5 [@media(max-height:500px)]:static"
       >
         <ChangeBar sheet={sheet} />

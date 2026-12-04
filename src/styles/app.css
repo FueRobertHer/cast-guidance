@@ -242,7 +242,7 @@ body,
  * `tabbar` (64px) tall, so the padding is that and a little air, and from
  * `lg` a side rail. The sticky bars publish their measured heights
  * (useStickyHeight), unset when not on screen; `--sheet-bars-h` is their
- * sum. The sheet header's own controls are moved out of this padding (below).
+ * sum. The sticky bars' own controls are moved out of this padding (below).
  */
 html {
   --sheet-bars-h: calc(var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px));
@@ -320,6 +320,8 @@ html:has([data-dice-dock]) {
 @media (max-height: 500px) {
   [data-sheet-header] {
     position: static;
+    /* Its controls scroll away with it: nothing to shift them by (below). */
+    --sheet-bars-h: 0px;
   }
   /* The Play tab's first column scrolls with the page too. */
   [data-play-column] {
@@ -335,28 +337,32 @@ html:has([data-dice-dock]) {
 }
 
 /*
- * The sheet header's own controls sit inside the top padding above, so to the
- * browser a focused one was hidden behind the header: a focus that scrolls (a
- * sheet handing focus back to the header's Dice tray as it closes, Shift+Tab
- * into the header) centred it in the rest of the screen, and as the header
- * sticks it never got there. The page jumped by the same amount every time,
- * 384px at 720px high. So where the header sticks, each of its controls is
- * scrolled to as if it sat the padding's height lower: a negative top margin
- * and a positive bottom one shift the box the browser checks, without
- * changing its height, from the strip under the header to the page under it.
+ * The sticky header's own controls, and those of the bar under it (Build's,
+ * Items'), sit inside the top padding above, so to the browser a focused one
+ * was hidden behind them: a focus that scrolls (a sheet handing focus back to
+ * the header's Dice tray as it closes, an Undo offer taking focus in the bar,
+ * Shift+Tab into either) centred it in the rest of the screen, and as they
+ * stick it never got there. The page jumped by the same amount every time:
+ * at 720px high, 384px for the header's and about 300px for the bar's. So
+ * each of their controls is scrolled to as if it sat lower by the padding
+ * below its own bar's top: all of it for the header's, the bar's own height
+ * for the bar's (useSheetBar sets `--sheet-bars-h` to that inside it). A
+ * negative top margin and a positive bottom one shift the box the browser
+ * checks, without changing its height, from the strip to the page under it.
  * A control there is in view already, and nothing scrolls. The overflow menu
  * is left out, as shifted its lower items would pass the foot of the screen:
  * it focuses its items without scrolling while the header sticks
- * (SheetMenu). Where the header is about half the screen (text at 200% on a
- * phone), the condition strip's shifted boxes pass the foot, so focus on one
- * still scrolls: down by the overflow each time, even from the top, where it
- * used to jump up. Not on a short screen (above), where the header scrolls
- * away and the padding is right for it.
+ * (SheetMenu). Where the bars cover most of the screen (text at 200% on a
+ * phone), shifted boxes pass the foot, so focus on one still scrolls: the
+ * condition strip's down by the overflow each time, even from the top, where
+ * it used to jump up; the bar's by about as much as before, up or down. Not
+ * the header's on a short screen (above), where it scrolls away and the
+ * padding is right for it; Items' bar still sticks there, while Build's
+ * scrolls with the page, and a focus on one of its controls scrolls the page
+ * back up to it.
  */
-@media (height > 500px) {
-  :where([data-sheet-header] *:not([role="menu"], [role="menu"] *)) {
-    scroll-margin-block: calc(-1 * var(--sheet-bars-h)) var(--sheet-bars-h);
-  }
+:where([data-sheet-header] *:not([role="menu"], [role="menu"] *), [data-sheet-bar] *) {
+  scroll-margin-block: calc(-1 * var(--sheet-bars-h)) var(--sheet-bars-h);
 }
 
 body {
