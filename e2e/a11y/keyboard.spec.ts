@@ -378,7 +378,8 @@ test.describe('keyboard: dialogs and drawers', () => {
 
       // The tray, opened and closed from the keyboard (its button focused as
       // a click leaves it), then by a pointer (the button, then the scrim
-      // above the tray).
+      // above the tray), then by a test's click, which first scrolls the
+      // button into view.
       await focusQuietly(opener);
       for (const [how, open, close] of [
         ['the keyboard', () => page.keyboard.press('Enter'), () => page.keyboard.press('Escape')],
@@ -395,6 +396,7 @@ test.describe('keyboard: dialogs and drawers', () => {
             await page.mouse.click(box.x + box.width / 2, box.y / 2);
           },
         ],
+        ['a test click', () => opener.click(), () => page.keyboard.press('Escape')],
       ] as const) {
         await open();
         await expect(dice).toBeVisible();
@@ -440,26 +442,34 @@ test.describe('keyboard: dialogs and drawers', () => {
       await page.keyboard.press('Escape');
       await expect(menuButton).toBeFocused();
 
-      // Off the header, the padding is back: a spell partly under the header
-      // still scrolls clear of it when it takes focus.
+      // The page's own controls still clear the header: a spell 20px under
+      // it, scrolled into view while focus rests on the dice button (as a
+      // script or a test's click does), and then given focus.
       const spell = page
         .locator('main')
         .getByRole('button', { name: 'Long Page Spell 20', exact: true });
       const headerBottom = await header.evaluate((el) => el.getBoundingClientRect().bottom);
-      const spellTop = await spell.evaluate(
-        (el) => el.getBoundingClientRect().top + window.scrollY,
-      );
-      await scrollTo(Math.round(spellTop - headerBottom + 20));
-      expect(
-        await spell.evaluate((el) => el.getBoundingClientRect().top),
-        `${text}: the spell starts under the header`,
-      ).toBeLessThan(headerBottom);
+      const spellTop = () => spell.evaluate((el) => el.getBoundingClientRect().top);
+      const underHeader = async () => {
+        await scrollTo(Math.round((await spellTop()) + (await scrollY()) - headerBottom + 20));
+        expect(await spellTop(), `${text}: the spell starts under the header`).toBeLessThan(
+          headerBottom,
+        );
+      };
+      await underHeader();
       await focusQuietly(opener);
+      await spell.scrollIntoViewIfNeeded();
+      expect(
+        await spellTop(),
+        `${text}: the spell, scrolled to, clears the header`,
+      ).toBeGreaterThanOrEqual(headerBottom - 1);
+      await expect(opener).toBeFocused();
+      await underHeader();
       await spell.focus();
-      const top = await spell.evaluate((el) => el.getBoundingClientRect().top);
-      expect(top, `${text}: the spell, focused from the header, clears it`).toBeGreaterThanOrEqual(
-        headerBottom - 0.5,
-      );
+      expect(
+        await spellTop(),
+        `${text}: the spell, focused from the header, clears it`,
+      ).toBeGreaterThanOrEqual(headerBottom - 1);
     }
   });
 

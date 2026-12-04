@@ -241,8 +241,8 @@ body,
  * page's bar beneath it: entirely hidden in landscape. The tab bars are
  * `tabbar` (64px) tall, so the padding is that and a little air, and from
  * `lg` a side rail. The sticky bars publish their measured heights
- * (useStickyHeight), unset when not on screen. Off while focus is in the
- * sheet header (below).
+ * (useStickyHeight), unset when not on screen. The sheet header's own
+ * controls are moved out of this padding (below).
  */
 html {
   scroll-padding-top: calc(var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px));
@@ -334,23 +334,28 @@ html:has([data-dice-dock]) {
 }
 
 /*
- * No top padding while focus is in the sheet header, where it sticks. Its own
- * controls sit inside that padding, so to the browser a focused one was
- * hidden behind the header: a focus that scrolls (a sheet handing focus back
- * to the header's Dice tray as it closes, Shift+Tab into the header) centred
- * it in the rest of the screen, and as the header sticks it never got there.
- * The page jumped by the same amount every time, 384px at 720px high. A
- * control in a sticking header is never under it, and the padding is back as
- * soon as focus moves on to the page. Not on a short screen (above), where
- * the header scrolls away and Items' bar can cover it. The cost, while focus
- * rests in the header: Page Down and Page Up (Space on a link) page by the
- * whole screen, not the part below the header, so a strip the header's height
- * less an eighth of the screen goes by under it, and a script's
- * `block: 'center'` scroll centres on the whole screen.
+ * The sheet header's own controls sit inside the top padding above, so to the
+ * browser a focused one was hidden behind the header: a focus that scrolls (a
+ * sheet handing focus back to the header's Dice tray as it closes, Shift+Tab
+ * into the header) centred it in the rest of the screen, and as the header
+ * sticks it never got there. The page jumped by the same amount every time,
+ * 384px at 720px high. So where the header sticks, each of its controls is
+ * scrolled to as if it sat the padding's height lower: a negative top margin
+ * and a positive bottom one shift the box the browser checks, without
+ * changing its height, from the strip under the header to the page under it.
+ * A control there is in view already, and nothing scrolls. The overflow menu
+ * is left out, as shifted its lower items would pass the foot of the screen:
+ * it focuses its items without scrolling while the header sticks
+ * (SheetMenu). Where the header is about half the screen (text at 200% on a
+ * phone), the condition strip's shifted boxes pass the foot, so focus on one
+ * still scrolls: down by the overflow each time, even from the top, where it
+ * used to jump up. Not on a short screen (above), where the header scrolls
+ * away and the padding is right for it.
  */
 @media (height > 500px) {
-  html:has([data-sheet-header] :focus) {
-    scroll-padding-top: 0;
+  :where([data-sheet-header] *:not([role="menu"], [role="menu"] *)) {
+    scroll-margin-top: calc(-1 * (var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px)));
+    scroll-margin-bottom: calc(var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px));
   }
 }
 
