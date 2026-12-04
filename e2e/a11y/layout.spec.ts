@@ -789,10 +789,31 @@ interface DOMRectLike {
 }
 
 /**
+ * Whether focus is in `region`, and if so, the focused control when no part
+ * of it can be seen: every point sampled across its box hits something else
+ * (a fixed bar) or lies off the screen.
+ */
+function focusInSight(region: Locator): Promise<{ inside: boolean; hidden: string }> {
+  return region.evaluate((root) => {
+    const el = document.activeElement as HTMLElement | null;
+    if (el === null || !root.contains(el)) return { inside: false, hidden: '' };
+    const b = el.getBoundingClientRect();
+    for (const fx of [0.1, 0.5, 0.9]) {
+      for (const fy of [0.1, 0.5, 0.9]) {
+        const hit = document.elementFromPoint(b.left + b.width * fx, b.top + b.height * fy);
+        if (hit !== null && el.contains(hit)) return { inside: true, hidden: '' };
+      }
+    }
+    const name = el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40) ?? '';
+    return { inside: true, hidden: `${el.tagName.toLowerCase()} "${name}"` };
+  });
+}
+
+/**
  * Tabs forward through every control in `region`, then back with Shift+Tab,
- * and returns each one that had focus while no part of it could be seen:
- * every point sampled across its box hits something else (a fixed bar).
- * Fails if the walk took fewer than `minSteps` presses in all.
+ * and returns each one that had focus while no part of it could be seen
+ * (`focusInSight`). Fails if the walk took fewer than `minSteps` presses in
+ * all.
  */
 async function hiddenWhileFocused(page: Page, region: Locator, minSteps = 1): Promise<string[]> {
   const controls = region.locator(
@@ -802,20 +823,7 @@ async function hiddenWhileFocused(page: Page, region: Locator, minSteps = 1): Pr
   if ((await controls.count()) === 0) return [];
   await controls.first().focus();
   const hidden: string[] = [];
-  const check = () =>
-    region.evaluate((root) => {
-      const el = document.activeElement as HTMLElement | null;
-      if (el === null || !root.contains(el)) return { inside: false, hidden: '' };
-      const b = el.getBoundingClientRect();
-      for (const fx of [0.1, 0.5, 0.9]) {
-        for (const fy of [0.1, 0.5, 0.9]) {
-          const hit = document.elementFromPoint(b.left + b.width * fx, b.top + b.height * fy);
-          if (hit !== null && el.contains(hit)) return { inside: true, hidden: '' };
-        }
-      }
-      const name = el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40) ?? '';
-      return { inside: true, hidden: `${el.tagName.toLowerCase()} "${name}"` };
-    });
+  const check = () => focusInSight(region);
   let steps = 0;
   for (const key of ['Tab', 'Shift+Tab']) {
     for (let i = 0; i < 400; i++) {
@@ -1030,6 +1038,235 @@ test.describe('the HP sheet', () => {
 
 /** Spells in the landscape walk of a long list, enough that most are not rendered at once. */
 const LONG_LIST = 150;
+
+/**
+ * The Play tab from `lg`: its first column stays in sight under the sticky
+ * header as the second scrolls, and one taller than the screen moves with
+ * the page either way until an edge shows, then stays (stickyColumn.ts, an
+ * owner decision of 2026-12-03). Stuck by its foot, plain sticky left a
+ * control in its hidden top out of sight when Shift+Tab moved to it.
+ */
+test.describe("the Play tab's first column from lg", () => {
+  /**
+   * The caster with 40 spells known, a long second column. `tall` makes the
+   * first column taller than the screen: Haste's extra tile and, at 0 HP (or
+   * `hp`), the death saves. It has no conditions, so no cue lines either, and
+   * `hp` hit points if given.
+   */
+  async function setUpColumns(page: Page, tall: boolean, hp?: number): Promise<string> {
+    const blank = await getCharacter(page, await setUp(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'layout-columns';
+    const known = Array.from({ length: 40 }, (_, i) => ({
+      name: `Column Spell ${i + 1}`,
+      source: 'E2EC',
+    }));
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true, known });
+    const json = JSON.parse(file.buffer.toString('utf8'));
+    const play = json.character.play;
+    play.conditions = [];
+    if (tall) {
+      play.activeEffects = [
+        {
+          id: 'haste',
+          name: 'Haste',
+          parts: [{ kind: 'extraAction', label: 'Haste action', note: 'Attack, Dash or Hide' }],
+        },
+      ];
+    }
+    const at = hp ?? (tall ? 0 : undefined);
+    if (at !== undefined) {
+      play.currentHp = at;
+      play.hpInitialized = true;
+    }
+    await gotoRoster(page);
+    await importCharacterFile(page, jsonFile(file.name, json));
+    await answerImportPreview(page, previewTitle);
+    return id;
+  }
+
+  const column = (page: Page) => page.locator('[data-play-column]');
+  const topOf = (locator: Locator) => locator.evaluate((el) => el.getBoundingClientRect().top);
+  const headerFoot = (page: Page) =>
+    page.getByRole('banner').evaluate((el) => el.getBoundingClientRect().bottom);
+  const toEnd = (page: Page) =>
+    page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  /** Within a pixel of `want`, once the page has settled. */
+  const near = async (read: () => Promise<number>, want: number, what: string) =>
+    expect
+      .poll(async () => Math.abs((await read()) - want), { message: what })
+      .toBeLessThanOrEqual(1);
+
+  /**
+   * Presses `key` while focus stays in `region`; each control it left out of
+   * sight. Each is judged as the next frame paints it: a focus scroll fires
+   * its `scroll` event, which moves the column after a turn, only at the next
+   * rendering step, and an animation frame runs after those events and
+   * before the paint. Read sooner, a state that is never drawn.
+   */
+  async function walk(page: Page, region: Locator, key: 'Tab' | 'Shift+Tab') {
+    const hidden: string[] = [];
+    let steps = 0;
+    for (; steps < 200; steps++) {
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+      const at = await focusInSight(region);
+      if (!at.inside) break;
+      if (at.hidden !== '') hidden.push(at.hidden);
+      await page.keyboard.press(key);
+    }
+    // HP, death saves, the tiles, the turn and the rests: well over ten.
+    expect(steps, `the ${key} walk moved through the column`).toBeGreaterThan(10);
+    return hidden;
+  }
+
+  for (const [size, tall] of [
+    [{ width: 1280, height: 720 }, true],
+    [{ width: 1440, height: 900 }, true],
+    // Room to spare either way of the line, whatever the fonts.
+    [{ width: 1440, height: 1000 }, false],
+    // The narrowest two-column width.
+    [{ width: 1024, height: 768 }, true],
+  ] as const) {
+    test(`${tall ? 'taller than' : 'fits'} the screen at ${size.width} by ${size.height}: every control in reach either way`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      const id = await setUpColumns(page, tall);
+      await gotoSheetTab(page, id, 'Play');
+      await animationsSettled(page);
+      const col = column(page);
+      const longRest = col.getByRole('button', { name: 'Long rest', exact: true });
+      await expect(longRest).toBeVisible();
+      const foot = await headerFoot(page);
+      const height = await col.evaluate((el) => el.getBoundingClientRect().height);
+      const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+      const before = await pageHeight();
+      // Which case this is, so neither passes for want of the other.
+      expect(height > size.height - foot - 20, 'taller than the screen').toBe(tall);
+
+      // At the end of the page: the column's foot whole on screen (the sheet's
+      // dice button is in the header, so nothing floats over it); a column
+      // that fits is still stuck under the header.
+      await toEnd(page);
+      await expect(longRest).toBeInViewport({ ratio: 1 });
+      if (tall) {
+        await near(async () => (await box(col)).y + height, size.height - 16, 'foot at the end');
+        await expect(col.getByRole('button', { name: /^Haste action/ })).toBeInViewport({
+          ratio: 1,
+        });
+      } else {
+        await near(() => topOf(col), foot + 4, 'top under the header at the end');
+      }
+
+      // Back up by keyboard from its last control, then down from the top.
+      await longRest.focus();
+      expect(await walk(page, col, 'Shift+Tab'), 'Shift+Tab from the end').toEqual([]);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await col.getByRole('button').first().focus();
+      expect(await walk(page, col, 'Tab'), 'Tab from the top').toEqual([]);
+      if (!tall) return;
+
+      // By wheel: from the end, the page turning up brings the column down
+      // with it at once, until its top stops under the header; turning down
+      // takes it up with the page again.
+      await toEnd(page);
+      await page.mouse.move(size.width - 100, size.height / 2);
+      const stuck = size.height - 16 - height;
+      await near(() => topOf(col), stuck, 'stuck by its foot');
+      await page.mouse.wheel(0, -150);
+      await near(() => topOf(col), stuck + 150, 'down with the page');
+      await page.mouse.wheel(0, -1000);
+      await near(() => topOf(col), foot + 4, 'stuck by its top');
+      await expect(col.getByRole('button').first()).toBeInViewport({ ratio: 1 });
+      await page.mouse.wheel(0, 100);
+      await near(() => topOf(col), foot + 4 - 100, 'up with the page');
+      // Where the column's place moved, the page kept its length.
+      expect(await pageHeight(), 'the page grew').toBe(before);
+    });
+  }
+
+  test('a column that stops fitting without a scroll keeps its top, and the control pressed', async ({
+    page,
+  }) => {
+    // At 1 HP, one point of damage brings the death saves in: the column
+    // grows past the screen while stuck under the header, partway down the
+    // spells. It stays put rather than jumping up to stick by its foot, under
+    // the header the button just pressed. (Near the end of the page there is
+    // no room below it in its cell to keep its top: its foot must show there.)
+    // 960 high, it fits by about 75px before and is about 90px over after.
+    const screen = 960;
+    await page.setViewportSize({ width: 1440, height: screen });
+    const id = await setUpColumns(page, false, 1);
+    await gotoSheetTab(page, id, 'Play');
+    await animationsSettled(page);
+    const col = column(page);
+    const foot = await headerFoot(page);
+    await page.evaluate(() => window.scrollTo(0, 800));
+    await near(() => topOf(col), foot + 4, 'stuck by its top');
+    const damage = col.getByRole('button', { name: 'Damage 1 hit point' });
+    await damage.focus();
+    await page.keyboard.press('Enter');
+    await expect(col.getByRole('button', { name: 'Death save fail 1' })).toBeVisible();
+    await near(() => topOf(col), foot + 4, 'still under the header');
+    expect(await focusInSight(col)).toEqual({ inside: true, hidden: '' });
+    // Its foot, now below the screen, comes up with the page as it scrolls.
+    const height = await col.evaluate((el) => el.getBoundingClientRect().height);
+    expect(height, 'taller than the screen now').toBeGreaterThan(screen - foot - 20);
+    await page.mouse.move(1340, screen / 2);
+    await page.mouse.wheel(0, 2000);
+    await near(async () => (await topOf(col)) + height, screen - 16, 'its foot shows at the end');
+  });
+
+  test('one stuck by its foot keeps its top as it grows, and the control pressed', async ({
+    page,
+  }) => {
+    // With Haste the column is taller than the screen at 1 HP already, so
+    // partway down the spells it is stuck by its foot, Damage near the top of
+    // the screen. Still stuck by its foot, the death saves coming in would
+    // raise it, and Damage, by all they add: off the screen.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const id = await setUpColumns(page, true, 1);
+    await gotoSheetTab(page, id, 'Play');
+    await animationsSettled(page);
+    const col = column(page);
+    const foot = await headerFoot(page);
+    const before = await col.evaluate((el) => el.getBoundingClientRect().height);
+    expect(before, 'taller than the screen').toBeGreaterThan(900 - foot - 20);
+    await page.mouse.move(1340, 450);
+    await page.mouse.wheel(0, 1000);
+    const stuck = 900 - 16 - before;
+    await near(() => topOf(col), stuck, 'stuck by its foot');
+    const damage = col.getByRole('button', { name: 'Damage 1 hit point' });
+    await damage.focus();
+    const pressedAt = await topOf(damage);
+    await page.keyboard.press('Enter');
+    await expect(col.getByRole('button', { name: 'Death save fail 1' })).toBeVisible();
+    const after = await col.evaluate((el) => el.getBoundingClientRect().height);
+    expect(after - before, 'the death saves came in').toBeGreaterThan(100);
+    await near(() => topOf(col), stuck, 'its top kept');
+    await near(() => topOf(damage), pressedAt, 'Damage where it was pressed');
+    await expect(damage).toBeFocused();
+    // Down the page, it is stuck by its new foot.
+    await page.mouse.wheel(0, 2000);
+    await near(async () => (await topOf(col)) + after, 900 - 16, 'its foot shows at the end');
+  });
+
+  test('on a short wide screen it scrolls away with the page, as the header does', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 480 });
+    const id = await setUpColumns(page, true);
+    await gotoSheetTab(page, id, 'Play');
+    await animationsSettled(page);
+    const col = column(page);
+    await expect(col.getByRole('button', { name: 'Long rest', exact: true })).toBeVisible();
+    expect(await col.evaluate((el) => getComputedStyle(el).position)).toBe('static');
+    const before = await topOf(col);
+    await page.mouse.move(1180, 240);
+    await page.mouse.wheel(0, 300);
+    await near(() => topOf(col), before - 300, 'moved with the page');
+  });
+});
 
 test.describe('landscape on a phone', () => {
   test.use({ viewport: { width: 851, height: 393 } });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deriveSheet } from '@/engine/derive';
@@ -152,44 +152,102 @@ function renderPlay(mutate?: (doc: CharacterDoc) => void, build?: (doc: Characte
   return { view, sheet, getDoc: () => current };
 }
 
+/**
+ * A `matchMedia` that answers `matches` for the tab's two-column query, and
+ * can change its answer as a resized window would. jsdom has none.
+ */
+function stubTwoColumns(matches: boolean) {
+  const listeners = new Set<() => void>();
+  const was = window.matchMedia;
+  let now = matches;
+  window.matchMedia = ((query: string) => ({
+    get matches() {
+      return query === '(min-width: 64rem)' && now;
+    },
+    media: query,
+    addEventListener: (_: string, l: () => void) => listeners.add(l),
+    removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+  })) as unknown as typeof window.matchMedia;
+  return {
+    resize(to: boolean) {
+      now = to;
+      act(() => {
+        for (const l of listeners) l();
+      });
+    },
+    listeners,
+    restore: () => {
+      window.matchMedia = was;
+    },
+  };
+}
+
 describe('PlayTab responsive 2-column desktop layout', () => {
-  it('places vitals/turn/rests in the left column, attacks/spells in the right, and keeps Rests last in DOM order for mobile', () => {
+  const grid = (view: ReturnType<typeof renderPlay>['view']) =>
+    view.container.querySelector('.lg\\:grid.lg\\:grid-cols-2');
+  const column = (view: ReturnType<typeof renderPlay>['view']) =>
+    view.container.querySelector('[data-play-column]');
+  const shortRest = () => screen.getByRole('button', { name: 'Short rest' });
+  const follows = (a: Node, b: Node) =>
+    (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it('on a phone: vitals and the turn first, then attacks, and Rests last, outside the first column', () => {
     const { view } = renderPlay((d) => {
       d.play.slotsSpent[0] = 1; // Triggers overages banner on non-caster Warrior
     });
-    const grid = view.container.querySelector('.lg\\:grid.lg\\:grid-cols-2');
-    expect(grid).not.toBeNull();
+    expect(grid(view)).not.toBeNull();
 
     // Overages alert stays cleanly outside the 2-column grid (full width).
-    const alert = screen.getByRole('alert');
-    expect(grid?.contains(alert)).toBe(false);
+    expect(grid(view)?.contains(screen.getByRole('alert'))).toBe(false);
 
-    // Three grid children: left-top (col 1, row 1), right (col 2, row-span-2), rests (col 1, row 2).
-    const children = Array.from(grid?.children ?? []);
-    expect(children).toHaveLength(3);
-    const [leftTop, rightCol, rests] = children;
-    expect(leftTop?.className).toContain('lg:col-start-1');
-    expect(rightCol?.className).toContain('lg:col-start-2');
-    expect(rightCol?.className).toContain('lg:row-span-2');
-    expect(rests?.className).toContain('lg:col-start-1');
-    expect(rests?.className).toContain('lg:row-start-2');
+    // The first column's cell, the second column, then Rests.
+    const [cell, second, rests] = Array.from(grid(view)?.children ?? []);
+    expect(grid(view)?.children).toHaveLength(3);
+    expect(cell?.contains(column(view))).toBe(true);
+    expect(column(view)?.textContent).toContain('Hit points');
+    expect(column(view)?.textContent).toContain('Initiative');
+    expect(column(view)?.textContent).toContain('This turn');
+    expect(column(view)?.contains(shortRest())).toBe(false);
+    expect(second?.textContent).toContain('Attacks');
+    expect(second?.textContent).toContain('Longsword');
+    expect(rests?.contains(shortRest())).toBe(true);
 
-    // Left column holds HP, core stats, toggles, turn tracker, and Rests.
-    expect(leftTop?.textContent).toContain('Hit points');
-    expect(leftTop?.textContent).toContain('Initiative');
-    expect(leftTop?.textContent).toContain('This turn');
-    expect(rests?.textContent).toContain('Short rest');
+    // One Rests card, after Attacks, so the one column reads as on the DS.
+    expect(screen.getAllByRole('button', { name: 'Short rest' })).toHaveLength(1);
+    expect(follows(screen.getByRole('heading', { name: 'Attacks' }), shortRest())).toBe(true);
+  });
 
-    // Right column holds Attacks.
-    expect(rightCol?.textContent).toContain('Attacks');
-    expect(rightCol?.textContent).toContain('Longsword');
+  it('from lg: Rests at the foot of the first column, before attacks in focus order', () => {
+    const media = stubTwoColumns(true);
+    try {
+      const { view } = renderPlay();
+      expect(grid(view)?.children).toHaveLength(2);
+      const first = column(view);
+      expect(first?.contains(shortRest())).toBe(true);
+      expect(first?.lastElementChild?.contains(shortRest())).toBe(true);
+      expect(follows(screen.getByRole('heading', { name: 'This turn' }), shortRest())).toBe(true);
+      expect(follows(shortRest(), screen.getByRole('heading', { name: 'Attacks' }))).toBe(true);
+      expect(screen.getAllByRole('button', { name: 'Short rest' })).toHaveLength(1);
+    } finally {
+      media.restore();
+    }
+  });
 
-    // DOM order keeps Rests strictly after Attacks so mobile (< lg) matches single-column order.
-    const attackHeading = screen.getByRole('heading', { name: 'Attacks' });
-    const shortRest = screen.getByRole('button', { name: /Short rest/ });
-    expect(
-      attackHeading.compareDocumentPosition(shortRest) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+  it('moves Rests as the window crosses lg, and stops listening when the tab goes', () => {
+    const media = stubTwoColumns(false);
+    try {
+      const { view } = renderPlay();
+      expect(column(view)?.contains(shortRest())).toBe(false);
+      media.resize(true);
+      expect(column(view)?.contains(shortRest())).toBe(true);
+      media.resize(false);
+      expect(column(view)?.contains(shortRest())).toBe(false);
+      expect(media.listeners.size).toBeGreaterThan(0);
+      view.unmount();
+      expect(media.listeners.size).toBe(0);
+    } finally {
+      media.restore();
+    }
   });
 });
 

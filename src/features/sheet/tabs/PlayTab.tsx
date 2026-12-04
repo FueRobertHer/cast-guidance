@@ -5,6 +5,7 @@ import { rollEffects } from '@/engine/playRules';
 import { RuleSheet } from '@/features/settings/RuleSheet';
 import { quickRollFrom, useQuickRollHold } from '@/lib/quickRoll';
 import { signed } from '@/lib/signed';
+import { useMediaQuery } from '@/lib/useMediaQuery';
 import { cancelAnnouncement } from '@/stores/announcer';
 import { rollFrom } from '@/stores/heldRoll';
 import { useRollMoment } from '@/ui/ChipFace';
@@ -44,11 +45,15 @@ import { RestsCard } from './play/RestsCard';
 import { restActions } from './play/restActions';
 import { SpellcastingCard } from './play/SpellcastingCard';
 import { spellLookups } from './play/spellLookups';
+import { useStickyColumn } from './play/stickyColumn';
 import { TileCues } from './play/TileCues';
 import { TurnCard } from './play/TurnCard';
 
 // Tests read these from the tab.
 export { HP_SETTLE_MS, hpSpeech };
+
+/** Tailwind's `lg`, where the tab is two columns and the first one sticks. */
+const TWO_COLUMNS = '(min-width: 64rem)';
 
 export function Component() {
   const { sheet, built: builtSheet, doc, update } = useOutletContext<CharacterSheetState>();
@@ -99,6 +104,8 @@ export function Component() {
   // same tap, not an undo.
   const startedAt = useRef(new Map<string, number>());
   const conditionEntry = useConditionEntry(registry, doc?.rulesVersion ?? '2024');
+  const twoColumns = useMediaQuery(TWO_COLUMNS);
+  const sticky = useStickyColumn(twoColumns);
   if (sheet === null || doc === null) return <p className="text-body text-ink-muted">Deriving…</p>;
 
   const {
@@ -248,6 +255,23 @@ export function Component() {
       },
     );
 
+  // Rests, last: they end a stretch of play rather than take part in a turn,
+  // and a long rest should not be a thumb's slip from the slots. How long each
+  // takes and what a long one heals follow the table's rules, each a chip
+  // opening its sheet (the Rules board, C). One card, placed by width: last on
+  // a phone, at the foot of the first column from `lg`, so focus follows what
+  // is seen.
+  const rests = (
+    <RestsCard
+      setRestAsked={setRestAsked}
+      setRuleOpen={setRuleOpen}
+      restId={restId}
+      rules={rules}
+      inPlay={inPlay}
+      finishRest={finishRest}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-4">
       {overages.length > 0 && (
@@ -259,100 +283,106 @@ export function Component() {
           maxHp={maxHp}
         />
       )}
-      {/* Phones: single column with Rests last. Desktop/tablet (>= lg): balanced
-          2-column grid with vitals/turn/rests on the left and resources/combat/spells
-          on the right, keeping mobile DOM order untouched. */}
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-6 lg:gap-y-4">
-        <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
-          {/* HP: the hero card (DS-001 HitPoints), and what its cues move (HpCues.tsx). */}
-          <HpCard
-            sheet={sheet}
-            play={play}
-            update={update}
-            hpTip={hpTip}
-            hpNumber={hpNumber}
-            hpCues={hpCues}
-            maxHp={maxHp}
-            built={built}
-            maxHpUp={maxHpUp}
-            maxHpDown={maxHpDown}
-            defenses={defenses}
-            defensesUp={defensesUp}
-            dying={dying}
-            healWithHitDie={healWithHitDie}
-            hpDelta={hpDelta}
-            openHpSheet={openHpSheet}
-          />
-
-          {/* Death saves */}
-          {dying && (
-            <DeathSaves
+      {/* A phone: one column, Rests last. From `lg`: two, vitals, the turn and
+          Rests in the first, which stays in sight under the sticky header as
+          the second (resources, combat, spells) scrolls. A first column taller
+          than the screen moves with the page until its foot or top shows, then
+          stays (stickyColumn.ts). One grid row, and the first column's cell
+          stretched to it, so the column can travel the row's whole height. */}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6">
+        <div ref={sticky.cell} data-play-cell="" className="min-w-0 lg:self-stretch">
+          <div ref={sticky.column} data-play-column="" className="flex flex-col gap-4">
+            {/* HP: the hero card (DS-001 HitPoints), and what its cues move (HpCues.tsx). */}
+            <HpCard
+              sheet={sheet}
               play={play}
               update={update}
-              deathEffects={deathEffects}
-              deathRiders={deathRiders}
-              ignore={ignore}
+              hpTip={hpTip}
+              hpNumber={hpNumber}
+              hpCues={hpCues}
+              maxHp={maxHp}
+              built={built}
+              maxHpUp={maxHpUp}
+              maxHpDown={maxHpDown}
+              defenses={defenses}
+              defensesUp={defensesUp}
+              dying={dying}
+              healWithHitDie={healWithHitDie}
+              hpDelta={hpDelta}
+              openHpSheet={openHpSheet}
             />
-          )}
 
-          {/* Core tiles: one strip, its cells divided by `line` hairlines. */}
-          <CoreTiles
-            sheet={sheet}
-            update={update}
-            initiativeRoll={initiativeRoll}
-            quickHold={quickHold}
-            rollInitiative={rollInitiative}
-            conditions={conditions}
-            speed={speed}
-            initiativePenalty={initiativePenalty}
-            effectiveInitiative={effectiveInitiative}
-            initiativeTileWear={initiativeTileWear}
-            built={built}
-            acUp={acUp}
-            initiativeUp={initiativeUp}
-            acDown={acDown}
-            initiativeDown={initiativeDown}
-            speedUp={speedUp}
-            speedDown={speedDown}
-          />
+            {/* Death saves */}
+            {dying && (
+              <DeathSaves
+                play={play}
+                update={update}
+                deathEffects={deathEffects}
+                deathRiders={deathRiders}
+                ignore={ignore}
+              />
+            )}
 
-          {/* Under the strip, what conditions say about it: initiative's cue, and
+            {/* Core tiles: one strip, its cells divided by `line` hairlines. */}
+            <CoreTiles
+              sheet={sheet}
+              update={update}
+              initiativeRoll={initiativeRoll}
+              quickHold={quickHold}
+              rollInitiative={rollInitiative}
+              conditions={conditions}
+              speed={speed}
+              initiativePenalty={initiativePenalty}
+              effectiveInitiative={effectiveInitiative}
+              initiativeTileWear={initiativeTileWear}
+              built={built}
+              acUp={acUp}
+              initiativeUp={initiativeUp}
+              acDown={acDown}
+              initiativeDown={initiativeDown}
+              speedUp={speedUp}
+              speedDown={speedDown}
+            />
+
+            {/* Under the strip, what conditions say about it: initiative's cue, and
           attacks against the character, which their sheet cannot roll and so
           only states. */}
-          {(effectLines(initiativeEffects).length > 0 ||
-            noteLines(initiativeEffects).length > 0 ||
-            against.length > 0 ||
-            sheet.cues.length > 0) && (
-            <TileCues
-              sheet={sheet}
+            {(effectLines(initiativeEffects).length > 0 ||
+              noteLines(initiativeEffects).length > 0 ||
+              against.length > 0 ||
+              sheet.cues.length > 0) && (
+              <TileCues
+                sheet={sheet}
+                ignore={ignore}
+                initiativeEffects={initiativeEffects}
+                against={against}
+              />
+            )}
+
+            {/* Inspiration + concentration */}
+            <InspirationConcentration
+              doc={doc}
+              play={play}
+              update={update}
               ignore={ignore}
-              initiativeEffects={initiativeEffects}
-              against={against}
+              hpNow={hpNow}
+              concentrationEffects={concentrationEffects}
+              concentrationRiders={concentrationRiders}
             />
-          )}
 
-          {/* Inspiration + concentration */}
-          <InspirationConcentration
-            doc={doc}
-            play={play}
-            update={update}
-            ignore={ignore}
-            hpNow={hpNow}
-            concentrationEffects={concentrationEffects}
-            concentrationRiders={concentrationRiders}
-          />
-
-          {/* Turn tracker: action economy. */}
-          <TurnCard
-            sheet={sheet}
-            play={play}
-            update={update}
-            hpNow={hpNow}
-            attacksAllowed={attacksAllowed}
-          />
+            {/* Turn tracker: action economy. */}
+            <TurnCard
+              sheet={sheet}
+              play={play}
+              update={update}
+              hpNow={hpNow}
+              attacksAllowed={attacksAllowed}
+            />
+            {twoColumns && rests}
+          </div>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4 empty:hidden lg:col-start-2 lg:row-start-1 lg:row-span-2">
+        <div ref={sticky.other} className="flex min-w-0 flex-col gap-4 empty:hidden">
           {/* Resources with pips */}
           {sheet.resources.length > 0 && (
             <ResourcesCard
@@ -472,18 +502,7 @@ export function Component() {
           )}
         </div>
 
-        {/* Rests, last: they end a stretch of play rather than take part in a
-          turn, and a long rest should not be a thumb's slip from the slots.
-          How long each takes and what a long one heals follow the table's
-          rules, each a chip opening its sheet (the Rules board, C). */}
-        <RestsCard
-          setRestAsked={setRestAsked}
-          setRuleOpen={setRuleOpen}
-          restId={restId}
-          rules={rules}
-          inPlay={inPlay}
-          finishRest={finishRest}
-        />
+        {!twoColumns && rests}
       </div>
       <HpSheet
         open={hpSheet.open}
