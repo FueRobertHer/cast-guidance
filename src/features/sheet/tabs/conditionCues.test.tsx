@@ -129,7 +129,7 @@ describe('the cue on the Stats tab', () => {
 
     renderTab(<StatsTab />, [{ id: 'Stunned' }]);
     expect(screen.getByText('STR and DEX saves fail automatically: Stunned')).toBeTruthy();
-    const saves = screen.getByRole('heading', { name: 'Saving throws' }).parentElement;
+    const saves = screen.getByRole('heading', { name: 'Saving throws' }).closest('section');
     if (saves === null) throw new Error('no saves section');
     rollOn(within(saves).getByRole('button', { name: /^DEX/ }));
     expect(latest()?.meta).toMatchObject({ autoFail: true });
@@ -142,7 +142,7 @@ describe('the cue on the Stats tab', () => {
 
   it('keeps Ignore once for the save a condition reaches, past one it does not', () => {
     renderTab(<StatsTab />, [{ id: 'Restrained' }]);
-    const saves = screen.getByRole('heading', { name: 'Saving throws' }).parentElement;
+    const saves = screen.getByRole('heading', { name: 'Saving throws' }).closest('section');
     if (saves === null) throw new Error('no saves section');
     const [ignore] = ignoreOnce('save');
     if (ignore === undefined) throw new Error('no save cue button');
@@ -228,7 +228,7 @@ describe('the attack chips on the Play tab', () => {
 
 describe('what a condition wears on the Stats tab', () => {
   const saveButton = (name: RegExp) => {
-    const saves = screen.getByRole('heading', { name: 'Saving throws' }).parentElement;
+    const saves = screen.getByRole('heading', { name: 'Saving throws' }).closest('section');
     if (saves === null) throw new Error('no saves section');
     return within(saves).getByRole('button', { name });
   };

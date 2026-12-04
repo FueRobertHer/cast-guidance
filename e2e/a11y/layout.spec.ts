@@ -95,6 +95,13 @@ const sheetTab = (tab: SheetPage): Route => ({
   keepsRoom: (page) => [page.getByRole('heading', { level: 1 })],
 });
 
+/**
+ * Puts the saving throws on Play, as Stats' "Show on Play" or the menu does:
+ * one setting on this device, off until turned on.
+ */
+const showSavesOnPlay = (page: Page) =>
+  page.evaluate(() => localStorage.setItem('cast-guidance:saves-on-play', '1'));
+
 const ROUTES: Route[] = [
   {
     name: 'roster',
@@ -236,6 +243,19 @@ const ROUTES: Route[] = [
     primary: () => [],
   },
   ...(Object.keys(SHEET_PAGES) as SheetPage[]).map(sheetTab),
+  {
+    ...sheetTab('Play'),
+    name: 'sheet Play, saving throws on',
+    open: async (page, id) => {
+      await showSavesOnPlay(page);
+      await gotoSheetTab(page, id, 'Play');
+      await expect(page.getByRole('heading', { name: 'Saving throws' })).toBeVisible();
+    },
+    primary: (page) => [
+      ...sheetTab('Play').primary(page),
+      page.getByRole('button', { name: 'Hide saving throws' }),
+    ],
+  },
   {
     ...sheetTab('Spells'),
     name: 'sheet Spells, Choose',
@@ -1051,9 +1071,14 @@ test.describe("the Play tab's first column from lg", () => {
    * The caster with 40 spells known, a long second column. `tall` makes the
    * first column taller than the screen: Haste's extra tile and, at 0 HP (or
    * `hp`), the death saves. It has no conditions, so no cue lines either, and
-   * `hp` hit points if given.
+   * `hp` hit points if given. `saves` puts the saving throws on Play too.
    */
-  async function setUpColumns(page: Page, tall: boolean, hp?: number): Promise<string> {
+  async function setUpColumns(
+    page: Page,
+    tall: boolean,
+    hp?: number,
+    saves = false,
+  ): Promise<string> {
     const blank = await getCharacter(page, await setUp(page));
     if (blank === undefined) throw new Error('The blank character was not stored');
     const id = 'layout-columns';
@@ -1080,6 +1105,7 @@ test.describe("the Play tab's first column from lg", () => {
       play.hpInitialized = true;
     }
     await gotoRoster(page);
+    if (saves) await showSavesOnPlay(page);
     await importCharacterFile(page, jsonFile(file.name, json));
     await answerImportPreview(page, previewTitle);
     return id;
@@ -1119,24 +1145,28 @@ test.describe("the Play tab's first column from lg", () => {
     return hidden;
   }
 
-  for (const [size, tall] of [
-    [{ width: 1280, height: 720 }, true],
-    [{ width: 1440, height: 900 }, true],
+  for (const [size, tall, saves] of [
+    [{ width: 1280, height: 720 }, true, false],
+    [{ width: 1440, height: 900 }, true, false],
     // Room to spare either way of the line, whatever the fonts.
-    [{ width: 1440, height: 1000 }, false],
+    [{ width: 1440, height: 1000 }, false, false],
     // The narrowest two-column width.
-    [{ width: 1024, height: 768 }, true],
+    [{ width: 1024, height: 768 }, true, false],
+    // The saving throws on Play: six more controls in the column.
+    [{ width: 1280, height: 720 }, true, true],
+    [{ width: 1440, height: 900 }, true, true],
   ] as const) {
-    test(`${tall ? 'taller than' : 'fits'} the screen at ${size.width} by ${size.height}: every control in reach either way`, async ({
+    test(`${tall ? 'taller than' : 'fits'} the screen at ${size.width} by ${size.height}${saves ? ', saving throws on' : ''}: every control in reach either way`, async ({
       page,
     }) => {
       await page.setViewportSize(size);
-      const id = await setUpColumns(page, tall);
+      const id = await setUpColumns(page, tall, undefined, saves);
       await gotoSheetTab(page, id, 'Play');
       await animationsSettled(page);
       const col = column(page);
       const longRest = col.getByRole('button', { name: 'Long rest', exact: true });
       await expect(longRest).toBeVisible();
+      await expect(col.getByRole('heading', { name: 'Saving throws' })).toHaveCount(saves ? 1 : 0);
       const foot = await headerFoot(page);
       const height = await col.evaluate((el) => el.getBoundingClientRect().height);
       const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
@@ -1249,6 +1279,43 @@ test.describe("the Play tab's first column from lg", () => {
     // Down the page, it is stuck by its new foot.
     await page.mouse.wheel(0, 2000);
     await near(async () => (await topOf(col)) + after, 900 - 16, 'its foot shows at the end');
+  });
+
+  test('one stuck by its foot that loses the saving throws to Hide keeps the next control in sight', async ({
+    page,
+  }) => {
+    // Hide shrinks the column with no scroll, and hands focus to the next
+    // card's first control (Inspiration). Stuck by its foot, the column
+    // keeps its foot at the screen's foot, so Inspiration stays where it was
+    // and in sight.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const id = await setUpColumns(page, true, 1, true);
+    await gotoSheetTab(page, id, 'Play');
+    await animationsSettled(page);
+    const col = column(page);
+    const foot = await headerFoot(page);
+    await page.mouse.move(1340, 450);
+    await page.mouse.wheel(0, 1000);
+    const before = await col.evaluate((el) => el.getBoundingClientRect().height);
+    await near(async () => (await topOf(col)) + before, 900 - 16, 'stuck by its foot');
+    const inspiration = col.getByRole('button', { name: 'Inspiration' });
+    const inspirationAt = await topOf(inspiration);
+    const hide = col.getByRole('button', { name: 'Hide saving throws' });
+    // Clear of the header, so focusing it scrolls nothing and the page has
+    // not turned up: the column is still stuck by its foot as Hide shrinks it.
+    expect(await topOf(hide), 'Hide below the header').toBeGreaterThan(foot);
+    await hide.focus();
+    await expect(hide).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Enter');
+    await expect(col.getByRole('heading', { name: 'Saving throws' })).toHaveCount(0);
+    await expect(inspiration).toBeFocused();
+    const after = await col.evaluate((el) => el.getBoundingClientRect().height);
+    expect(before - after, 'the strip went').toBeGreaterThan(80);
+    // Still taller than the screen, so this is the shrink of one stuck by its foot.
+    expect(after, 'still taller than the screen').toBeGreaterThan(900 - foot - 20);
+    await near(async () => (await topOf(col)) + after, 900 - 16, 'its foot kept');
+    await near(() => topOf(inspiration), inspirationAt, 'Inspiration where it was');
+    expect(await focusInSight(col)).toEqual({ inside: true, hidden: '' });
   });
 
   test('on a short wide screen it scrolls away with the page, as the header does', async ({

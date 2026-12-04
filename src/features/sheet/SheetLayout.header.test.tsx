@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isShowSaves, setShowSaves } from '@/lib/playPrefs';
 import { useStickyHeight } from '@/lib/useStickyHeight';
 import { resetAnnouncer } from '@/stores/announcer';
 import { diceTrayStore } from '@/stores/diceTray';
@@ -104,6 +105,8 @@ afterEach(() => {
   noticeStore.setState({ notice: null, seq: 0 });
   sheetState.reset();
   for (const fn of Object.values(actions)) fn.mockClear();
+  setShowSaves(false);
+  localStorage.clear();
 });
 
 function Probe() {
@@ -521,6 +524,48 @@ describe('SheetLayout overflow menu', () => {
     await waitFor(() => expect(actions.deleteCharacter).toHaveBeenCalledWith('x'));
     // Replaced, so Back from the roster does not reopen a deleted character.
     expect(router.state.historyAction).toBe('REPLACE');
+  });
+
+  // "Saving throws on Play": a setting, so a checkbox item, last and set
+  // apart, and only on Play, the tab it changes (DS SheetHeader).
+  it('ends with a "Saving throws on Play" checkbox on Play only', () => {
+    renderAt('/c/x');
+    const box = openMenu().getByRole('menuitemcheckbox', { name: 'Saving throws on Play' });
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    const menu = screen.getByRole('menu');
+    expect(menu.lastElementChild?.textContent).toBe('Saving throws on Play');
+    expect(box.previousElementSibling?.tagName).toBe('HR');
+    cleanup();
+    for (const path of [
+      '/c/x/stats',
+      '/c/x/spells',
+      '/c/x/inventory',
+      '/c/x/features',
+      '/c/x/build',
+    ]) {
+      renderAt(path);
+      expect(openMenu().queryByRole('menuitemcheckbox'), path).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('turns the strip on and off from the menu, and says so', () => {
+    renderAt('/c/x');
+    let heard = listenForAnnouncements();
+    fireEvent.click(openMenu().getByRole('menuitemcheckbox', { name: 'Saving throws on Play' }));
+    expect(isShowSaves()).toBe(true);
+    expect(screen.queryByRole('menu')).toBeNull();
+    heard.stop();
+    expect(heard.heard).toEqual(['Saving throws shown on Play']);
+    // A fresh announcer, so its throttle does not hold the second line back.
+    resetAnnouncer();
+    heard = listenForAnnouncements();
+    const box = openMenu().getByRole('menuitemcheckbox', { name: 'Saving throws on Play' });
+    expect(box.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(box);
+    expect(isShowSaves()).toBe(false);
+    heard.stop();
+    expect(heard.heard).toEqual(['Saving throws hidden from Play']);
   });
 
   it('keeps the character when the delete is cancelled', async () => {

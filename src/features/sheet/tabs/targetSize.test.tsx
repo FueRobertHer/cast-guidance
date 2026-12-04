@@ -9,6 +9,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deriveSheet } from '@/engine/derive';
 import { type DerivedSheet, newCharacterDoc } from '@/engine/types';
+import { setShowSaves } from '@/lib/playPrefs';
 import type { DocUpdater } from '@/stores/characterSession';
 import { makeTestContext } from '../../../../tests-fixtures/testWorld';
 import { Component as BuildPage } from '../BuildPage';
@@ -36,7 +37,10 @@ vi.mock('@/ui/dialogs', () => ({
   askText: () => Promise.resolve(null),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setShowSaves(false);
+});
 
 const PAGES = { play: <PlayTab />, build: <BuildPage />, stats: <StatsTab /> };
 
@@ -163,6 +167,33 @@ describe('touch targets (A11Y-002)', () => {
       expect.arrayContaining(['Remove a Sorcerer level', 'Decrease STR', 'Increase CHA']),
     );
     expect(rows.filter((r) => !r.big)).toEqual([]);
+  });
+
+  // The strip is off by default, so it is turned on here to be measured.
+  it('sizes the saves strip on Play and its Hide for a thumb', () => {
+    setShowSaves(true);
+    render13('play');
+    const strip = screen.getByRole('heading', { name: 'Saving throws' }).closest('section');
+    const buttons = within(strip as HTMLElement).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent?.slice(0, 4))).toEqual([
+      'Hide',
+      'STR ',
+      'DEX ',
+      'CON ',
+      'INT ',
+      'WIS ',
+      'CHA ',
+    ]);
+    const [hide, ...chips] = buttons;
+    expect(hide?.className.split(' ')).toContain('tap');
+    for (const chip of chips) expect(chip.className.split(' ')).toContain('min-h-tap');
+  });
+
+  it("sizes Stats' Show on Play for a thumb", () => {
+    render13('stats');
+    const box = screen.getByRole('checkbox', { name: 'Show on Play' });
+    // The label is the target: a tap anywhere on it ticks the box.
+    expect(box.closest('label')?.className.split(' ')).toContain('tap');
   });
 
   it('sizes the Stats ability score buttons for a thumb (A11Y-003)', () => {

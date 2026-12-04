@@ -207,8 +207,13 @@ test.describe('axe: pages and overlays', () => {
     await expect(menu.getByRole('menuitem', { name: 'History' })).toBeFocused();
     await animationsSettled(page);
     await scanState(page, 'sheet-header-menu');
-    await page.keyboard.press('Escape');
+    // On Play the menu ends with the saving throws' checkbox: on, the strip
+    // shows under the stat strip.
+    await menu.getByRole('menuitemcheckbox', { name: 'Saving throws on Play' }).click();
     await expect(menu).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Saving throws' })).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'sheet-play-saves');
   });
 
   test("character sheet: the condition strip, its picker and a condition's rules", async ({

@@ -372,7 +372,8 @@ test.describe('keyboard: dialogs and drawers', () => {
       const opener = header.getByRole('button', { name: 'Dice tray' });
       const dice = page.getByRole('dialog', { name: 'Dice' });
       const menuButton = sheetMenuButton(page);
-      const items = page.getByRole('menuitem');
+      // Every item, the checkbox that ends the menu on Play included.
+      const items = page.getByRole('menu').locator('[role="menuitem"], [role="menuitemcheckbox"]');
       const at = 800;
       const scrollY = () => page.evaluate(() => window.scrollY);
       const scrollTo = async (y: number) => {

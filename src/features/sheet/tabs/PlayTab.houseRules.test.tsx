@@ -364,7 +364,7 @@ describe('a natural 20’s moment', () => {
     );
     await sheet.tab('Stats');
     const said = notices();
-    const saves = screen.getByRole('heading', { name: 'Saving throws' }).parentElement;
+    const saves = screen.getByRole('heading', { name: 'Saving throws' }).closest('section');
     if (saves === null) throw new Error('no saves section');
     nextFaces(20);
     rollOn(within(saves).getByRole('button', { name: /^DEX/ }));
