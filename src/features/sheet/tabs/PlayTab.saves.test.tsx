@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+// The saving throws on Play (DS SaveStrip, PR 6): off until the player turns
+// it on, from Stats' "Show on Play" or the strip's own Hide, and the very
+// chips Stats has, so a save rolled from either is the same roll.
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deriveSheet } from '@/engine/derive';
+import { type CharacterDoc, newCharacterDoc } from '@/engine/types';
+import { isShowSaves, setShowSaves } from '@/lib/playPrefs';
+import { setQuickRoll } from '@/lib/quickRoll';
+import { resetAnnouncer } from '@/stores/announcer';
+import { cancelHeld, heldRollStore } from '@/stores/heldRoll';
+import { rollLogStore } from '@/stores/rollLog';
+import { listenForAnnouncements } from '../../../../tests-fixtures/announcements';
+import { makeTestContext } from '../../../../tests-fixtures/testWorld';
+import type { CharacterSheetState } from '../useCharacterSheet';
+import { Component as PlayTab } from './PlayTab';
+import { Component as StatsTab } from './StatsTab';
+
+vi.mock('@/data5e/hooks', () => ({
+  useRegistry: () => makeTestContext(),
+  useRegistryRefreshing: () => false,
+  useTypePacks: () => ({
+    status: 'ready',
+    error: null,
+    offline: false,
+    retry: () => undefined,
+    repair: () => undefined,
+  }),
+}));
+vi.mock('@/ui/dialogs', () => ({
+  askChoice: () => Promise.resolve(null),
+  askConfirm: () => Promise.resolve(false),
+  askText: () => Promise.resolve(null),
+}));
+
+beforeAll(() => {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      onchange: null,
+      dispatchEvent: () => false,
+    }) as MediaQueryList;
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  setShowSaves(false);
+  setQuickRoll(false);
+  cancelHeld();
+  rollLogStore.getState().clear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  resetAnnouncer();
+  setShowSaves(false);
+  setQuickRoll(false);
+  cancelHeld();
+  rollLogStore.getState().clear();
+});
+
+/**
+ * A level 3 warrior blessed (a d4 on saves) inside an Aura of Protection (+3
+ * to every save), on Play at `/` and Stats at `/stats`, one character for
+ * both.
+ */
+function renderSheet(path: '/' | '/stats', mutate?: (doc: CharacterDoc) => void) {
+  const doc = newCharacterDoc('s1', 'Hero', 't');
+  doc.abilities.method = 'manual';
+  doc.abilities.base = { str: 14, dex: 12, con: 14, int: 10, wis: 12, cha: 10 };
+  doc.classes = [{ ref: { name: 'Warrior', source: 'TST' }, levels: 3, hp: ['avg', 'avg', 'avg'] }];
+  doc.play.activeEffects = [
+    {
+      id: 'bless',
+      name: 'Bless',
+      parts: [{ kind: 'rollDie', dice: '1d4', on: { rolls: ['attack', 'save'] } }],
+    },
+    { id: 'aura', name: 'Aura of Protection', parts: [{ kind: 'saveBonus', amount: 3 }] },
+  ];
+  mutate?.(doc);
+  const ctx = makeTestContext();
+  const sheet = deriveSheet(doc, ctx);
+  doc.play.currentHp = sheet.maxHp.value;
+  doc.play.hpInitialized = true;
+  const built = deriveSheet(doc, ctx, { active: false });
+  const context = {
+    doc,
+    sheet,
+    built,
+    update: () => undefined,
+    loadStatus: 'ready',
+    missing: false,
+  } as unknown as CharacterSheetState;
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/',
+        element: <Outlet context={context} />,
+        children: [
+          { index: true, element: <PlayTab /> },
+          { path: 'stats', element: <StatsTab /> },
+        ],
+      },
+    ],
+    { initialEntries: [path] },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+const savesHeading = () => screen.queryByRole('heading', { name: 'Saving throws' });
+const wisSave = () =>
+  screen.getByRole('button', { name: /^WIS \+4, raised by Aura of Protection/ });
+
+describe('the saving throws on Play', () => {
+  it('are off until the player turns them on', () => {
+    renderSheet('/');
+    expect(isShowSaves()).toBe(false);
+    expect(savesHeading()).toBeNull();
+  });
+
+  it("go on from Stats' Show on Play, under the stat strip and before Inspiration", async () => {
+    const router = renderSheet('/stats');
+    const box = screen.getByRole('checkbox', { name: 'Show on Play' });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(box);
+    expect(isShowSaves()).toBe(true);
+    expect((box as HTMLInputElement).checked).toBe(true);
+
+    await act(() => router.navigate('/'));
+    const heading = savesHeading();
+    expect(heading).not.toBeNull();
+    const strip = heading?.closest('section') as HTMLElement;
+    expect([...strip.querySelectorAll('button')].map((b) => b.textContent?.slice(0, 3))).toEqual([
+      'Hid',
+      'STR',
+      'DEX',
+      'CON',
+      'INT',
+      'WIS',
+      'CHA',
+    ]);
+    const initiative = screen.getByRole('button', { name: /Initiative/ });
+    const inspiration = screen.getByRole('button', { name: 'Inspiration' });
+    expect(
+      initiative.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      strip.compareDocumentPosition(inspiration) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('Hide takes them off for every character, hands focus on and says so', async () => {
+    setShowSaves(true);
+    const router = renderSheet('/');
+    const heard = listenForAnnouncements();
+    const hide = screen.getByRole('button', { name: 'Hide saving throws' });
+    hide.focus();
+    fireEvent.click(hide);
+    heard.stop();
+    expect(isShowSaves()).toBe(false);
+    expect(savesHeading()).toBeNull();
+    // On to the next card's first control, not dropped to the page.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Inspiration' }));
+    expect(heard.heard).toEqual(['Saving throws hidden from Play']);
+
+    await act(() => router.navigate('/stats'));
+    expect(
+      (screen.getByRole('checkbox', { name: 'Show on Play' }) as HTMLInputElement).checked,
+    ).toBe(false);
+  });
+
+  it("say what a condition does to saves, and Play's Ignore once spends on the next save", () => {
+    setQuickRoll(true);
+    setShowSaves(true);
+    renderSheet('/', (doc) => {
+      // Disadvantage on DEX saves, and on attacks: two cues, one per group.
+      doc.play.conditions = [{ id: 'Restrained' }];
+    });
+    const strip = savesHeading()?.closest('section') as HTMLElement;
+    const ignore = within(strip).getByRole('button', {
+      name: 'Ignore once: your next save without these effects',
+    });
+    const dex = within(strip).getByRole('button', { name: /^DEX / });
+    const lastMode = () => rollLogStore.getState().rolls[0]?.meta?.advantage;
+    fireEvent.click(dex);
+    expect(lastMode()).toBe('dis');
+    fireEvent.click(ignore);
+    expect(ignore.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(dex);
+    expect(lastMode()).toBeUndefined();
+    // Spent by that roll: the next one has the condition back.
+    expect(ignore.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(dex);
+    expect(lastMode()).toBe('dis');
+  });
+
+  // The plan's test of done: Bless and Aura of Protection reach a save rolled
+  // from the strip just as one rolled from Stats.
+  it('roll the same save as Stats, Bless and Aura of Protection included', async () => {
+    setQuickRoll(true);
+    setShowSaves(true);
+    // Every die lands on the same face, so two rolls of one save match.
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation((buf) => {
+      if (buf instanceof Uint32Array) buf.fill(9);
+      return buf;
+    });
+    const router = renderSheet('/stats');
+    fireEvent.click(wisSave());
+    expect(heldRollStore.getState().held).toBeNull();
+    const fromStats = rollLogStore.getState().rolls[0];
+
+    await act(() => router.navigate('/'));
+    fireEvent.click(wisSave());
+    const fromPlay = rollLogStore.getState().rolls[0];
+
+    expect(rollLogStore.getState().rolls).toHaveLength(2);
+    const { id: _a, at: _b, ...stats } = fromStats ?? { id: '', at: 0 };
+    const { id: _c, at: _d, ...play } = fromPlay ?? { id: '', at: 0 };
+    expect(play).toEqual(stats);
+    // And it is the save with both in it: +1 for WIS and +3 for the aura on
+    // the d20, Bless's d4 rolled in.
+    expect(stats).toMatchObject({ label: 'WIS save' });
+    expect(JSON.stringify(stats)).toContain('+4');
+    expect((stats as { terms: { sides?: number }[] }).terms.some((t) => t.sides === 4)).toBe(true);
+  });
+});

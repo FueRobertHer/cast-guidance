@@ -93,6 +93,14 @@ export function setShowSaves(on: boolean): void {
   writeRaw(SHOW_SAVES_KEY, on ? '1' : null);
 }
 
+/**
+ * Said as the strip comes or goes from a control that does not say it itself
+ * (the header menu, which closes; the strip's Hide, which goes with it).
+ */
+export function showSavesSpeech(on: boolean): string {
+  return on ? 'Saving throws shown on Play' : 'Saving throws hidden from Play';
+}
+
 /** Whether the saving throws strip shows, re-rendering when it changes here or in another tab. */
 export function useShowSaves(): boolean {
   return useSyncExternalStore(subscribe, isShowSaves, () => false);

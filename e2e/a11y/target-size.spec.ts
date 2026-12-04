@@ -11,6 +11,7 @@ import {
   importCharacterFile,
   onScreen,
   openImportSheet,
+  openSheetMenu,
   sheetMenuButton,
   skipOfflineReadyNotice,
 } from '../support/app.ts';
@@ -161,6 +162,16 @@ test.describe('touch target sizes', () => {
     await expectTargets(button(page, /^Channel Divinity use \d$/), 1, PIP);
     await expectFloor(page);
 
+    // The saving throws on Play, off by default: turned on from the menu,
+    // the six chips and their Hide.
+    const menu = await openSheetMenu(page);
+    await menu.getByRole('menuitemcheckbox', { name: 'Saving throws on Play' }).click();
+    await expect(page.getByRole('heading', { name: 'Saving throws' })).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(button(page, /^(STR|DEX|CON|INT|WIS|CHA) [+−]\d/), 6);
+    await expectTargets(button(page, 'Hide saving throws'), 1);
+    await expectFloor(page);
+
     // The picker holds the three starters (Bless, Guidance, Bardic
     // Inspiration), each of the 14 conditions' toggles and exhaustion's
     // stepper.
@@ -200,6 +211,11 @@ test.describe('touch target sizes', () => {
     await animationsSettled(page);
     await expectTargets(button(page, /^Death save (success|fail) [123]$/), 6);
     await expectFloor(page);
+
+    // Stats' "Show on Play": the label around the box is the target.
+    await gotoSheetTab(page, id, 'Stats');
+    await expect(page.getByRole('checkbox', { name: 'Show on Play' })).toBeChecked();
+    await expectTargets(page.locator('label').filter({ hasText: 'Show on Play' }), 1);
 
     await gotoSheetTab(page, id, 'Build');
     // Every section open, and every picker in them, so all of Build is measured.

@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router';
 import type { TableRuleId } from '@/engine/castGuidance';
 import { rollEffects } from '@/engine/playRules';
 import { RuleSheet } from '@/features/settings/RuleSheet';
+import { useShowSaves } from '@/lib/playPrefs';
 import { quickRollFrom, useQuickRollHold } from '@/lib/quickRoll';
 import { signed } from '@/lib/signed';
 import { useMediaQuery } from '@/lib/useMediaQuery';
@@ -39,6 +40,7 @@ import { InspirationConcentration } from './play/InspirationConcentration';
 import { inForce } from './play/inForce';
 import { OveragesAlert } from './play/OveragesAlert';
 import { payments } from './play/payments';
+import { QuickSavesCard } from './play/QuickSavesCard';
 import { ResourcesCard } from './play/ResourcesCard';
 import { longRestDetail } from './play/RestRule';
 import { RestsCard } from './play/RestsCard';
@@ -106,6 +108,7 @@ export function Component() {
   const conditionEntry = useConditionEntry(registry, doc?.rulesVersion ?? '2024');
   const twoColumns = useMediaQuery(TWO_COLUMNS);
   const sticky = useStickyColumn(twoColumns);
+  const showSaves = useShowSaves();
   if (sheet === null || doc === null) return <p className="text-body text-ink-muted">Deriving…</p>;
 
   const {
@@ -358,6 +361,11 @@ export function Component() {
                 against={against}
               />
             )}
+
+            {/* The saving throws, when the player put them here (DS SaveStrip):
+                under the strip and its cues, so the initiative cue never reads
+                as theirs. */}
+            {showSaves && <QuickSavesCard sheet={sheet} built={built} doc={doc} ignore={ignore} />}
 
             {/* Inspiration + concentration */}
             <InspirationConcentration

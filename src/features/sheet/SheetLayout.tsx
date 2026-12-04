@@ -13,6 +13,7 @@ import {
   Pencil,
   Printer,
   ScrollText,
+  Shield,
   Sparkles,
   Swords,
   Trash2,
@@ -28,6 +29,7 @@ import {
   useResolvedPath,
 } from 'react-router';
 import { DiceTray } from '@/features/dice/DiceTray';
+import { setShowSaves, showSavesSpeech, useShowSaves } from '@/lib/playPrefs';
 import { raceDisplayName } from '@/lib/raceDisplayName';
 import { useBack } from '@/lib/useBack';
 import { usePageTitle } from '@/lib/usePageTitle';
@@ -240,6 +242,7 @@ function Sheet({ id }: { id: string | undefined }) {
   const from = onBuild ? buildFrom(location.state) : undefined;
   const back = useBack(from?.to ?? '/');
   const menuButton = useRef<HTMLButtonElement>(null);
+  const showSaves = useShowSaves();
   const [historyOpen, setHistoryOpen] = useState(false);
   // The layout owns the title for every tab (see usePageTitle): the tabs are
   // its children, and their effects would run first and lose to it anyway.
@@ -342,6 +345,24 @@ function Sheet({ id }: { id: string | undefined }) {
         await deleteCharacter(doc.id).catch((err) => notifyFailure('Delete', err));
       },
     },
+    // On Play, last and set apart: a setting rather than something done to
+    // the character (DS SheetHeader). One for every character, as is the
+    // strip's own Hide and Stats' "Show on Play". The menu closes on it, so
+    // the change is said.
+    ...(tab === ''
+      ? [
+          {
+            label: 'Saving throws on Play',
+            icon: Shield,
+            checked: showSaves,
+            separatorBefore: true,
+            onSelect: () => {
+              setShowSaves(!showSaves);
+              announce(showSavesSpeech(!showSaves), { key: 'saves-on-play' });
+            },
+          },
+        ]
+      : []),
   ];
 
   return (
