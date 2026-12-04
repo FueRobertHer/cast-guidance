@@ -241,7 +241,8 @@ body,
  * page's bar beneath it: entirely hidden in landscape. The tab bars are
  * `tabbar` (64px) tall, so the padding is that and a little air, and from
  * `lg` a side rail. The sticky bars publish their measured heights
- * (useStickyHeight), unset when not on screen.
+ * (useStickyHeight), unset when not on screen. Off while focus is in the
+ * sheet header (below).
  */
 html {
   scroll-padding-top: calc(var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px));
@@ -329,6 +330,27 @@ html:has([data-dice-dock]) {
   html {
     /* biome-ignore lint/complexity/noImportantStyles: the measured height is an inline style on <html>, which only !important outranks */
     --sheet-header-h: 0px !important;
+  }
+}
+
+/*
+ * No top padding while focus is in the sheet header, where it sticks. Its own
+ * controls sit inside that padding, so to the browser a focused one was
+ * hidden behind the header: a focus that scrolls (a sheet handing focus back
+ * to the header's Dice tray as it closes, Shift+Tab into the header) centred
+ * it in the rest of the screen, and as the header sticks it never got there.
+ * The page jumped by the same amount every time, 384px at 720px high. A
+ * control in a sticking header is never under it, and the padding is back as
+ * soon as focus moves on to the page. Not on a short screen (above), where
+ * the header scrolls away and Items' bar can cover it. The cost, while focus
+ * rests in the header: Page Down and Page Up (Space on a link) page by the
+ * whole screen, not the part below the header, so a strip the header's height
+ * less an eighth of the screen goes by under it, and a script's
+ * `block: 'center'` scroll centres on the whole screen.
+ */
+@media (height > 500px) {
+  html:has([data-sheet-header] :focus) {
+    scroll-padding-top: 0;
   }
 }
 
