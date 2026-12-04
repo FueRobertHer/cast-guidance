@@ -22,10 +22,7 @@ export function RestsCard({
 } & Pick<InForce, 'rules' | 'inPlay'> &
   Pick<RestActions, 'finishRest'>) {
   return (
-    <section
-      aria-labelledby={`${restId}-h`}
-      className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-2"
-    >
+    <section aria-labelledby={`${restId}-h`} className="flex min-w-0 flex-col gap-2">
       <h2 id={`${restId}-h`} className="sr-only">
         Rests
       </h2>

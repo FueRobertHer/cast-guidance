@@ -274,6 +274,39 @@ html:has([data-dice-dock]) {
 }
 
 /*
+ * The Play tab's first column from `lg` (PlayTab.tsx, stickyColumn.ts): it
+ * stays in sight under the sticky header while the second scrolls. Stuck by
+ * its top, it sits at the header's foot plus the 0.25rem the page leaves
+ * under it (`main`'s `pt-1`), so it does not move as it starts to stick. A
+ * column taller than the screen would keep its foot out of reach that way,
+ * so while the page scrolls down its top is lifted until the foot sits 1rem
+ * (`main`'s `lg:pb-4`) above the screen's edge; while it scrolls up
+ * (`data-scrolling="up"`) its foot is what sticks, placed so its top stops
+ * at the header. Between the two it moves with the page from where it was,
+ * its cell's `::before` holding its place. Its height is measured onto it;
+ * 0px until then, which sticks it by its top. Screen only: a printed page
+ * as wide as `lg` would keep the spacer as a blank gap.
+ */
+@media screen and (width >= 64rem) {
+  [data-play-cell]::before {
+    content: "";
+    display: block;
+    height: var(--play-column-shift, 0px);
+  }
+  [data-play-column] {
+    position: sticky;
+    top: min(
+      calc(var(--sheet-header-h, 0px) + 0.25rem),
+      calc(100dvh - var(--play-column-h, 0px) - 1rem)
+    );
+  }
+  [data-play-column][data-scrolling="up"] {
+    top: auto;
+    bottom: calc(100dvh - var(--play-column-h, 0px) - var(--sheet-header-h, 0px) - 0.25rem);
+  }
+}
+
+/*
  * A short screen: a phone on its side, or a laptop at 200% zoom (1280 by 800
  * is then 640 by 400). There the sheet header, with its conditions row, and
  * the tab bar held 165 of 400px, 41% of the screen, for as long as the page
@@ -285,6 +318,13 @@ html:has([data-dice-dock]) {
 @media (max-height: 500px) {
   [data-sheet-header] {
     position: static;
+  }
+  /* The Play tab's first column scrolls with the page too. */
+  [data-play-column] {
+    position: static;
+  }
+  [data-play-cell]::before {
+    display: none;
   }
   html {
     /* biome-ignore lint/complexity/noImportantStyles: the measured height is an inline style on <html>, which only !important outranks */
