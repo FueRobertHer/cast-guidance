@@ -1,5 +1,5 @@
 import { devices, type Locator, type Page } from '@playwright/test';
-import { casterFile } from '../fixtures/caster.ts';
+import { casterFile, type SpellRef } from '../fixtures/caster.ts';
 import { jsonFile } from '../fixtures/characterFile.ts';
 import { manySpells, spellName } from '../fixtures/manySpells.ts';
 import {
@@ -198,13 +198,14 @@ async function checkDialog(
 
 /**
  * Stores the caster (fixtures/caster.ts), built on a blank character, and
- * returns its id: a character whose tab bar has all five tabs.
+ * returns its id: a character whose tab bar has all five tabs. `known` lists
+ * spells on its Play tab.
  */
-async function importCaster(page: Page): Promise<string> {
+async function importCaster(page: Page, known: readonly SpellRef[] = []): Promise<string> {
   const blank = await getCharacter(page, await createBlankCharacter(page));
   if (blank === undefined) throw new Error('The blank character was not stored');
   const id = 'keyboard-caster';
-  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill');
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { known });
   await gotoRoster(page);
   await importCharacterFile(page, file);
   await answerImportPreview(page, previewTitle);
@@ -335,6 +336,146 @@ test.describe('keyboard: dialogs and drawers', () => {
       page.getByRole('dialog', { name: 'Long rest', exact: true }),
     );
   });
+
+  // The page's top scroll padding is the header's height, and the header's
+  // own controls sit inside it. To the browser a focused one was behind the
+  // header, so a focus that scrolls (the tray handing focus back to its button
+  // as it closes, Shift+Tab into the header) centred it, and as the header
+  // sticks the page jumped 384px every time. Large text makes the header tall
+  // and hangs the menu's last items near the bottom of the screen. One test
+  // per text size, as both in one ran near the time limit on a busy runner.
+  for (const [text, css] of [
+    ['default text', ''],
+    ['text at 200%', 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`the Play tab scrolled down, ${text}: focus in the sticky header never moves the page`, async ({
+      page,
+    }) => {
+      await gotoRosterSettled(page);
+      // Forty spells, so the Play tab runs well past a screen.
+      const id = await importCaster(
+        page,
+        Array.from({ length: 40 }, (_, i) => ({
+          name: `Long Page Spell ${i + 1}`,
+          source: 'E2EC',
+        })),
+      );
+      const header = page.getByRole('banner');
+      const opener = header.getByRole('button', { name: 'Dice tray' });
+      const dice = page.getByRole('dialog', { name: 'Dice' });
+      const menuButton = sheetMenuButton(page);
+      const items = page.getByRole('menuitem');
+      const at = 800;
+      const scrollY = () => page.evaluate(() => window.scrollY);
+      const scrollTo = async (y: number) => {
+        await page.evaluate((to) => window.scrollTo(0, to), y);
+        await expect.poll(scrollY).toBe(y);
+      };
+      const focusQuietly = (target: Locator) =>
+        target.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+
+      await gotoSheetTab(page, id, 'Play');
+      if (css !== '') await page.addStyleTag({ content: css });
+      await animationsSettled(page);
+      await scrollTo(at);
+      const stays = async (when: string) => expect(await scrollY(), `${text}: ${when}`).toBe(at);
+
+      // The tray, opened and closed from the keyboard (its button focused as
+      // a click leaves it), then by a pointer (the button, then the scrim
+      // above the tray), then by a test's click, which first scrolls the
+      // button into view.
+      await focusQuietly(opener);
+      for (const [how, open, close] of [
+        ['the keyboard', () => page.keyboard.press('Enter'), () => page.keyboard.press('Escape')],
+        [
+          'a pointer',
+          async () => {
+            const box = await opener.boundingBox();
+            if (box === null) throw new Error('The dice button is not drawn');
+            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+          },
+          async () => {
+            const box = await dice.boundingBox();
+            if (box === null) throw new Error('The tray is not drawn');
+            await page.mouse.click(box.x + box.width / 2, box.y / 2);
+          },
+        ],
+        ['a test click', () => opener.click(), () => page.keyboard.press('Escape')],
+      ] as const) {
+        await open();
+        await expect(dice).toBeVisible();
+        await expect
+          .poll(async () => (await focusIn(dice)).at, {
+            message: `${text}, ${how}: focus moved into the tray`,
+          })
+          .not.toBeNull();
+        await stays(`tray opened by ${how}`);
+        await animationsSettled(page);
+        await close();
+        await expect(dice).toBeHidden();
+        await expect
+          .poll(() => isFocused(opener), { message: `${text}, ${how}: focus back on the button` })
+          .toBe(true);
+        await stays(`tray closed by ${how}`);
+      }
+
+      // Shift+Tab from the page up into the header, to the dice button.
+      await focusQuietly(page.locator('main').getByRole('button').first());
+      for (let i = 0; i < 30 && !(await isFocused(opener)); i++) {
+        await page.keyboard.press('Shift+Tab');
+        await stays(`Shift+Tab x${i + 1}, to ${await describeFocus(page)}`);
+      }
+      await expect(opener).toBeFocused();
+
+      // The overflow menu hangs from the header: Down walks it from the top,
+      // Up opens it on its last item, the lowest on screen.
+      await focusQuietly(menuButton);
+      await page.keyboard.press('ArrowDown');
+      await expect(items.first()).toBeFocused();
+      await stays('menu opened on its first item');
+      for (let i = 1; i < (await items.count()); i++) {
+        await page.keyboard.press('ArrowDown');
+        await expect(items.nth(i)).toBeFocused();
+        await stays(`menu item ${i + 1}`);
+      }
+      await page.keyboard.press('Escape');
+      await expect(menuButton).toBeFocused();
+      await page.keyboard.press('ArrowUp');
+      await expect(items.last()).toBeFocused();
+      await stays('menu opened on its last item');
+      await page.keyboard.press('Escape');
+      await expect(menuButton).toBeFocused();
+
+      // The page's own controls still clear the header: a spell 20px under
+      // it, scrolled into view while focus rests on the dice button (as a
+      // script or a test's click does), and then given focus.
+      const spell = page
+        .locator('main')
+        .getByRole('button', { name: 'Long Page Spell 20', exact: true });
+      const headerBottom = await header.evaluate((el) => el.getBoundingClientRect().bottom);
+      const spellTop = () => spell.evaluate((el) => el.getBoundingClientRect().top);
+      const underHeader = async () => {
+        await scrollTo(Math.round((await spellTop()) + (await scrollY()) - headerBottom + 20));
+        expect(await spellTop(), `${text}: the spell starts under the header`).toBeLessThan(
+          headerBottom,
+        );
+      };
+      await underHeader();
+      await focusQuietly(opener);
+      await spell.scrollIntoViewIfNeeded();
+      expect(
+        await spellTop(),
+        `${text}: the spell, scrolled to, clears the header`,
+      ).toBeGreaterThanOrEqual(headerBottom - 1);
+      await expect(opener).toBeFocused();
+      await underHeader();
+      await spell.focus();
+      expect(
+        await spellTop(),
+        `${text}: the spell, focused from the header, clears it`,
+      ).toBeGreaterThanOrEqual(headerBottom - 1);
+    });
+  }
 
   test("the condition strip: its picker, a condition's rules, and removing one", async ({
     page,

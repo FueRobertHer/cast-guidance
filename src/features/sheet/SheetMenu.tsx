@@ -28,6 +28,15 @@ export interface SheetMenuItem {
   onSelect: () => void;
 }
 
+/** Whether `el` sits in a sticky or fixed box, which the page's scroll leaves in place. */
+function ridesWithScreen(el: Element): boolean {
+  for (let at: Element | null = el; at !== null; at = at.parentElement) {
+    const { position } = getComputedStyle(at);
+    if (position === 'sticky' || position === 'fixed') return true;
+  }
+  return false;
+}
+
 /**
  * The sheet header's overflow: what is done to the whole character now and
  * then (History, Export, Delete), kept off the header so Edit is the one
@@ -60,7 +69,11 @@ export function SheetMenu({
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
-    if (active !== null) itemRefs.current[active]?.focus();
+    const item = active === null ? null : itemRefs.current[active];
+    // Where the header sticks the menu rides with it, so scrolling the page
+    // never brings an item into view: it only moved the page under it. Where
+    // the header scrolls away (a short screen), focus scrolls to the item.
+    if (item) item.focus({ preventScroll: ridesWithScreen(item) });
   }, [active]);
 
   useEffect(() => {

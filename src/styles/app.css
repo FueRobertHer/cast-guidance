@@ -241,10 +241,12 @@ body,
  * page's bar beneath it: entirely hidden in landscape. The tab bars are
  * `tabbar` (64px) tall, so the padding is that and a little air, and from
  * `lg` a side rail. The sticky bars publish their measured heights
- * (useStickyHeight), unset when not on screen.
+ * (useStickyHeight), unset when not on screen; `--sheet-bars-h` is their
+ * sum. The sheet header's own controls are moved out of this padding (below).
  */
 html {
-  scroll-padding-top: calc(var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px));
+  --sheet-bars-h: calc(var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px));
+  scroll-padding-top: var(--sheet-bars-h);
   scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
 }
 @media (width >= 64rem) {
@@ -329,6 +331,31 @@ html:has([data-dice-dock]) {
   html {
     /* biome-ignore lint/complexity/noImportantStyles: the measured height is an inline style on <html>, which only !important outranks */
     --sheet-header-h: 0px !important;
+  }
+}
+
+/*
+ * The sheet header's own controls sit inside the top padding above, so to the
+ * browser a focused one was hidden behind the header: a focus that scrolls (a
+ * sheet handing focus back to the header's Dice tray as it closes, Shift+Tab
+ * into the header) centred it in the rest of the screen, and as the header
+ * sticks it never got there. The page jumped by the same amount every time,
+ * 384px at 720px high. So where the header sticks, each of its controls is
+ * scrolled to as if it sat the padding's height lower: a negative top margin
+ * and a positive bottom one shift the box the browser checks, without
+ * changing its height, from the strip under the header to the page under it.
+ * A control there is in view already, and nothing scrolls. The overflow menu
+ * is left out, as shifted its lower items would pass the foot of the screen:
+ * it focuses its items without scrolling while the header sticks
+ * (SheetMenu). Where the header is about half the screen (text at 200% on a
+ * phone), the condition strip's shifted boxes pass the foot, so focus on one
+ * still scrolls: down by the overflow each time, even from the top, where it
+ * used to jump up. Not on a short screen (above), where the header scrolls
+ * away and the padding is right for it.
+ */
+@media (height > 500px) {
+  :where([data-sheet-header] *:not([role="menu"], [role="menu"] *)) {
+    scroll-margin-block: calc(-1 * var(--sheet-bars-h)) var(--sheet-bars-h);
   }
 }
 
