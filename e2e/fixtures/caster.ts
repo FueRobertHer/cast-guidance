@@ -128,13 +128,18 @@ const FILLED_BREW = {
  * are on the device; without it the caster knows none.
  *
  * `filled` swaps in {@link FILLED_BREW}, knows and prepares its spell next to
- * `known`, and equips its sword.
+ * `known`, and equips its sword; `backpack` then puts that many more of the
+ * sword in the backpack, for a long Items tab.
  */
 export function casterFile(
   blank: Record<string, unknown>,
   id: string,
   name: string,
-  { known = [], filled = false }: { known?: readonly SpellRef[]; filled?: boolean } = {},
+  {
+    known = [],
+    filled = false,
+    backpack = 0,
+  }: { known?: readonly SpellRef[]; filled?: boolean; backpack?: number } = {},
 ): { file: FilePayload; previewTitle: string } {
   const play = blank.play as Record<string, unknown>;
   const allKnown = filled ? [LANCE, ...known] : known;
@@ -153,7 +158,16 @@ export function casterFile(
       },
     }),
     ...(filled && {
-      equipment: [{ id: 'sunforged', ref: SWORD, qty: 1, equipped: true, attuned: false }],
+      equipment: [
+        { id: 'sunforged', ref: SWORD, qty: 1, equipped: true, attuned: false },
+        ...Array.from({ length: backpack }, (_, i) => ({
+          id: `sunforged-${i + 1}`,
+          ref: SWORD,
+          qty: 1,
+          equipped: false,
+          attuned: false,
+        })),
+      ],
     }),
     play: { ...play, conditions: [{ id: 'Exhaustion', level: 1 }] },
   };
