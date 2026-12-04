@@ -6,8 +6,8 @@
   "initialJsGzipBytes": 240200,
   "totalJsBytes": 2700000,
   "largestChunkBytes": 479200,
-  "cssBytes": 106500,
+  "cssBytes": 107200,
   "rulesBytes": 151400,
   "rulesGzipBytes": 28200,
-  "precacheBytes": 3150000
+  "precacheBytes": 3185000
 }

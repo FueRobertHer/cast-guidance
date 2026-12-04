@@ -37,29 +37,29 @@ The production build ships code and fonts from the open source packages below: t
 | @radix-ui/react-use-controllable-state | 1.2.3 | MIT | app |
 | @radix-ui/react-use-effect-event | 0.0.3 | MIT | app |
 | @radix-ui/react-use-layout-effect | 1.1.2 | MIT | app |
-| @tanstack/react-virtual | 3.14.5 | MIT | app |
-| @tanstack/virtual-core | 3.17.3 | MIT | app |
+| @tanstack/react-virtual | 3.14.32 | MIT | app |
+| @tanstack/virtual-core | 3.19.17 | MIT | app |
 | @trickfilm400/rollup-plugin-off-main-thread | 3.0.0-pre1 | Apache-2.0 | service worker |
 | aria-hidden | 1.2.6 | MIT | app |
-| dexie | 4.4.4 | Apache-2.0 | app |
+| dexie | 4.4.7 | Apache-2.0 | app |
 | dexie-react-hooks | 4.4.0 | Apache-2.0 | app |
 | get-nonce | 1.0.1 | MIT | app |
-| lucide-react | 1.23.0 | ISC | app |
+| lucide-react | 1.87.0 | ISC | app |
 | minisearch | 7.2.0 | MIT | worker |
-| react | 19.2.7 | MIT | app |
-| react-dom | 19.2.7 | MIT | app |
+| react | 19.3.1 | MIT | app |
+| react-dom | 19.3.1 | MIT | app |
 | react-remove-scroll | 2.7.2 | MIT | app |
 | react-remove-scroll-bar | 2.3.8 | MIT | app |
 | react-router | 8.5.3 | MIT | app |
 | react-style-singleton | 2.2.3 | MIT | app |
-| rolldown | 1.1.4 | MIT | app |
-| scheduler | 0.27.0 | MIT | app |
-| tailwindcss | 4.3.2 | MIT | stylesheet |
+| rolldown | 1.1.8 | MIT | app |
+| scheduler | 0.28.0 | MIT | app |
+| tailwindcss | 4.3.5 | MIT | stylesheet |
 | tslib | 2.8.1 | 0BSD | app |
 | use-callback-ref | 1.3.3 | MIT | app |
 | use-sidecar | 1.1.3 | MIT | app |
 | vaul | 1.1.2 | MIT | app |
-| vite | 8.1.3 | MIT | app |
+| vite | 8.1.7 | MIT | app |
 | vite-plugin-pwa | 1.3.0 | MIT | app |
 | workbox-build | 7.4.1 | MIT | service worker |
 | workbox-core | 7.4.1 | MIT | service worker |
@@ -68,7 +68,7 @@ The production build ships code and fonts from the open source packages below: t
 | workbox-routing | 7.4.1 | MIT | service worker |
 | workbox-strategies | 7.4.1 | MIT | service worker |
 | workbox-window | 7.4.1 | MIT | app |
-| zustand | 5.0.14 | MIT | app |
+| zustand | 5.1.0 | MIT | app |
 
 ## @fontsource-variable/inter 5.3.0
 
@@ -1619,7 +1619,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @tanstack/react-virtual 3.14.5
+## @tanstack/react-virtual 3.14.32
 
 License: MIT
 
@@ -1647,7 +1647,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @tanstack/virtual-core 3.17.3
+## @tanstack/virtual-core 3.19.17
 
 License: MIT
 
@@ -1911,7 +1911,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## dexie 4.4.4
+## dexie 4.4.7
 
 License: Apache-2.0
 
@@ -2375,7 +2375,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## lucide-react 1.23.0
+## lucide-react 1.87.0
 
 License: ISC
 
@@ -2439,7 +2439,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## react 19.2.7
+## react 19.3.1
 
 License: MIT
 
@@ -2467,7 +2467,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## react-dom 19.2.7
+## react-dom 19.3.1
 
 License: MIT
 
@@ -2611,7 +2611,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## rolldown 1.1.4
+## rolldown 1.1.8
 
 License: MIT
 
@@ -2643,7 +2643,7 @@ end of terms and conditions
 The licenses of externally maintained libraries from which parts of the Software is derived are listed [here](https://github.com/rolldown/rolldown/blob/main/THIRD-PARTY-LICENSE).
 ```
 
-## scheduler 0.27.0
+## scheduler 0.28.0
 
 License: MIT
 
@@ -2671,7 +2671,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## tailwindcss 4.3.2
+## tailwindcss 4.3.5
 
 License: MIT
 
@@ -2790,7 +2790,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## vite 8.1.3
+## vite 8.1.7
 
 License: MIT
 
@@ -3031,7 +3031,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-## zustand 5.0.14
+## zustand 5.1.0
 
 License: MIT
 
