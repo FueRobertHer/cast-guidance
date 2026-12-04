@@ -337,39 +337,43 @@ test.describe('keyboard: dialogs and drawers', () => {
     );
   });
 
-  test('the Play tab scrolled down: focus in the sticky header never moves the page', async ({
-    page,
-  }) => {
-    await gotoRosterSettled(page);
-    // Forty spells, so the Play tab runs well past a screen.
-    const id = await importCaster(
+  // The page's top scroll padding is the header's height, and the header's
+  // own controls sit inside it. To the browser a focused one was behind the
+  // header, so a focus that scrolls (the tray handing focus back to its button
+  // as it closes, Shift+Tab into the header) centred it, and as the header
+  // sticks the page jumped 384px every time. Large text makes the header tall
+  // and hangs the menu's last items near the bottom of the screen. One test
+  // per text size, as both in one ran near the time limit on a busy runner.
+  for (const [text, css] of [
+    ['default text', ''],
+    ['text at 200%', 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`the Play tab scrolled down, ${text}: focus in the sticky header never moves the page`, async ({
       page,
-      Array.from({ length: 40 }, (_, i) => ({ name: `Long Page Spell ${i + 1}`, source: 'E2EC' })),
-    );
-    const header = page.getByRole('banner');
-    const opener = header.getByRole('button', { name: 'Dice tray' });
-    const dice = page.getByRole('dialog', { name: 'Dice' });
-    const menuButton = sheetMenuButton(page);
-    const items = page.getByRole('menuitem');
-    const at = 800;
-    const scrollY = () => page.evaluate(() => window.scrollY);
-    const scrollTo = async (y: number) => {
-      await page.evaluate((to) => window.scrollTo(0, to), y);
-      await expect.poll(scrollY).toBe(y);
-    };
-    const focusQuietly = (target: Locator) =>
-      target.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+    }) => {
+      await gotoRosterSettled(page);
+      // Forty spells, so the Play tab runs well past a screen.
+      const id = await importCaster(
+        page,
+        Array.from({ length: 40 }, (_, i) => ({
+          name: `Long Page Spell ${i + 1}`,
+          source: 'E2EC',
+        })),
+      );
+      const header = page.getByRole('banner');
+      const opener = header.getByRole('button', { name: 'Dice tray' });
+      const dice = page.getByRole('dialog', { name: 'Dice' });
+      const menuButton = sheetMenuButton(page);
+      const items = page.getByRole('menuitem');
+      const at = 800;
+      const scrollY = () => page.evaluate(() => window.scrollY);
+      const scrollTo = async (y: number) => {
+        await page.evaluate((to) => window.scrollTo(0, to), y);
+        await expect.poll(scrollY).toBe(y);
+      };
+      const focusQuietly = (target: Locator) =>
+        target.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
 
-    // The page's top scroll padding is the header's height, and the header's
-    // own controls sit inside it. To the browser a focused one was behind the
-    // header, so a focus that scrolls (the tray handing focus back to its
-    // button as it closes, Shift+Tab into the header) centred it, and as the
-    // header sticks the page jumped 384px every time. Large text makes the
-    // header tall and hangs the menu's last items near the bottom of the screen.
-    for (const [text, css] of [
-      ['default text', ''],
-      ['text at 200%', 'html { font-size: 200% !important; }'],
-    ] as const) {
       await gotoSheetTab(page, id, 'Play');
       if (css !== '') await page.addStyleTag({ content: css });
       await animationsSettled(page);
@@ -470,8 +474,8 @@ test.describe('keyboard: dialogs and drawers', () => {
         await spellTop(),
         `${text}: the spell, focused from the header, clears it`,
       ).toBeGreaterThanOrEqual(headerBottom - 1);
-    }
-  });
+    });
+  }
 
   test("the condition strip: its picker, a condition's rules, and removing one", async ({
     page,
