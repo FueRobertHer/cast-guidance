@@ -241,11 +241,12 @@ body,
  * page's bar beneath it: entirely hidden in landscape. The tab bars are
  * `tabbar` (64px) tall, so the padding is that and a little air, and from
  * `lg` a side rail. The sticky bars publish their measured heights
- * (useStickyHeight), unset when not on screen. The sheet header's own
- * controls are moved out of this padding (below).
+ * (useStickyHeight), unset when not on screen; `--sheet-bars-h` is their
+ * sum. The sheet header's own controls are moved out of this padding (below).
  */
 html {
-  scroll-padding-top: calc(var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px));
+  --sheet-bars-h: calc(var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px));
+  scroll-padding-top: var(--sheet-bars-h);
   scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
 }
 @media (width >= 64rem) {
@@ -354,8 +355,7 @@ html:has([data-dice-dock]) {
  */
 @media (height > 500px) {
   :where([data-sheet-header] *:not([role="menu"], [role="menu"] *)) {
-    scroll-margin-top: calc(-1 * (var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px)));
-    scroll-margin-bottom: calc(var(--sheet-header-h, 0px) + var(--sheet-bar-h, 0px));
+    scroll-margin-block: calc(-1 * var(--sheet-bars-h)) var(--sheet-bars-h);
   }
 }
 
