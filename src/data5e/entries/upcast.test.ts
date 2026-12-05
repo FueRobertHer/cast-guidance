@@ -109,6 +109,21 @@ describe('onlyRoll', () => {
   it('counts the same roll twice as one', () => {
     expect(onlyRoll('{@damage 1d10} now and {@damage 1d10} later', 'damage', '10')).toBe('1d10');
   });
+
+  it('skips a tag an "s" follows, a word naming dice rather than a roll', () => {
+    expect(
+      onlyRoll('regains {@dice 2d8} hit points; if both {@dice 1d8}s match', 'dice', '8'),
+    ).toBe('2d8');
+    expect(onlyRoll('{@damage 2d8} and the {@damage 1d8}s', 'damage', '8')).toBe('2d8');
+    expect(onlyRoll('{@damage 2d8} and the {@damage 1d8}S', 'damage', '8')).toBe('2d8');
+  });
+
+  it('counts a tag a longer word follows, as text missing a space', () => {
+    expect(onlyRoll('{@damage 2d8} then {@damage 1d8}slashing', 'damage', '8')).toBeUndefined();
+    expect(onlyRoll('{@damage 2d8} then {@damage 1d8}sé', 'damage', '8')).toBeUndefined();
+    // A letter past the Basic Multilingual Plane, two UTF-16 units long.
+    expect(onlyRoll('{@damage 2d8} then {@damage 1d8}s\u{1D400}', 'damage', '8')).toBeUndefined();
+  });
 });
 
 describe('textUpcastTag', () => {
@@ -129,6 +144,18 @@ describe('textUpcastTag', () => {
       textUpcastTag(
         ['The target regains {@dice 2d8} hit points.'],
         ['The healing increases by {@dice 1d8} for each spell slot level above 1.'],
+        1,
+      ),
+    ).toBe('{@scaledice 2d8|1-9|1d8}');
+  });
+
+  it('builds a tag over the one roll when a later tag only names its dice', () => {
+    expect(
+      textUpcastTag(
+        [
+          'The target regains {@dice 2d8} hit points. If both {@dice 1d8}s match, it ends a condition.',
+        ],
+        ['The healing increases by {@dice 1d8} for each spell slot level above 1st.'],
         1,
       ),
     ).toBe('{@scaledice 2d8|1-9|1d8}');

@@ -1,4 +1,5 @@
 import type { Entity } from '@/data5e/copyMod';
+import { namesDice } from '../../data5e/entries/rollTags';
 import {
   type SetDice,
   setDiceOf,
@@ -54,8 +55,9 @@ function stringsIn(value: unknown, out: string[] = []): string[] {
  */
 const MAX_TAG_PART = 200;
 
+/** `{@damage <roll>|<shown text>|<roll name>}`; the shown text is captured. */
 const TAGGED_ROLL = new RegExp(
-  `{@(damage|dice) ([^}|]{1,${MAX_TAG_PART}})(?:\\|[^}]{0,${MAX_TAG_PART}})?}`,
+  `{@(damage|dice) ([^}|]{1,${MAX_TAG_PART}})(?:\\|([^}|]{0,${MAX_TAG_PART}})(?:\\|[^}]{0,${MAX_TAG_PART}})?)?}`,
   'gi',
 );
 
@@ -75,7 +77,9 @@ function taggedRolls(value: unknown): TaggedRoll[] {
       const expr = match[2]?.replaceAll(' ', '').replace(/^d/i, '1d');
       if ((kind !== 'damage' && kind !== 'dice') || expr === undefined) continue;
       const end = (match.index ?? 0) + match[0].length;
-      out.push({ expr, kind, source, after: source.slice(end, end + 100) });
+      const after = source.slice(end, end + 100);
+      if (namesDice(kind, match[3], after)) continue;
+      out.push({ expr, kind, source, after });
     }
   }
   return out;

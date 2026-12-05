@@ -154,6 +154,29 @@ export function castingEconomy(
   return unit === 'bonus' || unit === 'reaction' || unit === 'action' ? unit : undefined;
 }
 
+const LONG_CAST_UNIT: Record<string, string> = { minute: 'min', hour: 'hr' };
+
+/**
+ * A cast that takes longer than a turn, in words as a Play row shows it
+ * ("1 min", "8 hr"), from the spell's own casting time; undefined for an
+ * action, bonus action or reaction. Such a cast spends no slice of the turn:
+ * `castingEconomy` is undefined for it. A unit other than minutes or hours
+ * is said as written ("1 round").
+ */
+export function longCastTime(entity: Entity | undefined): string | undefined {
+  if (!Array.isArray(entity?.time)) return undefined;
+  const first: unknown = entity.time[0];
+  if (first === null || typeof first !== 'object') return undefined;
+  const { number, unit } = first as { number?: unknown; unit?: unknown };
+  if (typeof unit !== 'string' || unit === '' || castingEconomy(entity) !== undefined) {
+    return undefined;
+  }
+  // Read as a number, as `castingTime` prints it: hand-written JSON may say "10".
+  const read = Number(number ?? 1);
+  const count = Number.isFinite(read) && read > 0 ? read : 1;
+  return `${String(count)} ${LONG_CAST_UNIT[unit] ?? unit}`;
+}
+
 /**
  * The lowest slot (pact first) a cast would reach for on its own, or `none`
  * when every slot is gone. An unused Mystic Arcanum comes before any slot,
