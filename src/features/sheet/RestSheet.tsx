@@ -1,8 +1,9 @@
-import { useId, useState } from 'react';
+import { type ReactNode, type RefObject, useId, useState } from 'react';
 import type { TableRuleChoices } from '@/engine/castGuidance';
 import { endsAtRest } from '@/engine/effectLife';
 import { restTakes } from '@/engine/rules';
 import type { ActiveEffect } from '@/engine/types';
+import { choiceTitle } from '@/features/settings/RuleSheet';
 import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Select';
 import { Sheet } from '@/ui/sheet';
@@ -13,6 +14,20 @@ import { pickedLevels, type SlotPicks, type SlotRecovery } from './rest';
 
 type Rest = 'short' | 'long';
 type Length = TableRuleChoices['restLength'];
+type HpBack = TableRuleChoices['hpOnLongRest'];
+/** The table rules a rest follows: how long it takes, and what a long one heals. */
+export type RestRuleId = 'restLength' | 'hpOnLongRest';
+
+/** What a long rest does, said before it is taken, under the table's HP on a long rest rule. */
+export function longRestDetail(hp: HpBack): string {
+  const back =
+    hp === 'all'
+      ? 'Full HP'
+      : hp === 'half'
+        ? 'Half your maximum HP back'
+        : 'No HP back (spend hit dice to heal)';
+  return `${back}, all spell slots and resources restored; regain half your hit dice.`;
+}
 
 /** What the short rest sheet shows besides the effects: hit points, hit dice, what comes back. */
 export interface ShortRestView {
@@ -54,15 +69,19 @@ export const NO_SHORT_PICKS: ShortRestPicks = { hitDice: {}, extras: [] };
  * Together). The app counts neither rounds nor hours, so this is the moment a
  * duration decides anything. A short rest always asks (`short`): it is where
  * hit dice are picked to spend, rolled only as the rest is taken, and it says
- * what it gives back.
+ * what it gives back. Each rest shows the table rules it follows, a chip
+ * each opening that rule's sheet over this one: a short rest its length, a
+ * long rest its length and what it heals.
  */
 export function RestSheet({
   rest,
   length = 'standard',
+  hpOnLongRest = 'all',
   open,
   effects,
-  detail,
   short,
+  onRule,
+  openedFrom,
   onOpenChange,
   onRest,
 }: {
@@ -70,12 +89,16 @@ export function RestSheet({
   rest: Rest;
   /** How long the table's rests take (the rest length rule): what each one ends. */
   length?: Length;
+  /** What a long rest heals (the HP on a long rest rule), said above the list. */
+  hpOnLongRest?: HpBack;
   open: boolean;
   effects: readonly ActiveEffect[];
-  /** What else the rest does, said above the list (a long rest's refill). */
-  detail?: string;
   /** A short rest's hit points, hit dice and what it gives back. */
   short?: ShortRestView;
+  /** Opens a rule's sheet, from its chip; without it the rules are not shown. */
+  onRule?: (id: RestRuleId, from: HTMLElement) => void;
+  /** The button that asked, which takes focus back as the sheet closes. */
+  openedFrom?: RefObject<HTMLElement | null>;
   onOpenChange: (open: boolean) => void;
   onRest: (
     rest: Rest,
@@ -95,7 +118,17 @@ export function RestSheet({
     <Sheet.Root open={open} onOpenChange={onOpenChange}>
       <Sheet.Portal>
         <Sheet.Scrim />
-        <Sheet.Panel aria-describedby={undefined} className="flex max-h-[85dvh] flex-col">
+        <Sheet.Panel
+          aria-describedby={undefined}
+          className="flex max-h-[85dvh] flex-col"
+          onCloseAutoFocus={(event) => {
+            const from = openedFrom?.current;
+            if (from?.isConnected === true) {
+              event.preventDefault();
+              from.focus({ preventScroll: true });
+            }
+          }}
+        >
           {/* How long it takes under the table's rest length rule. */}
           <Sheet.Heading aside={restTakes(length, rest)}>
             {rest === 'short' ? 'Short rest' : 'Long rest'}
@@ -105,7 +138,17 @@ export function RestSheet({
             rest={rest}
             length={length}
             effects={effects}
-            detail={detail}
+            {...(rest === 'long' ? { detail: longRestDetail(hpOnLongRest) } : {})}
+            rules={
+              onRule === undefined ? null : (
+                <div className="mb-3 flex flex-wrap gap-1.5">
+                  <RuleChip id="restLength" value={length} onOpen={onRule} />
+                  {rest === 'long' && (
+                    <RuleChip id="hpOnLongRest" value={hpOnLongRest} onOpen={onRule} />
+                  )}
+                </div>
+              )
+            }
             short={short}
             onRest={onRest}
           />
@@ -115,11 +158,39 @@ export function RestSheet({
   );
 }
 
+/**
+ * One table rule a rest follows, as a chip (the Rules board, C): the rule's
+ * value in words, opening its sheet.
+ */
+function RuleChip<K extends RestRuleId>({
+  id,
+  value,
+  onOpen,
+}: {
+  id: K;
+  value: TableRuleChoices[K];
+  onOpen: (id: RestRuleId, from: HTMLElement) => void;
+}) {
+  const words = choiceTitle(id, value);
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={(event) => onOpen(id, event.currentTarget)}
+      className="inline-flex min-h-tap items-center gap-1 rounded-pill bg-surface-raised px-3 text-label text-ink hover:bg-surface-hover"
+    >
+      {id === 'restLength' ? words : `Long rest HP: ${words.replace(/^./, (c) => c.toLowerCase())}`}
+      <span className="text-ink-muted">· Change</span>
+    </button>
+  );
+}
+
 function RestEnds({
   rest,
   length,
   effects,
   detail,
+  rules,
   short,
   onRest,
 }: {
@@ -127,6 +198,8 @@ function RestEnds({
   length: Length;
   effects: readonly ActiveEffect[];
   detail?: string | undefined;
+  /** The rule chips, first in the sheet. */
+  rules: ReactNode;
   short?: ShortRestView | undefined;
   onRest: (
     rest: Rest,
@@ -166,19 +239,17 @@ function RestEnds({
       };
     }),
   });
-  const [ends, setEnds] = useState<ReadonlySet<string>>(
-    () => new Set(listed.filter((e) => endsAtRest(e, rest, length)).map((e) => e.id)),
+  // The player's own ticks. Until then each row follows what it lasts under
+  // the rest length in force, which a chip can change while the sheet is open.
+  const [endTicks, setEndTicks] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const ends: ReadonlySet<string> = new Set(
+    listed.filter((e) => endTicks.get(e.id) ?? endsAtRest(e, rest, length)).map((e) => e.id),
   );
-  const tick = (id: string, on: boolean) =>
-    setEnds((was) => {
-      const next = new Set(was);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  const tick = (id: string, on: boolean) => setEndTicks((was) => new Map(was).set(id, on));
   return (
     <>
       <Sheet.Body className="text-body">
+        {rules}
         {detail !== undefined && <p className="mb-3 text-ink-muted">{detail}</p>}
         {/* With nothing back by itself, a recovery pool below still gives slots back. */}
         {restores !== undefined && (restores.length > 0 || recoveries.length === 0) && (

@@ -228,17 +228,98 @@ describe('the long rest sheet', () => {
         rest="long"
         open
         effects={[bless]}
-        detail="Regain all hit points."
+        hpOnLongRest="half"
         onOpenChange={() => undefined}
         onRest={() => undefined}
       />,
     );
     const sheet = within(screen.getByRole('dialog', { name: 'Long rest' }));
-    expect(sheet.getByText('Regain all hit points.')).toBeTruthy();
+    expect(
+      sheet.getByText(
+        'Half your maximum HP back, all spell slots and resources restored; regain half your hit dice.',
+      ),
+    ).toBeTruthy();
     expect(sheet.getByRole('group', { name: 'Ends, by what each one lasts' })).toBeTruthy();
     expect(sheet.queryByRole('heading', { name: 'Hit Dice' })).toBeNull();
     expect(sheet.queryByText(/comes back|Gives back/)).toBeNull();
     expect(sheet.getByRole('button', { name: 'Take the long rest' })).toBeTruthy();
+  });
+});
+
+describe('the rules a rest follows', () => {
+  /** An hour: a standard short rest ends it, a heroic one (5 minutes) does not. */
+  const hour: ActiveEffect = { id: 'hour', name: 'Hour Ward', parts: [], lasts: { minutes: 60 } };
+
+  it('shows a short rest its length, and a long rest its length and what it heals', () => {
+    const onRule = vi.fn();
+    const props = { effects: [], onOpenChange: () => undefined, onRest: () => undefined };
+    const { rerender } = render(
+      <RestSheet {...props} rest="short" open length="gritty" onRule={onRule} short={view()} />,
+    );
+    const short = within(screen.getByRole('dialog', { name: 'Short rest' }));
+    expect(short.getAllByRole('button', { name: /· Change$/ }).map((b) => b.textContent)).toEqual([
+      'Short 8 hours, long 7 days· Change',
+    ]);
+    fireEvent.click(short.getByRole('button', { name: /^Short 8 hours, long 7 days/ }));
+    expect(onRule).toHaveBeenLastCalledWith('restLength', expect.any(HTMLButtonElement));
+
+    rerender(
+      <RestSheet
+        {...props}
+        rest="long"
+        open
+        length="gritty"
+        hpOnLongRest="hitDice"
+        onRule={onRule}
+      />,
+    );
+    const long = within(screen.getByRole('dialog', { name: 'Long rest' }));
+    expect(long.getAllByRole('button', { name: /· Change$/ }).map((b) => b.textContent)).toEqual([
+      'Short 8 hours, long 7 days· Change',
+      'Long rest HP: none: spend hit dice to heal· Change',
+    ]);
+    fireEvent.click(long.getByRole('button', { name: /^Long rest HP/ }));
+    expect(onRule).toHaveBeenLastCalledWith('hpOnLongRest', expect.any(HTMLButtonElement));
+  });
+
+  it('shows no rules without a way to open them', () => {
+    shortSheet(view());
+    expect(screen.queryByRole('button', { name: /· Change$/ })).toBeNull();
+  });
+
+  it('ticks afresh by a rest length changed while it is open, keeping what was picked', () => {
+    const onRest = vi.fn();
+    const props = {
+      rest: 'short' as const,
+      open: true,
+      effects: [hour, bless],
+      short: view(),
+      onOpenChange: () => undefined,
+      onRest,
+    };
+    const { rerender } = render(
+      <RestSheet {...props} length="standard" onRule={() => undefined} />,
+    );
+    const sheet = within(screen.getByRole('dialog', { name: 'Short rest' }));
+    const row = (name: string) => sheet.getByRole('checkbox', { name: new RegExp(`^${name}`) });
+    expect((row('Hour Ward') as HTMLInputElement).checked).toBe(true);
+    // A die picked to spend, and Bless kept by the player's own untick.
+    fireEvent.click(sheet.getByRole('button', { name: 'One more d8 to spend, 3 left' }));
+    fireEvent.click(row('Bless'));
+
+    rerender(<RestSheet {...props} length="heroic" onRule={() => undefined} />);
+    // Its heading's aside says the new length too.
+    expect(sheet.getByRole('heading', { name: 'Short rest' }).nextElementSibling?.textContent).toBe(
+      '5 minutes',
+    );
+    expect((row('Hour Ward') as HTMLInputElement).checked).toBe(false);
+    expect((row('Bless') as HTMLInputElement).checked).toBe(false);
+    expect(sheet.getByRole('button', { name: 'One more d8 to spend, 2 left' })).toBeTruthy();
+
+    fireEvent.click(sheet.getByRole('button', { name: 'Take the short rest' }));
+    const [, ends, , picks] = onRest.mock.lastCall ?? [];
+    expect([...(ends as Set<string>)]).toEqual([]);
+    expect(picks).toEqual({ hitDice: { d8: 1 }, extras: [] });
   });
 });
 

@@ -84,18 +84,21 @@ export function Lift({
   on,
   down = false,
   className = '',
+  shrink = false,
   children,
 }: {
   on: boolean;
   /** An effect lowered it: the red edge, chevrons down. */
   down?: boolean;
   className?: string;
+  /** It may narrow in a row too tight for it, its control's words wrapping. */
+  shrink?: boolean;
   children: ReactNode;
 }) {
   const arriving = useLiftArrival(on);
   return (
     <span
-      className={`fx-lift ${on ? 'fx-lift-on' : ''} ${on && down ? 'fx-down' : ''} ${arriving ? 'fx-lift-arrive' : ''} ${className}`}
+      className={`fx-lift ${on ? 'fx-lift-on' : ''} ${on && down ? 'fx-down' : ''} ${arriving ? 'fx-lift-arrive' : ''} ${shrink ? 'fx-lift-shrink' : ''} ${className}`}
     >
       {children}
       {on && <LiftMark down={down} />}

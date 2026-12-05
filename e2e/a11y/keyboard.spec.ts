@@ -126,11 +126,33 @@ async function expectFocusShown(page: Page): Promise<void> {
  */
 function focusIn(dialog: Locator): Promise<{ at: number | null; self: boolean; count: number }> {
   return dialog.evaluate((root) => {
+    // A control in a closed fold, other than the fold's summary: Tab skips
+    // it, though Chrome still gives it boxes (the Short rest's "Healing from
+    // an ally").
+    const folded = (el: HTMLElement) => {
+      const fold = el.closest('details:not([open])');
+      return fold !== null && fold.querySelector(':scope > summary')?.contains(el) !== true;
+    };
+    // A radio group is one Tab stop: its checked radio, else its first (a
+    // rule's sheet).
+    const offStop = (el: HTMLElement) => {
+      if (!(el instanceof HTMLInputElement) || el.type !== 'radio' || el.name === '') return false;
+      const group = [
+        ...root.querySelectorAll<HTMLInputElement>(
+          `input[type="radio"][name="${CSS.escape(el.name)}"]`,
+        ),
+      ];
+      return el !== (group.find((r) => r.checked) ?? group[0]);
+    };
     const list = [
       ...root.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]'),
     ].filter(
       (el) =>
-        el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0,
+        el.tabIndex >= 0 &&
+        !(el as HTMLButtonElement).disabled &&
+        el.getClientRects().length > 0 &&
+        !folded(el) &&
+        !offStop(el),
     );
     const active = document.activeElement;
     const at =
@@ -340,8 +362,27 @@ test.describe('keyboard: dialogs and drawers', () => {
     await escapeReturnsTo(page, history, menuButton);
     await checkDialog(
       page,
+      page.getByRole('button', { name: 'Short rest', exact: true }),
+      page.getByRole('dialog', { name: 'Short rest', exact: true }),
+    );
+    // A rule's sheet opens over the long rest's: Escape closes it alone and
+    // hands focus back to its chip, and the rest's sheet still holds focus.
+    const longRest = page.getByRole('dialog', { name: 'Long rest', exact: true });
+    await checkDialog(
+      page,
       page.getByRole('button', { name: 'Long rest', exact: true }),
-      page.getByRole('dialog', { name: 'Long rest', exact: true }),
+      longRest,
+      async () => {
+        const chip = longRest.getByRole('button', { name: /^Long rest HP:/ });
+        await chip.focus();
+        await page.keyboard.press('Enter');
+        const rule = page.getByRole('dialog', { name: 'HP on a long rest' });
+        await expect(rule).toBeVisible();
+        await animationsSettled(page);
+        await expectTrapped(page, rule);
+        await escapeReturnsTo(page, rule, chip);
+        await expect(longRest).toBeVisible();
+      },
     );
   });
 

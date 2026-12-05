@@ -90,9 +90,20 @@ function SheetNestedRoot(props: DialogProps) {
  * scrolling panel would scroll into that.
  */
 const SCRIM = 'fixed inset-0 z-40 bg-scrim';
+/**
+ * The scrim of a sheet opened over another (a rule's, over a rest's): at the
+ * panels' level, so it dims the sheet under it too. Its sheet opens later, so
+ * it comes later in the page and paints over that sheet's panel.
+ */
+const SCRIM_OVER = 'fixed inset-0 z-50 bg-scrim';
 
-function SheetScrim({ className, ...props }: ComponentProps<typeof Drawer.Overlay>) {
-  return <Drawer.Overlay className={className ? `${SCRIM} ${className}` : SCRIM} {...props} />;
+function SheetScrim({
+  className,
+  over = false,
+  ...props
+}: ComponentProps<typeof Drawer.Overlay> & { over?: boolean }) {
+  const base = over ? SCRIM_OVER : SCRIM;
+  return <Drawer.Overlay className={className ? `${base} ${className}` : base} {...props} />;
 }
 
 const PANEL =

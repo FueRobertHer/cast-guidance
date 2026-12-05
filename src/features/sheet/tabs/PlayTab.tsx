@@ -42,7 +42,6 @@ import { OveragesAlert } from './play/OveragesAlert';
 import { payments } from './play/payments';
 import { QuickSavesCard } from './play/QuickSavesCard';
 import { ResourcesCard } from './play/ResourcesCard';
-import { longRestDetail } from './play/RestRule';
 import { RestsCard } from './play/RestsCard';
 import { restActions } from './play/restActions';
 import { SpellcastingCard } from './play/SpellcastingCard';
@@ -84,8 +83,12 @@ export function Component() {
     rest: 'short',
     open: false,
   });
-  // The rest card's rule chip opened, if one is: its sheet sets the rule here.
+  // The button that asked, which takes focus back as the sheet closes.
+  const restFrom = useRef<HTMLElement>(null);
+  // The rule a rest sheet's chip opened, if one is: its sheet, over the rest's,
+  // sets the rule here. The chip, kept as the sheet closes, takes focus back.
   const [ruleOpen, setRuleOpen] = useState<TableRuleId | null>(null);
+  const [ruleFrom, setRuleFrom] = useState<HTMLElement | null>(null);
   const restId = useId();
   const [hpSheet, setHpSheet] = useState<{ open: boolean; mode: HpMode }>({
     open: false,
@@ -259,19 +262,17 @@ export function Component() {
     );
 
   // Rests, last: they end a stretch of play rather than take part in a turn,
-  // and a long rest should not be a thumb's slip from the slots. How long each
-  // takes and what a long one heals follow the table's rules, each a chip
-  // opening its sheet (the Rules board, C). One card, placed by width: last on
-  // a phone, at the foot of the first column from `lg`, so focus follows what
-  // is seen.
+  // and a long rest should not be a thumb's slip from the slots. Each opens
+  // its sheet, which shows the table rules that rest follows. One card, placed
+  // by width: last on a phone, at the foot of the first column from `lg`, so
+  // focus follows what is seen.
   const rests = (
     <RestsCard
-      setRestAsked={setRestAsked}
-      setRuleOpen={setRuleOpen}
+      askRest={(rest, from) => {
+        restFrom.current = from;
+        setRestAsked({ rest, open: true });
+      }}
       restId={restId}
-      rules={rules}
-      inPlay={inPlay}
-      finishRest={finishRest}
     />
   );
 
@@ -522,14 +523,28 @@ export function Component() {
         onOpenChange={(open) => setHpSheet((s) => ({ ...s, open }))}
         openedFrom={hpSheetFrom}
       />
-      <RuleSheet rule={ruleOpen} onClose={() => setRuleOpen(null)} character={{ doc, update }} />
+      <RuleSheet
+        rule={ruleOpen}
+        onClose={() => setRuleOpen(null)}
+        character={{ doc, update }}
+        returnFocus={ruleFrom}
+        // Only a rest sheet's chips open it, so it is always over that sheet.
+        over
+      />
       <RestSheet
         rest={restAsked.rest}
         length={rules.restLength}
+        hpOnLongRest={rules.hpOnLongRest}
         open={restAsked.open}
         effects={inPlay}
+        // A rule's sheet opens over this one, and closing it comes back here.
+        onRule={(id, from) => {
+          setRuleFrom(from);
+          setRuleOpen(id);
+        }}
+        openedFrom={restFrom}
         {...(restAsked.rest === 'long'
-          ? { detail: longRestDetail(rules.hpOnLongRest) }
+          ? {}
           : {
               short: {
                 hp: { current: play.currentHp, max: maxHp.value, temp: play.tempHp },

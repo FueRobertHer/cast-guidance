@@ -294,6 +294,25 @@ async function setUpFilled(page: Page): Promise<string> {
 }
 
 /**
+ * The filled caster with one resistance from an effect in play, so the HP
+ * card's defenses chip names its type: bludgeoning, the longest of the 13.
+ */
+async function setUpWarded(page: Page): Promise<string> {
+  const blank = await getCharacter(page, await setUp(page));
+  if (blank === undefined) throw new Error('The blank character was not stored');
+  const id = 'layout-warded';
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+  const json = JSON.parse(file.buffer.toString('utf8'));
+  json.character.play.activeEffects = [
+    { id: 'ward', name: 'Ward', parts: [{ kind: 'resist', damageType: 'bludgeoning' }] },
+  ];
+  await gotoRoster(page);
+  await importCharacterFile(page, jsonFile(file.name, json));
+  await answerImportPreview(page, previewTitle);
+  return id;
+}
+
+/**
  * The effect strip's end: "Add an effect", or how many chips are out of sight
  * while some are.
  */
@@ -873,6 +892,36 @@ function pastRightEdge(panel: Locator): Promise<string[]> {
   });
 }
 
+/**
+ * Whether a control's words run past its padding box, the pill inside its
+ * transparent tap border, as a rectangle: a pill's round ends are not traced.
+ * A word wider than its button is a text node, which `pastRightEdge` cannot
+ * see. Text alone: a lift mark sits past it by design.
+ */
+function textOutsidePill(control: Locator): Promise<boolean> {
+  return control.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const left = box.left + el.clientLeft;
+    const top = box.top + el.clientTop;
+    const [right, bottom] = [left + el.clientWidth, top + el.clientHeight];
+    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = words.nextNode(); node !== null; node = words.nextNode()) {
+      range.selectNodeContents(node);
+      const past = [...range.getClientRects()].some(
+        (r) =>
+          r.width > 0 &&
+          (r.left < left - 0.5 ||
+            r.right > right + 0.5 ||
+            r.top < top - 0.5 ||
+            r.bottom > bottom + 0.5),
+      );
+      if (past) return true;
+    }
+    return false;
+  });
+}
+
 test.describe('the dice tray and the roll toast', () => {
   for (const [when, viewport, extra] of [
     ['at 320 CSS px', { width: 320, height: 640 }, ''],
@@ -1038,7 +1087,7 @@ test.describe('the HP sheet', () => {
         expect(await pastRightEdge(sheet), `${mode}: past the sheet`).toEqual([]);
         for (const control of [
           sheet.getByRole('button', { name: mode, exact: true }),
-          quick.getByRole('button', { name: '+10', exact: true }),
+          quick.getByRole('button', { name: '+15', exact: true }),
           keypad.getByRole('button', { name: '1', exact: true }),
           keypad.getByRole('button', { name: 'Clear' }),
           keypad.getByRole('button', { name: 'Undo' }),
@@ -1051,6 +1100,59 @@ test.describe('the HP sheet', () => {
         // The confirm never scrolls away with the keys.
         await keypad.getByRole('button', { name: '1', exact: true }).scrollIntoViewIfNeeded();
         await expect(sheet.getByRole('button', { name: confirm })).toBeInViewport({ ratio: 1 });
+      }
+    });
+  }
+});
+
+test.describe("the HP card's defenses chip", () => {
+  for (const [when, viewport, extra] of [
+    ['at 320 CSS px', { width: 320, height: 640 }, ''],
+    ['with text at 200%', undefined, 'html { font-size: 200% !important; }'],
+    [
+      'at 320 CSS px with text at 200%',
+      { width: 320, height: 640 },
+      'html { font-size: 200% !important; }',
+    ],
+  ] as const) {
+    test(`names one resistance and keeps the card's top row whole ${when}`, async ({ page }) => {
+      if (viewport !== undefined) await page.setViewportSize(viewport);
+      // Bludgeoning, the longest of the 13 types, beside temp HP held.
+      const id = await setUpWarded(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      await page.getByRole('button', { name: 'Temp HP' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Hit points' });
+      await animationsSettled(page);
+      await sheet.getByRole('group', { name: 'Keypad' }).getByRole('button', { name: '5' }).click();
+      await sheet.getByRole('button', { name: 'Set temp HP to 5' }).click();
+      await expect(sheet).toBeHidden();
+
+      const route = { name: 'the HP card', open: async () => {}, primary: () => [] };
+      await animationsSettled(page);
+      await expectNoSidewaysScroll(page, route);
+      const chip = page.getByRole('button', { name: 'Resists bludgeoning damage' });
+      await expect(chip).toHaveText('Resists bludgeoning');
+      const label = page.getByText('Hit points', { exact: true });
+      const temp = page.getByRole('button', { name: '+5 temporary hit points' });
+      for (const control of [chip, temp]) {
+        await expect(control, `${control}`).toBeInViewport({ ratio: 1 });
+        expect(await pastRightEdge(control), `${control}: past its edge`).toEqual([]);
+        expect(await textOutsidePill(control), `${control}: words past its pill`).toBe(false);
+      }
+      // Nothing in the row lies over another: each takes its own taps.
+      for (const [one, other] of [
+        [chip, label],
+        [temp, label],
+        [chip, temp],
+      ] as const) {
+        const [a, b] = [await box(one), await box(other)];
+        const overlaps =
+          a.x < b.x + b.width &&
+          b.x < a.x + a.width &&
+          a.y < b.y + b.height &&
+          b.y < a.y + a.height;
+        expect(overlaps, `${one} over ${other}`).toBe(false);
       }
     });
   }
@@ -1145,6 +1247,25 @@ test.describe("the Play tab's first column from lg", () => {
     return hidden;
   }
 
+  /**
+   * Sets the screen 1440 wide and as high as puts the column's line where a
+   * test needs it: `over` px taller than the room under the header (the
+   * "taller than the screen" line below), or under it when negative. The
+   * column's height is measured, not assumed, so a card that changes height
+   * moves the screen with it, and reopens the tab at that size. Returns the
+   * height chosen.
+   */
+  async function screenFor(page: Page, id: string, height: number, over: number) {
+    const screen = Math.round(height + (await headerFoot(page)) + 20 - over);
+    await page.setViewportSize({ width: 1440, height: screen });
+    await gotoSheetTab(page, id, 'Play');
+    await animationsSettled(page);
+    return screen;
+  }
+
+  /** The column's height now. */
+  const heightOf = (col: Locator) => col.evaluate((el) => el.getBoundingClientRect().height);
+
   for (const [size, tall, saves] of [
     [{ width: 1280, height: 720 }, true, false],
     [{ width: 1440, height: 900 }, true, false],
@@ -1203,13 +1324,18 @@ test.describe("the Play tab's first column from lg", () => {
       await page.mouse.move(size.width - 100, size.height / 2);
       const stuck = size.height - 16 - height;
       await near(() => topOf(col), stuck, 'stuck by its foot');
-      await page.mouse.wheel(0, -150);
-      await near(() => topOf(col), stuck + 150, 'down with the page');
+      // How far it moves between its two stops: each wheel turn stays short
+      // of the far one, so the column moves with the page all the way.
+      const travel = foot + 4 - stuck;
+      expect(travel, 'room to move between its stops').toBeGreaterThan(80);
+      const step = Math.min(150, Math.round(travel - 30));
+      await page.mouse.wheel(0, -step);
+      await near(() => topOf(col), stuck + step, 'down with the page');
       await page.mouse.wheel(0, -1000);
       await near(() => topOf(col), foot + 4, 'stuck by its top');
       await expect(col.getByRole('button').first()).toBeInViewport({ ratio: 1 });
-      await page.mouse.wheel(0, 100);
-      await near(() => topOf(col), foot + 4 - 100, 'up with the page');
+      await page.mouse.wheel(0, step);
+      await near(() => topOf(col), foot + 4 - step, 'up with the page');
       // Where the column's place moved, the page kept its length.
       expect(await pageHeight(), 'the page grew').toBe(before);
     });
@@ -1223,13 +1349,14 @@ test.describe("the Play tab's first column from lg", () => {
     // spells. It stays put rather than jumping up to stick by its foot, under
     // the header the button just pressed. (Near the end of the page there is
     // no room below it in its cell to keep its top: its foot must show there.)
-    // 960 high, it fits by about 75px before and is about 90px over after.
-    const screen = 960;
-    await page.setViewportSize({ width: 1440, height: screen });
+    // The screen is set so it fits by 75px before; the death saves, about
+    // 165px, put it about 90px over after.
+    await page.setViewportSize({ width: 1440, height: 960 });
     const id = await setUpColumns(page, false, 1);
     await gotoSheetTab(page, id, 'Play');
     await animationsSettled(page);
     const col = column(page);
+    const screen = await screenFor(page, id, await heightOf(col), -75);
     const foot = await headerFoot(page);
     await page.evaluate(() => window.scrollTo(0, 800));
     await near(() => topOf(col), foot + 4, 'stuck by its top');
@@ -1250,21 +1377,22 @@ test.describe("the Play tab's first column from lg", () => {
   test('one stuck by its foot keeps its top as it grows, and the control pressed', async ({
     page,
   }) => {
-    // With Haste the column is taller than the screen at 1 HP already, so
-    // partway down the spells it is stuck by its foot, Damage near the top of
-    // the screen. Still stuck by its foot, the death saves coming in would
-    // raise it, and Damage, by all they add: off the screen.
+    // With Haste the column is set 30px taller than the screen at 1 HP
+    // already, so partway down the spells it is stuck by its foot, Damage
+    // near the top of the screen. Still stuck by its foot, the death saves
+    // coming in would raise it, and Damage, by all they add: off the screen.
     await page.setViewportSize({ width: 1440, height: 900 });
     const id = await setUpColumns(page, true, 1);
     await gotoSheetTab(page, id, 'Play');
     await animationsSettled(page);
     const col = column(page);
+    const screen = await screenFor(page, id, await heightOf(col), 30);
     const foot = await headerFoot(page);
-    const before = await col.evaluate((el) => el.getBoundingClientRect().height);
-    expect(before, 'taller than the screen').toBeGreaterThan(900 - foot - 20);
-    await page.mouse.move(1340, 450);
+    const before = await heightOf(col);
+    expect(before, 'taller than the screen').toBeGreaterThan(screen - foot - 20);
+    await page.mouse.move(1340, screen / 2);
     await page.mouse.wheel(0, 1000);
-    const stuck = 900 - 16 - before;
+    const stuck = screen - 16 - before;
     await near(() => topOf(col), stuck, 'stuck by its foot');
     const damage = col.getByRole('button', { name: 'Damage 1 hit point' });
     await damage.focus();
@@ -1278,7 +1406,7 @@ test.describe("the Play tab's first column from lg", () => {
     await expect(damage).toBeFocused();
     // Down the page, it is stuck by its new foot.
     await page.mouse.wheel(0, 2000);
-    await near(async () => (await topOf(col)) + after, 900 - 16, 'its foot shows at the end');
+    await near(async () => (await topOf(col)) + after, screen - 16, 'its foot shows at the end');
   });
 
   test('one stuck by its foot that loses the saving throws to Hide keeps the next control in sight', async ({
@@ -1288,16 +1416,22 @@ test.describe("the Play tab's first column from lg", () => {
     // card's first control (Inspiration). Stuck by its foot, the column
     // keeps its foot at the screen's foot, so Inspiration stays where it was
     // and in sight.
+    // The screen is set by the column without the strip, 30px over: still
+    // taller than the screen once Hide takes the strip away.
     await page.setViewportSize({ width: 1440, height: 900 });
-    const id = await setUpColumns(page, true, 1, true);
+    const id = await setUpColumns(page, true, 1);
     await gotoSheetTab(page, id, 'Play');
     await animationsSettled(page);
     const col = column(page);
+    const without = await heightOf(col);
+    await showSavesOnPlay(page);
+    const screen = await screenFor(page, id, without, 30);
+    await expect(col.getByRole('heading', { name: 'Saving throws' })).toBeVisible();
     const foot = await headerFoot(page);
-    await page.mouse.move(1340, 450);
+    await page.mouse.move(1340, screen / 2);
     await page.mouse.wheel(0, 1000);
-    const before = await col.evaluate((el) => el.getBoundingClientRect().height);
-    await near(async () => (await topOf(col)) + before, 900 - 16, 'stuck by its foot');
+    const before = await heightOf(col);
+    await near(async () => (await topOf(col)) + before, screen - 16, 'stuck by its foot');
     const inspiration = col.getByRole('button', { name: 'Inspiration' });
     const inspirationAt = await topOf(inspiration);
     const hide = col.getByRole('button', { name: 'Hide saving throws' });
@@ -1312,8 +1446,8 @@ test.describe("the Play tab's first column from lg", () => {
     const after = await col.evaluate((el) => el.getBoundingClientRect().height);
     expect(before - after, 'the strip went').toBeGreaterThan(80);
     // Still taller than the screen, so this is the shrink of one stuck by its foot.
-    expect(after, 'still taller than the screen').toBeGreaterThan(900 - foot - 20);
-    await near(async () => (await topOf(col)) + after, 900 - 16, 'its foot kept');
+    expect(after, 'still taller than the screen').toBeGreaterThan(screen - foot - 20);
+    await near(async () => (await topOf(col)) + after, screen - 16, 'its foot kept');
     await near(() => topOf(inspiration), inspirationAt, 'Inspiration where it was');
     expect(await focusInSight(col)).toEqual({ inside: true, hidden: '' });
   });

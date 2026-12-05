@@ -348,15 +348,20 @@ describe('the short rest sheet', () => {
 });
 
 describe('long rest (TEST-003)', () => {
-  it('asks first, and Cancel changes nothing', async () => {
+  it('asks first in its sheet, even with no effects in play, and closing it changes nothing', async () => {
     const sheet = await renderSheet(sorcerer());
     press('Damage 5 hit points');
     press('Level 1 slot 1');
 
-    press('Long rest');
+    const button = screen.getByRole('button', { name: 'Long rest' });
+    button.focus();
+    fireEvent.click(button);
     const ask = await dialog('Long rest');
     expect(ask.text).toContain('regain half your hit dice');
-    await ask.press('Cancel');
+    expect(screen.getByRole('button', { name: 'Take the long rest' })).toBeTruthy();
+    await dismiss();
+    // Focus is back on the button that asked.
+    expect(document.activeElement).toBe(button);
 
     expect(hp().current).toBe(22);
     expect(left('Level 1 slot')).toBe(3);
@@ -386,7 +391,7 @@ describe('long rest (TEST-003)', () => {
     await sheet.saved();
 
     press('Long rest');
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
 
     expect(hp()).toEqual({ current: 27, max: 27, temp: 0 });
     expect(pips('Level 1 slot')).toEqual(['available', 'available', 'available', 'available']);
@@ -413,7 +418,7 @@ describe('long rest (TEST-003)', () => {
     }
 
     press('Long rest');
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
 
     for (const label of ['Action', 'Bonus action', 'Reaction']) {
       expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe(
@@ -456,7 +461,7 @@ describe("a long rest and an item's charges", () => {
     expect(screen.queryByRole('button', { name: 'Bring within limits' })).toBeNull();
 
     press('Long rest');
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
 
     // The dawn roll (1d6 + 4, so 5 to 10) gives back that many of the 9 spent, 9 at
     // most: rolled, where a refill would say "resources" and give back all 9.
@@ -480,7 +485,7 @@ describe('table rules and moments at a rest (Homebrew Workshop phase 4)', () => 
     expect(hp().current).toBe(7);
 
     press('Long rest');
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
 
     // Half of 27, rounded down, on top of the 7 left.
     expect(hp().current).toBe(20);
@@ -489,7 +494,7 @@ describe('table rules and moments at a rest (Homebrew Workshop phase 4)', () => 
     setAppTableRule('hpOnLongRest', 'hitDice');
     press('Damage 5 hit points');
     press('Long rest');
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
     // Spent hit dice heal instead, so the rest leaves HP where it was, and says so.
     expect(hp().current).toBe(15);
     expect(notice()).toBe('Long rest complete: Nothing to restore');
@@ -508,7 +513,7 @@ describe('table rules and moments at a rest (Homebrew Workshop phase 4)', () => 
     press('Damage 5 hit points');
 
     press('Long rest');
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
 
     // The rest takes temporary HP away, so the moment's 5 come after it.
     expect(hp()).toEqual({ current: 27, max: 27, temp: 5 });
@@ -586,7 +591,7 @@ describe("a homebrew item's charges put away", () => {
     expect(screen.queryByRole('button', { name: 'Bring within limits' })).toBeNull();
 
     press('Long rest');
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
 
     // 1d6 + 1 back, 2 to 7, of the 6 spent: rolled, not refilled.
     const back = Number(/(\d+) Rod of Mending charges/.exec(notice() ?? '')?.[1]);
@@ -616,7 +621,7 @@ describe("a homebrew item's charges put away", () => {
   it('keeps them spent through a long rest when they never come back', async () => {
     const sheet = await renderSheet(putAway(3), { extra: { item: [rodOf(1, 'none')] } });
     press('Long rest');
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
     expect(notice()).not.toContain('Rod of Mending');
     expect((await sheet.saved()).play.resources).toEqual([{ key: 'item-charges:r1', used: 3 }]);
   });

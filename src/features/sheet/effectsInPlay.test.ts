@@ -458,6 +458,32 @@ describe('defenseView', () => {
     });
   });
 
+  it('names a lone resistance on the chip, but not a homebrew type or every type', () => {
+    const one = (damageType: string) =>
+      defenseView(sheet(), { ...none, resist: [{ damageType, origin: 'Tiefling' }] }).chip;
+    expect(one('Fire')).toEqual({ word: 'Resists fire', say: 'Resists fire damage', icon: 'half' });
+    // Two things giving the one type still name it.
+    expect(
+      defenseView(sheet(), {
+        ...none,
+        resist: [
+          { damageType: 'fire', origin: 'Tiefling' },
+          { damageType: 'fire', origin: 'Ring of Fire Resistance' },
+        ],
+      }).chip?.word,
+    ).toBe('Resists fire');
+    expect(one('starlight')).toEqual({
+      word: 'Resists 1',
+      say: 'Resists 1 damage type',
+      icon: 'half',
+    });
+    expect(one('all')).toEqual({
+      word: 'Resists all',
+      say: 'Resists every damage type',
+      icon: 'half',
+    });
+  });
+
   it('shows nothing on the card for a character with no defenses', () => {
     expect(defenseView(sheet(), none).chip).toBeUndefined();
   });

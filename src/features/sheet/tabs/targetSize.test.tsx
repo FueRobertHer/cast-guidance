@@ -4,7 +4,7 @@
 // target. jsdom has no layout, so this only checks that each one carries the
 // sizing class: a regression guard for someone shrinking one back. The E2E
 // check (e2e/a11y/target-size.spec.ts) measures the real boxes.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deriveSheet } from '@/engine/derive';
@@ -150,6 +150,18 @@ describe('touch targets (A11Y-002)', () => {
       'button',
     );
     expect(chips.map((c) => c.textContent)).toEqual(['Action', 'Bonus', 'Reaction', 'Free']);
+    for (const chip of chips) expect(chip.className.split(' ')).toContain('min-h-tap');
+  });
+
+  it('sizes the rule chips in each rest sheet for a thumb', async () => {
+    render13('play');
+    fireEvent.click(screen.getByRole('button', { name: 'Long rest' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Long rest' });
+    const chips = within(sheet).getAllByRole('button', { name: /· Change$/ });
+    expect(chips.map((c) => c.textContent)).toEqual([
+      'Short 1 hour, long 8 hours· Change',
+      'Long rest HP: all of it· Change',
+    ]);
     for (const chip of chips) expect(chip.className.split(' ')).toContain('min-h-tap');
   });
 
