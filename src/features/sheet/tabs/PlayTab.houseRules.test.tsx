@@ -19,6 +19,7 @@ import { RollToast } from '@/ui/RollToast';
 import {
   classEntry,
   dialog,
+  dismiss,
   HARNESS_TIMEOUT,
   notice,
   renderSheet,
@@ -92,43 +93,85 @@ const rollDamage = (el: HTMLElement) => {
 };
 
 describe('the rest card', () => {
-  it('says how long rests take and what a long one heals, under the app’s rules', async () => {
+  /** The rule chips in a dialog, by their words. */
+  const chips = (el: HTMLElement) =>
+    within(el)
+      .queryAllByRole('button', { name: /· Change$/ })
+      .map((b) => b.textContent);
+
+  it('opens each rest’s sheet with the rules it follows, under the app’s rules', async () => {
     act(() => setAppTableRule('hpOnLongRest', 'half'));
     await renderSheet(fighter());
-    expect(screen.getByRole('button', { name: /^Short 1 hour, long 8 hours/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Long rest HP: half your maximum/ })).toBeTruthy();
+    // The card holds the two rests alone.
+    expect(screen.queryAllByRole('button', { name: /· Change$/ })).toEqual([]);
+
+    press('Short rest');
+    const short = await screen.findByRole('dialog', { name: 'Short rest' });
+    expect(chips(short)).toEqual(['Short 1 hour, long 8 hours· Change']);
+    await dismiss();
 
     press('Long rest');
-    const ask = await dialog('Long rest');
-    expect(ask.text).toContain('Half your maximum HP back, all spell slots');
-    await ask.press('Cancel');
+    const long = await dialog('Long rest');
+    expect(long.text).toContain('Half your maximum HP back, all spell slots');
+    expect(chips(screen.getByRole('dialog'))).toEqual([
+      'Short 1 hour, long 8 hours· Change',
+      'Long rest HP: half your maximum· Change',
+    ]);
+    await dismiss();
 
     act(() => setAppTableRule('hpOnLongRest', 'hitDice'));
     press('Long rest');
     const none = await dialog('Long rest');
     expect(none.text).toContain('No HP back (spend hit dice to heal)');
-    await none.press('Cancel');
+    await dismiss();
   });
 
-  it('opens the rule’s sheet from a chip, giving this character a rule of its own', async () => {
+  it('opens a rule’s sheet over the rest’s, giving this character a rule of its own', async () => {
     const sheet = await renderSheet(fighter());
-    press(/^Short 1 hour, long 8 hours/);
-    const opened = sheetDialog();
-    expect(within(opened).getByRole('heading', { name: 'Rest length' })).toBeTruthy();
+    press('Short rest');
+    await screen.findByRole('dialog', { name: 'Short rest' });
+    const chip = screen.getByRole('button', { name: /^Short 1 hour, long 8 hours/ });
+    chip.focus();
+    fireEvent.click(chip);
+    const opened = await screen.findByRole('dialog', { name: 'Rest length' });
     // Opened where the character is, it starts on every character until they have their own.
     expect(
       within(opened).getByRole('button', { name: 'Every character', pressed: true }),
     ).toBeTruthy();
     fireEvent.click(within(opened).getByRole('button', { name: 'Only Grog' }));
-    pick(/^Short 8 hours, long 7 days/);
+    fireEvent.click(within(opened).getByRole('radio', { name: /^Short 8 hours, long 7 days/ }));
     fireEvent.click(within(opened).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Rest length' })).toBeNull());
 
+    // Back on the rest's sheet, focus on the chip, which says the rule now in force.
+    await waitFor(() => expect(document.activeElement).toBe(chip));
+    const rest = screen.getByRole('dialog', { name: 'Short rest' });
+    // Its heading's aside: how long the rest takes now.
+    expect(
+      within(rest).getByRole('heading', { name: 'Short rest' }).nextElementSibling?.textContent,
+    ).toBe('8 hours');
+    expect(chips(rest)).toEqual(['Short 8 hours, long 7 days· Change']);
     expect((await sheet.saved()).tableRules).toEqual({ restLength: 'gritty' });
     expect(localStorage.getItem('cast-guidance:table-rule:restLength')).toBeNull();
-    expect(
-      screen.getByRole('button', { name: /^Short 8 hours, long 7 days/, hidden: true }),
-    ).toBeTruthy();
     expect((await sheet.history())[0]).toBe('Rest length: gritty');
+  });
+
+  it('opens what a long rest heals from the long rest’s sheet', async () => {
+    const sheet = await renderSheet(fighter());
+    press('Long rest');
+    await screen.findByRole('dialog', { name: 'Long rest' });
+    fireEvent.click(screen.getByRole('button', { name: /^Long rest HP: all of it/ }));
+    const opened = await screen.findByRole('dialog', { name: 'HP on a long rest' });
+    fireEvent.click(within(opened).getByRole('button', { name: 'Only Grog' }));
+    fireEvent.click(within(opened).getByRole('radio', { name: /^Half your maximum/ }));
+    fireEvent.click(within(opened).getByRole('button', { name: 'Done' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'HP on a long rest' })).toBeNull(),
+    );
+    expect(screen.getByRole('dialog', { name: 'Long rest' }).textContent).toContain(
+      'Half your maximum HP back',
+    );
+    expect((await sheet.saved()).tableRules).toEqual({ hpOnLongRest: 'half' });
   });
 });
 

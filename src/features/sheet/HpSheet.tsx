@@ -31,7 +31,7 @@ const MODES: ReadonlyArray<{ value: HpMode; label: string }> = [
 ];
 
 /** Quick amounts add to what is keyed, so the common sums are a tap or two. */
-const QUICK = [1, 5, 10];
+const QUICK = [1, 5, 10, 15];
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 /** The amount never goes past three digits, however it is made. */
 const MOST = 999;

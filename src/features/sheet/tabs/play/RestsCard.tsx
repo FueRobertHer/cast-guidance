@@ -1,26 +1,18 @@
 import { Hourglass, Moon } from 'lucide-react';
-import type { Dispatch, SetStateAction } from 'react';
-import type { TableRuleId } from '@/engine/castGuidance';
 import { buttonClass } from '@/ui/Button';
-import { askConfirm } from '@/ui/dialogs';
-import type { InForce } from './inForce';
-import { longRestDetail, NONE, RestRule } from './RestRule';
-import type { RestActions } from './restActions';
 
-/** The rest buttons, and the table rules that say how long each takes and what it heals. */
+/**
+ * The rest buttons, each opening its rest's sheet: what the rest gives back,
+ * which effects in play it ends, and the table rules it follows.
+ */
 export function RestsCard({
-  setRestAsked,
-  setRuleOpen,
+  askRest,
   restId,
-  rules,
-  inPlay,
-  finishRest,
 }: {
-  setRestAsked: Dispatch<SetStateAction<{ rest: 'short' | 'long'; open: boolean }>>;
-  setRuleOpen: Dispatch<SetStateAction<TableRuleId | null>>;
+  /** Opens a rest's sheet, which hands focus back to `from` as it closes. */
+  askRest: (rest: 'short' | 'long', from: HTMLElement) => void;
   restId: string;
-} & Pick<InForce, 'rules' | 'inPlay'> &
-  Pick<RestActions, 'finishRest'>) {
+}) {
   return (
     <section aria-labelledby={`${restId}-h`} className="flex min-w-0 flex-col gap-2">
       <h2 id={`${restId}-h`} className="sr-only">
@@ -29,35 +21,18 @@ export function RestsCard({
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          // Always a sheet: hit dice to spend, what comes back, and which
-          // effects in play the rest ends.
-          onClick={() => setRestAsked({ rest: 'short', open: true })}
+          onClick={(event) => askRest('short', event.currentTarget)}
           className={buttonClass({ variant: 'outline' })}
         >
           <Hourglass size={18} /> Short rest
         </button>
         <button
           type="button"
-          onClick={async () => {
-            if (inPlay.length > 0) {
-              setRestAsked({ rest: 'long', open: true });
-              return;
-            }
-            const ok = await askConfirm({
-              title: 'Long rest',
-              detail: longRestDetail(rules.hpOnLongRest),
-              confirmLabel: 'Rest',
-            });
-            if (ok) finishRest('long', NONE);
-          }}
+          onClick={(event) => askRest('long', event.currentTarget)}
           className={buttonClass({ variant: 'outline' })}
         >
           <Moon size={18} /> Long rest
         </button>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        <RestRule id="restLength" value={rules.restLength} onOpen={setRuleOpen} />
-        <RestRule id="hpOnLongRest" value={rules.hpOnLongRest} onOpen={setRuleOpen} />
       </div>
     </section>
   );

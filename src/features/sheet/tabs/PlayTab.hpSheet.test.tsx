@@ -215,6 +215,19 @@ describe('the HP sheet', () => {
     expect(confirm(sheet).textContent).toBe('Enter an amount');
   });
 
+  it('offers 1, 5, 10 and 15 as quick amounts, each adding to the amount', async () => {
+    await renderSheet(warrior(5));
+    fireEvent.click(cardButton('Damage'));
+    const sheet = await sheetDialog();
+    const keys = within(within(sheet).getByRole('group', { name: 'Add to the amount' }))
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+    expect(keys).toEqual(['+1', '+5', '+10', '+15']);
+    quick(sheet, '+15');
+    quick(sheet, '+1');
+    expect(confirm(sheet).textContent).toBe('Take 16 damage');
+  });
+
   it('goes no further than 999, and says so on the quick amounts that would', async () => {
     await renderSheet(warrior(19));
     fireEvent.click(cardButton('Damage'));

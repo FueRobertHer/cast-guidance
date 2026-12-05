@@ -215,7 +215,7 @@ describe('granted spells on the Play tab (TEST-003)', () => {
     await sheet.saved();
 
     press('Long rest');
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
     expect(grantedSpell('searing bolt').uses).toBe('1/1 per day');
   });
 });

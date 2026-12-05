@@ -2,6 +2,7 @@ import { parseDice } from '@/dice/parse';
 import { countingEffects, readActiveEffects } from '@/engine/activeEffects';
 import type { ActiveCondition, ConditionImmunity, Edition } from '@/engine/conditions';
 import type { HpLimits, newTurn } from '@/engine/effectLife';
+import { DAMAGE_TYPES } from '@/engine/effects/picks';
 import type { MomentReport } from '@/engine/moments';
 import type { Defenses } from '@/engine/playRules';
 import type {
@@ -498,7 +499,7 @@ export interface DefenseView {
   /** The chip on the HP card; undefined when there is nothing to show. */
   chip?: {
     word: string;
-    /** For a screen reader: "Resists 3 damage types". */
+    /** For a screen reader: "Resists 3 damage types", "Resists fire damage". */
     say: string;
     icon: 'half' | 'check' | 'alert';
   };
@@ -524,6 +525,9 @@ function rowsOf(
     ...(r.note === undefined ? {} : { note: r.note }),
   }));
 }
+
+/** The damage types a defense chip names alone: the 13 of the rules. */
+const NAMED_TYPES: ReadonlySet<string> = new Set(DAMAGE_TYPES);
 
 /** The damage types a list names, once each: "all" stands for every type. */
 const typesOf = (list: ReadonlyArray<{ damageType: string }>) =>
@@ -605,7 +609,13 @@ export function defenseView(
       icon: 'alert',
     };
   } else if (half.size > 0) {
-    chip = { word: `Resists ${count(half)}`, say: `Resists ${of(count(half))}`, icon: 'half' };
+    // One type is named ("Resists fire"), as the card has room for one word;
+    // a homebrew type, whose name may run long, stays a count.
+    const [only] = half;
+    chip =
+      half.size === 1 && only !== undefined && NAMED_TYPES.has(only)
+        ? { word: `Resists ${only}`, say: `Resists ${only} damage`, icon: 'half' }
+        : { word: `Resists ${count(half)}`, say: `Resists ${of(count(half))}`, icon: 'half' };
   } else if (cannot.length > 0) {
     chip = {
       word: 'Defenses',

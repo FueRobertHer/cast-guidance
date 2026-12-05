@@ -200,7 +200,7 @@ test.describe('touch target sizes', () => {
     await animationsSettled(page);
     await expectTargets(
       hpSheet.getByRole('group', { name: 'Add to the amount' }).getByRole('button'),
-      3,
+      4,
     );
     const keypad = hpSheet.getByRole('group', { name: 'Keypad' });
     await expectTargets(keypad.getByRole('button'), 12);

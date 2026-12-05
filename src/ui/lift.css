@@ -13,6 +13,10 @@
   display: inline-flex;
   flex: none;
 }
+/* One that may narrow in a tight row, its control's words wrapping. */
+.fx-lift-shrink {
+  flex-shrink: 1;
+}
 .fx-lift-on::after,
 .fx-lift-ring {
   content: "";

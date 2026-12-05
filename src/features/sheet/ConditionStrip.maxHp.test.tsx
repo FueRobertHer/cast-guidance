@@ -110,7 +110,7 @@ describe('a homebrew condition that lowers the hit point maximum', () => {
     await putOn(sheet, 'Withered');
     await sheet.saved();
     fireEvent.click(screen.getByRole('button', { name: 'Long rest' }));
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
     expect(hp()).toEqual(at(max - 5, max - 5));
   });
 });

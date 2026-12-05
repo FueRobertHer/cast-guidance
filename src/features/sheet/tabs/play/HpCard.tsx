@@ -63,8 +63,11 @@ export function HpCard({
             "+5 temp" had no room and wrapped at 375px. */}
       <div className="mb-2 flex min-h-7 flex-wrap items-center justify-between gap-2">
         <span className="text-ink-muted text-overline uppercase">Hit points</span>
-        {/* Defenses sit with what they protect, in Temp HP's own shape. */}
-        <span className="-mr-2 flex flex-wrap items-center justify-end">
+        {/* Defenses sit with what they protect, in Temp HP's own shape. Stacked,
+            each chip's tap target clears the other's: the row gap grows with
+            the text, as the chips' negative margins do, where their 8px tap
+            edge does not. */}
+        <span className="-mr-2 flex flex-wrap items-center justify-end gap-y-4">
           <DefensesChip view={defenseView(sheet, defenses)} raisedBy={defensesUp} />
           <button
             type="button"

@@ -91,7 +91,7 @@ describe('a foretelling pool on the Play tab', () => {
 
     press('Long rest');
     nextFaces(20, 1);
-    await (await dialog('Long rest')).press('Rest');
+    await (await dialog('Long rest')).press('Take the long rest');
 
     expect(numbers()).toEqual(['20', '1']);
     expect(notice()).toContain('Restored resources, Portent (20 and 1)');

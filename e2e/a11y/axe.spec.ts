@@ -30,7 +30,6 @@ import {
   type SheetPage,
   settingsValue,
   skipOfflineReadyNotice,
-  startDataInstall,
 } from '../support/app.ts';
 import { getCharacter, putCharacterRow, putSetting } from '../support/idb.ts';
 import { triggerSwUpdate, waitForSwControl } from '../support/sw.ts';
@@ -691,14 +690,23 @@ test.describe('axe: banners and toasts', () => {
     mirror.setFail((tag, path) =>
       tag === NEXT_TAG && path === 'spells/spells-phb.json' ? 500 : undefined,
     );
-    await startDataInstall(page, NEXT_TAG);
+    // A confirm that is not destructive, so its button is the red fill.
+    await page.getByRole('button', { name: 'Check for data updates' }).click();
+    await page.getByLabel('Switch version').selectOption(NEXT_TAG);
+    const confirm = page.getByRole('dialog', { name: `Install data version ${NEXT_TAG}?` });
+    await opened(page, confirm);
+    await scanState(page, 'plain-confirm');
+    await confirm.getByRole('button', { name: 'Install' }).click();
+    await expect(confirm).toBeHidden();
     await expect(dataFailureBanner(page, `Update to ${NEXT_TAG} failed`)).toBeVisible();
     await expect(page.getByRole('main').getByText(/^Update failed:/)).toBeVisible();
     await animationsSettled(page);
     await scanState(page, 'settings-update-failed');
   });
 
-  test('a plain confirm, and the banner for a save that failed', async ({ page }) => {
+  test('the long rest sheet, a rule over it, and the banner for a save that failed', async ({
+    page,
+  }) => {
     await skipOfflineReadyNotice(page);
     // Character writes fail on demand, as a full disk would refuse them.
     await page.addInitScript(() => {
@@ -714,13 +722,17 @@ test.describe('axe: banners and toasts', () => {
     const id = await createBlankCharacter(page);
     await gotoSheetTab(page, id, 'Play');
 
-    // A confirm that is not destructive, so its button is the red fill.
+    // The long rest's sheet, with no effects in play, and a rule's sheet over it.
     await page.getByRole('button', { name: 'Long rest', exact: true }).click();
     const rest = page.getByRole('dialog', { name: 'Long rest', exact: true });
     await opened(page, rest);
-    await scanState(page, 'long-rest-confirm');
-    await rest.getByRole('button', { name: 'Cancel' }).click();
-    await expect(rest).toBeHidden();
+    await scanState(page, 'long-rest-sheet');
+    await rest.getByRole('button', { name: /^Long rest HP:/ }).click();
+    const rule = page.getByRole('dialog', { name: 'HP on a long rest' });
+    await opened(page, rule);
+    await scanState(page, 'long-rest-rule-sheet');
+    await closeWithEscape(page, rule);
+    await closeWithEscape(page, rest);
 
     await page.evaluate(() => {
       (window as { failSaves?: boolean }).failSaves = true;

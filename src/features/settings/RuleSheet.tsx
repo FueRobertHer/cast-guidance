@@ -143,6 +143,7 @@ export function RuleSheet({
   character,
   mine,
   returnFocus,
+  over = false,
 }: {
   /** The rule shown, or `null` while closed. */
   rule: TableRuleId | null;
@@ -152,6 +153,8 @@ export function RuleSheet({
   mine?: boolean;
   /** Where focus goes as it closes, when what opened it is gone (the roll toast's chip). */
   returnFocus?: HTMLElement | null | undefined;
+  /** Opened over another sheet (a rest's): its scrim dims that sheet too. */
+  over?: boolean;
 }) {
   // The rule last shown, kept while the sheet slides away so it says the same.
   const [shown, setShown] = useState<TableRuleId>(rule ?? 'critDamage');
@@ -167,7 +170,7 @@ export function RuleSheet({
   return (
     <Sheet.Root open={rule !== null} onOpenChange={(open) => !open && onClose()}>
       <Sheet.Portal>
-        <Sheet.Scrim />
+        <Sheet.Scrim over={over} />
         <Sheet.Panel
           aria-describedby={undefined}
           className="flex max-h-[90dvh] flex-col"
