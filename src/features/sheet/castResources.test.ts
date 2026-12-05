@@ -20,6 +20,7 @@ import {
   castWays,
   defaultCastResource,
   defaultCastTile,
+  longCastTime,
   nextCastResource,
   ordinal,
   poolCastResources,
@@ -1009,5 +1010,36 @@ describe('casting as a ritual', () => {
     expect(doc.play.turn).toBeUndefined();
     expect(doc.play.concentratingOn).toEqual({ label: 'Detect Magic', level: 1 });
     expect(label).toBe('Cast Detect Magic (ritual)');
+  });
+});
+
+describe('longCastTime', () => {
+  it.each([
+    [[{ number: 1, unit: 'minute' }], '1 min'],
+    [[{ number: 10, unit: 'minute' }], '10 min'],
+    [[{ number: 8, unit: 'hour' }], '8 hr'],
+    [[{ unit: 'hour' }], '1 hr'],
+    [[{ number: '10', unit: 'minute' }], '10 min'],
+    [[{ number: 1, unit: 'round' }], '1 round'],
+  ])('says a cast of %j as %j', (time, said) => {
+    expect(longCastTime({ name: 'Long Cast', time })).toBe(said);
+  });
+
+  it.each([
+    [[{ number: 1, unit: 'action' }]],
+    [[{ number: 1, unit: 'bonus' }]],
+    [[{ number: 1, unit: 'reaction', condition: 'when you fall' }]],
+    // The first casting time is the row's, as it is the turn's (castingEconomy).
+    [
+      [
+        { number: 1, unit: 'action' },
+        { number: 8, unit: 'hour' },
+      ],
+    ],
+    [[]],
+    [[{ number: 1 }]],
+    [undefined],
+  ])('says nothing for %j, a cast within a turn or no time at all', (time) => {
+    expect(longCastTime({ name: 'Quick Cast', time })).toBeUndefined();
   });
 });

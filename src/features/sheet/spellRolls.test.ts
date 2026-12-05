@@ -481,6 +481,22 @@ describe('upcasting from the text', () => {
     expect(at(shadowWordPain, 1)).toEqual(['1d10', '1d10']);
   });
 
+  // Invented homebrew: a later "s" names the dice the healing already rolled.
+  const mendingChorus: Entity = {
+    name: 'Mending Chorus',
+    level: 1,
+    entries: [
+      'The target regains {@dice 2d8} hit points. If both {@dice 1d8}s show the same number, it also ends one condition.',
+    ],
+    entriesHigherLevel: [
+      'The healing increases by {@dice 1d8} for each spell slot level above 1st.',
+    ],
+  };
+
+  it('grows a text step when a later tag only names the dice', () => {
+    expect(at(mendingChorus, 3)).toEqual(['4d8']);
+  });
+
   it('grows every roll of the die when the text does not say initial', () => {
     const both: Entity = {
       ...shadowWordPain,
@@ -671,5 +687,64 @@ describe('upcasting from the text', () => {
       'With a spell slot of 5th or 6th level, the bonus increases to +2. At higher slots the damage increases to {@damage 3d8}.',
     );
     expect(at(earlier, 5)).toEqual(['2d8']);
+  });
+});
+
+describe('dice a spell writes about rather than rolls', () => {
+  const roll = (entries: unknown[]) =>
+    spellRollActions({ name: 'Brass Servant', level: 4, entries }, { characterLevel: 7 }).map(
+      (a) => a.expr,
+    );
+
+  it("skips a stat block's scores, tags that show a number in place of their dice", () => {
+    const servant: Entity = {
+      name: 'Brass Servant',
+      level: 4,
+      entries: [
+        {
+          type: 'table',
+          colLabels: ['STR', 'DEX', 'Slam'],
+          rows: [
+            [
+              '{@dice 1d20+3|16}',
+              '{@dice 1d20-1|8}',
+              '{@hit +5} to hit, {@damage 2d8 + 3} bludgeoning damage',
+            ],
+          ],
+        },
+      ],
+    };
+    expect(spellRollActions(servant, { characterLevel: 7 })).toEqual([
+      { expr: '2d8+3', label: 'Brass Servant bludgeoning damage', variant: 'damage' },
+    ]);
+  });
+
+  it.each(['+2', ' 14 ', '-1', '0'])('takes a tag shown as %j for a printed value', (shown) => {
+    expect(roll([`Its Athletics is {@dice 1d20+2|${shown}}.`])).toEqual([]);
+  });
+
+  it('keeps a damage tag shown as a number, its damage shown as the average', () => {
+    expect(roll(['The bolt deals {@damage 3d6|10} fire damage.'])).toEqual(['3d6']);
+  });
+
+  it('keeps a tag shown as dice or words, and one naming its roll alone', () => {
+    expect(
+      roll([
+        'The servant hits for {@damage 1d8|1d8 + 2} bludgeoning damage.',
+        'It rolls {@dice 2d6|two six-sided dice} to pick a door.',
+        'Then {@dice 1d4||Door} more doors open.',
+      ]),
+    ).toEqual(['1d8', '2d6', '1d4']);
+  });
+
+  it('skips a tag an "s" follows, a word naming dice already rolled', () => {
+    expect(
+      roll(['Roll {@dice 3d4} for its path. If two of the {@dice d4}s match, it stops.']),
+    ).toEqual(['3d4']);
+  });
+
+  it('keeps a tag a longer word follows, as text missing a space', () => {
+    expect(roll(['The target takes {@damage 1d6}slashing damage.'])).toEqual(['1d6']);
+    expect(roll(['La cible subit {@damage 2d6}sévères blessures.'])).toEqual(['2d6']);
   });
 });

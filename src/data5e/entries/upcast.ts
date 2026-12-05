@@ -8,6 +8,8 @@
  * Relative imports only: the data audit loads the cast rolls under plain Bun.
  */
 
+import { namesDice } from './rollTags';
+
 /** All prose in entries, flattened: strings, names, and the entries, items and rows under them. */
 export function entriesText(entries: unknown): string {
   const out: string[] = [];
@@ -119,12 +121,17 @@ const ROLL_TAG = /\{@(damage|dice) (\d{1,3})d(\d{1,3})([+-]\d{1,3})?\}/g;
 
 /**
  * The one roll of a kind and die in the text, or undefined when there is none
- * or more than one: the upcast step needs to know which roll it grows.
+ * or more than one: the upcast step needs to know which roll it grows. A tag
+ * that names dice rather than rolls them ("both {@dice 1d8}s") is not a roll.
  */
-export function onlyRoll(text: string, kind: string, sides: string): string | undefined {
+export function onlyRoll(text: string, kind: 'damage' | 'dice', sides: string): string | undefined {
   const found = new Set<string>();
   for (const m of text.matchAll(ROLL_TAG)) {
-    if (m[1] === kind && m[3] === sides) found.add(`${m[2]}d${m[3]}${m[4] ?? ''}`);
+    if (m[1] !== kind || m[3] !== sides) continue;
+    const end = (m.index ?? 0) + m[0].length;
+    // The whole rest: the letter after an "s" may take two UTF-16 units.
+    if (namesDice(kind, undefined, text.slice(end))) continue;
+    found.add(`${m[2]}d${m[3]}${m[4] ?? ''}`);
   }
   return found.size === 1 ? [...found][0] : undefined;
 }
