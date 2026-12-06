@@ -823,11 +823,11 @@ describe('PlayTab numbers', () => {
     expect(rollLogStore.getState().rolls[0]?.expr).toMatch(/-1$/);
   });
 
-  it('says each spell slot level in words beside its pips', () => {
+  it('says each spell slot level as an ordinal beside its pips', () => {
     renderPlay(undefined, (d) => {
       d.classes = [{ ref: { name: 'Sorcerer', source: 'TST' }, levels: 3, hp: [] }];
     });
-    expect(screen.getByText('Level 1')).toBeTruthy();
+    expect(screen.getByText('1st')).toBeTruthy();
     expect(screen.getByText('4 of 4')).toBeTruthy();
   });
 });

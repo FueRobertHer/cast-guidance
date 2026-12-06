@@ -1158,6 +1158,169 @@ test.describe("the HP card's defenses chip", () => {
   }
 });
 
+/**
+ * The caster as a Warlock 17 and Sorcerer 5: pact slots and four arcana in
+ * full rows, the shared-slots caption, a 1st level of four pips (a full row),
+ * then a 2nd of three and a 3rd of two (cells). The pact class is the
+ * fixture's homebrew with a Warlock beside its two, so its slots are the
+ * warlock's table.
+ */
+async function setUpPactCaster(page: Page): Promise<string> {
+  const blank = await getCharacter(page, await setUp(page));
+  if (blank === undefined) throw new Error('The blank character was not stored');
+  const id = 'layout-pact';
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+  const json = JSON.parse(file.buffer.toString('utf8'));
+  json.homebrew[0].json.class.push({
+    name: 'Warlock',
+    source: 'E2EC',
+    hd: { number: 1, faces: 8 },
+    proficiency: ['wis', 'cha'],
+    casterProgression: 'pact',
+    spellcastingAbility: 'cha',
+    classFeatures: [],
+  });
+  json.character.classes = [
+    { ref: { name: 'Warlock', source: 'E2EC' }, levels: 17, hp: Array(17).fill('avg') },
+    { ref: { name: 'Sorcerer', source: 'E2EC' }, levels: 5, hp: Array(5).fill('avg') },
+  ];
+  await gotoRoster(page);
+  await importCharacterFile(page, jsonFile(file.name, json));
+  await answerImportPreview(page, previewTitle);
+  return id;
+}
+
+/** The names of the slot grid's pips: leveled slots, pact slots and arcana. */
+const SLOT_PIP = /^(Level \d slot \d|Pact slot \d|Level \d arcanum)$/;
+
+/**
+ * The pips, or their focus rings, that a clipping ancestor hides any part of,
+ * on any side: the slot grid's frame clips what runs past it, which never
+ * scrolls the page, so a pip cut in half there passes every check of the
+ * page's width. Each pip is focused from the keyboard's side (a Tab first),
+ * so its ring is the one a keyboard user sees.
+ */
+async function clippedPips(page: Page): Promise<string[]> {
+  await page.keyboard.press('Tab');
+  return page.evaluate((source) => {
+    const pattern = new RegExp(source);
+    const out: string[] = [];
+    const pips = [...document.querySelectorAll<HTMLElement>('button[aria-label]')].filter((b) =>
+      pattern.test(b.getAttribute('aria-label') ?? ''),
+    );
+    for (const pip of pips) {
+      pip.focus();
+      const style = getComputedStyle(pip);
+      const ring = pip.matches(':focus-visible')
+        ? Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset)
+        : Number.NaN;
+      const r = pip.getBoundingClientRect();
+      const name = pip.getAttribute('aria-label') ?? '';
+      if (Number.isNaN(ring)) {
+        out.push(`${name}: no focus ring`);
+        continue;
+      }
+      const reach = Math.max(ring, 0);
+      for (let el = pip.parentElement; el !== null; el = el.parentElement) {
+        const clip = getComputedStyle(el);
+        if (clip.overflowX === 'visible' && clip.overflowY === 'visible') continue;
+        const c = el.getBoundingClientRect();
+        if (r.left < c.left - 0.5 || r.right > c.right + 0.5) out.push(name);
+        else if (
+          r.left - reach < c.left - 0.5 ||
+          r.right + reach > c.right + 0.5 ||
+          r.top - reach < c.top - 0.5 ||
+          r.bottom + reach > c.bottom + 0.5
+        ) {
+          out.push(`${name}: focus ring`);
+        } else continue;
+        break;
+      }
+    }
+    pips.at(-1)?.blur();
+    return pips.length === 0 ? ['no pips found'] : out;
+  }, SLOT_PIP.source);
+}
+
+/**
+ * The pips of a narrow cell (not a full row) that dropped below its name: a
+ * track holds three beside the level's name and count, and they leave it only
+ * when text is enlarged.
+ */
+function pipsBelowName(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const pip of document.querySelectorAll('button[aria-label]')) {
+      const name = pip.getAttribute('aria-label') ?? '';
+      if (!/^Level \d slot \d$/.test(name)) continue;
+      const cell = pip.parentElement?.parentElement;
+      const label = cell?.firstElementChild;
+      if (cell === null || cell === undefined || label === null || label === undefined) continue;
+      if (cell.className.includes('col-span-full')) continue;
+      if (pip.getBoundingClientRect().top >= label.getBoundingClientRect().bottom) out.push(name);
+    }
+    return out;
+  });
+}
+
+/**
+ * Play's slot grid (Pips README): levels side by side as the card allows, a
+ * level of more pips than a cell holds on a full row, pact slots and arcana
+ * above. At 200% text a track of 9.5rem is wider than a phone's card, and a
+ * name with one arcanum is wider than its cell, so each is held to the card.
+ * At 370 px the card holds two tracks of about 153px, the least a cell of
+ * three pips is drawn in at this text size; that case is measured in the
+ * app's own font (bundled, so the same on every machine), since whether three
+ * pips fit beside a level's count is a question of that font's widths.
+ */
+test.describe("Play's spell slot grid", () => {
+  for (const [when, viewport, extra] of [
+    ['at 320 CSS px', { width: 320, height: 640 }, ''],
+    ['at 370 CSS px in the app font', { width: 370, height: 740 }, undefined],
+    ['with text at 200%', undefined, 'html { font-size: 200% !important; }'],
+    [
+      'at 320 CSS px with text at 200%',
+      { width: 320, height: 640 },
+      'html { font-size: 200% !important; }',
+    ],
+  ] as const) {
+    test(`keeps every pip and its focus ring inside the card ${when}`, async ({ page }) => {
+      if (viewport !== undefined) await page.setViewportSize(viewport);
+      const id = await setUpPactCaster(page);
+      await gotoSheetTab(page, id, 'Play');
+      if (extra === undefined) {
+        // The level's count is drawn in Atkinson Hyperlegible Next itself, not
+        // a fallback: `fonts.check` alone says yes for a family with no faces.
+        const atkinson = await page.evaluate(async () => {
+          await document.fonts.ready;
+          const name = 'Atkinson Hyperlegible Next';
+          const count = [...document.querySelectorAll('span')].find((s) =>
+            /^\d+ of \d+$/.test(s.textContent ?? ''),
+          );
+          return {
+            first: count === undefined ? '' : getComputedStyle(count).fontFamily.split(',')[0],
+            loaded: [...document.fonts].some(
+              (f) => f.family.replace(/"/g, '') === name && f.status === 'loaded',
+            ),
+          };
+        });
+        expect(atkinson).toEqual({ first: '"Atkinson Hyperlegible Next"', loaded: true });
+      } else await applyMeasuredFont(page, extra);
+      await expect(page.getByRole('button', { name: 'Level 6 arcanum' })).toBeVisible();
+      await animationsSettled(page);
+      await expectNoSidewaysScroll(page, {
+        name: "Play's slots",
+        open: async () => {},
+        primary: () => [],
+      });
+      // Pact 4, arcana 4, then 4, 3 and 2 leveled slots.
+      await expect(page.getByRole('button', { name: SLOT_PIP })).toHaveCount(17);
+      expect(await clippedPips(page)).toEqual([]);
+      if (extra === undefined) expect(await pipsBelowName(page)).toEqual([]);
+    });
+  }
+});
+
 /** Spells in the landscape walk of a long list, enough that most are not rendered at once. */
 const LONG_LIST = 150;
 
