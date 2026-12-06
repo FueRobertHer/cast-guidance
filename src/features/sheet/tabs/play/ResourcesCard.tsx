@@ -8,6 +8,7 @@ import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
 import { Pips } from '@/ui/Pips';
 import { listClass } from '@/ui/surfaces';
 import { PlaySection } from './PlaySection';
+import { PoolAmountSheet } from './PoolAmountSheet';
 import { POOL_STEP, RULES } from './styles';
 
 /**
@@ -27,10 +28,15 @@ export function resourcesSummary(
   return `${withUses} of ${pools.length} with uses left`;
 }
 
-/** The resources with pips: a row per pool, and a point pool's stepper. */
+/**
+ * The resources with pips: a row per pool, and a point pool's stepper. `pools`
+ * is what it lists (`resourcePools`): a spell's own pool is on its row in
+ * Granted spells instead.
+ */
 export function ResourcesCard({
   charId,
   sheet,
+  pools,
   play,
   update,
   usedOf,
@@ -38,6 +44,7 @@ export function ResourcesCard({
 }: {
   charId: string;
   sheet: DerivedSheet;
+  pools: readonly DerivedResource[];
   play: PlayState;
   update: DocUpdater;
   usedOf: (key: string) => number;
@@ -48,13 +55,13 @@ export function ResourcesCard({
       charId={charId}
       id="resources"
       title="Resources"
-      summary={resourcesSummary(sheet.resources, usedOf)}
+      summary={resourcesSummary(pools, usedOf)}
     >
       {/* One list, a row per pool: its name and when it comes back on the
               left, the pips (or a point pool's stepper) at the end, wrapping
               under the name where a long pool does not fit beside it. */}
       <div className={listClass}>
-        {sheet.resources.map((r) => {
+        {pools.map((r) => {
           const used = usedOf(r.key);
           const info = findFeatureInfo(sheet.features, r.label, r.origin);
           return (
@@ -114,7 +121,8 @@ export function ResourcesCard({
                 // pips fast, and pips can't even reach uses beyond the
                 // twelfth; a stepper covers the whole range. ±5 as well as
                 // ±1, because a level 20 paladin heals out of a 100-point
-                // pool and single taps would not get there.
+                // pool and single taps would not get there. The number
+                // between opens a sheet to type an exact amount.
                 <div className="flex items-center gap-1.5">
                   {([5, 1] as const).map((step) => (
                     <button
@@ -128,10 +136,27 @@ export function ResourcesCard({
                       −{step}
                     </button>
                   ))}
-                  <span className="min-w-16 text-center text-body-strong tabular-nums">
-                    {r.max - used}
-                    <span className="font-normal text-ink-muted"> / {r.max}</span>
-                  </span>
+                  <PoolAmountSheet
+                    label={r.label}
+                    left={r.max - used}
+                    max={r.max}
+                    onSet={(left) => setUsed(r.key, r.max - left)}
+                    trigger={
+                      <button
+                        type="button"
+                        title="Type an exact amount"
+                        className="tap min-w-16 rounded-control px-1 text-body-strong tabular-nums hover:bg-surface-hover"
+                      >
+                        {/* One span, so its spaces stay: the button is a flex
+                            box, which drops a space between its own items. */}
+                        <span>
+                          {r.max - used}{' '}
+                          <span className="font-normal text-ink-muted">/ {r.max}</span>{' '}
+                          <span className="sr-only">{r.label} left</span>
+                        </span>
+                      </button>
+                    }
+                  />
                   {([1, 5] as const).map((step) => (
                     <button
                       key={`restore-${String(step)}`}

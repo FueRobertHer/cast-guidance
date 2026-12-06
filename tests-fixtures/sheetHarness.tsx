@@ -535,7 +535,9 @@ export function playSpellRows(name: string): HTMLElement[] {
 
 /**
  * A row under "Innate & granted spells": whether it says "Always prepared",
- * and its uses chip ("1/1 per day", an item's "7/7 charges") with the chip's tooltip.
+ * and its uses with their tooltip: its own pool's count beside its pips
+ * ("1 of 1 per day"), or the badge of a pool Resources holds (an item's
+ * "7/7 charges").
  */
 export function grantedSpell(name: string): {
   alwaysPrepared: boolean;
@@ -544,16 +546,19 @@ export function grantedSpell(name: string): {
 } {
   const section = screen.getByText('Innate & granted spells').closest('section');
   if (section === null) throw new Error('no granted spells on this sheet');
-  // The name runs straight into its chips in the accessible name, so the row
-  // is found by the name's own span.
-  const trigger = within(section)
+  const row = within(section)
     .getAllByRole('button')
-    .find((b) => b.querySelector('span')?.textContent === name);
-  if (trigger === undefined) throw new Error(`no granted spell named ${name}`);
-  const chips = [...trigger.querySelectorAll('span')].slice(1);
-  const uses = chips.find((c) => /per |charges$/.test(c.textContent ?? ''));
+    .find((b) => b.textContent === name)
+    ?.closest<HTMLElement>('[data-grant-row]');
+  if (row === null || row === undefined) throw new Error(`no granted spell named ${name}`);
+  const spans = [...row.querySelectorAll('span')];
+  // The last match is the count itself: the span around the pips and the
+  // count reads the same, since the pips have no text.
+  const uses = spans.findLast((c) =>
+    /^\d+(\/| of )\d+ (per \w+|charges)$/.test(c.textContent ?? ''),
+  );
   return {
-    alwaysPrepared: chips.some((c) => c.textContent === 'Always prepared'),
+    alwaysPrepared: spans.some((c) => c.textContent === 'Always prepared'),
     uses: uses?.textContent ?? undefined,
     usesTitle: uses?.getAttribute('title') ?? undefined,
   };

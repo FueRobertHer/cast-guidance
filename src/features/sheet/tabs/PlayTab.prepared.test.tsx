@@ -153,6 +153,34 @@ describe('a prepared ritual on Play', () => {
     expect(castTiles()[0]).toMatch(/^Level 1 slot/);
     expect(castTiles().at(-1)).toBe('Ritual · level 1, no slot');
   });
+
+  it('marks a ritual a grant keeps prepared, under Innate & granted spells (plan PR 11a)', async () => {
+    const doc = wizard();
+    // Sense Magic from a worn circlet alone, not the book.
+    const book = doc.spellcasting['mage|tst'];
+    if (book !== undefined) book.known = book.known.filter((s) => s.name !== 'Sense Magic');
+    doc.equipment = [
+      { id: 'c1', ref: ref('Seer Circlet'), qty: 1, equipped: true, attuned: false },
+    ];
+    const circlet: DataEntity = {
+      name: 'Seer Circlet',
+      source: 'TST',
+      type: 'OTH',
+      rarity: 'rare',
+      additionalSpells: [{ ability: 'int', prepared: { '1': ['sense magic|tst'] } }],
+      entries: ['A circlet that keeps a rite in mind.'],
+    };
+    await renderSheet(doc, { extra: { ...world, item: [circlet] } });
+
+    const row = screen
+      .getAllByRole('button', { name: /^sense magic$/i })
+      .map((b) => b.closest<HTMLElement>('[data-grant-row]'))
+      .find((r) => r !== null);
+    if (row === undefined || row === null) throw new Error('no granted row for Sense Magic');
+    // Always prepared, so it casts with slots or as a ritual, as the class's would.
+    expect(within(row).getByRole('img', { name: 'Ritual' })).toBeTruthy();
+    expect(within(row).queryByRole('img', { name: 'Ritual only' })).toBeNull();
+  });
 });
 
 describe('preparing on Spells', () => {

@@ -1398,6 +1398,146 @@ test.describe("Play's card headings", () => {
   }
 });
 
+/**
+ * The caster as a Feyborn, whose daily spells each hold their own pips on
+ * their row under "Innate & granted spells": one a day, and three a day of a
+ * reaction, one of them spent, beside long names and a DC and dice. Returns
+ * its id.
+ */
+async function setUpFeyborn(page: Page): Promise<string> {
+  const blank = await getCharacter(page, await setUp(page));
+  if (blank === undefined) throw new Error('The blank character was not stored');
+  const id = 'layout-feyborn';
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+  const json = JSON.parse(file.buffer.toString('utf8'));
+  const brew = json.homebrew[0].json;
+  const spell = (name: string, level: number, unit: string, more = {}) => ({
+    name,
+    source: 'E2EC',
+    level,
+    school: 'C',
+    time: [{ number: 1, unit }],
+    range: { type: 'point', distance: { type: 'feet', amount: 60 } },
+    components: { v: true, s: true },
+    duration: [{ type: 'instant' }],
+    entries: [`${name}.`],
+    ...more,
+  });
+  brew.spell.push(
+    spell('Fey Stride', 2, 'bonus'),
+    spell("Evard's Grasping Black Tentacles", 4, 'action', {
+      savingThrow: ['strength'],
+      entries: ['Tentacles deal {@damage 3d6} bludgeoning damage.'],
+    }),
+    spell('Whispering Wind', 1, 'reaction'),
+  );
+  brew.race = [
+    {
+      name: 'Feyborn',
+      source: 'E2EC',
+      size: ['M'],
+      speed: 30,
+      additionalSpells: [
+        {
+          ability: 'cha',
+          innate: {
+            '1': {
+              daily: {
+                '1e': ['fey stride|e2ec', "evard's grasping black tentacles|e2ec"],
+                '3e': ['whispering wind|e2ec'],
+              },
+            },
+          },
+        },
+      ],
+      entries: ['Fey-touched folk.'],
+    },
+  ];
+  json.character.race = { name: 'Feyborn', source: 'E2EC' };
+  json.character.play.resources = [{ key: 'spell:feyborn|e2ec:whispering-wind', used: 1 }];
+  await gotoRoster(page);
+  await importCharacterFile(page, jsonFile(file.name, json));
+  await answerImportPreview(page, previewTitle);
+  return id;
+}
+
+/**
+ * Play's granted spell rows (plan PR 11a): a spell's own pips and their
+ * count wrap under where it comes from, inside the card, rather than run off
+ * it, and the page never scrolls sideways. Measured on a phone as is, with
+ * text enlarged, and at 200%, where the count once ran 100px past the screen.
+ */
+test.describe("Play's granted spell rows", () => {
+  for (const [when, width, extra] of [
+    ['at 320 CSS px', 320, ''],
+    ['at 375 CSS px with text at 150%', 375, 'html { font-size: 150% !important; }'],
+    ['at 320 CSS px with text at 200%', 320, 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`keep their pips and counts inside the card, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const id = await setUpFeyborn(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      await expect(page.getByRole('button', { name: 'Whispering Wind use 3' })).toBeVisible();
+      await expect(page.getByText('2 of 3 per day')).toBeVisible();
+      await animationsSettled(page);
+      const { by, culprits } = await sidewaysOverflow(page);
+      expect(by, `Play scrolls sideways, past: ${culprits.join(', ')}`).toBe(0);
+      const card = page
+        .locator('[data-grant-row]')
+        .first()
+        .locator('xpath=ancestor::div[contains(@class, "@container")][1]');
+      expect(await pastRightEdge(card)).toEqual([]);
+      // A name wraps, never cut short: its words fit the button that holds them.
+      const cut = await page.locator('[data-grant-row]').evaluateAll((rows) =>
+        rows.flatMap((row) => {
+          const name = row.querySelector('button');
+          return name !== null && name.scrollWidth > name.clientWidth + 1
+            ? [name.textContent ?? '']
+            : [];
+        }),
+      );
+      expect(cut, 'granted spell names cut short').toEqual([]);
+    });
+  }
+});
+
+/**
+ * A point pool's exact amount (plan PR 11a), opened from its number in
+ * Resources: with text at 200% on a short screen, the sheet keeps its top on
+ * screen and scrolls its field rather than push Set off the bottom.
+ */
+test.describe("a point pool's exact amount", () => {
+  // In landscape the room under the heading, capped as every sheet is, is
+  // shorter than the field at 200%: it shows in part and scrolls, and Set
+  // stays whole. So there the field is used rather than measured whole.
+  for (const [when, width, height, fieldRatio] of [
+    ['at 320 by 640', 320, 640, 1],
+    ['on a phone in landscape', 851, 393, 0],
+  ] as const) {
+    test(`keeps its field and Set in reach with text at 200%, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const id = await setUpFeyborn(page);
+      await gotoSheetTab(page, id, 'Play');
+      await page.getByRole('button', { name: /^13 \/ 13 Sorcery Points left$/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Sorcery Points' });
+      await expect(sheet).toBeVisible();
+      await applyMeasuredFont(page, 'html { font-size: 200% !important; }');
+      await animationsSettled(page);
+      expect((await box(sheet)).y, "the sheet's top").toBeGreaterThanOrEqual(0);
+      const field = sheet.getByRole('textbox', { name: 'Left' });
+      await field.scrollIntoViewIfNeeded();
+      await expect(field).toBeInViewport({ ratio: fieldRatio });
+      await field.fill('5');
+      const set = sheet.getByRole('button', { name: 'Set to 5 of 13' });
+      await set.scrollIntoViewIfNeeded();
+      await expect(set).toBeInViewport({ ratio: 1 });
+      await set.click();
+      await expect(page.getByRole('button', { name: '5 / 13 Sorcery Points left' })).toBeVisible();
+    });
+  }
+});
+
 /** Spells in the landscape walk of a long list, enough that most are not rendered at once. */
 const LONG_LIST = 150;
 

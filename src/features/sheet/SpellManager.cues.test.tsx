@@ -200,7 +200,7 @@ describe('granted spells on the Play tab (TEST-003)', () => {
     const sheet = await renderSheet(doc);
     expect(grantedSpell('searing bolt')).toEqual({
       alwaysPrepared: false,
-      uses: '1/1 per day',
+      uses: '1 of 1 per day',
       usesTitle: '1/day from Wand of Searing',
     });
 
@@ -209,14 +209,14 @@ describe('granted spells on the Play tab (TEST-003)', () => {
     press('Cast · 2d6');
 
     expect(grantedSpell('searing bolt')).toMatchObject({
-      uses: '0/1 per day',
+      uses: '0 of 1 per day',
       usesTitle: 'No uses left until you rest',
     });
     await sheet.saved();
 
     press('Long rest');
     await (await dialog('Long rest')).press('Take the long rest');
-    expect(grantedSpell('searing bolt').uses).toBe('1/1 per day');
+    expect(grantedSpell('searing bolt').uses).toBe('1 of 1 per day');
   });
 });
 
