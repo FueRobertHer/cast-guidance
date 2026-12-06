@@ -47,14 +47,19 @@ const PAGES = { play: <PlayTab />, build: <BuildPage />, stats: <StatsTab /> };
 /**
  * A level 13 sorcerer: slots draw pips, and 13 sorcery points is past the
  * twelve pips can show, so the pool gets its stepper. `actions` join what the
- * sheet derives. `spells` are ones it knows, and `pact` adds three levels of
- * Pactcaster, for its pact slots.
+ * sheet derives. `spells` are ones it knows, `pact` adds three levels of
+ * Pactcaster, for its pact slots, and `wand` a Wand of Searing, whose daily
+ * spell's row holds its pips.
  */
 function render13(
   page: 'play' | 'build' | 'stats',
   hp?: number,
   actions: DerivedSheet['actions'] = [],
-  { spells = [], pact = false }: { spells?: string[]; pact?: boolean } = {},
+  {
+    spells = [],
+    pact = false,
+    wand = false,
+  }: { spells?: string[]; pact?: boolean; wand?: boolean } = {},
 ) {
   const doc = newCharacterDoc('t1', 'Sparks', 't');
   doc.abilities.method = 'manual';
@@ -64,6 +69,10 @@ function render13(
       ? [{ ref: { name: 'Pactcaster', source: 'TST' }, levels: 3, hp: Array(3).fill('avg') }]
       : []),
   ];
+  if (wand) {
+    const ref = { name: 'Wand of Searing', source: 'TST' };
+    doc.equipment = [{ id: 'w1', ref, qty: 1, equipped: true, attuned: false }];
+  }
   if (spells.length > 0) {
     const known = spells.map((name) => ({ name, source: 'TST' }));
     doc.spellcasting = { 'sorcerer|tst': { known, prepared: [] } };
@@ -116,6 +125,19 @@ describe('touch targets (A11Y-002)', () => {
     for (const kind of [/Damage 5/, /Heal 5/, /Restore 5/, /Spend 1/, /Level 1 slot 1/]) {
       expect(names).toMatch(kind);
     }
+    expect(rows.filter((r) => !r.big)).toEqual([]);
+  });
+
+  it("sizes a point pool's number, which opens its exact amount, for a thumb", () => {
+    render13('play');
+    const number = screen.getByRole('button', { name: /^13 \/ 13 .+ left$/ });
+    expect(number.className.split(' ')).toContain('tap');
+  });
+
+  it("sizes a granted spell's own pips for a thumb", () => {
+    render13('play', undefined, [], { wand: true });
+    const rows = sized(/^Searing Bolt use \d+$/);
+    expect(rows).toHaveLength(1);
     expect(rows.filter((r) => !r.big)).toEqual([]);
   });
 

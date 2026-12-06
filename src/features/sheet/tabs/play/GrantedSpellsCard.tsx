@@ -8,25 +8,38 @@ import {
   grantRowKey,
   grantUsedUp,
 } from '@/features/sheet/castPlan';
-import { isConcentratingOn } from '@/features/sheet/castResources';
+import { castingEconomy, isConcentratingOn, longCastTime } from '@/features/sheet/castResources';
 import { SpellCastChips } from '@/features/sheet/SpellCastChips';
 import { SpellInfoSheet } from '@/features/sheet/SpellInfoSheet';
+import { ConcentrationMark } from '@/features/sheet/spellcastingMarks';
 import { spellSaves } from '@/features/sheet/spellMeta';
 import { plural } from '@/lib/describeRemoval';
 import { signed } from '@/lib/signed';
 import type { DocUpdater } from '@/stores/characterSession';
 import { Badge, badgeClass } from '@/ui/Badge';
+import { EconomyMark } from '@/ui/EconomyIcon';
+import { Pips } from '@/ui/Pips';
+import { RitualMark } from '@/ui/RitualIcon';
 import { cardClass } from '@/ui/surfaces';
 import type { AttackRolls } from './attackRolls';
 import type { Casting } from './casting';
 import { fmt } from './fmt';
+import { rowPoolKeys } from './grantPools';
 import type { InForce } from './inForce';
 import { PendingSpellRow } from './PendingSpellRow';
 import { PlaySection } from './PlaySection';
+import type { Payments } from './payments';
 import type { SpellLookups } from './spellLookups';
-import { NAME, ROW, ROW_ACTIONS, ROW_NAME, ROW_NAME_WIDE, RULES } from './styles';
+import { ROW, ROW_ACTIONS, RULES } from './styles';
 
-/** Innate and granted spells, each cast per its own rules (no slots). */
+/**
+ * Innate and granted spells, each cast per its own rules (no slots). A row is
+ * a spell row's first line (its name, then the turn-economy mark, the Brain and
+ * the ritual mark), and under it where the spell comes from. A spell's own
+ * pool (`rowPoolKeys`) is spent and given back from its row's pips; any other
+ * pool it casts from (an item's charges, a feature's) is a badge here and a
+ * row in Resources.
+ */
 export function GrantedSpellsCard({
   sheet,
   doc,
@@ -43,6 +56,8 @@ export function GrantedSpellsCard({
   rollAttack,
   attackCue,
   grantSpellCast,
+  usedOf,
+  setUsed,
 }: {
   sheet: DerivedSheet;
   doc: CharacterDoc;
@@ -52,7 +67,9 @@ export function GrantedSpellsCard({
 } & Pick<SpellLookups, 'spellEntity' | 'hasSpellAttack' | 'spellRange' | 'spellHasVerbal'> &
   Pick<InForce, 'limits' | 'attackChipWear' | 'castWear'> &
   Pick<AttackRolls, 'rollAttack' | 'attackCue'> &
-  Pick<Casting, 'grantSpellCast'>) {
+  Pick<Casting, 'grantSpellCast'> &
+  Pick<Payments, 'usedOf' | 'setUsed'>) {
+  const held = rowPoolKeys(sheet.grantedSpells);
   return (
     <PlaySection
       charId={doc.id}
@@ -93,73 +110,101 @@ export function GrantedSpellsCard({
           // every one of them.
           const depleted = remaining !== undefined && remaining <= 0;
           const usedUp = grantUsedUp(cast, remaining);
+          // Its own pool's uses are its pips; another pool's (charges, a
+          // feature's) a badge, since Resources holds that pool.
+          const ownPool = limited !== undefined && held.has(limited.key);
+          const economy = castingEconomy(entity);
+          const longTime = longCastTime(entity);
+          const noVerbal = limits.noVerbal.length > 0 && spellHasVerbal(g.name, g.source);
           return (
             <div
               key={grantRowKey(g)}
+              data-grant-row={grantRowKey(g)}
               className={`min-h-11 ${ROW} border-line border-b py-1.5 last:border-b-0`}
             >
-              <div className={g.ability !== undefined ? ROW_NAME : ROW_NAME_WIDE}>
-                <SpellInfoSheet
-                  name={g.name}
-                  source={g.source}
-                  version={doc.rulesVersion}
-                  subtitle={subtitle}
-                  footer={g.added ? <RemoveAddedSpell name={g.name} update={update} /> : undefined}
-                  trigger={
-                    // Name and badges on one line while there is room;
-                    // with large text the badges wrap under the name. An
-                    // added spell's mark is too long to share the line
-                    // with a short name and its uses, so its badges wrap.
-                    <button
-                      type="button"
-                      className={`flex min-h-6 min-w-0 ${
-                        g.ability !== undefined ? 'flex-1' : 'grow'
-                      } flex-wrap items-center gap-1.5 text-left ${
-                        g.added ? '' : '@min-[15rem]:flex-nowrap'
-                      }`}
-                    >
-                      <span className={`min-w-0 capitalize ${NAME} ${RULES} underline-offset-2`}>
+              <div className="flex min-w-0 flex-1 basis-40 flex-col">
+                {/* The name wraps rather than being cut short; the marks
+                    follow it, and wrap below it rather than squeeze it. */}
+                <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <SpellInfoSheet
+                    name={g.name}
+                    source={g.source}
+                    version={doc.rulesVersion}
+                    subtitle={subtitle}
+                    footer={
+                      g.added ? <RemoveAddedSpell name={g.name} update={update} /> : undefined
+                    }
+                    trigger={
+                      <button
+                        type="button"
+                        className={`min-h-6 min-w-6 max-w-full break-words text-left capitalize ${RULES} underline-offset-2`}
+                      >
                         {g.name}
+                      </button>
+                    }
+                  />
+                  {economy !== undefined && <EconomyMark economy={economy} />}
+                  {longTime !== undefined && (
+                    <span className="shrink-0 text-caption text-ink-muted">{longTime}</span>
+                  )}
+                  {cast.info.concentration && <ConcentrationMark on={running} />}
+                  {/* Only where its Cast offers a ritual: an always-prepared
+                      grant's, as its class casts one. */}
+                  {cast.ritual !== undefined && <RitualMark only={cast.ritual === 'only'} />}
+                  {noVerbal && (
+                    <span
+                      className="shrink-0 text-guide"
+                      title={`${limits.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`}
+                    >
+                      <AlertTriangle size={14} />
+                      <span className="sr-only">
+                        {`${limits.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`}
                       </span>
-                      {g.usage === 'prepared' && (
-                        <Badge className="shrink-0">Always prepared</Badge>
-                      )}
-                      {g.added && (
-                        <Badge tone="guide" className="shrink-0">
-                          Outside your class
-                        </Badge>
-                      )}
-                      {remaining !== undefined && limited !== undefined && (
-                        <span
-                          title={grantBadgeTitle(g.usage, g.origin, depleted)}
-                          // Uses left of an innate spell are magic's to spend,
-                          // so `arcane`; spent, a neutral badge.
-                          className={`shrink-0 ${badgeClass(depleted ? 'neutral' : 'arcane')}`}
-                        >
-                          {remaining}/{limited.max} {grantLimitWords(g.usage)}
-                        </span>
-                      )}
-                    </button>
-                  }
-                />
-                <span
-                  className={`${
-                    g.ability !== undefined ? 'shrink-0' : 'ml-auto min-w-0'
-                  } text-caption text-ink-muted`}
-                >
-                  {g.ability !== undefined ? g.ability.toUpperCase() : g.origin}
-                </span>
-                {limits.noVerbal.length > 0 && spellHasVerbal(g.name, g.source) && (
-                  <span
-                    className="shrink-0 text-guide"
-                    title={`${limits.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`}
-                  >
-                    <AlertTriangle size={14} />
-                    <span className="sr-only">
-                      {`${limits.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`}
                     </span>
+                  )}
+                </div>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-ink-muted">
+                  <span className="min-w-0 break-words">
+                    {g.origin}
+                    {g.ability !== undefined && ` · ${g.ability.toUpperCase()}`}
                   </span>
-                )}
+                  {g.usage === 'prepared' && <Badge className="shrink-0">Always prepared</Badge>}
+                  {g.added && (
+                    <Badge tone="guide" className="shrink-0">
+                      Outside your class
+                    </Badge>
+                  )}
+                  {remaining !== undefined && limited !== undefined && !ownPool && (
+                    <span
+                      title={grantBadgeTitle(g.usage, g.origin, depleted)}
+                      // Uses left of an innate spell are magic's to spend,
+                      // so `arcane`; spent, a neutral badge.
+                      className={`shrink-0 ${badgeClass(depleted ? 'neutral' : 'arcane')}`}
+                    >
+                      {remaining}/{limited.max} {grantLimitWords(g.usage)}
+                    </span>
+                  )}
+                  {ownPool && limited !== undefined && (
+                    // Its count wraps under the pips where both do not fit
+                    // (a few uses, large text), rather than run off the card.
+                    <span className="flex min-w-0 max-w-full flex-wrap items-center">
+                      <Pips
+                        total={limited.max}
+                        spent={usedOf(limited.key)}
+                        onChange={(next) => setUsed(limited.key, next)}
+                        label={(use) => `${limited.label} use ${use}`}
+                        tone="arcane"
+                        title={`${remaining} of ${limited.max} left`}
+                      />
+                      <span
+                        title={grantBadgeTitle(g.usage, g.origin, depleted)}
+                        className="pl-1 tabular-nums"
+                      >
+                        {remaining} of {limited.max} {grantLimitWords(g.usage)}
+                      </span>
+                    </span>
+                  )}
+                </div>
               </div>
               <span className={`${ROW_ACTIONS} gap-1`}>
                 {spellSaves(entity).length > 0 && numbers.dc !== undefined && (

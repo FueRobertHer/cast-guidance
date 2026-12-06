@@ -381,11 +381,15 @@ describe("casting from an item's charges", () => {
     doc.spellcasting = { 'sorcerer|tst': { known: [], prepared: [] } };
     await renderSheet(doc, world);
     const own = rowsIn('Innate & granted spells', 'Staff of Healing');
+    // Each casts from the staff's charges, which Resources holds: a badge of them.
     expect(own.map((r) => r.querySelector('button')?.textContent)).toEqual([
-      'cure wounds10/10 charges',
-      'lesser restoration10/10 charges',
-      'mass cure wounds10/10 charges',
+      'cure wounds',
+      'lesser restoration',
+      'mass cure wounds',
     ]);
+    expect(own.map((r) => grantedSpell(r.querySelector('button')?.textContent ?? '').uses)).toEqual(
+      ['10/10 charges', '10/10 charges', '10/10 charges'],
+    );
     press1d8(own[0]);
     expect(castTiles()).toEqual([
       'Level 1 from Staff of Healing, 1 charge',

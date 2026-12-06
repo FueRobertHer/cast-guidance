@@ -62,6 +62,13 @@ export const spellPoolKey = (uid: string, names: readonly string[]): string =>
   `spell:${uid}:${names.map(slugName).join('+')}`;
 
 /**
+ * Whether a pool is a spell's own: a granted spell's (`spellPoolKey`) or one
+ * the player added (`addedSpellPoolKey`, `spell:added:<name>`). A feature's
+ * pool that casts a spell (Favored Enemy's) is named for the feature instead.
+ */
+export const isSpellPoolKey = (key: string): boolean => key.startsWith('spell:');
+
+/**
  * Read one spell ref. 5etools appends a cast-level hint ("hellish rebuke#2",
  * "guidance#c"), and in its own data the hint comes after the source:
  * "thaumaturgy|xphb#c" is the XPHB Thaumaturgy. The hint is cut from every

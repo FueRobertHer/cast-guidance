@@ -152,7 +152,7 @@ describe('PlayTab limited granted spells', () => {
     const { sheet, getDoc } = renderPlay(undefined, withWand);
     const grant = sheet.grantedSpells.find((g) => g.name === 'searing bolt');
     expect(grant?.usage).toBe('1/day');
-    expect(screen.getByText('1/1 per day')).toBeTruthy();
+    expect(screen.getByText('1 of 1 per day')).toBeTruthy();
 
     const key = grant?.resourceKey ?? '';
     // The chip opens the prompt on the wand's use, and Roll casts.
@@ -173,7 +173,7 @@ describe('PlayTab limited granted spells', () => {
       const key = sheet_key(doc);
       doc.play.resources = [{ key, used: 1 }];
     }, withWand);
-    expect(screen.getByText('0/1 per day')).toBeTruthy();
+    expect(screen.getByText('0 of 1 per day')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '2d6' }));
 
@@ -483,7 +483,7 @@ describe('PlayTab limited always-prepared grants', () => {
     renderPlay((doc) => {
       doc.play.resources = [{ key: 'spell:mote sigil|tst:daze-mote', used: 1 }];
     }, withSigil);
-    expect(screen.getByText('0/1 per day')).toBeTruthy();
+    expect(screen.getByText('0 of 1 per day')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cast daze mote' })).toHaveProperty('disabled', true);
   });
 
@@ -491,7 +491,7 @@ describe('PlayTab limited always-prepared grants', () => {
     const { sheet, getDoc } = renderSorcerer(undefined, withSigil);
     expect(sheet.grantedSpells.map((g) => g.usage)).toEqual(['prepared', '1/day']);
     expect(screen.getByText('Always prepared')).toBeTruthy();
-    expect(screen.getByText('1/1 per day')).toBeTruthy();
+    expect(screen.getByText('1 of 1 per day')).toBeTruthy();
 
     const [withSlot, free] = screen.getAllByRole('button', { name: 'Cast daze mote' });
     if (withSlot === undefined || free === undefined) throw new Error('expected two rows');
@@ -528,7 +528,8 @@ describe('PlayTab inherited casting ability', () => {
     renderPlay(undefined, (doc) => {
       doc.feats = [{ ref: { name: 'Mote Gift', source: 'TST' }, instanceId: 'i1' }];
     });
-    expect(screen.getByText('CHA')).toBeTruthy();
+    // Under the spell's name, where it comes from and the ability it casts with.
+    expect(screen.getByText('Mote Gift · CHA')).toBeTruthy();
     expect(screen.getByText('DC 10')).toBeTruthy();
   });
 });

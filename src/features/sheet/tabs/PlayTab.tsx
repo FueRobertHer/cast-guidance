@@ -33,6 +33,7 @@ import { casting } from './play/casting';
 import { DeathSaves } from './play/DeathSaves';
 import { fmt } from './play/fmt';
 import { GrantedSpellsCard } from './play/GrantedSpellsCard';
+import { resourcePools } from './play/grantPools';
 import { HpCard } from './play/HpCard';
 import { cancelHeldDeathSave, HP_SETTLE_MS, hpSpeech } from './play/hp';
 import { hpActions } from './play/hpActions';
@@ -203,6 +204,8 @@ export function Component() {
     spellCastEconomy,
     hasSpellAttack,
   });
+  // A spell's own pool is on its row in Granted spells, not in Resources.
+  const resourceList = resourcePools(sheet);
   const {
     attacksAllowed,
     markSurge,
@@ -393,10 +396,11 @@ export function Component() {
 
         <div ref={sticky.other} className="flex min-w-0 flex-col gap-4 empty:hidden">
           {/* Resources with pips */}
-          {sheet.resources.length > 0 && (
+          {resourceList.length > 0 && (
             <ResourcesCard
               charId={doc.id}
               sheet={sheet}
+              pools={resourceList}
               play={play}
               update={update}
               usedOf={usedOf}
@@ -507,6 +511,8 @@ export function Component() {
               rollAttack={rollAttack}
               attackCue={attackCue}
               grantSpellCast={grantSpellCast}
+              usedOf={usedOf}
+              setUsed={setUsed}
             />
           )}
         </div>

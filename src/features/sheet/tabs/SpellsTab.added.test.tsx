@@ -136,10 +136,9 @@ describe('spells for every character', () => {
     doc.play.resources = [{ key: addedSpellPoolKey('Searing Bolt'), used: 1 }];
     const h = await renderSheet(doc);
     expect(screen.getByText('Outside your class')).toBeTruthy();
-    expect(screen.getByText('0/1 per day')).toBeTruthy();
+    expect(screen.getByText('0 of 1 per day')).toBeTruthy();
 
-    // The name's button carries its badges: "Searing Bolt Outside your class 0/1 per day".
-    fireEvent.click(screen.getByRole('button', { name: /^Searing Bolt.*Outside your class/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Searing Bolt' }));
     const rules = await screen.findByRole('dialog', { name: /Searing Bolt/ });
     const remove = await within(rules).findByRole('button', { name: 'Remove Searing Bolt' });
     // Opening a sheet to read must not put a stray Enter on Remove.
