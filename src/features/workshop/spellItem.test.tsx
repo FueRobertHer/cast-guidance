@@ -386,7 +386,7 @@ describe('SpellEditor', () => {
     expect(draft().castGuidance).toEqual({ v: 1, effects: [{ kind: 'acBonus', amount: 1 }] });
     // On the target it holds under the rules of the sheet it is on: no rules version.
     expect(screen.queryByLabelText('Armor Class: Rules')).toBeNull();
-    expect(within(preview()).getByText('C')).toBeTruthy();
+    expect(within(preview()).getByText('Concentration')).toBeTruthy();
   });
 });
 

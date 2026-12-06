@@ -76,10 +76,12 @@ function Cell({
  * grid as the card's width allows (one at 320px or at 200% text on a phone,
  * two on most phones and on a desktop's card, five across an iPad), each
  * its ordinal over its count beside the same pips; pact slots, the arcana and
- * the shared-slots caption keep full rows above them.
+ * the shared-slots caption keep full rows above them. Play's one spell card
+ * draws every class's in one grid: `others` adds their pact slots and arcana.
  */
 export function SpellSlots({
   block,
+  others = [],
   play,
   update,
   showSlots,
@@ -87,6 +89,8 @@ export function SpellSlots({
   framed = false,
 }: {
   block: SpellcastingBlock;
+  /** Play only: the other casting classes, whose pact slots and arcana join the grid. */
+  others?: readonly SpellcastingBlock[];
   play: PlayState;
   update: DocUpdater;
   showSlots: boolean;
@@ -96,10 +100,16 @@ export function SpellSlots({
 }) {
   const arcana = block.mysticArcanum ?? [];
   const slots = showSlots && block.slots.some((n) => n > 0);
-  if (block.pactSlots === undefined && arcana.length === 0 && !slots) return null;
+  const grid = framed ? [block] : [block, ...others];
+  if (
+    grid.every((b) => b.pactSlots === undefined && (b.mysticArcanum ?? []).length === 0) &&
+    !slots
+  ) {
+    return null;
+  }
 
   const pact = block.pactSlots;
-  const pactPips = pact !== undefined && (
+  const pipsOf = (pact: { count: number }) => (
     <Pips
       total={pact.count}
       spent={play.pactSlotsSpent}
@@ -112,7 +122,10 @@ export function SpellSlots({
       tone="arcane"
     />
   );
-  const pactLeft = pact !== undefined && `${pact.count - play.pactSlotsSpent} of ${pact.count}`;
+  const leftOf = (pact: { count: number }) =>
+    `${pact.count - play.pactSlotsSpent} of ${pact.count}`;
+  const pactPips = pact !== undefined && pipsOf(pact);
+  const pactLeft = pact !== undefined && leftOf(pact);
   // One use per arcanum level, back on a long rest; a tap marks one used or
   // regained by hand, as a slot's pip does.
   const arcanumPips = (level: number) => (
@@ -157,20 +170,29 @@ export function SpellSlots({
   if (!framed) {
     return (
       <div className={GRID}>
-        {pact !== undefined && (
-          <Cell name={`Pact (level ${pact.level})`} count={pactLeft} wide>
-            {pactPips}
-          </Cell>
+        {grid.map((b) =>
+          b.pactSlots === undefined ? null : (
+            <Cell
+              key={`pact-${b.classUid}`}
+              name={`Pact (level ${b.pactSlots.level})`}
+              count={leftOf(b.pactSlots)}
+              wide
+            >
+              {pipsOf(b.pactSlots)}
+            </Cell>
+          ),
         )}
-        {arcana.length > 0 && (
-          <Cell name="Mystic Arcanum" wide>
-            {arcana.map((level) => (
-              <span key={`arcanum-${String(level)}`} className="flex items-center">
-                <span className="text-label text-ink-muted">{ordinal(level)}</span>
-                {arcanumPips(level)}
-              </span>
-            ))}
-          </Cell>
+        {grid.map((b) =>
+          (b.mysticArcanum ?? []).length === 0 ? null : (
+            <Cell key={`arcana-${b.classUid}`} name="Mystic Arcanum" wide>
+              {(b.mysticArcanum ?? []).map((level) => (
+                <span key={`arcanum-${String(level)}`} className="flex items-center">
+                  <span className="text-label text-ink-muted">{ordinal(level)}</span>
+                  {arcanumPips(level)}
+                </span>
+              ))}
+            </Cell>
+          ),
         )}
         {slots && shared && (
           <span className="col-span-full py-1 pl-3 text-caption text-ink-muted shadow-[inset_0_-1px_0_var(--cg-line)]">

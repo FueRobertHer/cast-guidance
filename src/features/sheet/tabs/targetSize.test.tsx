@@ -47,18 +47,27 @@ const PAGES = { play: <PlayTab />, build: <BuildPage />, stats: <StatsTab /> };
 /**
  * A level 13 sorcerer: slots draw pips, and 13 sorcery points is past the
  * twelve pips can show, so the pool gets its stepper. `actions` join what the
- * sheet derives.
+ * sheet derives. `spells` are ones it knows, and `pact` adds three levels of
+ * Pactcaster, for its pact slots.
  */
 function render13(
   page: 'play' | 'build' | 'stats',
   hp?: number,
   actions: DerivedSheet['actions'] = [],
+  { spells = [], pact = false }: { spells?: string[]; pact?: boolean } = {},
 ) {
   const doc = newCharacterDoc('t1', 'Sparks', 't');
   doc.abilities.method = 'manual';
   doc.classes = [
     { ref: { name: 'Sorcerer', source: 'TST' }, levels: 13, hp: Array(13).fill('avg') },
+    ...(pact
+      ? [{ ref: { name: 'Pactcaster', source: 'TST' }, levels: 3, hp: Array(3).fill('avg') }]
+      : []),
   ];
+  if (spells.length > 0) {
+    const known = spells.map((name) => ({ name, source: 'TST' }));
+    doc.spellcasting = { 'sorcerer|tst': { known, prepared: [] } };
+  }
   const sheet = deriveSheet(doc, makeTestContext());
   sheet.actions.push(...actions);
   doc.play.currentHp = hp ?? sheet.maxHp.value;
@@ -108,6 +117,35 @@ describe('touch targets (A11Y-002)', () => {
       expect(names).toMatch(kind);
     }
     expect(rows.filter((r) => !r.big)).toEqual([]);
+  });
+
+  it("sizes the spell card's compact grid pips, pact slots among them, for a thumb", () => {
+    render13('play', undefined, [], { pact: true });
+    const rows = sized(/^(Level \d|Pact) slot \d+$/);
+    const names = rows.map((r) => r.name).join('\n');
+    for (const kind of [/Pact slot 2/, /Level 1 slot 4/, /Level 7 slot 1/]) {
+      expect(names).toMatch(kind);
+    }
+    // Pactcaster 3's two pact slots, drawn once though it is the second class.
+    expect(rows.filter((r) => r.name.startsWith('Pact slot'))).toHaveLength(2);
+    expect(rows.filter((r) => !r.big)).toEqual([]);
+  });
+
+  it("sizes the spell card's filter chips for a thumb, past six spells", () => {
+    // Seven spells, one no file holds: past six, the card can be searched and filtered.
+    const spells = ['Guidance', 'Searing Bolt', 'Quick Bolt', 'Daze Mote', 'Aid', 'Flame Strike'];
+    render13('play', undefined, [], { spells: [...spells, 'Unwritten Hymn'] });
+    expect(screen.getByRole('searchbox', { name: 'Search spells' })).toBeTruthy();
+    const groups = ['Spells by casting time', 'Spells by level'].map((name) =>
+      within(screen.getByRole('group', { name })).getAllByRole('button'),
+    );
+    expect(
+      groups.map((chips) => chips.map((c) => c.getAttribute('aria-label') ?? c.textContent)),
+    ).toEqual([
+      ['Action', 'Bonus'],
+      ['Cantrips', 'Level 1', 'Level 2', 'Level 5'],
+    ]);
+    for (const chip of groups.flat()) expect(chip.className.split(' ')).toContain('min-h-tap');
   });
 
   it('sizes the condition strip and the exhaustion stepper for a thumb', () => {

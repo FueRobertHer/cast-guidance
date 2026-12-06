@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // TEST-003, the GAME-002 residual: the spell-state cues on an open sheet. The
 // mode badge, the prepared and known counters with their over-limit status,
-// the Play tab's prepared marker, always-prepared grants, a grant's daily uses,
+// the Play tab casting what is prepared, always-prepared grants, a grant's daily uses,
 // and the out-of-sources chip (#102), each followed through the edit that
 // changes it and read off the next render.
 import 'fake-indexeddb/auto';
@@ -14,7 +14,7 @@ import {
   dialog,
   grantedSpell,
   HARNESS_TIMEOUT,
-  playSpell,
+  playSpellRows,
   renderSheet,
   resetSheetHarness,
   sorcerer,
@@ -135,7 +135,7 @@ describe('prepared and known limits (TEST-003)', () => {
     // The Play tab casts what is prepared; Quick Bolt, known but not prepared,
     // waits on Spells, a tap from preparing.
     await sheet.tab('Play');
-    expect(playSpell('Searing Bolt')).toEqual({ prepared: true });
+    expect(playSpellRows('Searing Bolt')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /^Quick Bolt/ })).toBeNull();
     expect(screen.getByText(/1 more not prepared\./)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Prepare on Spells' })).toBeTruthy();

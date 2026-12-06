@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { casterFile } from '../fixtures/caster.ts';
+import { jsonFile } from '../fixtures/characterFile.ts';
 import {
   animationsSettled,
   answerImportPreview,
@@ -254,6 +255,56 @@ test.describe('touch target sizes', () => {
     await gotoSheetTab(page, id, 'Spells');
     await expect(button(page, 'Cast Aid')).toBeVisible();
     await animationsSettled(page);
+    await expectFloor(page);
+  });
+
+  test("Play's spell card past six spells: its search and filter chips", async ({ page }) => {
+    await gotoRosterSettled(page);
+    const blankId = await createBlankCharacter(page);
+    const blank = await getCharacter(page, blankId);
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-spell-filters';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+    // Six more spells beside the filled caster's lance: every casting time,
+    // four levels, and some that concentrate.
+    const json = JSON.parse(file.buffer.toString('utf8'));
+    const concentrates = [
+      { type: 'timed', duration: { type: 'minute', amount: 1 }, concentration: true },
+    ];
+    const spells = [
+      ['Ember Flick', 0, 'action', undefined],
+      ['Thornguard', 1, 'reaction', undefined],
+      ['Bright Oath', 1, 'bonus', concentrates],
+      ['Hold the Line', 2, 'bonus', concentrates],
+      ['Stoneward', 2, 'minute', undefined],
+      ['Skyward Stride', 3, 'action', concentrates],
+    ] as const;
+    for (const [name, level, unit, duration] of spells) {
+      json.homebrew[0].json.spell.push({
+        name,
+        source: 'E2EC',
+        level,
+        school: 'A',
+        time: [{ number: 1, unit }],
+        duration: duration ?? [{ type: 'instant' }],
+        entries: [`${name} does what it says.`],
+      });
+      json.character.spellcasting['sorcerer|e2ec'].known.push({ name, source: 'E2EC' });
+    }
+    await gotoRoster(page);
+    await importCharacterFile(page, jsonFile(file.name, json));
+    await answerImportPreview(page, previewTitle);
+
+    await gotoSheetTab(page, id, 'Play');
+    await expect(page.getByRole('searchbox', { name: 'Search spells' })).toBeVisible();
+    await animationsSettled(page);
+    // A chip is 32px to the eye in a 44px target, as wide as its words.
+    const CHIP = { width: FLOOR.width, height: LARGE.height };
+    const chips = (name: string) =>
+      page.getByRole('group', { name, exact: true }).getByRole('button');
+    await expectTargets(chips('Spells by casting time'), 4, CHIP);
+    await expectTargets(chips('Spells by level'), 4, CHIP);
+    await expectTargets(chips('Spells by concentration and ritual'), 1, CHIP);
     await expectFloor(page);
   });
 

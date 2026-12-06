@@ -3,7 +3,7 @@
 // spell whose file had not arrived read as level 1, so a known cantrip showed
 // "L1" and casting it spent a slot. The row now waits for the file, and only a
 // spell no file holds is left to the player, marked as unknown.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TypePacksState } from '@/data5e/hooks';
@@ -20,6 +20,9 @@ const data = vi.hoisted(() => ({
   refreshing: false,
   requested: [] as Array<string | undefined>,
   packs: {} as unknown,
+  /** Bumped to draw a mounted tab again with the data as it now is (`changeData`). */
+  version: 0,
+  listeners: new Set<() => void>(),
 }));
 
 /** The test world, with or without the spells a character's file would hold. */
@@ -33,14 +36,33 @@ const registry = () => {
   };
 };
 
-vi.mock('@/data5e/hooks', () => ({
-  useRegistry: () => registry(),
-  useRegistryRefreshing: () => data.refreshing,
-  useTypePacks: (type: string | undefined) => {
-    data.requested.push(type);
-    return data.packs;
-  },
-}));
+vi.mock('@/data5e/hooks', async () => {
+  const { useSyncExternalStore } = await import('react');
+  const subscribe = (listener: () => void) => {
+    data.listeners.add(listener);
+    return () => data.listeners.delete(listener);
+  };
+  return {
+    useRegistry: () => {
+      useSyncExternalStore(subscribe, () => data.version);
+      return registry();
+    },
+    useRegistryRefreshing: () => data.refreshing,
+    useTypePacks: (type: string | undefined) => {
+      data.requested.push(type);
+      return data.packs;
+    },
+  };
+});
+
+/** Changes the data under the mounted tab, which draws again with it. */
+function changeData(change: () => void) {
+  act(() => {
+    change();
+    data.version += 1;
+    for (const listener of data.listeners) listener();
+  });
+}
 
 const packs = (over: Partial<TypePacksState> = {}): TypePacksState => ({
   status: 'ready',
@@ -172,5 +194,54 @@ describe('a granted spell on the Play tab', () => {
     renderCaster([], [AID]);
     expect(screen.getByRole('button', { name: 'Cast Aid' })).toBeTruthy();
     expect(data.requested.at(-1)).toBeUndefined();
+  });
+});
+
+describe('the spell filters while the data changes', () => {
+  // Seven spells, past six: the card can be filtered by level.
+  const seven = ['Guidance', 'Searing Bolt', 'Quick Bolt', 'Daze Mote', 'Aid', 'Flame Strike'].map(
+    (name) => ({ name, source: 'TST' }),
+  );
+  const known = [...seven, { name: 'Forgotten Word', source: 'HB' }];
+  const levelOne = () =>
+    within(screen.getByRole('group', { name: 'Spells by level' })).getByRole('button', {
+      name: 'Level 1',
+    });
+  const rows = () => document.querySelectorAll('[data-spell-row]').length;
+
+  it('keep a chip on while the spell files settle again', () => {
+    renderCaster(known);
+    fireEvent.click(levelOne());
+    expect(rows()).toBe(3);
+
+    // A refresh: the rows wait on their files and offer no chips meanwhile.
+    changeData(() => {
+      data.spellsHere = false;
+      data.refreshing = true;
+    });
+    expect(screen.queryByRole('group', { name: 'Spells by level' })).toBeNull();
+    changeData(() => {
+      data.spellsHere = true;
+      data.refreshing = false;
+    });
+    expect(levelOne().getAttribute('aria-pressed')).toBe('true');
+    expect(rows()).toBe(3);
+  });
+
+  it('let a chip that goes take its choice with it', () => {
+    renderCaster(known);
+    fireEvent.click(levelOne());
+    expect(rows()).toBe(3);
+
+    // The files settled without them: no row says its level, so no chip.
+    changeData(() => {
+      data.spellsHere = false;
+    });
+    expect(screen.queryByRole('group', { name: 'Spells by level' })).toBeNull();
+    changeData(() => {
+      data.spellsHere = true;
+    });
+    expect(levelOne().getAttribute('aria-pressed')).toBe('false');
+    expect(rows()).toBe(7);
   });
 });

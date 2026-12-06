@@ -2,14 +2,15 @@ import type { ReactNode } from 'react';
 import type { RulesVersion } from '@/data5e/rulesVersion';
 import { Badge } from '@/ui/Badge';
 import { SpellInfoSheet } from './SpellInfoSheet';
+import { ConcentrationMark } from './spellcastingMarks';
 
 /**
  * One of the character's own spells (DS-001 SpellRow): what it is, and the one
  * thing a player does with it.
  *
- * The name opens the spell's rules in place. A square `arcane` C marks
+ * The name opens the spell's rules in place. An `arcane` Brain marks
  * concentration, an "Always" badge a spell always prepared. While concentrating
- * the row tints `arcane-soft` and its C fills. The actions drop under the name
+ * the row tints `arcane-soft` and its Brain fills. The actions drop under the name
  * as one group where both do not fit (large text, several chips on a narrow
  * phone), rather than squeeze the name or push the page sideways (A11Y-003).
  */
@@ -74,17 +75,7 @@ export function SpellRow({
               </button>
             }
           />
-          {concentrates && (
-            <span
-              title="Concentration"
-              className={`inline-flex size-4.5 shrink-0 items-center justify-center rounded-tick font-bold text-[0.6875rem] ${
-                concentrating ? 'bg-arcane text-surface' : 'bg-arcane-soft text-arcane'
-              }`}
-            >
-              <span aria-hidden="true">C</span>
-              <span className="sr-only">Concentration</span>
-            </span>
-          )}
+          {concentrates && <ConcentrationMark on={concentrating} />}
           {always && <Badge>Always</Badge>}
           {marks}
         </div>

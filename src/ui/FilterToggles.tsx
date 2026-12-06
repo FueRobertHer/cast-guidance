@@ -17,8 +17,12 @@ export function FilterToggles<T extends string>({
 }: {
   /** The group's accessible name, for what it filters ("Casting time"). */
   label: string;
-  /** Each chip: its words, and an icon drawn before them, hidden from assistive tech. */
-  options: ReadonlyArray<{ value: T; label: string; icon?: ReactNode }>;
+  /**
+   * Each chip: its words, and an icon drawn before them, hidden from assistive
+   * tech. `name` is a fuller accessible name for words that are bare on their
+   * own ("Level 3" for "3"); it must contain the words.
+   */
+  options: ReadonlyArray<{ value: T; label: string; icon?: ReactNode; name?: string }>;
   /** The chips that are on. */
   value: readonly T[];
   onChange: (value: T[]) => void;
@@ -33,6 +37,7 @@ export function FilterToggles<T extends string>({
             key={option.value}
             tone="outline"
             pressed={on}
+            aria-label={option.name}
             onClick={() =>
               onChange(on ? value.filter((v) => v !== option.value) : [...value, option.value])
             }
