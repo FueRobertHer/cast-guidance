@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureCard } from '@/engine/types';
-import { COMBAT_CAPABILITIES, capabilityKey, collectCapabilityCards } from './combatCapabilities';
+import {
+  COMBAT_CAPABILITIES,
+  capabilityKey,
+  collectCapabilityCards,
+  weaponCritFrom,
+} from './combatCapabilities';
 
 describe('capabilityKey', () => {
   it('lowercases and strips a trailing parenthetical', () => {
@@ -61,5 +66,31 @@ describe('collectCapabilityCards', () => {
   it('dedupes a capability that appears in several cards', () => {
     const twice = collectCapabilityCards([satyr, { ...satyr, name: 'Satyr (again)' }]);
     expect(twice.filter((c) => c.key === 'magic resistance')).toHaveLength(1);
+  });
+
+  it("keeps the first of a key, or a later one where `prefer` says, in the first one's place", () => {
+    const third = { ...extraAttack, name: 'Extra Attack (3)', entries: ['Four times.'] };
+    const cards = [extraAttack, satyr, third];
+    expect(collectCapabilityCards(cards).map((c) => c.name)).toEqual([
+      'Extra Attack',
+      'Magic Resistance',
+      'Mirthful Leaps',
+    ]);
+    const later = collectCapabilityCards(cards, new Set(), (next) => next.endsWith('(3)'));
+    expect(later.map((c) => c.name)).toEqual([
+      'Extra Attack (3)',
+      'Magic Resistance',
+      'Mirthful Leaps',
+    ]);
+    expect(later[0]?.entries).toEqual(['Four times.']);
+  });
+});
+
+describe('weaponCritFrom', () => {
+  it('takes the lowest tier the character has, else 20', () => {
+    expect(weaponCritFrom(new Set())).toBe(20);
+    expect(weaponCritFrom(new Set(['improved critical']))).toBe(19);
+    expect(weaponCritFrom(new Set(['superior critical']))).toBe(18);
+    expect(weaponCritFrom(new Set(['improved critical', 'superior critical']))).toBe(18);
   });
 });

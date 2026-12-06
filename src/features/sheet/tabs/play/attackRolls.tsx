@@ -3,7 +3,11 @@ import type { D20Test } from '@/engine/conditions';
 import { applyEffect } from '@/engine/effectLife';
 import { rollEffects } from '@/engine/playRules';
 import type { AttackRow, CharacterDoc, DerivedSheet } from '@/engine/types';
-import { capabilityKey, collectCapabilityCards } from '@/features/sheet/combatCapabilities';
+import {
+  capabilityKey,
+  collectCapabilityCards,
+  weaponCritFrom,
+} from '@/features/sheet/combatCapabilities';
 import { recklessStart } from '@/features/sheet/namedStarts';
 import { RollEffectCue } from '@/features/sheet/RollEffectCue';
 import { pricedRollEffects } from '@/features/sheet/rollPrice';
@@ -43,15 +47,11 @@ export function attackRolls({
   // weapon rolls one of its damage dice once more. Brutal Critical (the 2014
   // barbarian's): one more for each of its cards, at 9th, 13th and 17th level.
   // The Champion's Improved and Superior Critical: weapon attacks crit on 19,
-  // then 18.
+  // then 18 (`weaponCritFrom`, which Combat options shares).
   const capabilities = new Set(collectCapabilityCards(sheet.features).map((c) => c.key));
   const savage = capabilities.has('savage attacks');
   const brutal = sheet.features.filter((f) => capabilityKey(f.name) === 'brutal critical').length;
-  const weaponCritFrom = capabilities.has('superior critical')
-    ? 18
-    : capabilities.has('improved critical')
-      ? 19
-      : 20;
+  const critFrom = weaponCritFrom(capabilities);
   /**
    * What the roll prompt offers to declare for the turn on this attack:
    * Reckless Attack on a barbarian's first, put in play as the roll lands.
@@ -95,7 +95,7 @@ export function attackRolls({
           of,
           critFrom: Math.min(
             sheet.critRange?.min ?? 20,
-            test.kind === 'attack' && test.attack === 'weapon' ? weaponCritFrom : 20,
+            test.kind === 'attack' && test.attack === 'weapon' ? critFrom : 20,
           ),
         },
       });

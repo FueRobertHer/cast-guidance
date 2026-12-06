@@ -1,3 +1,4 @@
+import { stripTrailingParenthetical } from '../../lib/trailingParenthetical';
 import type { FeatureCard } from '../types';
 
 /** Named features that give a fixed attack count, keyed by lowercased name. */
@@ -11,16 +12,18 @@ const NAMED_ATTACKS: ReadonlyMap<string, number> = new Map([
 
 /**
  * The attacks one feature name gives on an Attack action, or 0 when the name
- * grants none. "Extra Attack (n)" gives n + 1 (2014 Fighter's "(2)" and "(3)"),
- * and any other parenthetical, or none, gives 2.
+ * grants none. "Extra Attack (n)" gives n + 1 (2014 Fighter's "(2)" and "(3)").
+ * Any other trailing parenthetical is a label, such as a class or the pick
+ * a feat names itself by ("Two Extra Attacks (Strength)"), so the name before
+ * it is read: plain Extra Attack gives 2.
  */
-function attacksForName(name: string): number {
+export function attacksForName(name: string): number {
   const key = name.trim().toLowerCase();
-  if (key === 'extra attack') return 2;
   const numbered = /^extra attack \((\d+)\)$/.exec(key);
   if (numbered) return Number(numbered[1]) + 1;
-  if (/^extra attack \(.*\)$/.test(key)) return 2;
-  return NAMED_ATTACKS.get(key) ?? 0;
+  const base = stripTrailingParenthetical(key);
+  if (base === 'extra attack') return 2;
+  return NAMED_ATTACKS.get(base) ?? 0;
 }
 
 /**

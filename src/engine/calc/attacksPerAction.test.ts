@@ -87,4 +87,9 @@ describe('attacksPerAction', () => {
   it('treats Extra Attack (Fighter) as 2', () => {
     expect(attacksPerAction([feature('Extra Attack (Fighter)')])).toBe(2);
   });
+
+  it('reads a named step past the label a feat with a pick carries', () => {
+    expect(attacksPerAction([feature('Two Extra Attacks (Strength)')])).toBe(3);
+    expect(attacksPerAction([feature('Devouring Blade (Pact of the Blade)')])).toBe(3);
+  });
 });

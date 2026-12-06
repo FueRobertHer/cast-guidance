@@ -1,18 +1,20 @@
 import type { DerivedSheet } from '@/engine/types';
-import { capabilityKey, collectCapabilityCards } from '@/features/sheet/combatCapabilities';
+import { capabilityKey } from '@/features/sheet/combatCapabilities';
 import { plural } from '@/lib/describeRemoval';
 import { FeatureInfoSheet } from '@/ui/FeatureInfoSheet';
 import { listClass } from '@/ui/surfaces';
+import { combatOptionCards } from './combatOptionCards';
 import { PlaySection } from './PlaySection';
 import { HELP, RULES } from './styles';
 
 /**
  * Passive combat options: what the character can always do (Extra Attack,
- * Magic Resistance) that is not a limited-use action chip already.
+ * Magic Resistance) that is not a limited-use action chip already. A rule
+ * that grows by level is one line, at the step reached (`combatOptionCards`).
  */
 export function CombatOptions({ charId, sheet }: { charId: string; sheet: DerivedSheet }) {
   const actionNames = new Set(sheet.actions.map((a) => capabilityKey(a.label)));
-  const caps = collectCapabilityCards(sheet.features, actionNames);
+  const caps = combatOptionCards(sheet.features, actionNames);
   if (caps.length === 0) return null;
   return (
     <PlaySection
