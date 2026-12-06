@@ -116,6 +116,18 @@ export const COMBAT_CAPABILITIES: Record<string, string> = {
     'You take half poison damage and have advantage on saves against being poisoned.',
 };
 
+/**
+ * The lowest roll a weapon attack crits on, from the capability keys the
+ * character has: the Champion's Improved Critical (19), then Superior Critical
+ * (18). 20 with neither. Their crit rules live in prose, so they are found as
+ * the capability cards find them.
+ */
+export function weaponCritFrom(keys: ReadonlySet<string>): number {
+  if (keys.has('superior critical')) return 18;
+  if (keys.has('improved critical')) return 19;
+  return 20;
+}
+
 /** Strip a trailing "(…)" annotation and lowercase, matching curated keys. */
 export function capabilityKey(name: string): string {
   return stripTrailingParenthetical(name).trim().toLowerCase();
@@ -132,21 +144,29 @@ export interface CapabilityCard {
 /**
  * Every feature (or named trait nested inside one; races hold their traits as
  * sub-entries of a single card) that matches the capability map. Deduped by
- * key; `excludeKeys` drops capabilities already shown as action chips.
+ * key, keeping the first card unless `prefer(later, kept)`, given the two
+ * cards' names, says a later one with the same key should take its place
+ * ("Extra Attack (3)" over "Extra Attack"); `excludeKeys` drops capabilities
+ * already shown as action chips.
  */
 export function collectCapabilityCards(
   features: readonly FeatureCard[],
   excludeKeys: ReadonlySet<string> = new Set(),
+  prefer?: (later: string, kept: string) => boolean,
 ): CapabilityCard[] {
-  const seen = new Set<string>();
+  const kept = new Map<string, number>();
   const out: CapabilityCard[] = [];
 
   const consider = (name: string, origin: string, entries: unknown) => {
     const key = capabilityKey(name);
     const blurb = COMBAT_CAPABILITIES[key];
-    if (blurb === undefined || excludeKeys.has(key) || seen.has(key)) return;
-    seen.add(key);
-    out.push({ key, name, origin, blurb, entries });
+    if (blurb === undefined || excludeKeys.has(key)) return;
+    const at = kept.get(key);
+    const card = { key, name, origin, blurb, entries };
+    if (at === undefined) {
+      kept.set(key, out.length);
+      out.push(card);
+    } else if (prefer?.(name, out[at]?.name ?? '') === true) out[at] = card;
   };
 
   const walk = (node: unknown, origin: string): void => {
