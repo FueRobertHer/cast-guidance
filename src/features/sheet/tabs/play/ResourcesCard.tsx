@@ -1,5 +1,5 @@
 import { roll } from '@/dice/roll';
-import type { DerivedSheet, PlayState } from '@/engine/types';
+import type { DerivedResource, DerivedSheet, PlayState } from '@/engine/types';
 import { ForetoldNumbers } from '@/features/sheet/ForetoldNumbers';
 import { backCaption } from '@/features/sheet/rest';
 import { payOffer } from '@/features/sheet/rollPrice';
@@ -7,16 +7,36 @@ import type { DocUpdater } from '@/stores/characterSession';
 import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
 import { Pips } from '@/ui/Pips';
 import { listClass } from '@/ui/surfaces';
-import { H2, POOL_STEP, RULES } from './styles';
+import { PlaySection } from './PlaySection';
+import { POOL_STEP, RULES } from './styles';
+
+/**
+ * Folded, what is left: one pool says how much of it ("2 of 2 Channel
+ * Divinity"), several how many still have some. Never a sum of uses, which
+ * would add Lay on Hands' points to Channel Divinity's uses.
+ */
+export function resourcesSummary(
+  pools: readonly DerivedResource[],
+  usedOf: (key: string) => number,
+): string {
+  const [only] = pools;
+  if (pools.length === 1 && only !== undefined) {
+    return `${Math.max(0, only.max - usedOf(only.key))} of ${only.max} ${only.label}`;
+  }
+  const withUses = pools.filter((r) => usedOf(r.key) < r.max).length;
+  return `${withUses} of ${pools.length} with uses left`;
+}
 
 /** The resources with pips: a row per pool, and a point pool's stepper. */
 export function ResourcesCard({
+  charId,
   sheet,
   play,
   update,
   usedOf,
   setUsed,
 }: {
+  charId: string;
   sheet: DerivedSheet;
   play: PlayState;
   update: DocUpdater;
@@ -24,8 +44,12 @@ export function ResourcesCard({
   setUsed: (key: string, used: number) => void;
 }) {
   return (
-    <section className="flex flex-col gap-1.5">
-      <h2 className={H2}>Resources</h2>
+    <PlaySection
+      charId={charId}
+      id="resources"
+      title="Resources"
+      summary={resourcesSummary(sheet.resources, usedOf)}
+    >
       {/* One list, a row per pool: its name and when it comes back on the
               left, the pips (or a point pool's stepper) at the end, wrapping
               under the name where a long pool does not fit beside it. */}
@@ -142,6 +166,6 @@ export function ResourcesCard({
           );
         })}
       </div>
-    </section>
+    </PlaySection>
   );
 }

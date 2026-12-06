@@ -6,13 +6,14 @@ import { isConcentratingOn } from '@/features/sheet/castResources';
 import { saveDcLoweredBy, saveDcRaisedBy } from '@/features/sheet/effectsInPlay';
 import { SpellCastChips } from '@/features/sheet/SpellCastChips';
 import { SpellInfoSheet } from '@/features/sheet/SpellInfoSheet';
-import { SpellSlots } from '@/features/sheet/SpellSlots';
+import { SpellSlots, slotsLeft } from '@/features/sheet/SpellSlots';
 import {
   ConcentrationMark,
   EndButton,
   NoSpellsCue,
   SaveDcBadge,
 } from '@/features/sheet/spellcastingMarks';
+import { plural } from '@/lib/describeRemoval';
 import { signed } from '@/lib/signed';
 import type { DocUpdater } from '@/stores/characterSession';
 import { Badge } from '@/ui/Badge';
@@ -26,6 +27,7 @@ import type { Casting } from './casting';
 import { fmt } from './fmt';
 import type { InForce } from './inForce';
 import { PendingSpellRow } from './PendingSpellRow';
+import { PlaySection } from './PlaySection';
 import type { SpellLookups } from './spellLookups';
 import {
   filterSpellRows,
@@ -154,14 +156,19 @@ export function SpellcastingCard({
     setFilters(on);
   }
   const shown = filterSpellRows(rows, on);
+  // Folded, the heading says what is left to cast with, as the grid counts it.
+  const slots = slotsLeft(blocks, play);
 
   return (
-    <section className={cardClass}>
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span className="text-heading">
-          {blocks.length === 1 ? `${first.className} spellcasting` : 'Spellcasting'}
-        </span>
-        {same ? (
+    <PlaySection
+      charId={doc.id}
+      id="spellcasting"
+      title={blocks.length === 1 ? `${first.className} spellcasting` : 'Spellcasting'}
+      summary={
+        slots.total > 0 ? `${plural(slots.left, 'slot')} left` : plural(rows.length, 'spell')
+      }
+      aside={
+        same ? (
           <span className="flex flex-wrap gap-1">
             <SaveDcBadge
               value={first.saveDc.value}
@@ -189,57 +196,60 @@ export function SpellcastingCard({
               </span>
             ))}
           </span>
+        )
+      }
+    >
+      <div className={cardClass}>
+        <NoSpellsCue sheet={sheet} className="mb-2" />
+        <SpellSlots
+          block={slotBlock}
+          others={blocks.filter((_, i) => i !== slotIdx)}
+          play={play}
+          update={update}
+          showSlots
+          shared={blocks.length > 1}
+        />
+
+        {(rows.length > 0 || unprepared > 0) && (
+          <div className="@container mt-2 flex flex-col gap-1 border-line border-t pt-2 first:mt-0 first:border-t-0 first:pt-0">
+            {filterable && <SpellFilterBar options={options} on={on} onChange={setFilters} />}
+            {rows.some((r) => hasSpellAttack(r.entity)) && attackCue('Spell attacks')}
+            {filterable && shown.length === 0 && (
+              <p className="text-caption text-ink-muted">No spells match.</p>
+            )}
+            {shown.map((r) => (
+              <PlaySpellLine
+                key={r.key}
+                r={r}
+                doc={doc}
+                play={play}
+                update={update}
+                spellsSettling={spellsSettling}
+                spellLevelOf={spellLevelOf}
+                hasSpellAttack={hasSpellAttack}
+                spellRange={spellRange}
+                spellHasVerbal={spellHasVerbal}
+                limits={limits}
+                attackChipWear={attackChipWear}
+                castWear={castWear}
+                hpNow={hpNow}
+                rollAttack={rollAttack}
+                classSpellCast={classSpellCast}
+              />
+            ))}
+            {unprepared > 0 && (
+              <p className="text-caption text-ink-muted">
+                {anyPrepared ? `${String(unprepared)} more not prepared. ` : 'No spells prepared. '}
+                {/* Relative to the sheet: Play is its index route. */}
+                <Link to="spells" className={LINK}>
+                  Prepare on Spells
+                </Link>
+              </p>
+            )}
+          </div>
         )}
       </div>
-      <NoSpellsCue sheet={sheet} className="mb-2" />
-      <SpellSlots
-        block={slotBlock}
-        others={blocks.filter((_, i) => i !== slotIdx)}
-        play={play}
-        update={update}
-        showSlots
-        shared={blocks.length > 1}
-      />
-
-      {(rows.length > 0 || unprepared > 0) && (
-        <div className="@container mt-2 flex flex-col gap-1 border-line border-t pt-2">
-          {filterable && <SpellFilterBar options={options} on={on} onChange={setFilters} />}
-          {rows.some((r) => hasSpellAttack(r.entity)) && attackCue('Spell attacks')}
-          {filterable && shown.length === 0 && (
-            <p className="text-caption text-ink-muted">No spells match.</p>
-          )}
-          {shown.map((r) => (
-            <PlaySpellLine
-              key={r.key}
-              r={r}
-              doc={doc}
-              play={play}
-              update={update}
-              spellsSettling={spellsSettling}
-              spellLevelOf={spellLevelOf}
-              hasSpellAttack={hasSpellAttack}
-              spellRange={spellRange}
-              spellHasVerbal={spellHasVerbal}
-              limits={limits}
-              attackChipWear={attackChipWear}
-              castWear={castWear}
-              hpNow={hpNow}
-              rollAttack={rollAttack}
-              classSpellCast={classSpellCast}
-            />
-          ))}
-          {unprepared > 0 && (
-            <p className="text-caption text-ink-muted">
-              {anyPrepared ? `${String(unprepared)} more not prepared. ` : 'No spells prepared. '}
-              {/* Relative to the sheet: Play is its index route. */}
-              <Link to="spells" className={LINK}>
-                Prepare on Spells
-              </Link>
-            </p>
-          )}
-        </div>
-      )}
-    </section>
+    </PlaySection>
   );
 }
 

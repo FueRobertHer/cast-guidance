@@ -174,7 +174,7 @@ describe('the cue on the Stats tab', () => {
 
 describe('the attack chips on the Play tab', () => {
   const attackChip = () => {
-    const attacks = screen.getByRole('heading', { name: 'Attacks' }).parentElement;
+    const attacks = screen.getByRole('heading', { name: 'Attacks' }).closest('section');
     if (attacks === null) throw new Error('no attacks section');
     const chip = within(attacks).getAllByTitle(/ attack$/)[0];
     if (chip === undefined) throw new Error('no attack chip');
@@ -391,7 +391,7 @@ describe('what a condition wears on the Play tab’s strip', () => {
 describe('the cues on the Play tab', () => {
   it('rolls attacks with Prone’s disadvantage, said over the attack list', () => {
     renderTab(<PlayTab />, [{ id: 'Prone' }]);
-    const attacks = screen.getByRole('heading', { name: 'Attacks' }).parentElement;
+    const attacks = screen.getByRole('heading', { name: 'Attacks' }).closest('section');
     if (attacks === null) throw new Error('no attacks section');
     expect(within(attacks).getByText('Disadvantage: Prone')).toBeTruthy();
     const chip = within(attacks).getAllByTitle(/ attack$/)[0];

@@ -1,8 +1,7 @@
 import { AlertTriangle, ChevronsUp, Info, ShieldCheck } from 'lucide-react';
 import type { DerivedSheet } from '@/engine/types';
 
-/** A section's heading and the helper line under it (DS-001 `heading`, `caption`). */
-export const H2 = 'px-1 text-heading';
+/** The helper line under a section's heading (DS-001 `caption`). */
 export const HELP = 'px-1 text-caption text-ink-muted';
 /** A quiet text link in a card's footer (temp HP, breakdown). */
 export const LINK =

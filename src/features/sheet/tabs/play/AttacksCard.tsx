@@ -2,6 +2,7 @@ import type { CharacterDoc, DerivedSheet } from '@/engine/types';
 import { attackDrop, attackLift, raisedBy } from '@/features/sheet/effectsInPlay';
 import type { useSpellData } from '@/features/sheet/spellData';
 import { attackSubtitle, damageLabel, weaponInfoEntries } from '@/features/sheet/weaponInfo';
+import { plural } from '@/lib/describeRemoval';
 import { signed } from '@/lib/signed';
 import { FeatureInfoSheet } from '@/ui/FeatureInfoSheet';
 import { RollChip } from '@/ui/RollChip';
@@ -10,7 +11,8 @@ import type { AttackRolls } from './attackRolls';
 import type { AttackTurn } from './attackTurn';
 import { fmt } from './fmt';
 import type { InForce } from './inForce';
-import { H2, NAME, ROW, ROW_ACTIONS, RULES } from './styles';
+import { PlaySection } from './PlaySection';
+import { NAME, ROW, ROW_ACTIONS, RULES } from './styles';
 
 /** The attacks: a row per weapon, with its attack roll and damage chips. */
 export function AttacksCard({
@@ -39,8 +41,12 @@ export function AttacksCard({
   Pick<AttackRolls, 'rollAttack' | 'attackDamage' | 'weaponTest' | 'extraCritDice' | 'attackCue'> &
   Pick<AttackTurn, 'powerClaims' | 'markAttack' | 'nextAttack' | 'riderLift' | 'weaponDamage'>) {
   return (
-    <section className="flex flex-col gap-1.5">
-      <h2 className={H2}>Attacks</h2>
+    <PlaySection
+      charId={doc.id}
+      id="attacks"
+      title="Attacks"
+      summary={plural(sheet.attacks.length, 'attack')}
+    >
       {limitWarning("Can't take actions", limits.noActions)}
       {attackCue()}
       <div className={`@container ${openListClass}`}>
@@ -154,6 +160,6 @@ export function AttacksCard({
           );
         })}
       </div>
-    </section>
+    </PlaySection>
   );
 }

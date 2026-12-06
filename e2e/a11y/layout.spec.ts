@@ -1321,6 +1321,83 @@ test.describe("Play's spell slot grid", () => {
   }
 });
 
+/**
+ * The words of each Play card's heading row drawn over one another: the
+ * card's name, its folded summary and Spellcasting's badges. A word too long
+ * for its room runs past its element's box rather than wrapping, so the
+ * words' own boxes are measured, not their elements'.
+ */
+function headingOverlaps(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const words = (el: Element | undefined) => {
+      if (el === undefined) return [];
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return [...range.getClientRects()].filter((r) => r.width > 0);
+    };
+    const meet = (a: DOMRect, b: DOMRect) =>
+      Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+    const out: string[] = [];
+    for (const button of document.querySelectorAll('h2 > button[aria-expanded]')) {
+      const [title, summary] = button.querySelectorAll(':scope > span');
+      const name = title?.textContent ?? '';
+      const aside = button.parentElement?.nextElementSibling;
+      const badges = [...(aside?.querySelectorAll('*') ?? [])]
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 0);
+      const parts = [
+        ['name', words(title)],
+        ['summary', words(summary)],
+        ['badges', badges],
+      ] as const;
+      parts.forEach(([a, as], i) => {
+        for (const [b, bs] of parts.slice(i + 1)) {
+          if (as.some((x) => bs.some((y) => meet(x, y)))) out.push(`${name}: ${a} over ${b}`);
+        }
+      });
+      const edge = button.getBoundingClientRect().right;
+      if ([...words(title), ...words(summary)].some((r) => r.right > edge + 0.5)) {
+        out.push(`${name}: past its button`);
+      }
+    }
+    return out;
+  });
+}
+
+/**
+ * Play's card headings (DS-001 PlaySection): the name, the folded summary and
+ * Spellcasting's badges keep each word whole, and short of room drop to a
+ * line of their own, open or folded. Measured where they once ran into one
+ * another: a phone's width as is, with text enlarged and at 200%.
+ */
+test.describe("Play's card headings", () => {
+  for (const [when, width, extra] of [
+    ['at 320 CSS px', 320, ''],
+    ['at 375 CSS px with text at 150%', 375, 'html { font-size: 150% !important; }'],
+    ['at 320 CSS px with text at 200%', 320, 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`draw no word over another, open or folded, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const id = await setUpPactCaster(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      await expect(page.getByRole('button', { name: 'Spellcasting', exact: true })).toBeVisible();
+      await expect(page.getByText(/^Save DC/).first()).toBeVisible();
+      await animationsSettled(page);
+      expect(await headingOverlaps(page)).toEqual([]);
+
+      const open = page.locator('h2 > button[aria-expanded="true"]');
+      while ((await open.count()) > 0) await open.first().click();
+      await expect(
+        page.getByRole('button', { name: /^Spellcasting \d+ slots? left$/ }),
+      ).toBeVisible();
+      await animationsSettled(page);
+      expect(await headingOverlaps(page)).toEqual([]);
+    });
+  }
+});
+
 /** Spells in the landscape walk of a long list, enough that most are not rendered at once. */
 const LONG_LIST = 150;
 
@@ -1503,6 +1580,29 @@ test.describe("the Play tab's first column from lg", () => {
       expect(await pageHeight(), 'the page grew').toBe(before);
     });
   }
+
+  test("a second-column card folded near the page's end keeps its heading in sight", async ({
+    page,
+  }) => {
+    // Folding the last card shortens the page under the heading just pressed:
+    // the page must not scroll it away.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const id = await setUpColumns(page, true);
+    await gotoSheetTab(page, id, 'Play');
+    await animationsSettled(page);
+    const fold = page.locator('h2 > button[aria-expanded]').last();
+    // Its heading a third of the way down the screen, the card's foot below it.
+    await fold.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 240));
+    await animationsSettled(page);
+    await expect(fold).toBeInViewport({ ratio: 1 });
+    const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const before = await pageHeight();
+    await fold.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(await pageHeight(), 'the page got shorter').toBeLessThan(before);
+    await expect(fold).toBeInViewport({ ratio: 1 });
+    await expect(fold).toBeFocused();
+  });
 
   test('a column that stops fitting without a scroll keeps its top, and the control pressed', async ({
     page,

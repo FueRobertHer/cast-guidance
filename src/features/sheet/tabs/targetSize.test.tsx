@@ -148,6 +148,18 @@ describe('touch targets (A11Y-002)', () => {
     for (const chip of groups.flat()) expect(chip.className.split(' ')).toContain('min-h-tap');
   });
 
+  it("sizes each Play card's fold button for a thumb", () => {
+    render13('play');
+    const folds = [...document.querySelectorAll<HTMLButtonElement>('h2 > button[aria-expanded]')];
+    // Every card the level 13 sorcerer has, so a card that loses its fold is noticed.
+    expect(folds.map((b) => b.textContent)).toEqual([
+      'Resources',
+      'Attacks',
+      'Sorcerer spellcasting',
+    ]);
+    for (const b of folds) expect(b.className.split(' ')).toContain('min-h-tap');
+  });
+
   it('sizes the condition strip and the exhaustion stepper for a thumb', () => {
     const doc = newCharacterDoc('t1', 'Sparks', 't');
     doc.play.conditions = [{ id: 'Poisoned' }, { id: 'Exhaustion', level: 2 }];

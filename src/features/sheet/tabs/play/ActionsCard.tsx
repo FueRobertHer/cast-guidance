@@ -6,6 +6,7 @@ import { actionUse } from '@/features/sheet/actionUse';
 import { capabilityKey } from '@/features/sheet/combatCapabilities';
 import { entriesText, oncePerTurn } from '@/features/sheet/damageAdds';
 import { answersTo, namedStart } from '@/features/sheet/namedStarts';
+import { plural } from '@/lib/describeRemoval';
 import { randomId } from '@/lib/randomId';
 import type { DocUpdater } from '@/stores/characterSession';
 import { Button } from '@/ui/Button';
@@ -18,8 +19,9 @@ import { RollChip } from '@/ui/RollChip';
 import type { AttackRolls } from './attackRolls';
 import type { AttackTurn } from './attackTurn';
 import type { InForce } from './inForce';
+import { PlaySection } from './PlaySection';
 import type { Payments } from './payments';
-import { FLUSH, H2, RULES } from './styles';
+import { FLUSH, RULES } from './styles';
 
 /** Past this many actions, the card can narrow to what a turn has left. */
 export const ACTIONS_BEFORE_FILTER = 4;
@@ -89,8 +91,12 @@ export function ActionsCard({
   const shown =
     on.length === 0 ? sheet.actions : sheet.actions.filter((a) => on.includes(a.economy));
   return (
-    <section className="flex flex-col gap-1.5">
-      <h2 className={H2}>Actions</h2>
+    <PlaySection
+      charId={doc.id}
+      id="actions"
+      title="Actions"
+      summary={plural(sheet.actions.length, 'action')}
+    >
       {/* One tip at a time: this one waits for the HP card's to go. */}
       {rulesTip.shown && !hpTip.shown && (
         <Tip onDismiss={rulesTip.dismiss}>Tap a name for its rules.</Tip>
@@ -348,6 +354,6 @@ export function ActionsCard({
           );
         })}
       </div>
-    </section>
+    </PlaySection>
   );
 }

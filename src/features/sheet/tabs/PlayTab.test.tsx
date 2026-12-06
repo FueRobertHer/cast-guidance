@@ -1051,7 +1051,7 @@ describe('PlayTab action costs', () => {
       [{ key: 'own', label: 'Quick Step', max: 1, resetOn: 'long', origin }],
     );
     const actions = within(
-      screen.getByRole('heading', { name: 'Actions' }).parentElement as HTMLElement,
+      screen.getByRole('heading', { name: 'Actions' }).closest('section') as HTMLElement,
     );
     expect(actions.getByText('Action · 1 of 1 left')).toBeTruthy();
     expect(actions.getByText('Bonus action')).toBeTruthy();
@@ -1076,7 +1076,7 @@ describe('PlayTab action costs', () => {
     ]);
     expect(useButton()).toBeTruthy();
     const actions = within(
-      screen.getByRole('heading', { name: 'Actions' }).parentElement as HTMLElement,
+      screen.getByRole('heading', { name: 'Actions' }).closest('section') as HTMLElement,
     );
     expect(actions.queryByText('Action')).toBeNull();
     expect(actions.queryByText('Bonus action')).toBeNull();
