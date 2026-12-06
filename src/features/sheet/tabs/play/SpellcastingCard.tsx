@@ -1,29 +1,66 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Brain } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import type { CharacterDoc, DerivedSheet, PlayState, SpellcastingBlock } from '@/engine/types';
-import { ritualWay } from '@/features/sheet/castPlan';
 import { isConcentratingOn } from '@/features/sheet/castResources';
 import { saveDcLoweredBy, saveDcRaisedBy } from '@/features/sheet/effectsInPlay';
 import { SpellCastChips } from '@/features/sheet/SpellCastChips';
 import { SpellInfoSheet } from '@/features/sheet/SpellInfoSheet';
 import { SpellSlots } from '@/features/sheet/SpellSlots';
-import { NoSpellsCue, SaveDcBadge } from '@/features/sheet/spellcastingMarks';
+import {
+  ConcentrationMark,
+  EndButton,
+  NoSpellsCue,
+  SaveDcBadge,
+} from '@/features/sheet/spellcastingMarks';
 import { signed } from '@/lib/signed';
 import type { DocUpdater } from '@/stores/characterSession';
 import { Badge } from '@/ui/Badge';
+import { EconomyIcon, EconomyMark } from '@/ui/EconomyIcon';
+import { FilterToggles } from '@/ui/FilterToggles';
+import { RitualIcon, RitualMark } from '@/ui/RitualIcon';
 import { cardClass } from '@/ui/surfaces';
+import { TextField } from '@/ui/TextField';
 import type { AttackRolls } from './attackRolls';
 import type { Casting } from './casting';
 import { fmt } from './fmt';
 import type { InForce } from './inForce';
 import { PendingSpellRow } from './PendingSpellRow';
 import type { SpellLookups } from './spellLookups';
+import {
+  filterSpellRows,
+  NO_SPELL_FILTERS,
+  type PlaySpellRow,
+  playSpellRows,
+  SPELLS_BEFORE_FILTER,
+  type SpellFilters,
+  type SpellTime,
+  type SpellTrait,
+  spellFilterOptions,
+} from './spellRows';
 import { LINK, NAME, ROW, ROW_ACTIONS, ROW_NAME, RULES } from './styles';
 
-/** A casting class's card: its save DC and attack, its slots, and its spells to cast. */
+/** The casting-time chips' words (DS-001 FilterChips), short beside their marks. */
+const TIME_WORDS: Record<SpellTime, string> = {
+  action: 'Action',
+  bonus: 'Bonus',
+  reaction: 'Reaction',
+  longer: 'Longer',
+};
+
+const TRAIT_WORDS: Record<SpellTrait, string> = {
+  concentration: 'Concentration',
+  ritual: 'Ritual',
+};
+
+/**
+ * Every casting class's spells in one card (DS-001 SpellRow, "On Play"): named
+ * for its class, or "Spellcasting" when more than one class casts; the save DC
+ * and attack once, or per class when they differ; the slots once at the top;
+ * then the spells to cast, past six with a search field and filter chips.
+ */
 export function SpellcastingCard({
-  sc,
-  scIdx,
+  blocks,
   sheet,
   doc,
   play,
@@ -31,6 +68,7 @@ export function SpellcastingCard({
   spellsSettling,
   spellEntity,
   spellLevelOf,
+  spellConcentrationOf,
   hasSpellAttack,
   spellRange,
   spellHasVerbal,
@@ -38,13 +76,13 @@ export function SpellcastingCard({
   limits,
   attackChipWear,
   castWear,
+  hpNow,
   rollAttack,
   attackCue,
   alwaysPrepared,
   classSpellCast,
 }: {
-  sc: SpellcastingBlock;
-  scIdx: number;
+  blocks: readonly SpellcastingBlock[];
   sheet: DerivedSheet;
   doc: CharacterDoc;
   play: PlayState;
@@ -52,200 +90,371 @@ export function SpellcastingCard({
   spellsSettling: boolean;
 } & Pick<
   SpellLookups,
-  'spellEntity' | 'spellLevelOf' | 'hasSpellAttack' | 'spellRange' | 'spellHasVerbal'
+  | 'spellEntity'
+  | 'spellLevelOf'
+  | 'spellConcentrationOf'
+  | 'hasSpellAttack'
+  | 'spellRange'
+  | 'spellHasVerbal'
 > &
-  Pick<InForce, 'built' | 'limits' | 'attackChipWear' | 'castWear'> &
+  Pick<InForce, 'built' | 'limits' | 'attackChipWear' | 'castWear' | 'hpNow'> &
   Pick<AttackRolls, 'rollAttack' | 'attackCue'> &
   Pick<Casting, 'alwaysPrepared' | 'classSpellCast'>) {
+  const [filters, setFilters] = useState<SpellFilters>(NO_SPELL_FILTERS);
+  const first = blocks[0];
+  if (first === undefined) return null;
+
+  const { rows, unprepared } = playSpellRows({
+    blocks,
+    doc,
+    sheet,
+    spellEntity,
+    spellLevelOf,
+    concentrationOf: spellConcentrationOf,
+    alwaysPrepared,
+    classSpellCast,
+  });
+  // The leveled pool is every class's: the first class with slots draws it, and
+  // the others' pact slots and arcana join its grid.
+  const slotIdx = Math.max(
+    0,
+    blocks.findIndex((b) => b.slots.some((n) => n > 0)),
+  );
+  const slotBlock = blocks[slotIdx] ?? first;
+  // One DC and attack when every class casts with the same; else each its own.
+  const same = blocks.every(
+    (b) => b.saveDc.value === first.saveDc.value && b.attackMod.value === first.attackMod.value,
+  );
+  const union = (lists: ReadonlyArray<readonly string[]>) => [...new Set(lists.flat())];
+  // A leveled spell ready to cast, else the line below says none is prepared:
+  // an always-prepared grant's row counts.
+  const anyPrepared =
+    alwaysPrepared.size > 0 || rows.some((r) => r.ritual !== 'only' && r.entity?.level !== 0);
+
+  const filterable = rows.length > SPELLS_BEFORE_FILTER;
+  const options = spellFilterOptions(rows);
+  // A chip that goes takes its choice with it, and the search goes with the
+  // bar, so neither comes back on its own when they do. Not while the spell
+  // files settle: rows waiting on their data offer no chips yet.
+  const on: SpellFilters = filterable
+    ? {
+        times: filters.times.filter((t) => options.times.includes(t)),
+        levels: filters.levels.filter((l) => options.levels.includes(l)),
+        traits: filters.traits.filter((t) => options.traits.includes(t)),
+        query: filters.query,
+      }
+    : NO_SPELL_FILTERS;
+  if (
+    !spellsSettling &&
+    (on.times.length !== filters.times.length ||
+      on.levels.length !== filters.levels.length ||
+      on.traits.length !== filters.traits.length ||
+      on.query !== filters.query)
+  ) {
+    setFilters(on);
+  }
+  const shown = filterSpellRows(rows, on);
+
   return (
     <section className={cardClass}>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span className="text-heading">{sc.className} spellcasting</span>
-        <span className="flex flex-wrap gap-1">
-          <SaveDcBadge
-            value={sc.saveDc.value}
-            raisedBy={saveDcRaisedBy(sc, built)}
-            loweredBy={saveDcLoweredBy(sc, built)}
-          />
-          <Badge tone="arcane">
-            Attack <strong>{signed(sc.attackMod.value)}</strong>
-          </Badge>
+        <span className="text-heading">
+          {blocks.length === 1 ? `${first.className} spellcasting` : 'Spellcasting'}
         </span>
+        {same ? (
+          <span className="flex flex-wrap gap-1">
+            <SaveDcBadge
+              value={first.saveDc.value}
+              raisedBy={union(blocks.map((b) => saveDcRaisedBy(b, built)))}
+              loweredBy={union(blocks.map((b) => saveDcLoweredBy(b, built)))}
+            />
+            <Badge tone="arcane">
+              Attack <strong>{signed(first.attackMod.value)}</strong>
+            </Badge>
+          </span>
+        ) : (
+          <span className="flex flex-col items-end gap-1">
+            {blocks.map((b) => (
+              <span key={b.classUid} className="flex flex-wrap items-center justify-end gap-1">
+                <span className="text-caption text-ink-muted">{b.className}</span>
+                <SaveDcBadge
+                  value={b.saveDc.value}
+                  raisedBy={saveDcRaisedBy(b, built)}
+                  loweredBy={saveDcLoweredBy(b, built)}
+                  short
+                />
+                <Badge tone="arcane">
+                  Atk <strong>{signed(b.attackMod.value)}</strong>
+                </Badge>
+              </span>
+            ))}
+          </span>
+        )}
       </div>
       <NoSpellsCue sheet={sheet} className="mb-2" />
       <SpellSlots
-        block={sc}
+        block={slotBlock}
+        others={blocks.filter((_, i) => i !== slotIdx)}
         play={play}
         update={update}
-        showSlots={scIdx === sheet.spellcasting.findIndex((b) => b.slots.some((n) => n > 0))}
-        shared={sheet.spellcasting.length > 1}
+        showSlots
+        shared={blocks.length > 1}
       />
 
-      {/* Known / prepared spells, castable right here */}
-      {(() => {
-        const state = doc.spellcasting[sc.classUid];
-        if (state === undefined || state.known.length === 0) return null;
-        const preparedUids = new Set(
-          state.prepared.map((r) => `${r.name}|${r.source}`.toLowerCase()),
-        );
-        // A class that prepares its spells casts those here, and a
-        // wizard's unprepared rituals as rituals; the rest wait on Spells,
-        // a tap from preparing. A cantrip is never prepared, always cast,
-        // and a spell whose level no file says yet stays, as it was.
-        const prepares = sc.mode === 'prepared' || sc.mode === 'spellbook';
-        let unprepared = 0;
-        const rows = state.known.flatMap((ref) => {
-          const entity = spellEntity(ref.name, ref.source);
-          const prepared =
-            !prepares ||
-            typeof entity?.level !== 'number' ||
-            entity.level === 0 ||
-            preparedUids.has(`${ref.name}|${ref.source}`.toLowerCase());
-          const ritual = ritualWay(sheet, sc, entity, doc.rulesVersion, prepared);
-          if (prepared || ritual === 'only') return [{ ref, entity, ritual }];
-          // Always prepared too: its grant's row below casts it.
-          if (!alwaysPrepared.has(ref.name.toLowerCase())) unprepared += 1;
-          return [];
-        });
-        // Sorted by level (cantrips first), then name — not alphabetically.
-        rows.sort(
-          (a, b) =>
-            spellLevelOf(a.ref.name, a.ref.source) - spellLevelOf(b.ref.name, b.ref.source) ||
-            a.ref.name.localeCompare(b.ref.name),
-        );
-        // A leveled spell ready to cast, else the line below says none is
-        // prepared: an always-prepared grant's row counts.
-        const anyPrepared =
-          alwaysPrepared.size > 0 || rows.some((r) => r.ritual !== 'only' && r.entity?.level !== 0);
-        return (
-          <div className="@container mt-2 flex flex-col gap-1 border-line border-t pt-2">
-            {rows.some((r) => hasSpellAttack(r.entity)) && attackCue('Spell attacks')}
-            {rows.map(({ ref, entity, ritual }) => {
-              const uid = `${ref.name}|${ref.source}`.toLowerCase();
-              const ritualOnly = ritual === 'only';
-              const prepared = preparedUids.has(uid);
-              const tag = prepared ? 'prepared' : ritualOnly ? 'ritual' : undefined;
-              const subtitle = `${sc.className} spell${tag === undefined ? '' : ` · ${tag}`}`;
-              const level = spellLevelOf(ref.name, ref.source);
-              if (entity === undefined && spellsSettling) {
-                return (
-                  <PendingSpellRow
-                    key={uid}
-                    name={ref.name}
-                    source={ref.source}
-                    version={doc.rulesVersion}
-                    subtitle={subtitle}
-                    className="min-h-10"
-                  />
-                );
-              }
-              // Already running, a concentration spell's dice are the slot it
-              // was cast with, and rolling them spends nothing more.
-              const running = isConcentratingOn(play, ref.name);
-              const hasAttack = hasSpellAttack(entity);
-              const cast = { ...classSpellCast(sc, ref), ritual };
-              return (
-                <div key={uid} className={`min-h-10 ${ROW}`}>
-                  <div className={ROW_NAME}>
-                    <span className="w-6 shrink-0 text-caption text-ink-muted">
-                      {typeof entity?.level !== 'number' ? (
-                        <span title="Level unknown: this spell isn't in the downloaded data">
-                          ?<span className="sr-only"> level unknown</span>
-                        </span>
-                      ) : level === 0 ? (
-                        'c'
-                      ) : (
-                        `L${level}`
-                      )}
-                    </span>
-                    <SpellInfoSheet
-                      name={ref.name}
-                      source={ref.source}
-                      version={doc.rulesVersion}
-                      subtitle={subtitle}
-                      trigger={
-                        <button
-                          type="button"
-                          className={`min-h-6 min-w-0 flex-1 text-left ${NAME} ${RULES} underline-offset-2 ${
-                            ritualOnly ? 'text-ink-muted' : ''
-                          }`}
-                        >
-                          {ref.name}
-                          {/* Where the name wraps, `wbr` lets the tag move
-                                  to the next line whole rather than break
-                                  mid-word, with no space added to the name.
-                                  Hidden where the name truncates, since
-                                  Chromium breaks at a `wbr` even then. */}
-                          {tag !== undefined && (
-                            <>
-                              <wbr className="@min-[15rem]:hidden" />
-                              <span className="ml-1.5 text-arcane text-caption">{tag}</span>
-                            </>
-                          )}
-                        </button>
-                      }
-                    />
-                    {limits.noVerbal.length > 0 && spellHasVerbal(ref.name, ref.source) && (
-                      <span
-                        className="shrink-0 text-guide"
-                        title={`${limits.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`}
-                      >
-                        <AlertTriangle size={14} />
-                        <span className="sr-only">
-                          {`${limits.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`}
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                  <span className={`${ROW_ACTIONS} gap-1`}>
-                    <SpellCastChips
-                      cast={cast}
-                      running={running}
-                      runningLevel={play.concentratingOn?.level}
-                      attack={
-                        hasAttack
-                          ? {
-                              expr: `1d20${fmt(sc.attackMod.value)}`,
-                              display: `Atk ${signed(sc.attackMod.value)}`,
-                              roller: rollAttack(
-                                sc.attackMod.value,
-                                `${ref.name} spell attack`,
-                                {
-                                  kind: 'attack',
-                                  attack: 'spell',
-                                  className: sc.className,
-                                  ability: sc.ability,
-                                  ...spellRange(entity),
-                                },
-                                ref.name,
-                              ),
-                            }
-                          : undefined
-                      }
-                      wear={attackChipWear}
-                      castWear={castWear}
-                      castTitle={
-                        level === 0
-                          ? 'Cast cantrip (marks the action economy its casting time uses)'
-                          : 'Cast: choose how to cast it'
-                      }
-                    />
-                  </span>
-                </div>
-              );
-            })}
-            {unprepared > 0 && (
-              <p className="text-caption text-ink-muted">
-                {anyPrepared ? `${String(unprepared)} more not prepared. ` : 'No spells prepared. '}
-                {/* Relative to the sheet: Play is its index route. */}
-                <Link to="spells" className={LINK}>
-                  Prepare on Spells
-                </Link>
-              </p>
-            )}
-          </div>
-        );
-      })()}
+      {(rows.length > 0 || unprepared > 0) && (
+        <div className="@container mt-2 flex flex-col gap-1 border-line border-t pt-2">
+          {filterable && <SpellFilterBar options={options} on={on} onChange={setFilters} />}
+          {rows.some((r) => hasSpellAttack(r.entity)) && attackCue('Spell attacks')}
+          {filterable && shown.length === 0 && (
+            <p className="text-caption text-ink-muted">No spells match.</p>
+          )}
+          {shown.map((r) => (
+            <PlaySpellLine
+              key={r.key}
+              r={r}
+              doc={doc}
+              play={play}
+              update={update}
+              spellsSettling={spellsSettling}
+              spellLevelOf={spellLevelOf}
+              hasSpellAttack={hasSpellAttack}
+              spellRange={spellRange}
+              spellHasVerbal={spellHasVerbal}
+              limits={limits}
+              attackChipWear={attackChipWear}
+              castWear={castWear}
+              hpNow={hpNow}
+              rollAttack={rollAttack}
+              classSpellCast={classSpellCast}
+            />
+          ))}
+          {unprepared > 0 && (
+            <p className="text-caption text-ink-muted">
+              {anyPrepared ? `${String(unprepared)} more not prepared. ` : 'No spells prepared. '}
+              {/* Relative to the sheet: Play is its index route. */}
+              <Link to="spells" className={LINK}>
+                Prepare on Spells
+              </Link>
+            </p>
+          )}
+        </div>
+      )}
     </section>
+  );
+}
+
+/**
+ * The search field and the filter chips past six spells (DS-001 FilterChips):
+ * the casting time, the levels present, and Concentration and Ritual. Each
+ * group is named for spells, apart from the Actions card's casting time.
+ */
+function SpellFilterBar({
+  options,
+  on,
+  onChange,
+}: {
+  options: ReturnType<typeof spellFilterOptions>;
+  on: SpellFilters;
+  onChange: (next: SpellFilters) => void;
+}) {
+  return (
+    <div className="mb-1 flex flex-col gap-1">
+      <TextField
+        label="Search spells"
+        search
+        type="search"
+        value={on.query}
+        onChange={(e) => onChange({ ...on, query: e.target.value })}
+      />
+      {options.times.length > 0 && (
+        <FilterToggles
+          label="Spells by casting time"
+          options={options.times.map((t) => ({
+            value: t,
+            label: TIME_WORDS[t],
+            ...(t === 'longer' ? {} : { icon: <EconomyIcon economy={t} /> }),
+          }))}
+          value={on.times}
+          onChange={(times) => onChange({ ...on, times })}
+        />
+      )}
+      {options.levels.length > 0 && (
+        <FilterToggles
+          label="Spells by level"
+          options={options.levels.map((l) => ({
+            value: String(l),
+            label: l === 0 ? 'Cantrips' : String(l),
+            ...(l === 0 ? {} : { name: `Level ${String(l)}` }),
+          }))}
+          value={on.levels.map(String)}
+          onChange={(levels) => onChange({ ...on, levels: levels.map(Number) })}
+        />
+      )}
+      {options.traits.length > 0 && (
+        <FilterToggles
+          label="Spells by concentration and ritual"
+          options={options.traits.map((t) => ({
+            value: t,
+            label: TRAIT_WORDS[t],
+            icon:
+              t === 'ritual' ? <RitualIcon size={14} /> : <Brain size={14} aria-hidden="true" />,
+          }))}
+          value={on.traits}
+          onChange={(traits) => onChange({ ...on, traits })}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * One spell to cast: its level, its name (which opens its rules), then what a
+ * player scans for mid-fight, in this order: its turn-economy mark or its
+ * casting time in words, the Brain for concentration, the ritual mark (with
+ * "only", and the title muted, where it is cast only as a ritual), and its
+ * class where it has a row for another class too. While
+ * concentrating on it, the row tints, its Brain fills and Cast becomes End.
+ */
+function PlaySpellLine({
+  r,
+  doc,
+  play,
+  update,
+  spellsSettling,
+  spellLevelOf,
+  hasSpellAttack,
+  spellRange,
+  spellHasVerbal,
+  limits,
+  attackChipWear,
+  castWear,
+  hpNow,
+  rollAttack,
+  classSpellCast,
+}: {
+  r: PlaySpellRow;
+  doc: CharacterDoc;
+  play: PlayState;
+  update: DocUpdater;
+  spellsSettling: boolean;
+} & Pick<SpellLookups, 'spellLevelOf' | 'hasSpellAttack' | 'spellRange' | 'spellHasVerbal'> &
+  Pick<InForce, 'limits' | 'attackChipWear' | 'castWear' | 'hpNow'> &
+  Pick<AttackRolls, 'rollAttack'> &
+  Pick<Casting, 'classSpellCast'>) {
+  const { ref, entity, block, ritual } = r;
+  const ritualOnly = ritual === 'only';
+  const subtitle = `${block.className} spell${ritualOnly ? ' · ritual' : ''}`;
+  const level = spellLevelOf(ref.name, ref.source);
+  if (entity === undefined && spellsSettling) {
+    return (
+      <PendingSpellRow
+        name={ref.name}
+        source={ref.source}
+        version={doc.rulesVersion}
+        subtitle={subtitle}
+        className="min-h-10"
+      />
+    );
+  }
+  // Already running, a concentration spell's dice are the slot it was cast
+  // with, and rolling them spends nothing more.
+  const running = isConcentratingOn(play, ref.name);
+  const hasAttack = hasSpellAttack(entity);
+  const cast = { ...classSpellCast(block, ref), ritual };
+  const noVerbal = limits.noVerbal.length > 0 && spellHasVerbal(ref.name, ref.source);
+  return (
+    <div
+      data-spell-row={r.key}
+      className={`min-h-10 ${ROW} ${running ? '-mx-2 rounded-tick bg-arcane-soft px-2' : ''}`}
+    >
+      <div className={ROW_NAME}>
+        <span className="w-6 shrink-0 text-caption text-ink-muted">
+          {typeof entity?.level !== 'number' ? (
+            <span title="Level unknown: this spell isn't in the downloaded data">
+              ?<span className="sr-only"> level unknown</span>
+            </span>
+          ) : level === 0 ? (
+            'c'
+          ) : (
+            `L${level}`
+          )}
+        </span>
+        {/* The name keeps its line, cut short where the list is wide; the
+            marks follow it, and wrap below it rather than squeeze it. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <SpellInfoSheet
+            name={ref.name}
+            source={ref.source}
+            version={doc.rulesVersion}
+            subtitle={subtitle}
+            trigger={
+              <button
+                type="button"
+                className={`min-h-6 min-w-6 max-w-full text-left ${NAME} ${RULES} underline-offset-2 ${
+                  ritualOnly ? 'text-ink-muted' : ''
+                }`}
+              >
+                {ref.name}
+              </button>
+            }
+          />
+          {r.time !== undefined && r.time !== 'longer' && <EconomyMark economy={r.time} />}
+          {r.longTime !== undefined && (
+            <span className="shrink-0 text-caption text-ink-muted">{r.longTime}</span>
+          )}
+          {r.concentration && <ConcentrationMark on={running} />}
+          {ritual !== undefined && <RitualMark only={ritualOnly} />}
+          {r.tag !== undefined && <Badge>{r.tag}</Badge>}
+          {noVerbal && (
+            <span
+              className="shrink-0 text-guide"
+              title={`${limits.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`}
+            >
+              <AlertTriangle size={14} />
+              <span className="sr-only">
+                {`${limits.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`}
+              </span>
+            </span>
+          )}
+        </div>
+      </div>
+      <span className={`${ROW_ACTIONS} gap-1`}>
+        <SpellCastChips
+          cast={cast}
+          running={running}
+          runningLevel={play.concentratingOn?.level}
+          castButton={!running}
+          attack={
+            hasAttack
+              ? {
+                  expr: `1d20${fmt(block.attackMod.value)}`,
+                  display: `Atk ${signed(block.attackMod.value)}`,
+                  roller: rollAttack(
+                    block.attackMod.value,
+                    `${ref.name} spell attack`,
+                    {
+                      kind: 'attack',
+                      attack: 'spell',
+                      className: block.className,
+                      ability: block.ability,
+                      ...spellRange(entity),
+                    },
+                    ref.name,
+                  ),
+                }
+              : undefined
+          }
+          wear={attackChipWear}
+          castWear={castWear}
+          castTitle={
+            level === 0
+              ? 'Cast cantrip (marks the action economy its casting time uses)'
+              : 'Cast: choose how to cast it'
+          }
+          {...(r.tag === undefined ? {} : { castName: `Cast ${ref.name} as ${r.tag}` })}
+        />
+        {running && <EndButton name={ref.name} update={update} hp={hpNow} />}
+      </span>
+    </div>
   );
 }

@@ -522,12 +522,15 @@ export async function chooseSpells(): Promise<void> {
   });
 }
 
-/** A known spell's row on the Play tab: whether it is marked prepared. */
-export function playSpell(name: string): { prepared: boolean } {
-  const trigger = screen.getByRole('button', {
-    name: new RegExp(`^${escapeRegExp(name)}\\s*(prepared)?$`),
-  });
-  return { prepared: /prepared$/.test(trigger.textContent ?? '') };
+/**
+ * A spell's rows on Play's spell card, found by the name that opens its rules:
+ * one row, or one per class where two classes cast it apart (each tagged).
+ */
+export function playSpellRows(name: string): HTMLElement[] {
+  return screen
+    .queryAllByRole('button', { name })
+    .map((trigger) => trigger.closest<HTMLElement>('[data-spell-row]'))
+    .filter((row): row is HTMLElement => row !== null);
 }
 
 /**

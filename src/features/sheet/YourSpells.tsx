@@ -2,7 +2,6 @@ import { AlertTriangle, ChevronRight, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Entity } from '@/data5e/copyMod';
 import { d20Effects } from '@/engine/conditions';
-import { type HpLimits, setConcentration } from '@/engine/effectLife';
 import { rollEffects } from '@/engine/playRules';
 import {
   type Ability,
@@ -51,7 +50,7 @@ import { SpellCastChips } from './SpellCastChips';
 import { classifyKnown, OVER, spellNeedsConcentration } from './SpellManager';
 import { SpellRow } from './SpellRow';
 import { SpellSlots } from './SpellSlots';
-import { NoSpellsCue, SaveDcBadge } from './spellcastingMarks';
+import { EndButton, NoSpellsCue, SaveDcBadge } from './spellcastingMarks';
 import { findSpell, useSpellData } from './spellData';
 import { spellMeta, spellSaves } from './spellMeta';
 import { countPrepared, spellLimits } from './spellTrim';
@@ -164,34 +163,6 @@ function VerbalMark({
       <AlertTriangle size={14} />
       <span className="sr-only">{why}</span>
     </span>
-  );
-}
-
-/** Ends the concentration this row started: its Cast, while it lasts. */
-function EndButton({
-  name,
-  update,
-  hp,
-}: {
-  name: string;
-  update: DocUpdater;
-  /** Its own effects held by this concentration end with it. */
-  hp: HpLimits;
-}) {
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      aria-label={`End concentration on ${name}`}
-      className="-my-1"
-      onClick={() =>
-        update((d) => {
-          setConcentration(d.play, undefined, hp);
-        })
-      }
-    >
-      End
-    </Button>
   );
 }
 

@@ -1,8 +1,58 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Brain } from 'lucide-react';
 import { RAGE_NO_SPELLS } from '@/engine/curated/namedEffects';
+import { type HpLimits, setConcentration } from '@/engine/effectLife';
 import type { DerivedSheet } from '@/engine/types';
+import type { DocUpdater } from '@/stores/characterSession';
 import { Badge } from '@/ui/Badge';
+import { Button } from '@/ui/Button';
 import { Lift } from '@/ui/Lift';
+
+/**
+ * The `arcane` Brain a concentration spell carries (the Play tab mocks' mark,
+ * the Concentration toggle's icon), on Spells and on Play alike. While the
+ * character concentrates on it, it fills: a light Brain on an `arcane` square.
+ */
+export function ConcentrationMark({ on }: { on: boolean }) {
+  return (
+    <span
+      title={on ? 'Concentrating on it' : 'Concentration'}
+      className={`inline-flex size-4.5 shrink-0 items-center justify-center rounded-tick ${
+        on ? 'bg-arcane text-surface' : 'text-arcane'
+      }`}
+    >
+      <Brain size={14} aria-hidden="true" />
+      <span className="sr-only">Concentration</span>
+    </span>
+  );
+}
+
+/** Ends the concentration a spell row started: its Cast, while it lasts. */
+export function EndButton({
+  name,
+  update,
+  hp,
+}: {
+  name: string;
+  update: DocUpdater;
+  /** Its own effects held by this concentration end with it. */
+  hp: HpLimits;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-label={`End concentration on ${name}`}
+      className="-my-1"
+      onClick={() =>
+        update((d) => {
+          setConcentration(d.play, undefined, hp);
+        })
+      }
+    >
+      End
+    </Button>
+  );
+}
 
 /**
  * Why spells are out, when the sheet says they are: Rage (spells and

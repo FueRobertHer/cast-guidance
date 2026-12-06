@@ -55,6 +55,7 @@ export function SpellCastChips({
   wear,
   castWear,
   castTitle,
+  castName,
 }: {
   cast: SpellCast;
   /** Concentrating on it already: its dice are paid for. */
@@ -73,6 +74,11 @@ export function SpellCastChips({
   castWear: ChipWear;
   /** Cast's tooltip. */
   castTitle: string;
+  /**
+   * Cast's accessible name, where "Cast <spell>" alone would not tell two rows
+   * apart (Play's row per class: "Cast Bless as Cleric").
+   */
+  castName?: string;
 }) {
   const { doc, info } = cast;
   const rowId = castRowId(cast);
@@ -163,7 +169,7 @@ export function SpellCastChips({
       {castButton && attack === undefined && (rolls.length === 0 || later) && (
         <CastButton
           wear={castWear}
-          aria-label={`Cast ${info.name}`}
+          aria-label={castName ?? `Cast ${info.name}`}
           disabled={usedUp}
           title={usedUp ? usedUpTitle(cast) : castTitle}
           onClick={(event) => {

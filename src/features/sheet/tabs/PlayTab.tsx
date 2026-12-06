@@ -461,13 +461,10 @@ export function Component() {
 
           {spellsMissing && <PackProblem packs={spellPacks} what="spell details" />}
 
-          {/* Spell slots (spend/restore) — the leveled pool is character-wide,
-          so render its pips only on the first casting class. */}
-          {sheet.spellcasting.map((sc, scIdx) => (
+          {/* Every casting class's slots and spells, in one card (DS SpellRow). */}
+          {sheet.spellcasting.length > 0 && (
             <SpellcastingCard
-              key={sc.classUid}
-              sc={sc}
-              scIdx={scIdx}
+              blocks={sheet.spellcasting}
               sheet={sheet}
               doc={doc}
               play={play}
@@ -475,6 +472,7 @@ export function Component() {
               spellsSettling={spellsSettling}
               spellEntity={spellEntity}
               spellLevelOf={spellLevelOf}
+              spellConcentrationOf={spellConcentrationOf}
               hasSpellAttack={hasSpellAttack}
               spellRange={spellRange}
               spellHasVerbal={spellHasVerbal}
@@ -482,12 +480,13 @@ export function Component() {
               limits={limits}
               attackChipWear={attackChipWear}
               castWear={castWear}
+              hpNow={hpNow}
               rollAttack={rollAttack}
               attackCue={attackCue}
               alwaysPrepared={alwaysPrepared}
               classSpellCast={classSpellCast}
             />
-          ))}
+          )}
 
           {/* Innate / granted spells — cast per their own rules (no slots) */}
           {sheet.grantedSpells.length > 0 && (

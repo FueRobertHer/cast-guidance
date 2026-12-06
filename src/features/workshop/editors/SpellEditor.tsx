@@ -18,6 +18,7 @@ import { storedInPlay } from '@/engine/activeEffects';
 import { isRecord } from '@/engine/castGuidance';
 import { SPELL_SCHOOLS } from '@/engine/spellQuery';
 import { castingTime, spellComponents, spellDuration, spellRange } from '@/features/library/fmt';
+import { ConcentrationMark } from '@/features/sheet/spellcastingMarks';
 import { spellMeta, spellSaves } from '@/features/sheet/spellMeta';
 import { spellRollActions } from '@/features/sheet/spellRolls';
 import { entriesToText, textToEntries } from '@/lib/entriesText';
@@ -1708,15 +1709,7 @@ function Preview({ draft }: EditorProps) {
           <div className="min-w-0 flex-1 basis-26">
             <div className="flex flex-wrap items-center gap-x-1.5">
               <span className="wrap-anywhere text-body-strong">{name}</span>
-              {concentrates && (
-                <span
-                  title="Concentration"
-                  className="inline-flex size-4.5 items-center justify-center rounded-tick bg-arcane-soft font-bold text-[0.6875rem] text-arcane"
-                >
-                  <span aria-hidden="true">C</span>
-                  <span className="sr-only">Concentration</span>
-                </span>
-              )}
+              {concentrates && <ConcentrationMark on={false} />}
             </div>
             <div className="text-caption text-ink-muted">
               {spellMeta(draft, { withLevel: true })}

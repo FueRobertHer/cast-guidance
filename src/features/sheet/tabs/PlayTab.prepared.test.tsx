@@ -15,6 +15,7 @@ import {
   concentratingOn,
   HARNESS_TIMEOUT,
   left,
+  playSpellRows,
   renderSheet,
   resetSheetHarness,
   testCharacter,
@@ -98,8 +99,17 @@ describe('a wizard’s spellbook on Play', () => {
 
     // A cantrip is never prepared, and always cast.
     expect(screen.getByRole('button', { name: 'Cast Guidance' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Searing Bolt\s*prepared$/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Sense Magic\s*ritual$/ })).toBeTruthy();
+    // A prepared spell is one plain row; the unprepared ritual says it is cast
+    // only as one, its title muted (DS-001 SpellRow, "On Play").
+    const [bolt, ...moreBolts] = playSpellRows('Searing Bolt');
+    expect(moreBolts).toEqual([]);
+    expect(within(bolt as HTMLElement).queryByRole('img', { name: /^Ritual/ })).toBeNull();
+    const [sense, ...moreSense] = playSpellRows('Sense Magic');
+    expect(moreSense).toEqual([]);
+    expect(within(sense as HTMLElement).getByRole('img', { name: 'Ritual only' })).toBeTruthy();
+    expect(
+      within(sense as HTMLElement).getByRole('button', { name: 'Sense Magic' }).className,
+    ).toContain('text-ink-muted');
     expect(screen.queryByRole('button', { name: /^Quick Bolt/ })).toBeNull();
     expect(screen.getByText(/1 more not prepared\./)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Prepare on Spells' }).getAttribute('href')).toBe(
@@ -129,6 +139,15 @@ describe('a prepared ritual on Play', () => {
     const doc = wizard();
     doc.spellcasting['mage|tst']?.prepared.push(ref('Sense Magic'));
     await renderSheet(doc, { extra: world });
+
+    // The ritual mark alone, its title not muted: it casts with slots too.
+    const [row, ...more] = playSpellRows('Sense Magic');
+    expect(more).toEqual([]);
+    expect(within(row as HTMLElement).getByRole('img', { name: 'Ritual' })).toBeTruthy();
+    expect(within(row as HTMLElement).queryByRole('img', { name: 'Ritual only' })).toBeNull();
+    expect(
+      within(row as HTMLElement).getByRole('button', { name: 'Sense Magic' }).className,
+    ).not.toContain('text-ink-muted');
 
     fireEvent.click(screen.getByRole('button', { name: 'Cast Sense Magic' }));
     expect(castTiles()[0]).toMatch(/^Level 1 slot/);
