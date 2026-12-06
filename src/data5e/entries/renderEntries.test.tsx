@@ -66,13 +66,13 @@ describe('InlineText tag coverage agrees with inlineTags', () => {
     expect(markup(tag)).not.toBe(markup('zzzUnknownTag'));
   });
 
-  it.each([
-    ...PLAIN_REF_TAGS,
-    ...Object.keys(LINKED_TYPES),
-  ])('renders the reference tag {@%s}', (tag) => {
-    expect(isRenderedTag(tag)).toBe(true);
-    expect(markup(tag)).not.toBe(markup('zzzUnknownTag'));
-  });
+  it.each([...PLAIN_REF_TAGS, ...Object.keys(LINKED_TYPES)])(
+    'renders the reference tag {@%s}',
+    (tag) => {
+      expect(isRenderedTag(tag)).toBe(true);
+      expect(markup(tag)).not.toBe(markup('zzzUnknownTag'));
+    },
+  );
 });
 
 describe('InlineText reference tags show their display text, never their parameters', () => {

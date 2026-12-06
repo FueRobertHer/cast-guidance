@@ -42,19 +42,19 @@ describe('the effect catalog', () => {
     expect(new Set(ids('2014')).size).toBe(ids('2014').length);
   });
 
-  it.each([
-    '2014',
-    '2024',
-  ] as const)('lands every %s entry as an effect the sheet reads whole', (edition) => {
-    for (const e of catalogFor(edition)) {
-      if (e.own === true) continue;
-      const { effect } = landEntry(e, answerAll(e), `id-${e.id}`);
-      const read = readActiveEffects([effect]);
-      expect(read.problems, e.id).toEqual([]);
-      expect(read.effects[0]?.parts, e.id).toEqual(effect.parts);
-      expect(effect.parts.length, e.id).toBeGreaterThan(0);
-    }
-  });
+  it.each(['2014', '2024'] as const)(
+    'lands every %s entry as an effect the sheet reads whole',
+    (edition) => {
+      for (const e of catalogFor(edition)) {
+        if (e.own === true) continue;
+        const { effect } = landEntry(e, answerAll(e), `id-${e.id}`);
+        const read = readActiveEffects([effect]);
+        expect(read.problems, e.id).toEqual([]);
+        expect(read.effects[0]?.parts, e.id).toEqual(effect.parts);
+        expect(effect.parts.length, e.id).toBeGreaterThan(0);
+      }
+    },
+  );
 
   it('points every borrowing entry at one that is there, and counts it as that one', () => {
     for (const edition of ['2014', '2024'] as const) {

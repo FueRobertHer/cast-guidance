@@ -177,15 +177,15 @@ describe('SpellInfoSheet without the spell files', () => {
     expect(packs.retry).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    'ready',
-    'loading',
-  ] as const)('does not download again when it is opened again %s', async (status) => {
-    packs.current = { status, error: null, offline: false };
-    const dialog = await renderRow('Lost Spell', 'XYZ')();
-    await reopen(dialog, 'Lost Spell');
-    expect(packs.retry).not.toHaveBeenCalled();
-  });
+  it.each(['ready', 'loading'] as const)(
+    'does not download again when it is opened again %s',
+    async (status) => {
+      packs.current = { status, error: null, offline: false };
+      const dialog = await renderRow('Lost Spell', 'XYZ')();
+      await reopen(dialog, 'Lost Spell');
+      expect(packs.retry).not.toHaveBeenCalled();
+    },
+  );
 
   it('does not retry on reopening with the database closed', async () => {
     packs.current = { status: 'error', error: 'Database has been closed', offline: false };

@@ -147,18 +147,21 @@ describe('SaveConflictBanner', () => {
     ['Keep mine (overwrite)', changed, 'overwrite', 'kept'],
     ['Discard my edits', deleted, 'reload', 'discarded'],
     ['Keep mine (restore it)', deleted, 'overwrite', 'kept'],
-  ] as const)('%s resolves with %s, says so once, and lands on the heading', async (button, kind, choice, outcome) => {
-    const said = CONFLICT_RESOLVED_TEXT[outcome];
-    const resolve = renderBanner(resolving(outcome));
-    conflict({ c1: kind });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: button }));
-    });
-    expect(resolve).toHaveBeenCalledWith('c1', choice);
-    expect(getAnnouncerState().messages.map((m) => m.text)).toEqual([said]);
-    expect(getAnnouncerState().emitted).toBe(1);
-    expect(document.activeElement?.id).toBe('sheet-title');
-  });
+  ] as const)(
+    '%s resolves with %s, says so once, and lands on the heading',
+    async (button, kind, choice, outcome) => {
+      const said = CONFLICT_RESOLVED_TEXT[outcome];
+      const resolve = renderBanner(resolving(outcome));
+      conflict({ c1: kind });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: button }));
+      });
+      expect(resolve).toHaveBeenCalledWith('c1', choice);
+      expect(getAnnouncerState().messages.map((m) => m.text)).toEqual([said]);
+      expect(getAnnouncerState().emitted).toBe(1);
+      expect(document.activeElement?.id).toBe('sheet-title');
+    },
+  );
 
   it('says what came of it, not what was pressed', async () => {
     // Discard on a deleted character that another tab brought back loads it.

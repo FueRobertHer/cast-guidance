@@ -97,12 +97,13 @@ describe('theme boot script (DS-001)', () => {
     expect(readThemeChoice()).toBe('dark');
   });
 
-  it.each(
-    BUILT_IN_THEMES.map((t) => t.id),
-  )("colours the bars with %s's page colour from themes.css", (id) => {
-    expect(THEME_COLOR[id]).toBe(themeTokens(id).bg);
-    expect(BOOT).toContain(`${id}: '${themeTokens(id).bg}'`);
-  });
+  it.each(BUILT_IN_THEMES.map((t) => t.id))(
+    "colours the bars with %s's page colour from themes.css",
+    (id) => {
+      expect(THEME_COLOR[id]).toBe(themeTokens(id).bg);
+      expect(BOOT).toContain(`${id}: '${themeTokens(id).bg}'`);
+    },
+  );
 });
 
 describe('theme choice (DS-001)', () => {

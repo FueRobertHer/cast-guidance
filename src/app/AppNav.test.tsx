@@ -40,20 +40,19 @@ describe('AppNav current section', () => {
     expect(marked[0]?.className).toContain('font-bold');
   });
 
-  it.each([
-    '/workshop',
-    '/workshop/collection/abc',
-    '/workshop/rules',
-  ])('names the Workshop, with its Hammer, the section open at %s', (path) => {
-    const nav = renderAt(path);
-    const current = nav.getAllByRole('link').filter((l) => l.getAttribute('aria-current'));
-    expect(current.map((l) => [l.textContent, l.getAttribute('aria-current')])).toEqual([
-      ['Workshop', 'page'],
-    ]);
-    expect(current[0]?.querySelector('[data-indicator]')).not.toBeNull();
-    expect(current[0]?.querySelector('svg.lucide-hammer')).not.toBeNull();
-    expect(current[0]?.getAttribute('href')).toBe('/workshop');
-  });
+  it.each(['/workshop', '/workshop/collection/abc', '/workshop/rules'])(
+    'names the Workshop, with its Hammer, the section open at %s',
+    (path) => {
+      const nav = renderAt(path);
+      const current = nav.getAllByRole('link').filter((l) => l.getAttribute('aria-current'));
+      expect(current.map((l) => [l.textContent, l.getAttribute('aria-current')])).toEqual([
+        ['Workshop', 'page'],
+      ]);
+      expect(current[0]?.querySelector('[data-indicator]')).not.toBeNull();
+      expect(current[0]?.querySelector('svg.lucide-hammer')).not.toBeNull();
+      expect(current[0]?.getAttribute('href')).toBe('/workshop');
+    },
+  );
 
   // The routes match regardless of case, as NavLink's tabs did.
   it.each([

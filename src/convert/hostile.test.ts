@@ -132,13 +132,13 @@ describe('hostile input', () => {
     expect(json.race as unknown[]).toHaveLength(1);
   });
 
-  it.each([
-    'constructor',
-    '__proto__',
-  ])('treats a <%s> element as unknown, not a converter', (name) => {
-    const { report } = convert(`<compendium><${name}><name>X</name></${name}></compendium>`);
-    expect(report.warnings).toEqual([`1 <${name}> element left out: not part of this format.`]);
-  });
+  it.each(['constructor', '__proto__'])(
+    'treats a <%s> element as unknown, not a converter',
+    (name) => {
+      const { report } = convert(`<compendium><${name}><name>X</name></${name}></compendium>`);
+      expect(report.warnings).toEqual([`1 <${name}> element left out: not part of this format.`]);
+    },
+  );
 
   it.each(['constructor', '__proto__'])('does not read %s as a spell school', (school) => {
     const s = firstSpell(spell(`<school>${school}</school>`));

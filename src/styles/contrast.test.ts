@@ -337,18 +337,19 @@ describe('text on a textured page, every built-in with a texture', () => {
     expect(textured.map((t) => t.id)).toContain('parchment');
   });
 
-  it.each(
-    textured,
-  )('holds $label’s text to 4.5:1 over its texture at its darkest and lightest', (theme) => {
-    const alpha = textureStrength(theme.decor.texture);
-    const bg = colour(theme.id, 'bg');
-    const failing = [0, 1].flatMap((g) => {
-      const ground = softLight(bg, g, alpha);
-      return ['ink', 'ink-muted', 'brand', 'guide', 'danger', 'heal', 'ward', 'roll', 'arcane']
-        .map((t) => [t, contrast(colour(theme.id, t), ground)] as const)
-        .filter(([, ratio]) => ratio < 4.5)
-        .map(([t, ratio]) => `${t} on ${ground} (${ratio.toFixed(2)})`);
-    });
-    expect(failing).toEqual([]);
-  });
+  it.each(textured)(
+    'holds $label’s text to 4.5:1 over its texture at its darkest and lightest',
+    (theme) => {
+      const alpha = textureStrength(theme.decor.texture);
+      const bg = colour(theme.id, 'bg');
+      const failing = [0, 1].flatMap((g) => {
+        const ground = softLight(bg, g, alpha);
+        return ['ink', 'ink-muted', 'brand', 'guide', 'danger', 'heal', 'ward', 'roll', 'arcane']
+          .map((t) => [t, contrast(colour(theme.id, t), ground)] as const)
+          .filter(([, ratio]) => ratio < 4.5)
+          .map(([t, ratio]) => `${t} on ${ground} (${ratio.toFixed(2)})`);
+      });
+      expect(failing).toEqual([]);
+    },
+  );
 });
