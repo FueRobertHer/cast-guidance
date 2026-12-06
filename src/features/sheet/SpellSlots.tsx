@@ -15,6 +15,39 @@ import { ordinal, setArcanumUsed } from './castResources';
  */
 const CELL_PIPS = 3;
 
+/** A level's slots left, as its cell counts them. */
+export const levelSlotsLeft = (block: SpellcastingBlock, play: PlayState, lvlIdx: number) =>
+  (block.slots[lvlIdx] ?? 0) - (play.slotsSpent[lvlIdx] ?? 0);
+
+/** A pact class's slots left, as its cell counts them. */
+export const pactSlotsLeft = (pact: { count: number }, play: PlayState) =>
+  pact.count - play.pactSlotsSpent;
+
+/**
+ * Every slot left in Play's grid, as its cells count them: the leveled pool
+ * (every class's, drawn once) and each pact class's. Mystic Arcanum is not a
+ * slot. `total` is how many the grid holds, 0 for a caster with none.
+ */
+export function slotsLeft(
+  blocks: readonly SpellcastingBlock[],
+  play: PlayState,
+): { left: number; total: number } {
+  let left = 0;
+  let total = 0;
+  const pool = blocks.find((b) => b.slots.some((n) => n > 0));
+  pool?.slots.forEach((count, lvlIdx) => {
+    if (count <= 0) return;
+    total += count;
+    left += Math.max(0, levelSlotsLeft(pool, play, lvlIdx));
+  });
+  for (const b of blocks) {
+    if (b.pactSlots === undefined) continue;
+    total += b.pactSlots.count;
+    left += Math.max(0, pactSlotsLeft(b.pactSlots, play));
+  }
+  return { left, total };
+}
+
 /**
  * One track per 9.5rem of the card, as many as fit, and never wider than the
  * card: at 200% text on a phone 9.5rem is more than the card holds, and the
@@ -122,8 +155,7 @@ export function SpellSlots({
       tone="arcane"
     />
   );
-  const leftOf = (pact: { count: number }) =>
-    `${pact.count - play.pactSlotsSpent} of ${pact.count}`;
+  const leftOf = (pact: { count: number }) => `${pactSlotsLeft(pact, play)} of ${pact.count}`;
   const pactPips = pact !== undefined && pipsOf(pact);
   const pactLeft = pact !== undefined && leftOf(pact);
   // One use per arcanum level, back on a long rest; a tap marks one used or
@@ -160,7 +192,7 @@ export function SpellSlots({
           {
             level: lvlIdx + 1,
             count,
-            left: `${count - (play.slotsSpent[lvlIdx] ?? 0)} of ${count}`,
+            left: `${levelSlotsLeft(block, play, lvlIdx)} of ${count}`,
           },
         ]
       : [],

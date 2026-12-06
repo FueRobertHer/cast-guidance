@@ -105,7 +105,9 @@ function renderActions(
 const row = (name: string) => screen.getByText(name);
 /** The names of the action rows on the card, in order. */
 const rowNames = () => {
-  const card = screen.getByRole('heading', { name: 'Actions' }).parentElement;
+  // The card's body: what its fold button opens.
+  const fold = screen.getByRole('button', { name: 'Actions', expanded: true });
+  const card = document.getElementById(fold.getAttribute('aria-controls') ?? '');
   if (card === null) throw new Error('no Actions card');
   return [...card.querySelectorAll(':scope > div:last-child > span > span:first-child')].map(
     (r) => r.firstChild?.textContent,

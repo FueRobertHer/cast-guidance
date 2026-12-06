@@ -542,7 +542,7 @@ export function grantedSpell(name: string): {
   uses: string | undefined;
   usesTitle: string | undefined;
 } {
-  const section = screen.getByText('Innate & granted spells').parentElement;
+  const section = screen.getByText('Innate & granted spells').closest('section');
   if (section === null) throw new Error('no granted spells on this sheet');
   // The name runs straight into its chips in the accessible name, so the row
   // is found by the name's own span.

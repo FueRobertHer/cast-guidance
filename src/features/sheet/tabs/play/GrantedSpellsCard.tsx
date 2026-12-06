@@ -12,6 +12,7 @@ import { isConcentratingOn } from '@/features/sheet/castResources';
 import { SpellCastChips } from '@/features/sheet/SpellCastChips';
 import { SpellInfoSheet } from '@/features/sheet/SpellInfoSheet';
 import { spellSaves } from '@/features/sheet/spellMeta';
+import { plural } from '@/lib/describeRemoval';
 import { signed } from '@/lib/signed';
 import type { DocUpdater } from '@/stores/characterSession';
 import { Badge, badgeClass } from '@/ui/Badge';
@@ -21,6 +22,7 @@ import type { Casting } from './casting';
 import { fmt } from './fmt';
 import type { InForce } from './inForce';
 import { PendingSpellRow } from './PendingSpellRow';
+import { PlaySection } from './PlaySection';
 import type { SpellLookups } from './spellLookups';
 import { NAME, ROW, ROW_ACTIONS, ROW_NAME, ROW_NAME_WIDE, RULES } from './styles';
 
@@ -52,9 +54,13 @@ export function GrantedSpellsCard({
   Pick<AttackRolls, 'rollAttack' | 'attackCue'> &
   Pick<Casting, 'grantSpellCast'>) {
   return (
-    <section className={cardClass}>
-      <div className="mb-1 text-heading">Innate &amp; granted spells</div>
-      <div className="@container flex flex-col gap-1">
+    <PlaySection
+      charId={doc.id}
+      id="granted-spells"
+      title="Innate & granted spells"
+      summary={plural(sheet.grantedSpells.length, 'spell')}
+    >
+      <div className={`@container flex flex-col gap-1 ${cardClass}`}>
         {sheet.grantedSpells.some(
           (g) =>
             grantCast(g, sheet).attack !== undefined &&
@@ -197,6 +203,6 @@ export function GrantedSpellsCard({
           );
         })}
       </div>
-    </section>
+    </PlaySection>
   );
 }

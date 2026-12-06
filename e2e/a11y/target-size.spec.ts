@@ -124,6 +124,45 @@ async function expectFloor(page: Page): Promise<void> {
   expect(tooSmall(boxes, FLOOR), 'controls under 24 by 24').toEqual([]);
 }
 
+/**
+ * Each of `locator`'s elements whose box overlaps another shown control's, by
+ * both names, so two targets never share a point a finger could press. The
+ * page's fixed and sticky bars float over whatever scrolls under them, so
+ * their controls are left out.
+ */
+function overlaps(locator: Locator): Promise<string[]> {
+  return locator.evaluateAll((targets) => {
+    const name = (el: Element) =>
+      (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const controls = [
+      ...document.querySelectorAll<HTMLElement>(
+        'button, a[href], summary, [role="button"], input, select, textarea',
+      ),
+    ].filter((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1 || !el.checkVisibility({ visibilityProperty: true })) {
+        return false;
+      }
+      for (let up: Element | null = el; up !== null; up = up.parentElement) {
+        if (['fixed', 'sticky'].includes(getComputedStyle(up).position)) return false;
+      }
+      return true;
+    });
+    const found: string[] = [];
+    for (const t of targets) {
+      const a = t.getBoundingClientRect();
+      for (const c of controls) {
+        if (c === t || t.contains(c) || c.contains(t)) continue;
+        const b = c.getBoundingClientRect();
+        const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (x > 0.5 && y > 0.5) found.push(`${name(t)} / ${name(c)}`);
+      }
+    }
+    return found;
+  });
+}
+
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: typeof name === 'string' });
 
@@ -305,6 +344,36 @@ test.describe('touch target sizes', () => {
     await expectTargets(chips('Spells by casting time'), 4, CHIP);
     await expectTargets(chips('Spells by level'), 4, CHIP);
     await expectTargets(chips('Spells by concentration and ritual'), 1, CHIP);
+    await expectFloor(page);
+  });
+
+  test("Play's folding cards: each heading a 44px target, open or folded, over no other control", async ({
+    page,
+  }) => {
+    await gotoRosterSettled(page);
+    const blankId = await createBlankCharacter(page);
+    const blank = await getCharacter(page, blankId);
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-folds';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+    await gotoRoster(page);
+    await importCharacterFile(page, file);
+    await answerImportPreview(page, previewTitle);
+
+    await gotoSheetTab(page, id, 'Play');
+    const folds = page.locator('h2 > button[aria-expanded]');
+    await expect(folds.first()).toBeVisible();
+    await animationsSettled(page);
+    const count = await folds.count();
+    expect(count, 'cards that fold').toBeGreaterThan(2);
+    await expectTargets(folds, count);
+    expect(await overlaps(folds), 'open: a fold button over another control').toEqual([]);
+
+    for (let i = 0; i < count; i++) await folds.nth(i).click();
+    await expect(page.locator('h2 > button[aria-expanded="true"]')).toHaveCount(0);
+    await animationsSettled(page);
+    await expectTargets(folds, count);
+    expect(await overlaps(folds), 'folded: a fold button over another control').toEqual([]);
     await expectFloor(page);
   });
 

@@ -395,6 +395,7 @@ export function Component() {
           {/* Resources with pips */}
           {sheet.resources.length > 0 && (
             <ResourcesCard
+              charId={doc.id}
               sheet={sheet}
               play={play}
               update={update}
@@ -457,7 +458,7 @@ export function Component() {
           Magic Resistance, …) that aren't already a limited-use action chip
           above. Race traits live nested inside the race card, so the collector
           walks named sub-entries too. */}
-          <CombatOptions sheet={sheet} />
+          <CombatOptions charId={doc.id} sheet={sheet} />
 
           {spellsMissing && <PackProblem packs={spellPacks} what="spell details" />}
 
