@@ -370,6 +370,21 @@ describe('spellRollActions on hostile text', () => {
       { expr: '1d6', label: 'Hostile damage', variant: 'damage' },
     ]);
   }, 2000);
+
+  it('stays linear on many tags under a very long entry name', () => {
+    // Every roll's sentence starts with the name around it, so unbounded
+    // each of these held a copy of the whole name.
+    const spell: Entity = {
+      name: 'Hostile',
+      level: 1,
+      entries: [
+        { type: 'entries', name: 'x'.repeat(200_000), entries: ['{@damage 1d6} '.repeat(40_000)] },
+      ],
+    };
+    expect(spellRollActions(spell, { characterLevel: 1 })).toEqual([
+      { expr: '1d6', label: 'Hostile damage', variant: 'damage' },
+    ]);
+  }, 2000);
 });
 
 describe('dice nobody rolls as the spell is cast', () => {
@@ -550,6 +565,52 @@ describe('dice nobody rolls as the spell is cast', () => {
     expect(spellRollActions(spell, { characterLevel: 20 })).toEqual([
       { expr: '2d4', label: 'Rift Mend healing', variant: 'heal' },
     ]);
+  });
+
+  it('reads the sentence the tag is in, not one beside it', () => {
+    const spell: Entity = {
+      name: 'Thunder Step',
+      level: 3,
+      entries: [
+        'Each creature within 10 feet of the space you left takes {@damage 3d10} thunder damage. If the space you arrive in is occupied by a creature, you are shunted to the nearest unoccupied space.',
+      ],
+    };
+    expect(exprs(spell)).toEqual(['3d10']);
+  });
+
+  it('reads the nearest named entry, not an outer one', () => {
+    const spell: Entity = {
+      name: 'Rift Bolt',
+      level: 3,
+      entries: [
+        {
+          type: 'entries',
+          name: 'Outcomes',
+          entries: [
+            'The bolt deals {@damage 1d8} force damage to each creature in the line.',
+            { type: 'entries', name: 'Mishap', entries: ['You take {@damage 2d6} force damage.'] },
+          ],
+        },
+      ],
+    };
+    expect(exprs(spell)).toEqual(['1d8']);
+  });
+
+  it('gives a one-roll bonus to the first roll it keeps, not to a dropped one', () => {
+    const spell: Entity = {
+      name: 'Rift Bolt',
+      level: 3,
+      entries: [
+        { type: 'entries', name: 'Mishap', entries: ['You take {@damage 2d6} force damage.'] },
+        'Each creature in the line takes {@damage 4d6} force damage.',
+      ],
+    };
+    expect(
+      spellRollActions(spell, {
+        characterLevel: 20,
+        damageBonuses: [{ amount: 3, oneRoll: true }],
+      }).map((a) => a.expr),
+    ).toEqual(['4d6+3']);
   });
 
   it('keeps a die the spell also states outside such a sentence', () => {

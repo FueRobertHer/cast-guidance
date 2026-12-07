@@ -865,8 +865,21 @@ describe('castsLater', () => {
         name: 'Riposte Smite',
         time: reaction('which you take immediately after hitting a target with a melee weapon'),
         range: { type: 'point', distance: { type: 'self' } },
-        duration: [{ type: 'instant' }],
+        // Lasting, so only how it adds its damage tells it apart.
+        duration: [{ type: 'timed', duration: { type: 'round', amount: 1 } }],
         entries: ['The target takes an extra {@damage 1d6} fire damage from the attack.'],
+      }),
+    ],
+    [
+      'an instantaneous reaction that makes its own attack',
+      spell({
+        name: 'Arcane Riposte',
+        time: reaction('which you take when a creature you can see misses you with a melee attack'),
+        range: { type: 'point', distance: { type: 'self' } },
+        duration: [{ type: 'instant' }],
+        entries: [
+          'You make one melee weapon attack against the creature. On a hit, the attack deals an extra {@damage 2d6} force damage.',
+        ],
       }),
     ],
   ])('is false for %s', (_name, entity) => {

@@ -35,7 +35,7 @@ interface TaggedRoll {
   /**
    * The sentence the tag sits in, after the name of the nearest named entry
    * around it ("Mishap The spell's unpredictable magic ... takes 3d10 force
-   * damage, ..."): what `notRolledByCaster` reads. Empty for a scaling block.
+   * damage, ..."): what `notRolledAtCast` reads. Empty for a scaling block.
    */
   sentence: string;
   /** Set when the roll came from a scaling block: that block's own label. */
@@ -124,7 +124,9 @@ function taggedRolls(value: unknown): TaggedRoll[] {
       const end = start + match[0].length;
       const after = source.slice(end, end + 100);
       if (namesDice(kind, match[3], after)) continue;
-      const sentence = `${name} ${sentenceAround(source, start, end)}`.trim();
+      // The name is bounded too: every roll under it carries a copy.
+      const heading = name.slice(0, MAX_SENTENCE_SIDE);
+      const sentence = `${heading} ${sentenceAround(source, start, end)}`.trim();
       out.push({ expr, kind, source, after, sentence });
     }
   }
