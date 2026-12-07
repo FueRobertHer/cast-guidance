@@ -34,6 +34,8 @@ vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 afterEach(resetSheetHarness);
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+/** Learn and Prepare are switches: the face says the state, the name what it does. */
+const flip = (name: string) => fireEvent.click(screen.getByRole('switch', { name }));
 const ref = (name: string, source = 'TST') => ({ name, source });
 
 const cantrip = (name: string): DataEntity => ({
@@ -119,16 +121,16 @@ describe('prepared and known limits (TEST-003)', () => {
     await chooseSpells();
     expect(spellBlock('Mage').counters).toContain('prepared 0/1');
 
-    press('Prepare Searing Bolt');
+    flip('Prepare Searing Bolt');
     expect(spellBlock('Mage').counters).toContain('prepared 1/1');
     expect(spellBlock('Mage').overLimit).toBeUndefined();
 
-    press('Prepare Quick Bolt');
+    flip('Prepare Quick Bolt');
     expect(spellBlock('Mage').counters).toContain('prepared 2/1');
     expect(spellBlock('Mage').overLimit).toMatch(/^1 over your prepared limit\./);
     expect(screen.getByRole('button', { name: 'Trim to limit, Mage spells' })).toBeTruthy();
 
-    press('Prepare Quick Bolt');
+    flip('Prepare Quick Bolt');
     expect(spellBlock('Mage').counters).toContain('prepared 1/1');
     expect(spellBlock('Mage').overLimit).toBeUndefined();
 
@@ -161,19 +163,19 @@ describe('prepared and known limits (TEST-003)', () => {
     expect(spellBlock('Sorcerer').counters).toContain('cantrips 0/4');
     expect(spellBlock('Sorcerer').counters).toContain('known 0/2');
 
-    for (const name of ['Guidance', 'Frost Pin', 'Mote Light', 'Quiet Hum']) press(`Learn ${name}`);
+    for (const name of ['Guidance', 'Frost Pin', 'Mote Light', 'Quiet Hum']) flip(`Learn ${name}`);
     expect(spellBlock('Sorcerer').overLimit).toBeUndefined();
-    press('Learn Spark Flick');
+    flip('Learn Spark Flick');
     expect(spellBlock('Sorcerer').counters).toContain('cantrips 5/4');
     expect(spellBlock('Sorcerer').overLimit).toMatch(/^1 over your cantrip limit\./);
 
-    press('Learn Spark Flick');
-    for (const name of ['Searing Bolt', 'Quick Bolt', 'Small Ward']) press(`Learn ${name}`);
+    flip('Learn Spark Flick');
+    for (const name of ['Searing Bolt', 'Quick Bolt', 'Small Ward']) flip(`Learn ${name}`);
     expect(spellBlock('Sorcerer').counters).toContain('known 3/2');
     expect(spellBlock('Sorcerer').overLimit).toMatch(/^1 over your spells-known limit\./);
     expect(spellBlock('Sorcerer').overLimit).not.toMatch(/cantrip/);
 
-    press('Learn Small Ward');
+    flip('Learn Small Ward');
     expect(spellBlock('Sorcerer').overLimit).toBeUndefined();
   });
 });
@@ -239,7 +241,7 @@ describe('the out-of-sources chip (#102, TEST-003)', () => {
     });
     await chooseSpells();
     const chipFor = (name: string) =>
-      screen.getByRole('button', { name: `Learn ${name}` }).parentElement?.textContent ?? '';
+      screen.getByRole('switch', { name: `Learn ${name}` }).parentElement?.textContent ?? '';
     expect(chipFor('Ember Lance')).toContain("Not in this character's sources");
     expect(chipFor('Searing Bolt')).not.toContain("Not in this character's sources");
 

@@ -5,6 +5,7 @@
 // reads and writes them against the feature below the change, as the merge
 // resolves the copy (U10).
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { computeAccessibleName } from 'dom-accessibility-api';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -810,10 +811,10 @@ describe('optional features by level', () => {
     );
     press('Table');
     const row = await screen.findByRole('button', { name: /^Level 3,/ });
-    expect(row.getAttribute('aria-label')).toContain('Fighting Style 1');
+    expect(computeAccessibleName(row)).toContain('Fighting Style 1');
     // Past the list's end, the most so far, as the sheet gives it.
     const fourth = screen.getByRole('button', { name: /^Level 4,/ });
-    expect(fourth.getAttribute('aria-label')).toContain('Fighting Style 2');
+    expect(computeAccessibleName(fourth)).toContain('Fighting Style 2');
     expect(editor.check?.(at.draft())).toMatch(/at level 3/);
     fireEvent.click(row);
     type('Fighting Style at level 3', '2');

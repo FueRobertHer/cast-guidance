@@ -62,7 +62,7 @@ function sorcerer(race: boolean) {
 
 /** The row holding a spell's Learn button. */
 function row(name: string): HTMLElement {
-  const learn = screen.getByRole('button', { name: `Learn ${name}` });
+  const learn = screen.getByRole('switch', { name: `Learn ${name}` });
   const at = learn.closest('div');
   if (at === null) throw new Error(`no row for ${name}`);
   return at;
@@ -82,7 +82,7 @@ describe('an expanded spell list on the Spells tab', () => {
     expect(within(row('Daze Mote')).getByText('Markfolk')).toBeTruthy();
     // The class's own spell carries no such mark, though the race names it too.
     expect(within(row('Searing Bolt')).queryByText('Markfolk')).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Learn Searing Bolt' })).toHaveLength(1);
+    expect(screen.getAllByRole('switch', { name: 'Learn Searing Bolt' })).toHaveLength(1);
   });
 
   it("calls a class's own expanded list that, rather than naming the class on its own list", async () => {
@@ -127,13 +127,13 @@ describe('an expanded spell list on the Spells tab', () => {
       lists: LISTS,
     });
     await chooseSpells();
-    expect(screen.queryByRole('button', { name: 'Learn Quick Bolt' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Learn Quick Bolt' })).toBeNull();
     act(() =>
       characterSessionStore.getState().update((d) => {
         d.race = { name: 'Markfolk', source: 'TST' };
       }),
     );
-    expect(await screen.findByRole('button', { name: 'Learn Quick Bolt' })).toBeTruthy();
+    expect(await screen.findByRole('switch', { name: 'Learn Quick Bolt' })).toBeTruthy();
   });
 
   it('leaves them off without it', async () => {
@@ -143,8 +143,8 @@ describe('an expanded spell list on the Spells tab', () => {
       lists: LISTS,
     });
     await chooseSpells();
-    expect(screen.getByRole('button', { name: 'Learn Searing Bolt' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Learn Quick Bolt' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Learn Daze Mote' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Learn Searing Bolt' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Learn Quick Bolt' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Learn Daze Mote' })).toBeNull();
   });
 });

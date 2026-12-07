@@ -405,7 +405,7 @@ test.describe('axe: pages and overlays', () => {
 
     // Choosing spells, the tab's other view: the class lists and their chips.
     await page.getByRole('button', { name: 'Choose spells' }).click();
-    await expect(page.getByRole('button', { name: 'Learn Fireball' })).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Learn Fireball' })).toBeVisible();
     await animationsSettled(page);
     await scanState(page, 'sheet-spells-choose');
 
@@ -533,7 +533,7 @@ test.describe('axe: pages and overlays', () => {
     );
     const levels = page.getByRole('list', { name: /by level$/ });
     await expect(levels).toBeVisible();
-    await expect(levels.getByRole('button', { name: /^Level 1,/ })).toHaveAttribute(
+    await expect(levels.getByRole('button', { name: /^Level 1\b/ })).toHaveAttribute(
       'aria-expanded',
       'true',
     );

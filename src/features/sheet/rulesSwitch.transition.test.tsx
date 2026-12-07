@@ -143,9 +143,9 @@ describe('a rules switch on an open sheet (TEST-003)', () => {
     const sheet = await renderSheet(doc, { extra: WORLD, lists: LISTS, path: 'spells' });
     await chooseSpells();
     const rows = () =>
-      screen.getAllByRole('button', { name: 'Learn Guidance' }).map((b) => ({
+      screen.getAllByRole('switch', { name: 'Learn Guidance' }).map((b) => ({
         source: badgeBeside(b),
-        known: b.getAttribute('aria-pressed') === 'true',
+        known: b.getAttribute('aria-checked') === 'true',
       }));
     expect(rows()).toEqual([{ source: 'TST', known: true }]);
 
@@ -160,7 +160,7 @@ describe('a rules switch on an open sheet (TEST-003)', () => {
     ]);
     // Unlearning it there works, and only then does the 2014 printing leave.
     const tst = screen
-      .getAllByRole('button', { name: 'Learn Guidance' })
+      .getAllByRole('switch', { name: 'Learn Guidance' })
       .find((b) => badgeBeside(b) === 'TST');
     if (tst === undefined) throw new Error('no TST Guidance row');
     fireEvent.click(tst);

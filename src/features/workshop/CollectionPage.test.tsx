@@ -107,11 +107,11 @@ describe('a collection page', () => {
     await waitFor(() => expect(document.title).toBe('Imported Brews · Workshop · Cast Guidance'), {
       timeout: WAIT,
     });
-    const use = screen.getByRole('button', { name: 'Use Imported Brews' });
-    expect(use.getAttribute('aria-pressed')).toBe('true');
+    const use = screen.getByRole('switch', { name: 'Use Imported Brews' });
+    expect(use.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(use);
     await waitFor(async () => expect(await enabled(row.id)).toBe(false), { timeout: WAIT });
-    await waitFor(() => expect(use.getAttribute('aria-pressed')).toBe('false'), { timeout: WAIT });
+    await waitFor(() => expect(use.getAttribute('aria-checked')).toBe('false'), { timeout: WAIT });
     fireEvent.click(use);
     await waitFor(async () => expect(await enabled(row.id)).toBe(true), { timeout: WAIT });
     // Its jobs are all here: nothing leads to another page to do them.
@@ -203,10 +203,10 @@ describe('a collection page', () => {
     const list = screen.getByRole('list', { name: 'Its books' });
     expect(
       within(list)
-        .getAllByRole('button')
+        .getAllByRole('switch')
         .map((b) => b.getAttribute('aria-label')),
     ).toEqual(expect.arrayContaining(['Use Ember Codex', 'Use Frost Codex']));
-    fireEvent.click(within(list).getByRole('button', { name: `Use ${other.book}` }));
+    fireEvent.click(within(list).getByRole('switch', { name: `Use ${other.book}` }));
     await waitFor(async () => expect(await enabled(other.id)).toBe(false), { timeout: WAIT });
     expect(
       await screen.findByText(/2 entries\. 1 of 2 books on/, {}, { timeout: WAIT }),
@@ -424,7 +424,7 @@ describe('a collection page', () => {
     visit(await addressOf(row.id));
     const list = await screen.findByRole('list', { name: 'Its copies' }, { timeout: WAIT });
     const names = within(list)
-      .getAllByRole('button', { name: /^Use / })
+      .getAllByRole('switch', { name: /^Use / })
       .map((b) => b.getAttribute('aria-label') ?? '');
     expect(new Set(names).size).toBe(2);
     for (const n of names) {
@@ -441,9 +441,10 @@ describe('a collection page', () => {
     await db.homebrewJson.add({ id: 'older-copy', json: IMPORTED });
     visit(await addressOf(row.id));
     const list = await screen.findByRole('list', { name: 'Its copies' }, { timeout: WAIT });
-    const labels = within(list)
-      .getAllByRole('button')
-      .map((b) => b.getAttribute('aria-label'));
+    const labels = [
+      ...within(list).getAllByRole('switch'),
+      ...within(list).getAllByRole('button'),
+    ].map((b) => b.getAttribute('aria-label'));
     expect(labels).toHaveLength(4);
     expect(new Set(labels).size).toBe(4);
   });
@@ -477,7 +478,7 @@ describe('a collection page', () => {
     expect(screen.getByText(/^Hild picks from it\. New characters do too\./)).toBeTruthy();
 
     // Off on the device: only a character's own On brings it back for that character.
-    fireEvent.click(screen.getByRole('button', { name: 'Use Imported Brews' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Use Imported Brews' }));
     await waitFor(
       async () => expect((await chip('Hild')).getAttribute('aria-pressed')).toBe('false'),
       {
@@ -734,7 +735,7 @@ describe('a collection page', () => {
     expect(item?.querySelector('a')).toBeNull();
     expect(item?.textContent).not.toContain('Turn it on');
     // Off, the kinds the Library lists say how to open them; a kind it does not list, still not.
-    fireEvent.click(screen.getByRole('button', { name: 'Use Imported Brews' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Use Imported Brews' }));
     await waitFor(
       () =>
         expect(screen.getByText('Glimmer').closest('li')?.textContent).toContain(
@@ -799,7 +800,7 @@ describe('a collection page', () => {
     const row = await homebrewRepo.importJson(IMPORTED, 'imported.json');
     visit(await addressOf(row.id));
     await heading('Imported Brews');
-    const use = screen.getByRole('button', { name: 'Use Imported Brews' });
+    const use = screen.getByRole('switch', { name: 'Use Imported Brews' });
 
     fireEvent.click(use);
     const ask = await screen.findByRole(
@@ -824,7 +825,7 @@ describe('a collection page', () => {
     fireEvent.click(within(again).getByRole('button', { name: 'Turn off' }));
     await waitFor(async () => expect(await enabled(row.id)).toBe(false), { timeout: WAIT });
     // On again asks nothing.
-    await waitFor(() => expect(use.getAttribute('aria-pressed')).toBe('false'), { timeout: WAIT });
+    await waitFor(() => expect(use.getAttribute('aria-checked')).toBe('false'), { timeout: WAIT });
     fireEvent.click(use);
     await waitFor(async () => expect(await enabled(row.id)).toBe(true), { timeout: WAIT });
     expect(screen.queryByRole('dialog', { name: /^Turn off/ })).toBeNull();
@@ -839,7 +840,7 @@ describe('a collection page', () => {
     await db.homebrewJson.add({ id: 'older-copy', json: IMPORTED });
     visit(await addressOf(row.id));
     const list = await screen.findByRole('list', { name: 'Its copies' }, { timeout: WAIT });
-    const [first, second] = within(list).getAllByRole('button', { name: /^Use / });
+    const [first, second] = within(list).getAllByRole('switch', { name: /^Use / });
     if (first === undefined || second === undefined) throw new Error('two switches');
     fireEvent.click(first);
     await waitFor(
@@ -848,7 +849,7 @@ describe('a collection page', () => {
       { timeout: WAIT },
     );
     expect(screen.queryByRole('dialog', { name: /^Turn off/ })).toBeNull();
-    await waitFor(() => expect(first.getAttribute('aria-pressed')).toBe('false'), {
+    await waitFor(() => expect(first.getAttribute('aria-checked')).toBe('false'), {
       timeout: WAIT,
     });
     // The last copy on does take it away.
@@ -873,15 +874,15 @@ describe('a collection page', () => {
     const pick = { 'class:fighter|phb:feat:4': 'glimmer|imp' };
     await character('Osk', { choices: pick, sourceSwitches: { off: [CHANGES_SOURCE] } });
     visit(collectionPath(fileId));
-    const use = await screen.findByRole('button', { name: /^Use / }, { timeout: WAIT });
+    const use = await screen.findByRole('switch', { name: /^Use / }, { timeout: WAIT });
     // Osk has it off already, so nothing changes for anyone: no question.
     fireEvent.click(use);
     await waitFor(async () => expect(await enabled(fileId)).toBe(false), { timeout: WAIT });
     expect(screen.queryByRole('dialog', { name: /^Turn off/ })).toBeNull();
-    await waitFor(() => expect(use.getAttribute('aria-pressed')).toBe('false'), { timeout: WAIT });
+    await waitFor(() => expect(use.getAttribute('aria-checked')).toBe('false'), { timeout: WAIT });
     fireEvent.click(use);
     await waitFor(async () => expect(await enabled(fileId)).toBe(true), { timeout: WAIT });
-    await waitFor(() => expect(use.getAttribute('aria-pressed')).toBe('true'), { timeout: WAIT });
+    await waitFor(() => expect(use.getAttribute('aria-checked')).toBe('true'), { timeout: WAIT });
 
     await character('Hild', { choices: pick });
     fireEvent.click(use);

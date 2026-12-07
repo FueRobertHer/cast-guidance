@@ -199,11 +199,46 @@
   "settings@light": {},
   "settings@modern": {},
   "settings@parchment": {},
-  "sheet-build": {},
-  "sheet-build@contrast": {},
-  "sheet-build@light": {},
-  "sheet-build@modern": {},
-  "sheet-build@parchment": {},
+  "sheet-build": {
+    "label-content-name-mismatch": {
+      "count": 1,
+      "impact": "serious",
+      "help": "Elements must have their visible text as part of their accessible name",
+      "note": "axe-core 4.14 runs label-content-name-mismatch (WCAG 2.5.3) by default. The one node is Build's class option card (EntityCardList): its name is the visible title (\"Fighter\") and its blurb, inside the same button, is its description (aria-describedby). axe counts the blurb as label text. Voice control finds the card by its title. Fixing it for axe means moving the blurb out of the button (a stretched-button card), left for its own change."
+    }
+  },
+  "sheet-build@contrast": {
+    "label-content-name-mismatch": {
+      "count": 1,
+      "impact": "serious",
+      "help": "Elements must have their visible text as part of their accessible name",
+      "note": "axe-core 4.14 runs label-content-name-mismatch (WCAG 2.5.3) by default. The one node is Build's class option card (EntityCardList): its name is the visible title (\"Fighter\") and its blurb, inside the same button, is its description (aria-describedby). axe counts the blurb as label text. Voice control finds the card by its title. Fixing it for axe means moving the blurb out of the button (a stretched-button card), left for its own change."
+    }
+  },
+  "sheet-build@light": {
+    "label-content-name-mismatch": {
+      "count": 1,
+      "impact": "serious",
+      "help": "Elements must have their visible text as part of their accessible name",
+      "note": "axe-core 4.14 runs label-content-name-mismatch (WCAG 2.5.3) by default. The one node is Build's class option card (EntityCardList): its name is the visible title (\"Fighter\") and its blurb, inside the same button, is its description (aria-describedby). axe counts the blurb as label text. Voice control finds the card by its title. Fixing it for axe means moving the blurb out of the button (a stretched-button card), left for its own change."
+    }
+  },
+  "sheet-build@modern": {
+    "label-content-name-mismatch": {
+      "count": 1,
+      "impact": "serious",
+      "help": "Elements must have their visible text as part of their accessible name",
+      "note": "axe-core 4.14 runs label-content-name-mismatch (WCAG 2.5.3) by default. The one node is Build's class option card (EntityCardList): its name is the visible title (\"Fighter\") and its blurb, inside the same button, is its description (aria-describedby). axe counts the blurb as label text. Voice control finds the card by its title. Fixing it for axe means moving the blurb out of the button (a stretched-button card), left for its own change."
+    }
+  },
+  "sheet-build@parchment": {
+    "label-content-name-mismatch": {
+      "count": 1,
+      "impact": "serious",
+      "help": "Elements must have their visible text as part of their accessible name",
+      "note": "axe-core 4.14 runs label-content-name-mismatch (WCAG 2.5.3) by default. The one node is Build's class option card (EntityCardList): its name is the visible title (\"Fighter\") and its blurb, inside the same button, is its description (aria-describedby). axe counts the blurb as label text. Voice control finds the card by its title. Fixing it for axe means moving the blurb out of the button (a stretched-button card), left for its own change."
+    }
+  },
   "sheet-conditions": {},
   "sheet-conditions-effects-off": {},
   "sheet-conditions-effects-off@contrast": {},
@@ -245,6 +280,11 @@
   "sheet-play-hp-tip@light": {},
   "sheet-play-hp-tip@modern": {},
   "sheet-play-hp-tip@parchment": {},
+  "sheet-play-saves": {},
+  "sheet-play-saves@contrast": {},
+  "sheet-play-saves@light": {},
+  "sheet-play-saves@modern": {},
+  "sheet-play-saves@parchment": {},
   "sheet-play@contrast": {},
   "sheet-play@light": {},
   "sheet-play@modern": {},
@@ -289,6 +329,11 @@
   "text-prompt@light": {},
   "text-prompt@modern": {},
   "text-prompt@parchment": {},
+  "theme-editor": {},
+  "theme-editor@contrast": {},
+  "theme-editor@light": {},
+  "theme-editor@modern": {},
+  "theme-editor@parchment": {},
   "toast-app-update": {},
   "toast-app-update@contrast": {},
   "toast-app-update@light": {},

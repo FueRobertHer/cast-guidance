@@ -106,15 +106,19 @@ describe('DiceTray', () => {
         .map((b) => b.textContent),
     ).toEqual(['Dis', 'Normal', 'Adv']);
     expect(within(modes).getByRole('button', { name: 'Normal', pressed: true })).toBeTruthy();
-    fireEvent.click(within(modes).getByRole('button', { name: 'Disadvantage', pressed: false }));
-    expect(within(modes).getByRole('button', { name: 'Disadvantage', pressed: true })).toBeTruthy();
+    fireEvent.click(
+      within(modes).getByRole('button', { name: 'Dis (disadvantage)', pressed: false }),
+    );
+    expect(
+      within(modes).getByRole('button', { name: 'Dis (disadvantage)', pressed: true }),
+    ).toBeTruthy();
     expect(within(modes).getByRole('button', { name: 'Normal', pressed: false })).toBeTruthy();
   });
 
   it('rolls the d20 alone under its mode, and keeps the mode while the app is open', () => {
     render(<DiceTray dock />);
     fireEvent.click(screen.getByTitle('Dice tray'));
-    fireEvent.click(within(tray()).getByRole('button', { name: 'Advantage' }));
+    fireEvent.click(within(tray()).getByRole('button', { name: 'Adv (advantage)' }));
     fireEvent.click(within(tray()).getByRole('button', { name: 'd20' }));
     const d20 = rollLogStore.getState().rolls[0];
     expect(d20?.meta?.advantage).toBe('adv');
@@ -133,7 +137,9 @@ describe('DiceTray', () => {
 
     act(() => diceTrayStore.getState().setOpen(false));
     fireEvent.click(screen.getByTitle('Dice tray'));
-    expect(within(tray()).getByRole('button', { name: 'Advantage', pressed: true })).toBeTruthy();
+    expect(
+      within(tray()).getByRole('button', { name: 'Adv (advantage)', pressed: true }),
+    ).toBeTruthy();
   });
 
   it('opens on the dice, with its views in the header', () => {

@@ -587,7 +587,7 @@ describe('PlayTab accessible names and states (A11Y-001)', () => {
 
     const [die, total] = Object.entries(sheet.hitDice)[0] ?? [];
     expect(
-      screen.getByRole('button', { name: `Spend a ${die} hit die, ${total} left` }),
+      screen.getByRole('button', { name: `Spend a hit die, ${total} of ${total} ${die} left` }),
     ).toBeTruthy();
     // Stunned's own controls (its rules, its removal) are on the condition
     // strip now; ConditionStrip.test.tsx names them.
@@ -802,7 +802,7 @@ describe('PlayTab HP card (DS-001 HitPoints)', () => {
       d.play.hitDiceSpent = { d10: 3 };
     });
     const die = screen.getByRole<HTMLButtonElement>('button', {
-      name: 'Spend a d10 hit die, 0 left',
+      name: 'Spend a hit die, 0 of 3 d10 left',
     });
     expect(die.textContent).toBe('0 of 3 d10');
     expect(die.disabled).toBe(true);
