@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   entriesText,
   onlyRoll,
+  type SetDice,
+  setDiceLevels,
   setDiceOf,
   setsDice,
   slotLevelsLabel,
@@ -242,6 +244,99 @@ describe('setDiceOf', () => {
         ['If you use a level 7+ spell slot, the damage increases to {@damage 5d8}.'],
       ),
     ).toEqual([]);
+  });
+
+  it('reads each tag as the words either side of it in its sentence would', () => {
+    // setDiceOf finds a sentence's slot phrases and clause breaks once and
+    // picks from them by place. This is the reading that stands for, tag by
+    // tag, over strings built at random from the pieces that decide it.
+    const pieces = [
+      'spell slot of 7th level or higher',
+      'Spell Slot Of 2nd Level Or Higher',
+      'spell slot of 5th or 6th level',
+      '3rd- or 4th-level spell slot',
+      'level 5-6 spell slot',
+      'level 7+ spell slot',
+      'spell slot of 7th level',
+      'level 5 spell slot',
+      '3rd-level spell slot',
+      'the damage increases to ',
+      'increase to',
+      'increases by ',
+      ' for each slot level',
+      ' for every two',
+      ', ',
+      '; ',
+      '. ',
+      '.',
+      ' and ',
+      ' band ',
+      'and',
+      ' ',
+      'with a ',
+      '{@damage 3d8}',
+      '{@Damage 2d8}',
+      '{@dice 2d8}',
+      '{@damage 1d6, 2d6}',
+      '{@damage 3d8; 4d8}',
+      '{@dice 2d8 and 3d8}',
+      '{@scaledamage 2d8|3-9, 5|3d8}',
+      '{@damage level 7+ spell slot}',
+      '{@scaledamage 1d4|3-9|2d4}',
+      '{@scaledice 1d8|1-9|2d8}',
+      '{@scaledamage 2d8|level 5-6 spell slot|3d8}',
+    ];
+    const mains = [
+      '{@damage 2d8}',
+      '{@damage 2d8} and {@damage 3d8}',
+      '{@dice 2d8}',
+      '{@dice 2d8}s',
+    ];
+    const reference = (main: string, higher: string): SetDice[] => {
+      const out: SetDice[] = [];
+      for (const sentence of higher.split(/(?<=\.)\s+/)) {
+        const tags =
+          /\{@(damage|dice|scaledamage|scaledice) ([^}|]{1,40})(?:\|([^}|]{1,40})\|([^}|]{1,40}))?(?:\|[^}]{0,40})?\}/gi;
+        for (const m of sentence.matchAll(tags)) {
+          const before = sentence.slice(0, m.index);
+          const after = sentence.slice((m.index ?? 0) + m[0].length);
+          if (!setsDice(before, after)) continue;
+          const levels = setDiceLevels(before, after);
+          if (levels === undefined) continue;
+          const first = (m[2] ?? '').replaceAll(' ', '');
+          const expr = m[4] === undefined ? first : m[4].replaceAll(' ', '');
+          const sides = /d(\d{1,3})$/i.exec(expr)?.[1];
+          const kind = /dice$/i.test(m[1] ?? '') ? 'dice' : 'damage';
+          const base =
+            m[4] !== undefined
+              ? first
+              : sides === undefined
+                ? undefined
+                : onlyRoll(main, kind, sides);
+          if (base !== undefined && base !== expr) out.push({ base, levels, expr });
+        }
+      }
+      return out;
+    };
+    let seed = 7;
+    const random = (below: number) => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return (seed >>> 8) % below;
+    };
+    let setsAny = 0;
+    for (let n = 0; n < 3000; n++) {
+      // Half the tags follow the words that set dice, so many of them do.
+      const higher = Array.from({ length: 2 + random(24) }, () => {
+        const piece = pieces[random(pieces.length)] ?? '';
+        return piece.startsWith('{@') && random(2) === 0 ? `increases to ${piece}` : piece;
+      }).join('');
+      const main = mains[random(mains.length)] ?? '';
+      const expected = reference(main, higher);
+      if (expected.length > 0) setsAny++;
+      expect(setDiceOf([main], [higher]), higher).toEqual(expected);
+    }
+    // Enough of them set dice for the comparison to mean something.
+    expect(setsAny).toBeGreaterThan(500);
   });
 
   it('skips a step ("increases by"), which is not dice set outright', () => {

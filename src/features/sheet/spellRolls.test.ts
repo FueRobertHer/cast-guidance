@@ -384,6 +384,23 @@ describe('spellRollActions on hostile text', () => {
     ]);
   }, 2000);
 
+  it('stays linear on a long sentence of tags that set the dice', () => {
+    // Each tag looked for the slots its sentence names in every word after it
+    // and before it: about a minute under vitest, half that with only the
+    // closed-scale fix above.
+    const spell: Entity = {
+      name: 'Hostile',
+      level: 1,
+      entries: ['Takes {@damage 1d6} fire damage.'],
+      entriesHigherLevel: [
+        'with a 3rd- or 4th-level spell slot the damage increases to {@damage 2d6} '.repeat(20_000),
+      ],
+    };
+    expect(spellRollActions(spell, { characterLevel: 1, slotLevel: 3 })).toEqual([
+      { expr: '2d6', label: 'Hostile fire damage', variant: 'damage' },
+    ]);
+  }, 2000);
+
   it('stays linear on many tags under a very long entry name', () => {
     // Every roll's sentence starts with the name around it, so unbounded
     // each of these held a copy of the whole name.
