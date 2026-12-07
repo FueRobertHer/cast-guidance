@@ -359,8 +359,7 @@ describe('spellRollActions on hostile text', () => {
 
   it('stays linear on a long run of closed tags with no full stop', () => {
     // Each tag looks for its sentence's ends; unbounded, every tag walked the
-    // whole string to find none. Damage tags, since a dice tag's label still
-    // reads its whole string for healing words.
+    // whole string to find none.
     const spell: Entity = {
       name: 'Hostile',
       level: 1,
@@ -383,6 +382,19 @@ describe('spellRollActions on hostile text', () => {
     };
     expect(spellRollActions(spell, { characterLevel: 1 })).toEqual([
       { expr: '1d6', label: 'Hostile damage', variant: 'damage' },
+    ]);
+  }, 2000);
+
+  it('stays linear on one string holding many dice tags', () => {
+    // Whether a roll heals is read from its whole string. Read again for each
+    // of these rolls, this took two and a half seconds here and eleven in Bun.
+    const spell: Entity = {
+      name: 'Hostile',
+      level: 1,
+      entries: ['{@dice 1d6} '.repeat(40_000)],
+    };
+    expect(spellRollActions(spell, { characterLevel: 1 })).toEqual([
+      { expr: '1d6', label: 'Hostile roll', variant: 'dice' },
     ]);
   }, 2000);
 });
