@@ -438,6 +438,15 @@ describe('Bigger unarmed strike', () => {
       ability: 'dex',
       damage: '1d6+3',
     });
+
+    // A level of the table the sheet cannot weigh says so, as a die typed in does.
+    cleanup();
+    const odd = { ...fists, dice: { byLevel: { '1': '1d4', '5': 'd8' } } };
+    renderCards([odd]);
+    noProblems([odd]);
+    expect(
+      screen.getByText(/dice written as 1d8, a number of dice and their size alone/),
+    ).toBeTruthy();
   });
 });
 

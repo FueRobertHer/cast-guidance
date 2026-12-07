@@ -8,7 +8,7 @@ import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { Field } from '../fields';
 import type { Eff, KindSpec, Options } from './kit/types';
-import { ABILITY, amount, amountField, asWritten, omit, word, words } from './kit/words';
+import { ABILITY, amount, amountField, asWritten, isByLevel, omit, word, words } from './kit/words';
 
 const SCOPE: Options = [
   ['all', 'All'],
@@ -390,12 +390,11 @@ export const cards: readonly KindSpec[] = [
       `Your unarmed strike deals ${words(e.dice)}${e.finesse === true ? ', with Strength or Dexterity' : ''}${e.unless === 'heavyArmor' ? ', unless you wear heavy armor' : e.unless === 'armorOrShield' ? ', while you wear no armor and hold no shield' : ''}`,
     // The sheet keeps the biggest die by its average, which it works out for
     // dice like 1d8 alone (`averageDice`): "d8" or "1d8+1" never wins. Dice the
-    // reader refuses already say so.
+    // reader refuses already say so. A level table's dice are weighed level by level.
     ownProblems: (problems, e) =>
-      typeof e.dice === 'string' &&
-      e.dice.trim() !== '' &&
-      !/^\d+d\d+$/.test(e.dice.trim()) &&
-      !problems.some((p) => p.includes('"dice"'))
+      (isByLevel(e.dice) ? Object.values(e.dice.byLevel) : [e.dice]).some(
+        (d) => typeof d === 'string' && d.trim() !== '' && !/^\d+d\d+$/.test(d.trim()),
+      ) && !problems.some((p) => p.includes('"dice"'))
         ? [
             ...problems,
             'dice written as 1d8, a number of dice and their size alone, so the sheet can weigh them',
