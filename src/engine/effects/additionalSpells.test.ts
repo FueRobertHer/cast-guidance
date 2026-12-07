@@ -1086,15 +1086,14 @@ describe('collectAdditionalSpells: a chosen spell beyond feats', () => {
     expect(col.warnings).toEqual([note('Owner')]);
   });
 
-  it.each<EffectOrigin['type']>([
-    'item',
-    'background',
-    'custom',
-  ])('keeps the note on a %s', (type) => {
-    const col = collectAs(type, [{ known: { _: [cantrip] } }]);
-    expect(col.pending).toEqual([]);
-    expect(col.warnings).toEqual([note('Owner')]);
-  });
+  it.each<EffectOrigin['type']>(['item', 'background', 'custom'])(
+    'keeps the note on a %s',
+    (type) => {
+      const col = collectAs(type, [{ known: { _: [cantrip] } }]);
+      expect(col.pending).toEqual([]);
+      expect(col.warnings).toEqual([note('Owner')]);
+    },
+  );
 
   describe('on a class that learns spells', () => {
     const anyUpToThird = { choose: 'level=0;1;2;3' };
@@ -1142,18 +1141,17 @@ describe('collectAdditionalSpells: a chosen spell beyond feats', () => {
     const known = { known: { 1: [anyUpToThird] } };
     const id = 'base:spell:u:0:known:1:0';
 
-    it.each([
-      'Knower',
-      'Preparer',
-      'Pactbound',
-    ])('asks on a %s, and the pick casts with class slots', (className) => {
-      expect(collectFor(className, 'subclass', [known]).pending.map((p) => p.id)).toEqual([id]);
-      const made = collectFor(className, 'subclass', [known], { [id]: ['Fake One|HB'] });
-      expect(made.warnings).toEqual([]);
-      expect(granted(made.effects)).toMatchObject([
-        { spell: { name: 'Fake One' }, ability: 'cha', usage: 'prepared' },
-      ]);
-    });
+    it.each(['Knower', 'Preparer', 'Pactbound'])(
+      'asks on a %s, and the pick casts with class slots',
+      (className) => {
+        expect(collectFor(className, 'subclass', [known]).pending.map((p) => p.id)).toEqual([id]);
+        const made = collectFor(className, 'subclass', [known], { [id]: ['Fake One|HB'] });
+        expect(made.warnings).toEqual([]);
+        expect(granted(made.effects)).toMatchObject([
+          { spell: { name: 'Fake One' }, ability: 'cha', usage: 'prepared' },
+        ]);
+      },
+    );
 
     it.each(['Scribe', 'Plain'])('keeps the note on a %s, which has no slots to give', (name) => {
       const col = collectFor(name, 'subclass', [known]);

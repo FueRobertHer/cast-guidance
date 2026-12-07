@@ -219,7 +219,9 @@ describe('a written rule pack', () => {
     expect(rulesFor(hild, engineContextFor(reg, {}, hild)).restLength).toBe('gritty');
     expect(rulesFor(maren, engineContextFor(reg, {}, maren)).restLength).toBe('standard');
     const aidFor = (doc: CharacterDoc) =>
-      (findSpell(registryViewFor(reg, doc), 'Aid', 'XPHB', '2024')?.entries as string[])[1];
+      (
+        findSpell(registryViewFor(reg, doc), 'Aid', 'XPHB', '2024')?.entries as string[] | undefined
+      )?.[1];
     expect(aidFor(hild)).toContain('increase by 10');
     expect(aidFor(maren)).toBe(AID_TEXT);
     const speed = (doc: CharacterDoc) =>

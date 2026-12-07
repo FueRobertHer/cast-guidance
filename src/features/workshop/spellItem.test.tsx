@@ -1438,7 +1438,7 @@ describe('ItemEditor', () => {
     );
     press('Change the spells they cast');
     const spell = () =>
-      (((draft().castGuidance as Json).effects as Json[])[0]?.spells as Json[])[0];
+      (((draft().castGuidance as Json).effects as Json[])[0]?.spells as Json[] | undefined)?.[0];
     expect(spell()).toEqual({ spell: 'Fireball|PHB', cost: 7, at: 7 });
     expect(screen.getByLabelText('Charge spell 1: at level')).toHaveProperty('value', '7');
     // Emptied to type another (a backspace first), it is still Only at that level.
@@ -1541,7 +1541,7 @@ describe('ItemEditor', () => {
     };
     const draft = mount(item, structuredClone(start), registry);
     const spell = () =>
-      (((draft().castGuidance as Json).effects as Json[])[0]?.spells as Json[])[0];
+      (((draft().castGuidance as Json).effects as Json[])[0]?.spells as Json[] | undefined)?.[0];
     const only = () => screen.queryByLabelText('Charge spell 1: only at that level');
     // At its own level alone, nothing to choose.
     expect(only()).toBeNull();

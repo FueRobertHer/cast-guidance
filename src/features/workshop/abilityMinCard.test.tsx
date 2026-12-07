@@ -75,7 +75,7 @@ describe("Ogre's Grip from the Workshop to Hild's sheet", () => {
     await waitFor(() => expect(notice()).toBe("Saved Ogre's Grip"), { timeout: WAIT });
 
     const [file] = (await homebrewRepo.ownedSafe()).files;
-    const [grip] = (file?.json as { item: Array<Record<string, unknown>> }).item;
+    const [grip] = (file?.json as { item: Array<Record<string, unknown>> } | undefined)?.item ?? [];
     expect(grip).toMatchObject({ name: "Ogre's Grip", source: 'MyHomebrew', reqAttune: true });
     expect(grip?.castGuidance).toEqual({
       v: 1,

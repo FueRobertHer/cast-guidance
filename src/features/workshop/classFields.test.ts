@@ -102,7 +102,7 @@ describe("the table's spell columns", () => {
     const more = { ...structuredClone(BOOK), spellsKnownProgression: Array(20).fill(4) };
     const groups = spellGroupsFor(more, BOOK);
     expect(slots(groups)).toEqual([[2]]);
-    expect((groups[0]?.rows as unknown[][])[0]).toEqual(['d6', 4]);
+    expect((groups[0]?.rows as unknown[][] | undefined)?.[0]).toEqual(['d6', 4]);
   });
 
   it("keeps a pact caster's own slot table with nothing to compare with, and adds no warlock columns", () => {
@@ -157,9 +157,9 @@ describe("the table's spell columns", () => {
     expect(groups[0]).toMatchObject({
       colLabels: ['Prepared Spells', 'Spell Slots', 'Slot Level'],
     });
-    expect((groups[0]?.rows as unknown[][])[10]).toEqual([4, 3, '5th']);
+    expect((groups[0]?.rows as unknown[][] | undefined)?.[10]).toEqual([4, 3, '5th']);
     expect(groups[1]?.colLabels).toEqual(['Psi Dice']);
-    expect((groups[1]?.rows as unknown[][])[0]).toEqual(['d6']);
+    expect((groups[1]?.rows as unknown[][] | undefined)?.[0]).toEqual(['d6']);
     // Pact magic has no slot table by spell level.
     expect(groups.some((g) => Array.isArray(g.rowsSpellProgression))).toBe(false);
     // No spells: only the book's own column is left.

@@ -604,7 +604,7 @@ describe('tableGroupsFor', () => {
     const slots = groups.find((g) => Array.isArray(g.rowsSpellProgression));
     expect(slots?.colLabels).toEqual(['1st', '2nd', '3rd', '4th', '5th']);
     // A half caster's first slots at level 2, as the sheet counts them.
-    expect((slots?.rowsSpellProgression as number[][]).slice(0, 2)).toEqual([
+    expect((slots?.rowsSpellProgression as number[][] | undefined)?.slice(0, 2)).toEqual([
       [0, 0, 0, 0, 0],
       [2, 0, 0, 0, 0],
     ]);

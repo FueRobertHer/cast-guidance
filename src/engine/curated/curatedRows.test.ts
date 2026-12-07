@@ -801,17 +801,20 @@ describe('free casts of a spell the class always has prepared', () => {
       'Contact Patron',
       'cha',
     ],
-  ])('ties %s to its spell, under the pool the prose scan made', (key, cls, source, spell, pool, label, ability) => {
-    const made = cast(key, cls, source, 9);
-    expect(made).toHaveLength(2);
-    expect(resource(made, pool)).toMatchObject({ label, max: 1, resetOn: 'long' });
-    expect(made.find((e) => e.kind === 'grantSpell')).toMatchObject({
-      spell: { name: spell },
-      ability,
-      usage: '1/day',
-      resourceKey: pool,
-    });
-  });
+  ])(
+    'ties %s to its spell, under the pool the prose scan made',
+    (key, cls, source, spell, pool, label, ability) => {
+      const made = cast(key, cls, source, 9);
+      expect(made).toHaveLength(2);
+      expect(resource(made, pool)).toMatchObject({ label, max: 1, resetOn: 'long' });
+      expect(made.find((e) => e.kind === 'grantSpell')).toMatchObject({
+        spell: { name: spell },
+        ability,
+        usage: '1/day',
+        resourceKey: pool,
+      });
+    },
+  );
 
   it("adds nothing where the class's own data counts the casts", () => {
     expect(cast('faithful steed|paladin', 'Knight', 'HB', 5, 'xphb')).toEqual([]);

@@ -683,7 +683,7 @@ describe('a character export carrying part of a book', () => {
     // A new rev, so the registry and search signature see the new content.
     expect(stored[0]?.rev).toBe((before?.rev ?? 0) + 1);
     const { file } = await homebrewRepo.getSafe(before?.id ?? '');
-    expect((file?.json.spell as { name: string }[]).map((e) => e.name)).toEqual([
+    expect((file?.json.spell as { name: string }[] | undefined)?.map((e) => e.name)).toEqual([
       'Ember Ward',
       'Ember Lance',
     ]);

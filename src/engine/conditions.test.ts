@@ -179,17 +179,20 @@ describe('exhaustion', () => {
     [4, 'dis', DIS, 'dis', DIS, 'dis', 15],
     [5, 'dis', DIS, 'dis', DIS, 'dis', 0],
     [6, 'dis', DIS, 'dis', DIS, 'dis', 0],
-  ] as const)('2014 level %i is the cumulative table', (level, attack, check, init, save, death, speed) => {
-    expect(summary(ex(level), '2014')).toEqual({
-      attack,
-      check,
-      initiative: init,
-      save,
-      death,
-      speed,
-    });
-    expect(d20Effects(ex(level), '2014', { kind: 'attack' }).penalty).toBeUndefined();
-  });
+  ] as const)(
+    '2014 level %i is the cumulative table',
+    (level, attack, check, init, save, death, speed) => {
+      expect(summary(ex(level), '2014')).toEqual({
+        attack,
+        check,
+        initiative: init,
+        save,
+        death,
+        speed,
+      });
+      expect(d20Effects(ex(level), '2014', { kind: 'attack' }).penalty).toBeUndefined();
+    },
+  );
 
   it.each([1, 2, 3, 4, 5])('2024 level %i takes 2 per level off every d20 test', (level) => {
     for (const test of [

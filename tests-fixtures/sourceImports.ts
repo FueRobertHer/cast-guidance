@@ -73,11 +73,10 @@ export function importsOf(source: string, fileName = 'source.ts'): Import[] {
     } else if (
       ts.isNewExpression(node) &&
       ts.isIdentifier(node.expression) &&
-      node.expression.text === 'URL' &&
-      isLiteral(node.arguments?.[0]) &&
-      isImportMetaUrl(node.arguments?.[1])
+      node.expression.text === 'URL'
     ) {
-      out.push({ spec: (node.arguments?.[0] as ts.StringLiteral).text, typeOnly: false });
+      const [spec, base] = node.arguments ?? [];
+      if (isLiteral(spec) && isImportMetaUrl(base)) out.push({ spec: spec.text, typeOnly: false });
     }
     ts.forEachChild(node, visit);
   };

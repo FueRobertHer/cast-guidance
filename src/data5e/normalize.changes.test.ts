@@ -168,7 +168,7 @@ describe('a change to the books', () => {
   it('takes the place of Aid, for every character holding the book’s', () => {
     const reg = withChanges({ spell: [aidChange()] });
     const aid = reg.get('spell', 'Aid', 'XPHB');
-    expect((aid?.entries as string[])[1]).toContain('increase by 10');
+    expect((aid?.entries as string[] | undefined)?.[1]).toContain('increase by 10');
     expect(aid?.range).toEqual({ type: 'point', distance: { type: 'feet', amount: 60 } });
     // What it did not change is the book's, and so is what a copy would drop.
     expect(aid).toMatchObject({ level: 2, school: 'A', page: 239, srd52: true });
@@ -325,7 +325,7 @@ describe('who may replace', () => {
     ] as Build['files'][]) {
       const reg = build({ files, changes: ['changes'] });
       const aid = reg.get('spell', 'Aid', 'XPHB');
-      expect((aid?.entries as string[])[1]).toContain('increase by 10');
+      expect((aid?.entries as string[] | undefined)?.[1]).toContain('increase by 10');
       expect(aid?.level).toBe(2);
       // The change is the book's entry: an imported tie lands beside it as before.
       expect(reg.changeOf(aid as Entity)?.layers).toHaveLength(1);
@@ -777,7 +777,7 @@ describe('a change that cannot stand for what it changes', () => {
     const reg = withChanges({ spell: [{ ...aidChange(), source: 'xphb', name: ['Aid'] }] });
     const aid = aids(reg)[0];
     expect(aid).toMatchObject({ name: 'Aid', source: 'XPHB' });
-    expect((aid?.entries as string[])[1]).toContain('increase by 10');
+    expect((aid?.entries as string[] | undefined)?.[1]).toContain('increase by 10');
     expect([...reg.sourceCounts()]).toEqual([...BOOK.sourceCounts()]);
   });
 
@@ -810,7 +810,7 @@ describe('a change that cannot stand for what it changes', () => {
       packs: [['pack', everyone]],
     });
     const aid = reg.get('spell', 'Aid', 'XPHB');
-    expect((aid?.entries as string[])[1]).toContain('increase by 10');
+    expect((aid?.entries as string[] | undefined)?.[1]).toContain('increase by 10');
     expect(aid?.level).toBe(2);
   });
 

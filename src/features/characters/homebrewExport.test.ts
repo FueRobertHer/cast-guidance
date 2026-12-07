@@ -64,7 +64,8 @@ describe('homebrewForExport', () => {
     const out = homebrewForExport(doc, enabled);
     expect(out).toHaveLength(1);
     expect(
-      (out[0]?.json as { _meta: { sources: Array<{ json: string }> } })._meta.sources[0]?.json,
+      (out[0]?.json as { _meta: { sources: Array<{ json: string }> } } | undefined)?._meta
+        .sources[0]?.json,
     ).toBe('MyBrew');
   });
 

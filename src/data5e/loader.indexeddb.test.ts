@@ -171,7 +171,7 @@ describe('repairTypePacks', () => {
     await repairTypePacks('race');
 
     const after = await dataCacheRepo.getFile(tag, 'races.json');
-    expect((after?.json as { race: Array<{ name: string }> }).race).toEqual([
+    expect((after?.json as { race: Array<{ name: string }> } | undefined)?.race).toEqual([
       { name: 'Elf', source: 'PHB' },
     ]);
   });
@@ -199,7 +199,7 @@ describe('repairTypePacks', () => {
     await repairTypePacks('spell');
 
     const after = await dataCacheRepo.getFile(tag, 'spells/spells-phb.json');
-    expect((after?.json as { spell: Array<{ name: string }> }).spell).toEqual([
+    expect((after?.json as { spell: Array<{ name: string }> } | undefined)?.spell).toEqual([
       { name: 'Fireball' },
     ]);
   });
@@ -239,7 +239,9 @@ describe('repairTypePacks', () => {
     await repairTypePacks('race');
 
     const items = await dataCacheRepo.getFile(tag, 'items.json');
-    expect((items?.json as { item: Array<{ name: string }> }).item).toEqual([{ name: 'Keep me' }]);
+    expect((items?.json as { item: Array<{ name: string }> } | undefined)?.item).toEqual([
+      { name: 'Keep me' },
+    ]);
   });
 
   // Last in the file: a successful install moves `activeTag`, and the module
@@ -268,13 +270,17 @@ describe('repairTypePacks', () => {
     await updateToTag('v2.33.0');
     expect(getActiveTag()).toBe('v2.33.0');
     const staged = await dataCacheRepo.getFile('v2.33.0', 'races.json');
-    expect((staged?.json as { race: Array<{ name: string }> }).race).toEqual([{ name: 'NEW-Elf' }]);
+    expect((staged?.json as { race: Array<{ name: string }> } | undefined)?.race).toEqual([
+      { name: 'NEW-Elf' },
+    ]);
 
     release({ race: [{ name: 'OLD-Elf' }] });
     await repairing;
 
     const after = await dataCacheRepo.getFile('v2.33.0', 'races.json');
-    expect((after?.json as { race: Array<{ name: string }> }).race).toEqual([{ name: 'NEW-Elf' }]);
+    expect((after?.json as { race: Array<{ name: string }> } | undefined)?.race).toEqual([
+      { name: 'NEW-Elf' },
+    ]);
   });
 });
 

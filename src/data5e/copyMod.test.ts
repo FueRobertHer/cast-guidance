@@ -1065,7 +1065,7 @@ describe('expandVersions of a subrace', () => {
     const warnings: CopyModWarning[] = [];
     const [v] = expandVersions(base, warnings, raceTraits());
     expect(warnings).toEqual([]);
-    expect((v?.entries as Entity[]).map((e) => e.name)).toEqual([
+    expect((v?.entries as Entity[] | undefined)?.map((e) => e.name)).toEqual([
       'Breath Weapon',
       'Forceful Presence',
       'Darkvision',

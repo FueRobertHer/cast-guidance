@@ -177,9 +177,8 @@ describe('a homebrew edit on a character that uses it (TEST-003)', () => {
     const mine = (await homebrewRepo.ownedSafe()).files;
     expect(mine).toHaveLength(1);
     expect(mine[0]?.sourceIds).toEqual(['MyHomebrew']);
-    expect((mine[0]?.json.spell as Array<{ name: string }>).map((s) => s.name)).toEqual([
-      'Stray Ward',
-      'Lost Ward',
-    ]);
+    expect(
+      (mine[0]?.json.spell as Array<{ name: string }> | undefined)?.map((s) => s.name),
+    ).toEqual(['Stray Ward', 'Lost Ward']);
   });
 });
