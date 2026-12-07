@@ -14,10 +14,12 @@ import type {
   Ability,
   ArmorPenalty,
   ArmorWeight,
+  CharacterDoc,
   DataEntity,
   EffectInput,
   EffectOrigin,
   EntityRef,
+  SpeedBonusUnless,
 } from '../types';
 import { ABILITIES, refUid } from '../types';
 import { collectAdditionalSpells } from './additionalSpells';
@@ -100,6 +102,26 @@ export function lookupItem(
     col.ctx.get('baseitem', name, source) ??
     col.ctx.get('itemGroup', name, source);
   return found === undefined ? undefined : upgradeOlderCharges(found);
+}
+
+/**
+ * What an effect with `unless` cannot be worn with, of what the character has
+ * equipped: heavy armor, or any armor or a shield (a speed bonus, a bigger
+ * unarmed strike).
+ */
+export function wornGear(
+  doc: Pick<CharacterDoc, 'equipment'>,
+  col: Pick<Collector, 'ctx'>,
+): Set<SpeedBonusUnless> {
+  const worn = new Set<SpeedBonusUnless>();
+  for (const entry of doc.equipment) {
+    if (!entry.equipped || entry.ref === undefined) continue;
+    const e = lookupItem(col, entry.ref.name, entry.ref.source);
+    if (e === undefined) continue;
+    if (isArmor(e) || isShield(e)) worn.add('armorOrShield');
+    if (isArmor(e) && itemTypeCode(e) === 'HA') worn.add('heavyArmor');
+  }
+  return worn;
 }
 
 /** Whether the item gives nothing until someone attunes to it ("optional" never holds it back). */

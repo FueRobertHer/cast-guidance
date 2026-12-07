@@ -411,8 +411,9 @@ const cls: DataEntity[] = [
       weapons: ['simple'],
       skills: [{ choose: { from: ['acrobatics', 'athletics'], count: 1 } }],
     },
-    // Ki resource + Stunning Strike are curated (rows in src/rules/cast-guidance/curated.json).
-    classFeatures: ['Ki|Monk|TST|2', 'Stunning Strike|Monk|TST|5'],
+    // Martial Arts' die, Ki resource and Stunning Strike are curated (rows in
+    // src/rules/cast-guidance/curated.json).
+    classFeatures: ['Martial Arts|Monk|TST|1', 'Ki|Monk|TST|2', 'Stunning Strike|Monk|TST|5'],
   },
   {
     name: 'Mage',
@@ -513,6 +514,17 @@ const classFeature: DataEntity[] = [
     classSource: 'TST',
     level: 2,
     entries: ['You have a pool of sorcery points you can convert into spell slots.'],
+  },
+  {
+    name: 'Martial Arts',
+    source: 'TST',
+    className: 'Monk',
+    classSource: 'TST',
+    level: 1,
+    entries: [
+      'Out of armor and without a shield, your unarmed strikes may use Dexterity and roll a bigger die.',
+      'When you take the Attack action on your turn, you can make one unarmed strike as a bonus action.',
+    ],
   },
   {
     name: 'Ki',

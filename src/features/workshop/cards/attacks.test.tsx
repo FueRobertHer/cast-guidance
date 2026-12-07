@@ -419,6 +419,35 @@ describe('Bigger unarmed strike', () => {
     expect(screen.queryByText(why)).toBeNull();
     expect(screen.getAllByText(/like 1d6 or 2d8/)).toHaveLength(1);
   });
+
+  it('reads a die by level, Dexterity and a limit in armor a file writes, as Martial Arts has', () => {
+    const fists = {
+      kind: 'unarmedDamage',
+      label: 'Martial Arts',
+      dice: { byLevel: { '1': '1d4', '5': '1d6' } },
+      finesse: true,
+      unless: 'armorOrShield',
+    };
+    renderCards([fists]);
+    line(
+      'Your unarmed strike deals 1d4, by level, with Strength or Dexterity, while you wear no armor and hold no shield',
+    );
+    noProblems([fists]);
+    // A feat counts the character's level, 5: the d6, with DEX 16 over STR 14.
+    expect(row(sheetWith([fists]), 'Unarmed Strike')).toMatchObject({
+      ability: 'dex',
+      damage: '1d6+3',
+    });
+
+    // A level of the table the sheet cannot weigh says so, as a die typed in does.
+    cleanup();
+    const odd = { ...fists, dice: { byLevel: { '1': '1d4', '5': 'd8' } } };
+    renderCards([odd]);
+    noProblems([odd]);
+    expect(
+      screen.getByText(/dice written as 1d8, a number of dice and their size alone/),
+    ).toBeTruthy();
+  });
 });
 
 describe('where the attack cards are offered', () => {

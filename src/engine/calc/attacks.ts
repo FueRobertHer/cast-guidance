@@ -1,6 +1,6 @@
 import type { Collector } from '../effects/base';
 import { str } from '../effects/base';
-import { isWeapon, lookupItem, magicWorks, parseBonus } from '../effects/item';
+import { isWeapon, lookupItem, magicWorks, parseBonus, wornGear } from '../effects/item';
 import {
   freeMasteryNames,
   masteryNames,
@@ -183,6 +183,8 @@ export function calcAttacks(
   const masteredKinds = new Set(
     effectsOf(effects, 'weaponMastery').map((m) => m.name.trim().toLowerCase()),
   );
+  // A finesse attack takes the higher of Strength and Dexterity; a tie stays on Strength.
+  const strOrDex: Ability = abilities.dex.mod > abilities.str.mod ? 'dex' : 'str';
   /**
    * A bonus's scope reaches this attack, and so do its ability and its weapon,
    * when it names them: one on a weapon reaches only that carried weapon, one
@@ -296,13 +298,7 @@ export function calcAttacks(
     const props = propertyCodes(e);
     const ranged = isRangedWeapon(e);
     const finesse = props.includes('F');
-    const ability: Ability = ranged
-      ? 'dex'
-      : finesse
-        ? abilities.dex.mod > abilities.str.mod
-          ? 'dex'
-          : 'str'
-        : 'str';
+    const ability: Ability = ranged ? 'dex' : finesse ? strOrDex : 'str';
     const range = str(e.range);
     // The magic bonus and damage riders wait on attunement when the item asks for it.
     const magic = magicWorks(e, entry.attuned);
@@ -363,12 +359,16 @@ export function calcAttacks(
   }
 
   // Unarmed strike is always available. Features that only enlarge its die
-  // (Unarmed Fighting, Tavern Brawler) replace the flat damage here instead of
-  // adding a row; the biggest die wins when a character has more than one, and
-  // it is named in the properties so the number is traceable.
-  const bestPunch = effectsOf(effects, 'unarmedDamage').reduce<
-    { dice: string; label: string } | undefined
-  >(
+  // (Unarmed Fighting, Tavern Brawler, Martial Arts) replace the flat damage here
+  // instead of adding a row; the biggest die wins when a character has more than
+  // one, and it is named in the properties so the number is traceable. One that
+  // lets the strike use Dexterity (`finesse`) does so whichever die wins, and one
+  // that does not hold in armor or with a shield (`unless`) counts only without.
+  const worn = wornGear(doc, col);
+  const punches = effectsOf(effects, 'unarmedDamage').filter(
+    (u) => u.unless === undefined || !worn.has(u.unless),
+  );
+  const bestPunch = punches.reduce<{ dice: string; label: string } | undefined>(
     (best, u) =>
       averageDice(u.dice) > (best === undefined ? 0 : averageDice(best.dice))
         ? { dice: u.dice, label: u.label }
@@ -378,7 +378,7 @@ export function calcAttacks(
   rows.push(
     buildRow(
       'Unarmed Strike',
-      'str',
+      punches.some((u) => u.finesse === true) ? strOrDex : 'str',
       true,
       0,
       false,

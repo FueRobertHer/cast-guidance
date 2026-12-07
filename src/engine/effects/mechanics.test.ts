@@ -477,6 +477,57 @@ describe('readMechanics', () => {
     ]);
   });
 
+  it('reads a bigger unarmed strike by class level, with Dexterity, out of armor', () => {
+    const fists = (fields: Record<string, unknown>) => ({
+      kind: 'unarmedDamage',
+      label: 'Martial Arts',
+      dice: '1d4',
+      ...fields,
+    });
+    const read = readMechanics({
+      v: 1,
+      effects: [
+        fists({
+          dice: { byLevel: { '5': '1d6', '1': '1d4' } },
+          finesse: true,
+          unless: 'armorOrShield',
+        }),
+        // The die is needed, so its table starts at level 1.
+        fists({ dice: { byLevel: { '5': '1d6' } } }),
+        fists({ dice: { byLevel: { '1': 'd' } } }),
+        fists({ finesse: 'yes' }),
+        fists({ unless: 'always' }),
+      ],
+    });
+    expect(read.effects.map((t) => t.effect)).toEqual([
+      {
+        kind: 'unarmedDamage',
+        label: 'Martial Arts',
+        dice: '1d4',
+        finesse: true,
+        unless: 'armorOrShield',
+      },
+    ]);
+    expect(read.effects.map((t) => t.byLevel)).toEqual([
+      [
+        {
+          field: 'dice',
+          rows: [
+            [1, '1d4'],
+            [5, '1d6'],
+          ],
+          needed: true,
+        },
+      ],
+    ]);
+    expect(read.problems).toEqual([
+      'effect 2 (unarmedDamage): "dice" byLevel starts at level 1, since the effect needs it',
+      'effect 3 (unarmedDamage): "dice" byLevel: level 1 is dice, like 1d6 or 2d8 + 2',
+      'effect 4 (unarmedDamage): "finesse" is true or false',
+      'effect 5 (unarmedDamage): "unless" is one of heavyArmor, armorOrShield',
+    ]);
+  });
+
   it('says what keeps words by level from counting', () => {
     const pool = (fields: Record<string, unknown>) => ({
       kind: 'resource',

@@ -1892,6 +1892,48 @@
     },
     {
       "part": "curated",
+      "keys": ["martial arts|monk"],
+      "scan": "keep",
+      "effects": [
+        {
+          "kind": "unarmedDamage",
+          "label": "Martial Arts",
+          "dice": {
+            "byLevel": {
+              "1": "1d4",
+              "5": "1d6",
+              "11": "1d8",
+              "17": "1d10"
+            }
+          },
+          "finesse": true,
+          "unless": "armorOrShield"
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["martial arts|monk|xphb"],
+      "scan": "keep",
+      "effects": [
+        {
+          "kind": "unarmedDamage",
+          "label": "Martial Arts",
+          "dice": {
+            "byLevel": {
+              "1": "1d6",
+              "5": "1d8",
+              "11": "1d10",
+              "17": "1d12"
+            }
+          },
+          "finesse": true,
+          "unless": "armorOrShield"
+        }
+      ]
+    },
+    {
+      "part": "curated",
       "keys": ["font of magic|sorcerer"],
       "effects": [
         {

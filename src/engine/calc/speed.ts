@@ -1,35 +1,9 @@
 import type { Collector } from '../effects/base';
 import { num, str } from '../effects/base';
-import {
-  armorPenaltyLifted,
-  isArmor,
-  isShield,
-  itemTypeCode,
-  lookupItem,
-  parseBonus,
-} from '../effects/item';
+import { armorPenaltyLifted, isArmor, lookupItem, parseBonus, wornGear } from '../effects/item';
 import { baseSubraceFor, subraceFor } from '../effects/race';
-import type {
-  CharacterDoc,
-  DerivedSheet,
-  DerivedValue,
-  EffectInput,
-  SpeedBonusUnless,
-} from '../types';
+import type { CharacterDoc, DerivedSheet, DerivedValue, EffectInput } from '../types';
 import { atLeast, dv, effectsOf, inPlay, onTop, withOverride } from './core';
-
-/** What a speed bonus with `unless` cannot be worn with: heavy armor, or any armor or a shield. */
-function wornGear(doc: CharacterDoc, col: Collector): Set<SpeedBonusUnless> {
-  const worn = new Set<SpeedBonusUnless>();
-  for (const entry of doc.equipment) {
-    if (!entry.equipped || entry.ref === undefined) continue;
-    const e = lookupItem(col, entry.ref.name, entry.ref.source);
-    if (e === undefined) continue;
-    if (isArmor(e) || isShield(e)) worn.add('armorOrShield');
-    if (isArmor(e) && itemTypeCode(e) === 'HA') worn.add('heavyArmor');
-  }
-  return worn;
-}
 
 /**
  * The armor worn whose Strength requirement (`strength`) the wearer's Strength
