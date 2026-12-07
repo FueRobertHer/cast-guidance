@@ -387,15 +387,22 @@ export function castBuff(
  * Is a spell cast now for damage that comes later, on hits while it lasts?
  * A concentration spell whose dice ride on hits (Hex, Hunter's Mark, a 2014
  * smite, Spirit Shroud), or one that puts damage on weapon hits once cast
- * (2024 Divine Favor). Its dice mean nothing as it is cast, so casting it rolls
- * none. An instantaneous spell (Booming Blade) is cast with its attack.
+ * (2024 Divine Favor), or a reaction with no concentration that lasts and
+ * whose dice ride on a later hit (Absorb Elements: "the first time you hit ...
+ * takes an extra 1d6"). Its dice mean nothing as it is cast, so casting it
+ * rolls none. An instantaneous spell (Booming Blade, a reaction that makes
+ * its own attack) is cast with its attack.
  */
 export function castsLater(entity: unknown): boolean {
   if (entity === null || typeof entity !== 'object') return false;
   if (castBuff(entity) !== undefined) return true;
-  const duration = (entity as { duration?: unknown }).duration;
+  const { duration, time } = entity as { duration?: unknown; time?: unknown };
   const first = Array.isArray(duration)
-    ? (duration[0] as { concentration?: unknown } | undefined)
+    ? (duration[0] as { type?: unknown; concentration?: unknown } | undefined)
     : undefined;
-  return first?.concentration === true && hitSpell(entity, true)?.how === 'running';
+  const cast = Array.isArray(time) ? (time[0] as { unit?: unknown } | undefined) : undefined;
+  // A concentration reaction already counts through its concentration.
+  const runs =
+    first?.concentration === true || (cast?.unit === 'reaction' && first?.type !== 'instant');
+  return runs && hitSpell(entity, true)?.how === 'running';
 }

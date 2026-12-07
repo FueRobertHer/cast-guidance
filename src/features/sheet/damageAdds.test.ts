@@ -802,4 +802,87 @@ describe('castsLater', () => {
     expect(castsLater(null)).toBe(false);
     expect(castsLater('Hex')).toBe(false);
   });
+
+  const reaction = (condition: string) => [{ number: 1, unit: 'reaction', condition }];
+
+  it('is true for an Absorb Elements-shaped reaction: no concentration, an extra die on a later hit', () => {
+    const absorbElements = spell({
+      name: 'Absorb Elements',
+      level: 1,
+      time: reaction('which you take when you take acid, cold, fire, lightning, or thunder damage'),
+      range: { type: 'point', distance: { type: 'self' } },
+      duration: [{ type: 'timed', duration: { type: 'round', amount: 1 } }],
+      entries: [
+        'You have resistance to the triggering damage type until the start of your next turn. Also, the first time you hit with a melee attack on your next turn, the target takes an extra {@damage 1d6} damage of the triggering type, and the spell ends.',
+      ],
+    });
+    expect(castsLater(absorbElements)).toBe(true);
+  });
+
+  it.each([
+    [
+      'Shield',
+      spell({
+        name: 'Shield',
+        time: reaction(
+          'which you take when you are hit by an attack or targeted by the magic missile spell',
+        ),
+        range: { type: 'point', distance: { type: 'self' } },
+        duration: [{ type: 'timed', duration: { type: 'round', amount: 1 } }],
+        entries: [
+          'Until the start of your next turn, you have a +5 bonus to AC, including against the triggering attack.',
+        ],
+      }),
+    ],
+    [
+      'Hellish Rebuke',
+      spell({
+        name: 'Hellish Rebuke',
+        time: reaction(
+          'which you take in response to being damaged by a creature within 60 feet of you that you can see',
+        ),
+        duration: [{ type: 'instant' }],
+        entries: [
+          'The creature that damaged you is momentarily surrounded by hellish flames. It must make a Dexterity saving throw. It takes {@damage 2d10} fire damage on a failed save, or half as much damage on a successful one.',
+        ],
+      }),
+    ],
+    [
+      'Counterspell',
+      spell({
+        name: 'Counterspell',
+        level: 3,
+        time: reaction(
+          'which you take when you see a creature within 60 feet of you casting a spell',
+        ),
+        duration: [{ type: 'instant' }],
+        entries: ['You attempt to interrupt a creature in the process of casting a spell.'],
+      }),
+    ],
+    [
+      'a reaction cast as the hit lands',
+      spell({
+        name: 'Riposte Smite',
+        time: reaction('which you take immediately after hitting a target with a melee weapon'),
+        range: { type: 'point', distance: { type: 'self' } },
+        // Lasting, so only how it adds its damage tells it apart.
+        duration: [{ type: 'timed', duration: { type: 'round', amount: 1 } }],
+        entries: ['The target takes an extra {@damage 1d6} fire damage from the attack.'],
+      }),
+    ],
+    [
+      'an instantaneous reaction that makes its own attack',
+      spell({
+        name: 'Arcane Riposte',
+        time: reaction('which you take when a creature you can see misses you with a melee attack'),
+        range: { type: 'point', distance: { type: 'self' } },
+        duration: [{ type: 'instant' }],
+        entries: [
+          'You make one melee weapon attack against the creature. On a hit, the attack deals an extra {@damage 2d6} force damage.',
+        ],
+      }),
+    ],
+  ])('is false for %s', (_name, entity) => {
+    expect(castsLater(entity)).toBe(false);
+  });
 });
