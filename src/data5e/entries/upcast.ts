@@ -107,13 +107,24 @@ export function slotLevelsLabel(levels: readonly number[]): string {
   return `${sorted.slice(0, -1).join(', ')} and ${last}`;
 }
 
+/** "increases to", the longest words `setsDice` looks for, and the character before them. */
+const SETS_DICE_LOOKBACK = 'increases to'.length + 1;
+
 /**
  * Whether the words around a tag say it sets the dice outright: "the damage
  * increases to" before it, and no "for each slot level" after it, which makes
  * it a step after all.
  */
 export function setsDice(before: string, after = ''): boolean {
-  return /\bincreases? to\s*$/i.test(before) && !/^\s*for (?:each|every)\b/i.test(after);
+  // Only the end of `before` can hold the words, so the pattern reads no
+  // more: the whitespace that closes it, the words, and the one character
+  // before them that `\b` looks at. Over the whole of `before`, a pattern
+  // anchored at its end retried from every start, and a homebrew string full
+  // of tags, read up to each one, cost time in its length squared.
+  let end = before.length;
+  while (end > 0 && /\s/.test(before.charAt(end - 1))) end--;
+  const lead = before.slice(Math.max(0, end - SETS_DICE_LOOKBACK));
+  return /\bincreases? to\s*$/i.test(lead) && !/^\s*for (?:each|every)\b/i.test(after);
 }
 
 /** A roll tag's dice, by kind, from text: `{@damage 3d6}`, `{@dice 1d8+3}`. */

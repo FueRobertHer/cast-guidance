@@ -80,6 +80,22 @@ describe('setsDice', () => {
     expect(setsDice('the damage increases to ', ' for every two slot levels.')).toBe(false);
     expect(setsDice('the damage increases to ', '.')).toBe(true);
   });
+
+  it('reads only the end of the words, as the whole of them would', () => {
+    // The words alone, the whitespace after them of any kind and length, and
+    // the one character before them that decides whether they start a word.
+    expect(setsDice('increases to')).toBe(true);
+    expect(setsDice('increase to')).toBe(true);
+    expect(setsDice('Increases To \t\n\u00a0 ')).toBe(true);
+    expect(setsDice(`increases to${' '.repeat(500)}`)).toBe(true);
+    expect(setsDice(`${'x'.repeat(500)} increases to `)).toBe(true);
+    expect(setsDice('xincreases to ')).toBe(false);
+    expect(setsDice('_increase to ')).toBe(false);
+    expect(setsDice('-increases to ')).toBe(true);
+    expect(setsDice('increases to.')).toBe(false);
+    expect(setsDice('')).toBe(false);
+    expect(setsDice('   ')).toBe(false);
+  });
 });
 
 describe('entriesText', () => {
