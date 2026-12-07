@@ -356,6 +356,315 @@ describe('spellRollActions on hostile text', () => {
       { expr: '1d6', label: 'Hostile fire damage', variant: 'damage' },
     ]);
   }, 2000);
+
+  it('stays linear on a long run of closed tags with no full stop', () => {
+    // Each tag looks for its sentence's ends; unbounded, every tag walked the
+    // whole string to find none. Damage tags, since a dice tag's label still
+    // reads its whole string for healing words.
+    const spell: Entity = {
+      name: 'Hostile',
+      level: 1,
+      entries: ['{@damage 1d6} '.repeat(40_000)],
+    };
+    expect(spellRollActions(spell, { characterLevel: 1 })).toEqual([
+      { expr: '1d6', label: 'Hostile damage', variant: 'damage' },
+    ]);
+  }, 2000);
+});
+
+describe('dice nobody rolls as the spell is cast', () => {
+  const exprs = (entity: Entity) =>
+    spellRollActions(entity, { characterLevel: 20 }).map((a) => a.expr);
+
+  // Shaped as the release writes them: the DM's roll in a plain string, a
+  // table of percentages with no dice, the outcomes' dice in named entries.
+  const teleport2014: Entity = {
+    name: 'Teleport',
+    level: 7,
+    entries: [
+      'Your familiarity with the destination determines whether you arrive there successfully. The DM rolls {@dice d100} and consults the table.',
+      {
+        type: 'table',
+        caption: 'Teleportation',
+        colLabels: ['Familiarity', 'Mishap', 'Similar Area', 'Off Target', 'On Target'],
+        rows: [['Very familiar', '01-05', '06-13', '14-24', '25-100']],
+      },
+      {
+        type: 'entries',
+        name: 'Off Target',
+        entries: [
+          'You and your group appear a random distance away from the destination. Distance off target is {@dice 1d10 × 1d10} percent of the distance that was to be traveled. The DM determines the direction off target randomly by rolling a {@dice d8} and designating 1 as north.',
+        ],
+      },
+      {
+        type: 'entries',
+        name: 'Mishap',
+        entries: [
+          "The spell's unpredictable magic results in a difficult journey. Each teleporting creature takes {@damage 3d10} force damage, and the DM rerolls on the table to see where you wind up.",
+        ],
+      },
+    ],
+  };
+
+  const teleport2024: Entity = {
+    name: 'Teleport',
+    level: 7,
+    entries: [
+      'The DM rolls {@dice 1d100} and consults the Teleportation Outcome table and the explanations after it.',
+      {
+        type: 'entries',
+        name: 'Mishap',
+        entries: [
+          'Each teleporting creature takes {@damage 3d10} Force damage, and the DM rerolls on the table to see where you wind up.',
+        ],
+      },
+      {
+        type: 'entries',
+        name: 'Off Target',
+        entries: [
+          'You and your group appear {@dice 2d12} miles away from the destination in a random direction. Roll {@dice 1d8} for the direction: 1, east; 2, southeast.',
+        ],
+      },
+    ],
+  };
+
+  const dimensionDoor: Entity = {
+    name: 'Dimension Door',
+    level: 4,
+    entries: [
+      'You teleport yourself from your current location to any other spot within range.',
+      'If you would arrive in a place already occupied by an object or a creature, you and any creature traveling with you each take {@damage 4d6} force damage, and the spell fails to teleport you.',
+    ],
+  };
+
+  const wish2014: Entity = {
+    name: 'Wish',
+    level: 9,
+    entries: [
+      {
+        type: 'list',
+        items: [
+          'You allow up to twenty creatures that you can see to regain all hit points.',
+          'You undo a single recent event by forcing a reroll of any roll made within the last round.',
+        ],
+      },
+      "After enduring that stress, each time you cast a spell until you finish a long rest, you take {@damage 1d10} necrotic damage per level of that spell. In addition, your Strength drops to 3, if it isn't 3 or lower already, for {@dice 2d4} days.",
+    ],
+  };
+
+  const wish2024: Entity = {
+    name: 'Wish',
+    level: 9,
+    entries: [
+      {
+        type: 'list',
+        style: 'list-hang-notitle',
+        items: [
+          {
+            type: 'item',
+            name: 'Instant Health',
+            entries: [
+              'You allow yourself and up to twenty creatures that you can see to regain all Hit Points.',
+            ],
+          },
+        ],
+      },
+      'After enduring that stress, each time you cast a spell until you finish a {@variantrule Long Rest|XPHB}, you take {@damage 1d10} Necrotic damage per level of that spell. In addition, your Strength score becomes 3 for {@dice 2d4} days.',
+    ],
+  };
+
+  const kineticJaunt: Entity = {
+    name: 'Kinetic Jaunt',
+    level: 2,
+    entries: [
+      {
+        type: 'list',
+        items: [
+          "If you end your turn in another creature's space, you are shunted to the last unoccupied space you occupied, and you take {@damage 1d8} force damage.",
+        ],
+      },
+    ],
+  };
+
+  it.each([
+    ['2014 Teleport', teleport2014],
+    ['2024 Teleport', teleport2024],
+    ['Dimension Door', dimensionDoor],
+    ['2014 Wish', wish2014],
+    ['2024 Wish', wish2024],
+    ['Kinetic Jaunt', kineticJaunt],
+  ])('gives %s no chips', (_name, entity) => {
+    expect(spellRollActions(entity, { characterLevel: 20 })).toEqual([]);
+  });
+
+  it('drops a roll for arriving in a space already taken, worded without "by"', () => {
+    const spell: Entity = {
+      name: 'Blink Step',
+      level: 2,
+      entries: ['Arriving in a space occupied deals {@damage 2d6} force damage to you.'],
+    };
+    expect(exprs(spell)).toEqual([]);
+  });
+
+  it('drops a roll through the named entry around it alone', () => {
+    // Nothing in the sentence itself says the dice are a mishap's.
+    const spell: Entity = {
+      name: 'Rift Step',
+      level: 3,
+      entries: [
+        { type: 'entries', name: 'Mishap', entries: ['You take {@damage 2d6} force damage.'] },
+        'You teleport and take {@damage 1d4} force damage.',
+      ],
+    };
+    expect(exprs(spell)).toEqual(['1d4']);
+  });
+
+  it('keeps every roll of a spell that makes an attack or forces a save', () => {
+    const mishapEntry = {
+      type: 'entries',
+      name: 'Mishap',
+      entries: ['The target takes {@damage 2d6} force damage.'],
+    };
+    const base: Entity = { name: 'Rift Bolt', level: 3, entries: [mishapEntry] };
+    expect(exprs({ ...base, savingThrow: ['constitution'] })).toEqual(['2d6']);
+    expect(exprs({ ...base, spellAttack: ['R'] })).toEqual(['2d6']);
+    // An empty list tests nobody.
+    expect(exprs({ ...base, savingThrow: [], spellAttack: [] })).toEqual([]);
+  });
+
+  it('keeps healing in such a sentence, and drops damage there even beside healing', () => {
+    const spell: Entity = {
+      name: 'Rift Mend',
+      level: 3,
+      entries: [
+        {
+          type: 'entries',
+          name: 'Mishap',
+          entries: [
+            'Each creature regains {@dice 2d4} hit points.',
+            'You take {@damage 3d6} necrotic damage, and one creature regains hit points equal to the damage.',
+          ],
+        },
+      ],
+    };
+    expect(spellRollActions(spell, { characterLevel: 20 })).toEqual([
+      { expr: '2d4', label: 'Rift Mend healing', variant: 'heal' },
+    ]);
+  });
+
+  it('keeps a die the spell also states outside such a sentence', () => {
+    const spell: Entity = {
+      name: 'Wild Table',
+      level: 2,
+      entries: [
+        'The DM rolls {@dice d20} on the table below.',
+        { type: 'table', colLabels: ['{@dice d20}', 'Effect'], rows: [['1-20', 'Sparks fly.']] },
+      ],
+    };
+    expect(exprs(spell)).toEqual(['1d20']);
+  });
+
+  it.each<[string, Entity, string[]]>([
+    [
+      'Life Transference',
+      {
+        name: 'Life Transference',
+        level: 3,
+        entries: [
+          "You take {@damage 4d8} necrotic damage, which can't be reduced in any way, and one creature of your choice that you can see within range regains a number of hit points equal to twice the necrotic damage you take.",
+        ],
+      },
+      ['4d8'],
+    ],
+    [
+      "Animate Objects' stat table",
+      {
+        name: 'Animate Objects',
+        level: 5,
+        entries: [
+          {
+            type: 'table',
+            caption: 'Animated Object Statistics',
+            colLabels: ['Size', 'HP', 'AC', 'Attack', 'Str', 'Dex'],
+            rows: [
+              [
+                'Tiny',
+                '20',
+                '18',
+                '{@hit +8} to hit, {@damage 1d4 + 4} damage',
+                '{@dice 1d20 - 3|4}',
+                '{@dice 1d20 + 4|18}',
+              ],
+            ],
+          },
+          'The DM might rule that a specific object inflicts slashing or piercing damage based on its form.',
+        ],
+      },
+      ['1d4+4'],
+    ],
+    [
+      'Summon Lesser Demons',
+      {
+        name: 'Summon Lesser Demons',
+        level: 3,
+        entries: [
+          'Roll on the following table to determine what appears.',
+          {
+            type: 'table',
+            colLabels: ['{@dice d6}', 'Demons Summoned'],
+            rows: [['1-2', 'Two demons']],
+          },
+          'The DM chooses the demons, and you choose the unoccupied spaces you can see within range where they appear.',
+        ],
+      },
+      ['1d6'],
+    ],
+    [
+      'Magic Missile',
+      {
+        name: 'Magic Missile',
+        level: 1,
+        entries: ['A dart deals {@damage 1d4 + 1} force damage to its target.'],
+      },
+      ['1d4+1'],
+    ],
+    [
+      'Cure Wounds',
+      {
+        name: 'Cure Wounds',
+        level: 1,
+        entries: [
+          'A creature you touch regains a number of hit points equal to {@dice 1d8} + your spellcasting ability modifier.',
+        ],
+      },
+      ['1d8'],
+    ],
+    [
+      'Fireball',
+      {
+        name: 'Fireball',
+        level: 3,
+        savingThrow: ['dexterity'],
+        entries: [
+          'A target takes {@damage 8d6} fire damage on a failed save, or half as much damage on a successful one.',
+        ],
+      },
+      ['8d6'],
+    ],
+    [
+      'Bless',
+      {
+        name: 'Bless',
+        level: 1,
+        entries: [
+          'Whenever a target makes an attack roll or a saving throw before the spell ends, the target can roll a {@dice d4} and add the number rolled to the attack roll or saving throw.',
+        ],
+      },
+      ['1d4'],
+    ],
+  ])('keeps the rolls of %s', (_name, entity, expected) => {
+    expect(exprs(entity)).toEqual(expected);
+  });
 });
 
 describe('spellRollActions with what the character adds to the damage', () => {

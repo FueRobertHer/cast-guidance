@@ -32,6 +32,12 @@ interface TaggedRoll {
   kind: 'damage' | 'dice';
   source: string;
   after: string;
+  /**
+   * The sentence the tag sits in, after the name of the nearest named entry
+   * around it ("Mishap The spell's unpredictable magic ... takes 3d10 force
+   * damage, ..."): what `notRolledByCaster` reads. Empty for a scaling block.
+   */
+  sentence: string;
   /** Set when the roll came from a scaling block: that block's own label. */
   scalingLabel?: string;
 }
@@ -43,6 +49,44 @@ function stringsIn(value: unknown, out: string[] = []): string[] {
     for (const child of Object.values(value)) stringsIn(child, out);
   }
   return out;
+}
+
+/** A string of a spell's text, and the name of the nearest named entry it sits in ('' for none). */
+interface NamedString {
+  text: string;
+  name: string;
+}
+
+/**
+ * Every string `stringsIn` yields, in the same order, each with the name of
+ * its nearest named ancestor: Teleport's "Mishap" and "Off Target" entries,
+ * Wish's list items.
+ */
+function namedStringsIn(value: unknown, name = '', out: NamedString[] = []): NamedString[] {
+  if (typeof value === 'string') out.push({ text: value, name });
+  else if (Array.isArray(value)) for (const child of value) namedStringsIn(child, name, out);
+  else if (value !== null && typeof value === 'object') {
+    const own = (value as { name?: unknown }).name;
+    const inner = typeof own === 'string' ? own : name;
+    for (const child of Object.values(value)) namedStringsIn(child, inner, out);
+  }
+  return out;
+}
+
+/**
+ * How far either side of a tag its sentence is looked for. Bounded so a long
+ * string with many tags and no full stop costs time in proportion to its
+ * length, as `MAX_TAG_PART` keeps the patterns themselves.
+ */
+const MAX_SENTENCE_SIDE = 400;
+
+/** The text from the last "." before `start` to the first "." from `end`, within the bound. */
+function sentenceAround(source: string, start: number, end: number): string {
+  const from = Math.max(0, start - MAX_SENTENCE_SIDE);
+  const head = source.slice(from, start);
+  const tail = source.slice(end, end + MAX_SENTENCE_SIDE);
+  const stop = tail.indexOf('.');
+  return `${head.slice(head.lastIndexOf('.') + 1)}${source.slice(start, end)}${stop === -1 ? tail : tail.slice(0, stop + 1)}`.trim();
 }
 
 /**
@@ -69,17 +113,19 @@ const SCALE_TAG = new RegExp(
 
 function taggedRolls(value: unknown): TaggedRoll[] {
   const out: TaggedRoll[] = [];
-  for (const source of stringsIn(value)) {
+  for (const { text: source, name } of namedStringsIn(value)) {
     // `matchAll` iterates a copy, so the shared pattern's `lastIndex` stays put.
     for (const match of source.matchAll(TAGGED_ROLL)) {
       const kind = match[1]?.toLowerCase();
       // "d4" and "1d4" are the same roll, and only one of them looks like one.
       const expr = match[2]?.replaceAll(' ', '').replace(/^d/i, '1d');
       if ((kind !== 'damage' && kind !== 'dice') || expr === undefined) continue;
-      const end = (match.index ?? 0) + match[0].length;
+      const start = match.index ?? 0;
+      const end = start + match[0].length;
       const after = source.slice(end, end + 100);
       if (namesDice(kind, match[3], after)) continue;
-      out.push({ expr, kind, source, after });
+      const sentence = `${name} ${sentenceAround(source, start, end)}`.trim();
+      out.push({ expr, kind, source, after, sentence });
     }
   }
   return out;
@@ -122,7 +168,14 @@ function levelScaledRoll(
   const filled = fillSpellcastingModifier(expr, abilityModifier);
   if (filled === undefined) return undefined;
   const label = typeof block.label === 'string' ? block.label : '';
-  return { expr: filled, kind: 'damage', source: label, after: '', scalingLabel: label };
+  return {
+    expr: filled,
+    kind: 'damage',
+    source: label,
+    after: '',
+    sentence: '',
+    scalingLabel: label,
+  };
 }
 
 const SPELLCASTING_MOD = /([+-]?)\{\{spellcasting_mod\}\}/g;
@@ -308,6 +361,31 @@ function heals(roll: TaggedRoll): boolean {
   return /\bregains?\b|\bhealing\b/.test(roll.source.toLowerCase());
 }
 
+/**
+ * Words of a sentence (or of the named entry around it) about dice nobody
+ * rolls as the spell is cast: what goes wrong (Teleport's "Mishap" and "Off
+ * Target", Dimension Door's "occupied by", Kinetic Jaunt's "shunted"), what
+ * the DM rolls on a table, and what Wish costs later ("each time you cast a
+ * spell", "your Strength drops"). Read from the text's shape, never the
+ * spell's name, so homebrew written the same way reads the same.
+ */
+const NOT_ROLLED_AT_CAST =
+  /\bmishaps?\b|\boff target\b|\bthe dm (?:rolls|rerolls)\b|\boccupied by\b|\bspace occupied\b|\bshunted\b|\beach time you cast a spell\b|\bstrength (?:drops|score becomes)\b/i;
+
+/** Whether a spell makes a spell attack or forces a saving throw: its dice are then what it does. */
+function testsATarget(entity: Entity): boolean {
+  const listed = (value: unknown) => Array.isArray(value) && value.length > 0;
+  return listed(entity.spellAttack) || listed(entity.savingThrow);
+}
+
+/**
+ * Whether a roll is one of those dice. Healing never is. The bounded sentence
+ * is read first: `heals` reads the roll's whole string.
+ */
+function notRolledAtCast(roll: TaggedRoll): boolean {
+  return NOT_ROLLED_AT_CAST.test(roll.sentence) && (roll.kind === 'damage' || !heals(roll));
+}
+
 function rollLabel(name: string, roll: TaggedRoll, scalingLabel?: string): string {
   if (scalingLabel !== undefined && scalingLabel !== '') return `${name} ${scalingLabel}`;
   // Damage first, as the variant is: Vampiric Touch's dice are its damage.
@@ -335,7 +413,12 @@ export function spellRollActions(
   const slotLevel = Math.max(baseLevel, options.slotLevel ?? baseLevel);
   const blocks = scalingBlocks(entity);
   const scaled = levelScaledRolls(blocks, options.characterLevel, options.abilityModifier);
-  const primary = taggedRolls(entity.entries);
+  // A spell that tests nobody (no attack, no save) shows no chip for its
+  // mishaps, the DM's table rolls or a cost paid later. Dropped before the
+  // rolls below are counted or deduplicated, so a die the spell also states
+  // elsewhere keeps its chip. The dice stay in its text (`SpellInfoSheet`).
+  const tagged = taggedRolls(entity.entries);
+  const primary = testsATarget(entity) ? tagged : tagged.filter((roll) => !notRolledAtCast(roll));
   // A scaling cantrip states its ladder twice: once in the machine-readable
   // block, and again in prose ("increases by 1d10 when you reach 5th level").
   // Only the block knows the character's level, so the sentence beside it is
