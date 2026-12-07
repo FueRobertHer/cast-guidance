@@ -839,6 +839,21 @@ describe('deriveSheet: a Monk’s unarmed strike (Martial Arts)', () => {
     expect(monk(1).actions.map((a) => a.origin)).toContain('Martial Arts');
   });
 
+  it('rolls the die for the Monk level, not the character level', () => {
+    // Monk 4 in a level 5 character: still the d4 (level 5 would be the d6).
+    const doc = newCharacterDoc('m2', 'Kwai', 'test-tag');
+    doc.abilities.method = 'manual';
+    doc.abilities.base = { str: 10, dex: 18, con: 14, int: 10, wis: 16, cha: 8 };
+    doc.classes = [
+      { ref: { name: 'Monk', source: 'TST' }, levels: 4, hp: Array<'avg'>(4).fill('avg') },
+      { ref: { name: 'Sneak', source: 'TST' }, levels: 1, hp: ['avg'] },
+    ];
+    expect(deriveSheet(doc, ctx).attacks.find((a) => a.label === 'Unarmed Strike')).toMatchObject({
+      ability: 'dex',
+      damage: '1d4+4',
+    });
+  });
+
   it('gives neither the die nor DEX in armor or with a shield', () => {
     for (const gear of ['Leather Armor', 'Shield']) {
       expect(punch(monk(5, [gear])), gear).toMatchObject({ ability: 'str', damage: '1' });
