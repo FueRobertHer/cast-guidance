@@ -637,7 +637,7 @@ export interface RestHealRule {
   ticked?: boolean;
 }
 
-/** What a walking speed bonus does not hold with (`speedBonus.unless`). */
+/** What a walking speed bonus or a bigger unarmed strike does not hold with (`unless`). */
 export type SpeedBonusUnless = 'heavyArmor' | 'armorOrShield';
 
 /** What armor's data says it costs its wearer: speed under its Strength, or Stealth. */
@@ -958,11 +958,16 @@ export type EffectInput = {
     }
   | {
       /** A feature that only enlarges the ordinary punch (Unarmed Fighting,
-       * Tavern Brawler). Folded into the built-in Unarmed Strike row, since a
-       * row of its own would sit next to that one as a strictly better copy. */
+       * Tavern Brawler, Martial Arts). Folded into the built-in Unarmed Strike
+       * row, since a row of its own would sit next to that one as a strictly
+       * better copy. */
       kind: 'unarmedDamage';
       label: string;
       dice: string;
+      /** The strike may use Dexterity, as a finesse weapon does: the higher of the two. */
+      finesse?: boolean;
+      /** What it does not hold with when worn (Martial Arts: any armor or a shield). */
+      unless?: SpeedBonusUnless;
     }
   | {
       kind: 'grantSpell';

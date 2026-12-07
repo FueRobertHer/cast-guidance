@@ -8,7 +8,7 @@ import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { Field } from '../fields';
 import type { Eff, KindSpec, Options } from './kit/types';
-import { ABILITY, amount, amountField, asWritten, omit, word } from './kit/words';
+import { ABILITY, amount, amountField, asWritten, omit, word, words } from './kit/words';
 
 const SCOPE: Options = [
   ['all', 'All'],
@@ -384,7 +384,10 @@ export const cards: readonly KindSpec[] = [
       // Shown beside the Unarmed Strike's damage, so the number says where it is from.
       { key: 'label', label: 'Shown as', type: 'text' },
     ],
-    line: (e) => `Your unarmed strike deals ${String(e.dice)}`,
+    // A file may give the die by level and the strike Dexterity (`finesse`) or a
+    // limit in armor (`unless`), as Martial Arts does; no box sets those yet.
+    line: (e) =>
+      `Your unarmed strike deals ${words(e.dice)}${e.finesse === true ? ', with Strength or Dexterity' : ''}${e.unless === 'heavyArmor' ? ', unless you wear heavy armor' : e.unless === 'armorOrShield' ? ', while you wear no armor and hold no shield' : ''}`,
     // The sheet keeps the biggest die by its average, which it works out for
     // dice like 1d8 alone (`averageDice`): "d8" or "1d8+1" never wins. Dice the
     // reader refuses already say so.

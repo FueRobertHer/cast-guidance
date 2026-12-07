@@ -1488,7 +1488,13 @@ const KINDS = new Map<Kind, Build>([
   ],
   [
     'unarmedDamage',
-    (o, r) => ({ label: req(o, r, 'label', text()), dice: req(o, r, 'dice', dice) }),
+    (o, r) => ({
+      label: req(o, r, 'label', text()),
+      // Martial Arts' die grows with the class level.
+      dice: req(o, r, 'dice', byLevelWords(dice, { needed: true })),
+      ...opt(o, r, 'finesse', flag),
+      ...opt(o, r, 'unless', oneOf('heavyArmor', 'armorOrShield')),
+    }),
   ],
   [
     'grantSpell',

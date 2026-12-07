@@ -809,6 +809,43 @@ describe('deriveSheet — curated class save DC (Monk Stunning Strike)', () => {
   });
 });
 
+describe('deriveSheet: a Monk’s unarmed strike (Martial Arts)', () => {
+  const monk = (levels: number, gear: string[] = []) => {
+    const doc = newCharacterDoc('m1', 'Kwai', 'test-tag');
+    doc.abilities.method = 'manual';
+    doc.abilities.base = { str: 10, dex: 18, con: 14, int: 10, wis: 16, cha: 8 };
+    doc.classes = [
+      { ref: { name: 'Monk', source: 'TST' }, levels, hp: Array<'avg'>(levels).fill('avg') },
+    ];
+    doc.equipment = gear.map((name, i) => ({
+      id: `g${i}`,
+      ref: { name, source: 'TST' },
+      qty: 1,
+      equipped: true,
+      attuned: false,
+    }));
+    return deriveSheet(doc, ctx);
+  };
+  const punch = (sheet: ReturnType<typeof monk>) =>
+    sheet.attacks.find((a) => a.label === 'Unarmed Strike');
+
+  it('rolls the Martial Arts die by Monk level with DEX, and keeps what the prose gives', () => {
+    // DEX 18: +4; proficiency +2 at level 1, +3 at 5.
+    expect(punch(monk(1))).toMatchObject({ ability: 'dex', damage: '1d4+4' });
+    expect(punch(monk(1))?.toHit.value).toBe(6);
+    expect(punch(monk(5))).toMatchObject({ ability: 'dex', damage: '1d6+4' });
+    expect(punch(monk(5))?.properties).toEqual(['martial arts']);
+    // The row keeps the scan: the bonus-action strike the prose states is still there.
+    expect(monk(1).actions.map((a) => a.origin)).toContain('Martial Arts');
+  });
+
+  it('gives neither the die nor DEX in armor or with a shield', () => {
+    for (const gear of ['Leather Armor', 'Shield']) {
+      expect(punch(monk(5, [gear])), gear).toMatchObject({ ability: 'str', damage: '1' });
+    }
+  });
+});
+
 describe('deriveSheet: what sets an action save DC', () => {
   const origin: EffectOrigin = { label: 'Test', uid: 'feat|test', type: 'feat' };
   const caster = (name: string, levels: number): CharacterDoc['classes'][number] => ({

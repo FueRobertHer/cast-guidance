@@ -1177,6 +1177,36 @@ describe('standing numbers of core class features', () => {
     expect(bonus(20)[0]).toMatchObject({ amount: 30 });
   });
 
+  it('gives Martial Arts its die by Monk level, each printing its own, with DEX out of armor and shield', () => {
+    const punch = (uid: string, levels: number, from?: string, classLevel?: number) => {
+      const c = col('Monk', levels);
+      expect(emitRow(c, 'martial arts|monk', printed(uid), from, 'Monk', classLevel)).toBe(true);
+      return shown(c);
+    };
+    const dieAt = (uid: string, levels: number, from?: string, classLevel?: number) =>
+      punch(uid, levels, from, classLevel).flatMap((e) =>
+        e.kind === 'unarmedDamage' ? [e.dice] : [],
+      )[0];
+    expect(punch('monk|phb', 1)).toEqual([
+      {
+        kind: 'unarmedDamage',
+        label: 'Martial Arts',
+        dice: '1d4',
+        finesse: true,
+        unless: 'armorOrShield',
+      },
+    ]);
+    const dice = (uid: string, from?: string) =>
+      [1, 4, 5, 10, 11, 16, 17, 20].map((l) => dieAt(uid, l, from));
+    expect(dice('monk|phb')).toEqual(['1d4', '1d4', '1d6', '1d6', '1d8', '1d8', '1d10', '1d10']);
+    expect(dice('monk|xphb')).toEqual(['1d6', '1d6', '1d8', '1d8', '1d10', '1d10', '1d12', '1d12']);
+    // A class copying the 2024 Monk's features (World of Warcraft's) reads the 2024 die.
+    expect(dice('monk|wow', 'xphb')).toEqual(dice('monk|xphb'));
+    // The Monk's own level, not the character's: Monk 4 in a level 9 character.
+    expect(dieAt('monk|phb', 9, undefined, 4)).toBe('1d4');
+    expect(dieAt('monk|xphb', 9, undefined, 4)).toBe('1d6');
+  });
+
   it('gives Fast Movement and 2024 Roving out of heavy armor, and Roving climbs and swims', () => {
     expect(emit('fast movement|barbarian', 'barbarian|phb')).toEqual([
       { kind: 'speedBonus', amount: 10, unless: 'heavyArmor' },

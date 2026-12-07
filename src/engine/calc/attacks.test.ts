@@ -152,6 +152,9 @@ const WEAPONS: Record<string, DataEntity> = {
     dmgType: 'P',
     mastery: ['Sap|XPHB'],
   },
+  // Worn gear that turns off an effect with `unless` (Martial Arts).
+  'Leather Armor': { name: 'Leather Armor', type: 'LA', ac: 11 },
+  Shield: { name: 'Shield', type: 'S', ac: 2 },
   Relic: {
     name: 'Relic',
     type: 'M',
@@ -560,6 +563,86 @@ describe('calcAttacks', () => {
       [mk('Tavern Brawler', '1d4'), mk('Unarmed Fighting', '1d6')],
     );
     expect(row(rows, 'Unarmed Strike')?.damage).toBe('1d6+3');
+  });
+
+  describe('a punch that may use Dexterity (Martial Arts)', () => {
+    type Punch = Extract<EffectInput, { kind: 'unarmedDamage' }>;
+    const martialArts = (over: Partial<Punch> = {}): Punch => ({
+      origin: { label: 'Martial Arts', uid: 'martial arts|monk', type: 'class' },
+      kind: 'unarmedDamage',
+      label: 'Martial Arts',
+      dice: '1d6',
+      finesse: true,
+      unless: 'armorOrShield',
+      ...over,
+    });
+    const punch = (d: CharacterDoc, str: number, dex: number, effects: EffectInput[]) =>
+      row(attacks(d, abilities(str, dex), 2, [], effects), 'Unarmed Strike');
+
+    it('rolls its die with DEX when DEX is higher', () => {
+      const r = punch(newCharacterDoc('c', 'H', 't'), 0, 4, [martialArts()]);
+      expect(r?.ability).toBe('dex');
+      expect(r?.toHit.value).toBe(6); // dex 4 + prof 2
+      expect(r?.damage).toBe('1d6+4');
+      expect(r?.properties).toEqual(['martial arts']);
+    });
+
+    it('stays on STR when STR is higher or the two tie', () => {
+      const higher = punch(newCharacterDoc('c', 'H', 't'), 3, 1, [martialArts()]);
+      expect(higher?.ability).toBe('str');
+      expect(higher?.damage).toBe('1d6+3');
+      const tie = punch(newCharacterDoc('c', 'H', 't'), 2, 2, [martialArts()]);
+      expect(tie?.ability).toBe('str');
+      expect(tie?.damage).toBe('1d6+2');
+    });
+
+    it('keeps DEX when a bigger die from another feature wins', () => {
+      const fighting: EffectInput = {
+        origin: { label: 'Unarmed Fighting', uid: 'unarmed fighting|xphb', type: 'feat' },
+        kind: 'unarmedDamage',
+        label: 'Unarmed Fighting',
+        dice: '1d8',
+      };
+      const r = punch(newCharacterDoc('c', 'H', 't'), 0, 4, [
+        martialArts({ dice: '1d4' }),
+        fighting,
+      ]);
+      expect(r?.ability).toBe('dex');
+      expect(r?.damage).toBe('1d8+4');
+      expect(r?.properties).toEqual(['unarmed fighting']);
+    });
+
+    it('gives neither its die nor DEX in armor or with a shield', () => {
+      for (const gear of ['Leather Armor', 'Shield']) {
+        const r = punch(docWith(gear), 0, 4, [martialArts()]);
+        expect(r?.ability, gear).toBe('str');
+        expect(r?.damage, gear).toBe('1');
+        expect(r?.properties, gear).toEqual([]);
+      }
+      // A die with no `unless` still counts in armor.
+      const brawler: EffectInput = {
+        origin: { label: 'Tavern Brawler', uid: 'tavern brawler|xphb', type: 'feat' },
+        kind: 'unarmedDamage',
+        label: 'Tavern Brawler',
+        dice: '1d4',
+      };
+      expect(punch(docWith('Leather Armor'), 0, 4, [martialArts(), brawler])?.damage).toBe('1d4');
+    });
+
+    it('leaves weapons and natural weapons on their own ability', () => {
+      const ram: EffectInput = {
+        origin: { label: 'Satyr', uid: 'satyr|mot', type: 'race' },
+        kind: 'naturalWeapon',
+        label: 'Ram',
+        dice: '1d4',
+        damageType: 'bludgeoning',
+        ability: 'str',
+      };
+      const rows = attacks(docWith('Longsword'), abilities(0, 4), 2, [], [martialArts(), ram]);
+      expect(row(rows, 'Longsword')?.ability).toBe('str');
+      expect(row(rows, 'Ram')?.ability).toBe('str');
+      expect(row(rows, 'Unarmed Strike')?.ability).toBe('dex');
+    });
   });
 
   it('surfaces a custom-item attack verbatim', () => {
