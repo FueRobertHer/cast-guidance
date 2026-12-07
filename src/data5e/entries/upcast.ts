@@ -283,8 +283,10 @@ function setDiceLevelsIn(sentence: string): (start: number, end: number) => numb
   const breaks = Array.from(sentence.matchAll(CLAUSE_BREAK), (m) => m.index ?? 0);
   // Of the phrases wholly between `from` and `to`, the one `slotLevelsOf`
   // takes from that stretch alone: the last to start, the earlier pattern's
-  // on a tie. No phrase reaches past a tag's braces or a clause break, so the
-  // first one looked at is the one, but the check costs nothing.
+  // on a tie. No two patterns match at one start, and no phrase reaches past
+  // a tag's braces or a clause break, so the first one looked at is the one;
+  // the checks keep it so for any patterns. Each tag gets its own copy of the
+  // levels, as it did when each read them afresh.
   const nearest = (from: number, to: number): number[] | undefined => {
     let best: SlotPhrase | undefined;
     for (let i = countBelow(starts, to) - 1; i >= 0; i--) {
@@ -293,7 +295,7 @@ function setDiceLevelsIn(sentence: string): (start: number, end: number) => numb
       if (best !== undefined && phrase.at < best.at) break;
       if (phrase.end <= to) best = phrase;
     }
-    return best?.levels;
+    return best === undefined ? undefined : [...best.levels];
   };
   return (start, end) => {
     // `after.split(CLAUSE_BREAK)[0]`: the tag's closing brace is no word

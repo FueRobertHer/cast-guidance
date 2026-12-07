@@ -385,9 +385,9 @@ describe('spellRollActions on hostile text', () => {
   }, 2000);
 
   it('stays linear on a long sentence of tags that set the dice', () => {
-    // Each tag looked for the slots its sentence names in every word after it
-    // and before it: about a minute under vitest, half that with only the
-    // closed-scale fix above.
+    // Each tag looked for the slots its sentence names in every word after
+    // it: about a minute under vitest, half that with only the closed-scale
+    // fix above.
     const spell: Entity = {
       name: 'Hostile',
       level: 1,

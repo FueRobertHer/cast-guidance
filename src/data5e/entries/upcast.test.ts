@@ -339,6 +339,20 @@ describe('setDiceOf', () => {
     expect(setsAny).toBeGreaterThan(500);
   });
 
+  it('gives each tag its own levels, though two read one phrase', () => {
+    const set = setDiceOf(
+      ['Takes {@damage 1d6} fire and {@dice 1d6} cold.'],
+      [
+        'When you cast this spell using a 3rd- or 4th-level spell slot, the fire damage increases to {@damage 3d6}, and the cold increases to {@dice 3d6}.',
+      ],
+    );
+    expect(set.map((s) => s.levels)).toEqual([
+      [3, 4],
+      [3, 4],
+    ]);
+    expect(set[0]?.levels).not.toBe(set[1]?.levels);
+  });
+
   it('skips a step ("increases by"), which is not dice set outright', () => {
     expect(
       setDiceOf(
