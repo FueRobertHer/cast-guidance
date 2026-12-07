@@ -52,9 +52,9 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.13.0",
-    "@biomejs/biome": "^2.5.2",
-    "@playwright/test": "1.63.0",
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",
@@ -62,12 +62,12 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "4.1.12",
-    "dom-accessibility-api": "0.5.16",
+    "dom-accessibility-api": "0.7.1",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.2",
-    "vite": "~8.3.8",
+    "vite": "~8.4.1",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^4.1.12",
     "workbox-window": "^7.4.1"
