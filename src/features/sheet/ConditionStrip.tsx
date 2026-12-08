@@ -780,8 +780,9 @@ export function ConditionStrip({
         {/* The end holds the row's right edge, outside the scrolling part,
               so a full strip never hides it and a chip scrolled toward it is
               clipped rather than covered. A word while the strip is empty, a
-              plus once anything is on, and how many are out of sight when
-              some are. */}
+              plus once anything is on, and the plus with how many are out of
+              sight when some are, so it still reads as the button that adds
+              (DS Conditions). */}
         <button
           ref={add}
           type="button"
@@ -804,7 +805,10 @@ export function ConditionStrip({
           )}
           <span className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-pill px-3 ring ring-line-strong ring-inset">
             {hidden > 0 ? (
-              `${hidden} more`
+              <>
+                <Plus size={14} aria-hidden="true" />
+                <span>{hidden} more</span>
+              </>
             ) : (
               <>
                 <Plus size={16} aria-hidden="true" />

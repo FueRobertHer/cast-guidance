@@ -331,24 +331,10 @@ function Sheet({ id }: { id: string | undefined }) {
         if (doc !== null) exportCharacter(doc).catch((err) => notifyFailure('Export', err));
       },
     },
-    {
-      label: 'Delete',
-      icon: Trash2,
-      danger: true,
-      dialog: true,
-      onSelect: async () => {
-        if (doc === null || !(await confirmDeleteCharacter(doc.name))) return;
-        // Off the sheet first, so it never draws the character going away
-        // under the person. A failed delete is reported over the roster,
-        // where the character is still listed.
-        await navigate('/', { replace: true });
-        await deleteCharacter(doc.id).catch((err) => notifyFailure('Delete', err));
-      },
-    },
-    // On Play, last and set apart: a setting rather than something done to
-    // the character (DS SheetHeader). One for every character, as is the
-    // strip's own Hide and Stats' "Show on Play". The menu closes on it, so
-    // the change is said.
+    // On Play, set apart below the usual items: a setting rather than
+    // something done to the character (DS SheetHeader). One for every
+    // character, as is the strip's own Hide and Stats' "Show on Play". The
+    // menu closes on it, so the change is said.
     ...(tab === ''
       ? [
           {
@@ -363,6 +349,23 @@ function Sheet({ id }: { id: string | undefined }) {
           },
         ]
       : []),
+    // Last on every tab, behind its own separator, so no routine item sits
+    // under the one that destroys (DS SheetHeader).
+    {
+      label: 'Delete',
+      icon: Trash2,
+      danger: true,
+      dialog: true,
+      separatorBefore: true,
+      onSelect: async () => {
+        if (doc === null || !(await confirmDeleteCharacter(doc.name))) return;
+        // Off the sheet first, so it never draws the character going away
+        // under the person. A failed delete is reported over the roster,
+        // where the character is still listed.
+        await navigate('/', { replace: true });
+        await deleteCharacter(doc.id).catch((err) => notifyFailure('Delete', err));
+      },
+    },
   ];
 
   return (

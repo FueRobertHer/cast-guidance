@@ -526,15 +526,20 @@ describe('SheetLayout overflow menu', () => {
     expect(router.state.historyAction).toBe('REPLACE');
   });
 
-  // "Saving throws on Play": a setting, so a checkbox item, last and set
-  // apart, and only on Play, the tab it changes (DS SheetHeader).
-  it('ends with a "Saving throws on Play" checkbox on Play only', () => {
+  // "Saving throws on Play": a setting, so a checkbox item, set apart below
+  // the usual items, and only on Play, the tab it changes. Delete stays last,
+  // behind a separator of its own, so the setting is never under it (DS
+  // SheetHeader).
+  it('holds a "Saving throws on Play" checkbox above Delete, on Play only', () => {
     renderAt('/c/x');
     const box = openMenu().getByRole('menuitemcheckbox', { name: 'Saving throws on Play' });
     expect(box.getAttribute('aria-checked')).toBe('false');
     const menu = screen.getByRole('menu');
-    expect(menu.lastElementChild?.textContent).toBe('Saving throws on Play');
+    expect(menu.lastElementChild?.textContent).toBe('Delete');
+    expect(menu.lastElementChild?.previousElementSibling?.tagName).toBe('HR');
+    expect(menu.lastElementChild?.previousElementSibling?.previousElementSibling).toBe(box);
     expect(box.previousElementSibling?.tagName).toBe('HR');
+    expect(box.previousElementSibling?.previousElementSibling?.textContent).toBe('Export');
     cleanup();
     for (const path of [
       '/c/x/stats',
@@ -545,6 +550,11 @@ describe('SheetLayout overflow menu', () => {
     ]) {
       renderAt(path);
       expect(openMenu().queryByRole('menuitemcheckbox'), path).toBeNull();
+      // Delete is last, set apart, on every tab.
+      const items = [...screen.getByRole('menu').children].map((el) =>
+        el.tagName === 'HR' ? '---' : el.textContent,
+      );
+      expect(items, path).toEqual(['History', 'Duplicate', 'Print', 'Export', '---', 'Delete']);
       cleanup();
     }
   });

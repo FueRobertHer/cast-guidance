@@ -206,8 +206,8 @@ test.describe('axe: pages and overlays', () => {
     await expect(menu.getByRole('menuitem', { name: 'History' })).toBeFocused();
     await animationsSettled(page);
     await scanState(page, 'sheet-header-menu');
-    // On Play the menu ends with the saving throws' checkbox: on, the strip
-    // shows under the stat strip.
+    // On Play the menu holds the saving throws' checkbox, set apart above
+    // Delete: on, the strip shows under the stat strip.
     await menu.getByRole('menuitemcheckbox', { name: 'Saving throws on Play' }).click();
     await expect(menu).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Saving throws' })).toBeVisible();
