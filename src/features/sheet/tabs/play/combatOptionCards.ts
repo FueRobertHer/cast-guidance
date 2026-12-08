@@ -1,7 +1,8 @@
 import { attacksForName, attacksPerAction } from '@/engine/calc/attacksPerAction';
-import type { FeatureCard } from '@/engine/types';
+import type { DerivedSheet, FeatureCard } from '@/engine/types';
 import {
   type CapabilityCard,
+  capabilityKey,
   collectCapabilityCards,
   weaponCritFrom,
 } from '@/features/sheet/combatCapabilities';
@@ -51,4 +52,15 @@ export function combatOptionCards(
     const tier = weaponCritFrom(new Set([c.key]));
     return tier < 20 && tier !== critFrom ? [] : [c];
   });
+}
+
+/**
+ * Whether Play's Keep in mind card has a line to show, worked out as the card
+ * does (`CombatOptions`), with what is already an action chip left out. The
+ * tab asks so it can leave the card out of the cards it reorders: an empty
+ * card draws nothing.
+ */
+export function hasCombatOptions(sheet: Pick<DerivedSheet, 'features' | 'actions'>): boolean {
+  const actionKeys = new Set(sheet.actions.map((a) => capabilityKey(a.label)));
+  return combatOptionCards(sheet.features, actionKeys).length > 0;
 }

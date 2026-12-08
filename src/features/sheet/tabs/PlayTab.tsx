@@ -1,9 +1,27 @@
-import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useOutletContext } from 'react-router';
 import type { TableRuleId } from '@/engine/castGuidance';
 import { rollEffects } from '@/engine/playRules';
 import { RuleSheet } from '@/features/settings/RuleSheet';
-import { useShowSaves } from '@/lib/playPrefs';
+import { scrollBehavior } from '@/lib/motion';
+import {
+  movedSectionOrder,
+  type PlaySectionId,
+  setReorderMode,
+  setSectionOrder,
+  useReorderMode,
+  useSectionOrder,
+  useShowSaves,
+} from '@/lib/playPrefs';
 import { quickRollFrom, useQuickRollHold } from '@/lib/quickRoll';
 import { signed } from '@/lib/signed';
 import { useMediaQuery } from '@/lib/useMediaQuery';
@@ -31,6 +49,7 @@ import { attackTurn } from './play/attackTurn';
 import { CombatOptions } from './play/CombatOptions';
 import { CoreTiles } from './play/CoreTiles';
 import { casting } from './play/casting';
+import { hasCombatOptions } from './play/combatOptionCards';
 import { DeathSaves } from './play/DeathSaves';
 import { fmt } from './play/fmt';
 import { GrantedSpellsCard } from './play/GrantedSpellsCard';
@@ -42,8 +61,10 @@ import { InspirationConcentration } from './play/InspirationConcentration';
 import { inForce } from './play/inForce';
 import { OveragesAlert } from './play/OveragesAlert';
 import { PlayQuickJump } from './play/PlayQuickJump';
+import { type PlayReorder, PlayReorderContext } from './play/PlaySection';
 import { payments } from './play/payments';
 import { QuickSavesCard } from './play/QuickSavesCard';
+import { ReorderBanner } from './play/ReorderBanner';
 import { ResourcesCard } from './play/ResourcesCard';
 import { RestsCard } from './play/RestsCard';
 import { restActions } from './play/restActions';
@@ -115,6 +136,26 @@ export function Component() {
   const twoColumns = useMediaQuery(TWO_COLUMNS);
   const sticky = useStickyColumn(twoColumns);
   const showSaves = useShowSaves();
+  // Reorder mode (DS PlaySection) never outlives a visit: off as Play opens on
+  // a character and as it closes. Before the early return, since the sheet
+  // menu offers the item even while the sheet shows a data problem instead.
+  const charId = doc?.id ?? '';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the character is the trigger; another one ends the mode
+  useEffect(() => {
+    setReorderMode(false);
+    return () => setReorderMode(false);
+  }, [charId]);
+  const reorderMode = useReorderMode();
+  const order = useSectionOrder(charId);
+  // As the mode starts, its banner comes into view and its heading takes focus:
+  // on a phone the second column starts below the whole first one.
+  const reorderHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const heading = reorderHeading.current;
+    if (!reorderMode || heading === null) return;
+    heading.focus({ preventScroll: true });
+    heading.parentElement?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+  }, [reorderMode]);
   if (sheet === null || doc === null) return <p className="text-body text-ink-muted">Deriving…</p>;
 
   const {
@@ -281,6 +322,153 @@ export function Component() {
     />
   );
 
+  // The second column's cards, each drawn only with something in it, in the
+  // order the player has put them in (DS PlaySection). Keep in mind is worked
+  // out here as well as in the card, so an empty one is not counted among
+  // the cards to reorder.
+  const cards: Record<PlaySectionId, { drawn: boolean; card: () => ReactNode }> = {
+    resources: {
+      drawn: resourceList.length > 0,
+      card: () => (
+        <ResourcesCard
+          charId={doc.id}
+          sheet={sheet}
+          pools={resourceList}
+          play={play}
+          update={update}
+          usedOf={usedOf}
+          setUsed={setUsed}
+        />
+      ),
+    },
+    attacks: {
+      drawn: sheet.attacks.length > 0,
+      card: () => (
+        <AttacksCard
+          sheet={sheet}
+          doc={doc}
+          registry={registry}
+          built={built}
+          limits={limits}
+          attackChipWear={attackChipWear}
+          limitWarning={limitWarning}
+          rollAttack={rollAttack}
+          attackDamage={attackDamage}
+          weaponTest={weaponTest}
+          extraCritDice={extraCritDice}
+          attackCue={attackCue}
+          powerClaims={powerClaims}
+          markAttack={markAttack}
+          nextAttack={nextAttack}
+          riderLift={riderLift}
+          weaponDamage={weaponDamage}
+        />
+      ),
+    },
+    actions: {
+      drawn: sheet.actions.length > 0,
+      card: () => (
+        <ActionsCard
+          sheet={sheet}
+          doc={doc}
+          play={play}
+          update={update}
+          hpTip={hpTip}
+          rulesTip={rulesTip}
+          startedAt={startedAt}
+          hpNow={hpNow}
+          inPlay={inPlay}
+          limits={limits}
+          attackDamage={attackDamage}
+          triggerAction={triggerAction}
+          restoreUse={restoreUse}
+          paying={paying}
+          payWithSlot={payWithSlot}
+          payWithHitDie={payWithHitDie}
+          restoreWithSlot={restoreWithSlot}
+          usedOf={usedOf}
+          markSurge={markSurge}
+          opportunityInPlay={opportunityInPlay}
+          markOnce={markOnce}
+        />
+      ),
+    },
+    // Keep in mind: features to remember (Extra Attack, Magic Resistance, …)
+    // that aren't already a limited-use action chip above. Race traits live
+    // nested inside the race card, so the collector walks named sub-entries too.
+    'combat-options': {
+      drawn: hasCombatOptions(sheet),
+      card: () => <CombatOptions charId={doc.id} sheet={sheet} />,
+    },
+    // Every casting class's slots and spells, in one card (DS SpellRow).
+    spellcasting: {
+      drawn: sheet.spellcasting.length > 0,
+      card: () => (
+        <SpellcastingCard
+          blocks={sheet.spellcasting}
+          sheet={sheet}
+          doc={doc}
+          play={play}
+          update={update}
+          spellsSettling={spellsSettling}
+          spellEntity={spellEntity}
+          spellLevelOf={spellLevelOf}
+          spellConcentrationOf={spellConcentrationOf}
+          hasSpellAttack={hasSpellAttack}
+          spellRange={spellRange}
+          spellHasVerbal={spellHasVerbal}
+          built={built}
+          limits={limits}
+          attackChipWear={attackChipWear}
+          castWear={castWear}
+          hpNow={hpNow}
+          rollAttack={rollAttack}
+          attackCue={attackCue}
+          alwaysPrepared={alwaysPrepared}
+          classSpellCast={classSpellCast}
+        />
+      ),
+    },
+    // Innate / granted spells, cast per their own rules (no slots).
+    'granted-spells': {
+      drawn: sheet.grantedSpells.length > 0,
+      card: () => (
+        <GrantedSpellsCard
+          sheet={sheet}
+          doc={doc}
+          play={play}
+          update={update}
+          spellsSettling={spellsSettling}
+          spellEntity={spellEntity}
+          hasSpellAttack={hasSpellAttack}
+          spellRange={spellRange}
+          spellHasVerbal={spellHasVerbal}
+          limits={limits}
+          attackChipWear={attackChipWear}
+          castWear={castWear}
+          rollAttack={rollAttack}
+          attackCue={attackCue}
+          grantSpellCast={grantSpellCast}
+          usedOf={usedOf}
+          setUsed={setUsed}
+        />
+      ),
+    },
+  };
+  const drawn = order.filter((id) => cards[id].drawn);
+  // A move swaps two drawn cards in the whole stored order, never stores only
+  // the drawn ones: a card not drawn keeps its place for when it comes back.
+  const reorder: PlayReorder = {
+    drawn,
+    move: (id, by) => setSectionOrder(doc.id, movedSectionOrder(order, drawn, id, by)),
+  };
+  // A missing spell pack is said just above the first spell card, wherever
+  // the player has put it.
+  const firstSpells = drawn.find((id) => id === 'spellcasting' || id === 'granted-spells');
+  const spellProblem = spellsMissing && (
+    <PackProblem key="spells-missing" packs={spellPacks} what="spell details" />
+  );
+
   return (
     <div data-play-tab="" className="flex flex-col gap-4">
       {/* On a phone, a pill for each part below, in the order they are drawn
@@ -409,131 +597,25 @@ export function Component() {
           </div>
         </div>
 
+        {/* Keyed by card, so a move moves each card's section, a direct
+            child here (the jump strip watches these children), and keeps
+            what the card holds, a spell filter's choice among them. */}
         <div
           ref={sticky.other}
           data-play-other=""
           className="flex min-w-0 flex-col gap-4 empty:hidden"
         >
-          {/* Resources with pips */}
-          {resourceList.length > 0 && (
-            <ResourcesCard
-              charId={doc.id}
-              sheet={sheet}
-              pools={resourceList}
-              play={play}
-              update={update}
-              usedOf={usedOf}
-              setUsed={setUsed}
-            />
+          {reorderMode && (
+            <ReorderBanner charId={doc.id} count={drawn.length} heading={reorderHeading} />
           )}
-
-          {/* Attacks */}
-          {sheet.attacks.length > 0 && (
-            <AttacksCard
-              sheet={sheet}
-              doc={doc}
-              registry={registry}
-              built={built}
-              limits={limits}
-              attackChipWear={attackChipWear}
-              limitWarning={limitWarning}
-              rollAttack={rollAttack}
-              attackDamage={attackDamage}
-              weaponTest={weaponTest}
-              extraCritDice={extraCritDice}
-              attackCue={attackCue}
-              powerClaims={powerClaims}
-              markAttack={markAttack}
-              nextAttack={nextAttack}
-              riderLift={riderLift}
-              weaponDamage={weaponDamage}
-            />
-          )}
-
-          {/* Action economy */}
-          {sheet.actions.length > 0 && (
-            <ActionsCard
-              sheet={sheet}
-              doc={doc}
-              play={play}
-              update={update}
-              hpTip={hpTip}
-              rulesTip={rulesTip}
-              startedAt={startedAt}
-              hpNow={hpNow}
-              inPlay={inPlay}
-              limits={limits}
-              attackDamage={attackDamage}
-              triggerAction={triggerAction}
-              restoreUse={restoreUse}
-              paying={paying}
-              payWithSlot={payWithSlot}
-              payWithHitDie={payWithHitDie}
-              restoreWithSlot={restoreWithSlot}
-              usedOf={usedOf}
-              markSurge={markSurge}
-              opportunityInPlay={opportunityInPlay}
-              markOnce={markOnce}
-            />
-          )}
-
-          {/* Keep in mind: features to remember (Extra Attack, Magic Resistance, …)
-          that aren't already a limited-use action chip above. Race traits
-          live nested inside the race card, so the collector walks named
-          sub-entries too. */}
-          <CombatOptions charId={doc.id} sheet={sheet} />
-
-          {spellsMissing && <PackProblem packs={spellPacks} what="spell details" />}
-
-          {/* Every casting class's slots and spells, in one card (DS SpellRow). */}
-          {sheet.spellcasting.length > 0 && (
-            <SpellcastingCard
-              blocks={sheet.spellcasting}
-              sheet={sheet}
-              doc={doc}
-              play={play}
-              update={update}
-              spellsSettling={spellsSettling}
-              spellEntity={spellEntity}
-              spellLevelOf={spellLevelOf}
-              spellConcentrationOf={spellConcentrationOf}
-              hasSpellAttack={hasSpellAttack}
-              spellRange={spellRange}
-              spellHasVerbal={spellHasVerbal}
-              built={built}
-              limits={limits}
-              attackChipWear={attackChipWear}
-              castWear={castWear}
-              hpNow={hpNow}
-              rollAttack={rollAttack}
-              attackCue={attackCue}
-              alwaysPrepared={alwaysPrepared}
-              classSpellCast={classSpellCast}
-            />
-          )}
-
-          {/* Innate / granted spells — cast per their own rules (no slots) */}
-          {sheet.grantedSpells.length > 0 && (
-            <GrantedSpellsCard
-              sheet={sheet}
-              doc={doc}
-              play={play}
-              update={update}
-              spellsSettling={spellsSettling}
-              spellEntity={spellEntity}
-              hasSpellAttack={hasSpellAttack}
-              spellRange={spellRange}
-              spellHasVerbal={spellHasVerbal}
-              limits={limits}
-              attackChipWear={attackChipWear}
-              castWear={castWear}
-              rollAttack={rollAttack}
-              attackCue={attackCue}
-              grantSpellCast={grantSpellCast}
-              usedOf={usedOf}
-              setUsed={setUsed}
-            />
-          )}
+          {/* A lone card has nowhere to go, so it gets no Move buttons. */}
+          <PlayReorderContext value={reorderMode && drawn.length > 1 ? reorder : null}>
+            {drawn.flatMap((id) => [
+              ...(id === firstSpells ? [spellProblem] : []),
+              <Fragment key={id}>{cards[id].card()}</Fragment>,
+            ])}
+          </PlayReorderContext>
+          {firstSpells === undefined && spellProblem}
         </div>
 
         {!twoColumns && rests}

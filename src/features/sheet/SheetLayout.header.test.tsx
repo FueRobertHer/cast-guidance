@@ -5,7 +5,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isShowSaves, setShowSaves } from '@/lib/playPrefs';
+import {
+  isReorderMode,
+  isShowSaves,
+  reorderOpener,
+  setReorderMode,
+  setShowSaves,
+} from '@/lib/playPrefs';
 import { useStickyHeight } from '@/lib/useStickyHeight';
 import { resetAnnouncer } from '@/stores/announcer';
 import { diceTrayStore } from '@/stores/diceTray';
@@ -29,6 +35,8 @@ const sheetState = vi.hoisted(() => {
     subrace: undefined as string | undefined,
     avatar: undefined as string | undefined,
     conditions: [] as { id: string; level?: number }[],
+    // False while the sheet is still being worked out (data still coming).
+    derived: true,
   };
   const state = { ...initial };
   // Bumped on every change, so the mocked hook below re-renders for any field.
@@ -70,11 +78,13 @@ vi.mock('./useCharacterSheet', async () => {
         rulesVersion: '2024',
         play: { conditions: sheetState.state.conditions },
       },
-      sheet: {
-        classLabel: 'Warrior 3',
-        pending: Array.from({ length: sheetState.state.pending }, (_, i) => ({ id: `p${i}` })),
-        spellcasting: sheetState.state.casts ? [{ classUid: 'c' }] : [],
-      },
+      sheet: sheetState.state.derived
+        ? {
+            classLabel: 'Warrior 3',
+            pending: Array.from({ length: sheetState.state.pending }, (_, i) => ({ id: `p${i}` })),
+            spellcasting: sheetState.state.casts ? [{ classUid: 'c' }] : [],
+          }
+        : null,
     }),
   };
 });
@@ -107,6 +117,7 @@ afterEach(() => {
   sheetState.reset();
   for (const fn of Object.values(actions)) fn.mockClear();
   setShowSaves(false);
+  setReorderMode(false);
   localStorage.clear();
 });
 
@@ -527,20 +538,34 @@ describe('SheetLayout overflow menu', () => {
     expect(router.state.historyAction).toBe('REPLACE');
   });
 
-  // "Saving throws on Play": a setting, so a checkbox item, set apart below
-  // the usual items, and only on Play, the tab it changes. Delete stays last,
-  // behind a separator of its own, so the setting is never under it (DS
-  // SheetHeader).
-  it('holds a "Saving throws on Play" checkbox above Delete, on Play only', () => {
+  // "Saving throws on Play" and "Reorder cards": settings, so checkbox items,
+  // set apart below the usual items, and only on Play, the tab they change.
+  // Delete stays last, behind a separator of its own, so neither is ever
+  // under it (DS SheetHeader).
+  const menuItems = () =>
+    [...screen.getByRole('menu').children].map((el) =>
+      el.tagName === 'HR' ? '---' : `${el.getAttribute('role')}: ${el.textContent}`,
+    );
+
+  it('holds "Saving throws on Play" and "Reorder cards" checkboxes above Delete, on Play only', () => {
     renderAt('/c/x');
-    const box = openMenu().getByRole('menuitemcheckbox', { name: 'Saving throws on Play' });
-    expect(box.getAttribute('aria-checked')).toBe('false');
-    const menu = screen.getByRole('menu');
-    expect(menu.lastElementChild?.textContent).toBe('Delete');
-    expect(menu.lastElementChild?.previousElementSibling?.tagName).toBe('HR');
-    expect(menu.lastElementChild?.previousElementSibling?.previousElementSibling).toBe(box);
-    expect(box.previousElementSibling?.tagName).toBe('HR');
-    expect(box.previousElementSibling?.previousElementSibling?.textContent).toBe('Export');
+    const menu = openMenu();
+    expect(menuItems()).toEqual([
+      'menuitem: History',
+      'menuitem: Duplicate',
+      'menuitem: Print',
+      'menuitem: Export',
+      '---',
+      'menuitemcheckbox: Saving throws on Play',
+      'menuitemcheckbox: Reorder cards',
+      '---',
+      'menuitem: Delete',
+    ]);
+    for (const name of ['Saving throws on Play', 'Reorder cards']) {
+      expect(menu.getByRole('menuitemcheckbox', { name }).getAttribute('aria-checked')).toBe(
+        'false',
+      );
+    }
     cleanup();
     for (const path of [
       '/c/x/stats',
@@ -552,12 +577,36 @@ describe('SheetLayout overflow menu', () => {
       renderAt(path);
       expect(openMenu().queryByRole('menuitemcheckbox'), path).toBeNull();
       // Delete is last, set apart, on every tab.
-      const items = [...screen.getByRole('menu').children].map((el) =>
-        el.tagName === 'HR' ? '---' : el.textContent,
-      );
-      expect(items, path).toEqual(['History', 'Duplicate', 'Print', 'Export', '---', 'Delete']);
+      expect(menuItems(), path).toEqual([
+        'menuitem: History',
+        'menuitem: Duplicate',
+        'menuitem: Print',
+        'menuitem: Export',
+        '---',
+        'menuitem: Delete',
+      ]);
       cleanup();
     }
+  });
+
+  // Before the sheet is worked out Play shows no cards, or a data problem in
+  // their place, so a mode that moves them is not offered yet.
+  it('offers "Reorder cards" only once the sheet is worked out', () => {
+    sheetState.set({ derived: false });
+    renderAt('/c/x');
+    openMenu();
+    expect(menuItems()).toEqual([
+      'menuitem: History',
+      'menuitem: Duplicate',
+      'menuitem: Print',
+      'menuitem: Export',
+      '---',
+      'menuitemcheckbox: Saving throws on Play',
+      '---',
+      'menuitem: Delete',
+    ]);
+    act(() => sheetState.set({ derived: true }));
+    expect(menuItems()).toContain('menuitemcheckbox: Reorder cards');
   });
 
   it('turns the strip on and off from the menu, and says so', () => {
@@ -577,6 +626,32 @@ describe('SheetLayout overflow menu', () => {
     expect(isShowSaves()).toBe(false);
     heard.stop();
     expect(heard.heard).toEqual(['Saving throws hidden from Play']);
+  });
+
+  // Plan PR 17: reorder mode, which the Play tab draws and ends; here, with
+  // no tab under the layout, only the switch and what it says.
+  it('turns reorder mode on and off from the menu, and says so', () => {
+    renderAt('/c/x');
+    const button = screen.getByRole('button', {
+      name: 'More: history, duplicate, print, export, delete',
+    });
+    let heard = listenForAnnouncements();
+    fireEvent.click(openMenu().getByRole('menuitemcheckbox', { name: 'Reorder cards' }));
+    expect(isReorderMode()).toBe(true);
+    // Done in the Play tab gives focus back to the menu's button.
+    expect(reorderOpener()).toBe(button);
+    expect(screen.queryByRole('menu')).toBeNull();
+    heard.stop();
+    expect(heard.heard).toEqual(["Move buttons shown on Play's cards"]);
+    resetAnnouncer();
+    heard = listenForAnnouncements();
+    const box = openMenu().getByRole('menuitemcheckbox', { name: 'Reorder cards' });
+    expect(box.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(box);
+    expect(isReorderMode()).toBe(false);
+    expect(reorderOpener()).toBeNull();
+    heard.stop();
+    expect(heard.heard).toEqual(["Move buttons hidden from Play's cards"]);
   });
 
   it('keeps the character when the delete is cancelled', async () => {

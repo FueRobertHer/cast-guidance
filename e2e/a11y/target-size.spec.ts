@@ -419,6 +419,52 @@ test.describe('touch target sizes', () => {
     await expectFloor(page);
   });
 
+  // Plan PR 17: reorder mode's Move up and Move down on every card, and the
+  // banner's Reset order and Done, are 44px targets over no other control,
+  // before and after a move, on a phone and at 320px with text at 200%.
+  test("Play's reorder mode: each move a 44px target, over no other control", async ({ page }) => {
+    await gotoRosterSettled(page);
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-reorder';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+    await gotoRoster(page);
+    await importCharacterFile(page, file);
+    await answerImportPreview(page, previewTitle);
+
+    for (const [viewport, css] of [
+      [null, ''],
+      [{ width: 320, height: 740 }, 'html { font-size: 200% !important; }'],
+    ] as const) {
+      if (viewport !== null) await page.setViewportSize(viewport);
+      await gotoSheetTab(page, id, 'Play');
+      if (css !== '') await page.addStyleTag({ content: css });
+      const menu = await openSheetMenu(page);
+      await menu.getByRole('menuitemcheckbox', { name: 'Reorder cards' }).click();
+      await expect(page.getByRole('heading', { name: 'Reorder cards', exact: true })).toBeFocused();
+      const folds = page.locator('h2 > button[aria-expanded]');
+      const cards = await folds.count();
+      expect(cards, 'cards to move').toBeGreaterThan(2);
+      const moves = page.getByRole('button', { name: /^Move .* (up|down)$/ });
+      await animationsSettled(page);
+      await expectTargets(moves, cards * 2);
+      await expectTargets(button(page, 'Reset order'), 1);
+      await expectTargets(button(page, 'Done'), 1);
+      const all = page.locator('h2 > button[aria-expanded], [data-play-move] > button');
+      expect(await overlaps(all), 'a fold or move button over another control').toEqual([]);
+
+      // The last card moved up: the rows change, the targets do not.
+      await moves.nth(cards * 2 - 2).click();
+      await animationsSettled(page);
+      await expectTargets(moves, cards * 2);
+      expect(await overlaps(all), 'after a move').toEqual([]);
+      await expectFloor(page);
+      await button(page, 'Reset order').click();
+      await button(page, 'Done').click();
+      await expect(moves).toHaveCount(0);
+    }
+  });
+
   test('a collection of yours, on its page', async ({ page }) => {
     await gotoRosterSettled(page);
     // A collection of your own, so its page has every action: an entry to
