@@ -142,7 +142,7 @@ export function HpCard({
         >
           {/* `stat` under 360px, `stat-hero-sm` from there and `stat-hero`
                 from `sm`: three-digit HP between two 90px button pairs has
-                about 50px at 320 (A11Y-002), and at `stat-hero` "174 / 264"
+                64px at 320 (A11Y-002), and at `stat-hero` "174 / 264"
                 wraps at 390. At `stat-hero-sm` it keeps one line from 375
                 up, with 1 to 2px to spare at 375 in Atkinson and Inter, so
                 a changed max's padding (Lift) wraps it there but not at
@@ -153,10 +153,12 @@ export function HpCard({
             {...cuePart('readout')}
             className="text-stat tabular-nums min-[360px]:text-stat-hero-sm sm:text-stat-hero"
           >
-            {/* Red while dying. The cues' tallies sit beside its digits. */}
+            {/* Red while dying. The cues' tallies sit beside its digits, over
+                "/ max" where it shares their line (`z-1`: the max comes later
+                and would draw over a damage tally drifting down onto it). */}
             <span
               {...cuePart('number')}
-              className={`relative inline-block origin-[50%_85%] ${dying ? 'text-danger' : ''}`}
+              className={`relative z-1 inline-block origin-[50%_85%] ${dying ? 'text-danger' : ''}`}
             >
               {play.currentHp}
               <NumberCues />
