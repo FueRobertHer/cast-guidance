@@ -27,9 +27,19 @@ function drawn(container: HTMLElement) {
 const ALL: ActionEconomy[] = ['action', 'bonus', 'reaction', 'none'];
 
 describe('EconomyIcon', () => {
-  it('says which economy it draws', () => {
+  it("draws each economy's own shape, and says which it drew", () => {
+    // Written out, so two shapes swapped fail here, not only in a screenshot.
+    const SHAPE: Record<ActionEconomy, string> = {
+      action: 'M2.5 12 7.25 3.77h9.5L21.5 12l-4.75 8.23h-9.5Z',
+      bonus: 'M13.73 4a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z',
+      reaction:
+        'M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41L13.7 2.71a2.41 2.41 0 0 0-3.41 0Z',
+      none: 'm6 17 5-5-5-5m7 10 5-5-5-5',
+    };
     for (const economy of ALL) {
-      expect(drawn(render(<EconomyIcon economy={economy} />).container).economy).toBe(economy);
+      const { economy: said, paths } = drawn(render(<EconomyIcon economy={economy} />).container);
+      expect(said).toBe(economy);
+      expect(paths.map((p) => p.getAttribute('d'))).toEqual([SHAPE[economy]]);
       cleanup();
     }
   });
@@ -69,11 +79,29 @@ describe('EconomyIcon', () => {
     expect(filled.paths[1]?.getAttribute('fill')).toBe('currentColor');
     expect(filled.paths[1]?.getAttribute('fill-rule')).toBe('evenodd');
     expect(filled.paths[1]?.getAttribute('stroke')).toBe('none');
+    // The hole: the shape, then a closed plus 7 units across inside it.
+    const hexagon = filled.paths[0]?.getAttribute('d') ?? '';
+    expect(filled.paths[1]?.getAttribute('d')).toBe(
+      `${hexagon}M11 8.5h2v2.5h2.5v2h-2.5v2.5h-2v-2.5h-2.5v-2h2.5Z`,
+    );
     cleanup();
     const hollow = drawn(render(<EconomyIcon economy="action" extra />).container);
     expect(hollow.filled).toBe(false);
     expect(hollow.paths).toHaveLength(2);
     expect(hollow.paths[1]?.getAttribute('d')).toBe('M12 8.5v7M8.5 12h7');
+    cleanup();
+  });
+
+  it("sits the triangle's plus low, clear of its base and its sides", () => {
+    // Centred at 14, not the box's 12: the triangle is wider low down. At
+    // 14.5 the hollow plus all but met the base at High Contrast's stroke.
+    const filled = drawn(render(<EconomyIcon economy="bonus" filled extra />).container);
+    expect(filled.paths[1]?.getAttribute('d')).toMatch(
+      /M11 10\.5h2v2\.5h2\.5v2h-2\.5v2\.5h-2v-2\.5h-2\.5v-2h2\.5Z$/,
+    );
+    cleanup();
+    const hollow = drawn(render(<EconomyIcon economy="bonus" extra />).container);
+    expect(hollow.paths[1]?.getAttribute('d')).toBe('M12 10.5v7M8.5 14h7');
   });
 
   it('is hidden from assistive tech and adds no text', () => {

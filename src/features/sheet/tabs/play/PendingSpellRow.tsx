@@ -25,8 +25,9 @@ export function PendingSpellRow({
     <div className={`${className} ${ROW}`}>
       <div className={ROW_NAME}>
         {/* The level, then the mark rail flush after it as on a spell's
-            row, empty until the spell's casting time is known, so the name
-            stands where it will once the file arrives. */}
+            row, empty until the spell's casting time is known, so on the
+            spell card the name stands where it will once the file arrives.
+            (A granted row, with no level column, still moves.) */}
         <span aria-hidden="true" className="flex shrink-0 items-center">
           <span className="w-6 shrink-0 text-caption text-ink-muted">…</span>
           <span className="w-[16px] shrink-0" />

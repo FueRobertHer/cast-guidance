@@ -8,7 +8,7 @@ import type { ActionEconomy } from '@/engine/types';
  * free (a rider on a hit or on a spell).
  *
  * The hexagon is drawn flat-top rather than turned, with sharp corners, so its
- * top and foot sit on the pixel grid. Its side corners stand 2.5 units in from
+ * top and foot are level edges rather than points. Its side corners stand 2.5 units in from
  * the box, one High Contrast stroke, so their miters (0.58 of a stroke past
  * the corner) never reach the edge. The triangle and the diamond are Lucide's
  * own outlines; so are the chevrons.
@@ -21,7 +21,8 @@ const SHAPES: Record<ActionEconomy, { d: string; join?: 'miter'; plus?: string }
   action: { d: 'M2.5 12 7.25 3.77h9.5L21.5 12l-4.75 8.23h-9.5Z', join: 'miter', plus: '12 12' },
   bonus: {
     d: 'M13.73 4a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z',
-    plus: '12 14.5',
+    // Low in the triangle, where it is wide, and clear of the base.
+    plus: '12 14',
   },
   reaction: {
     d: 'M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41L13.7 2.71a2.41 2.41 0 0 0-3.41 0Z',

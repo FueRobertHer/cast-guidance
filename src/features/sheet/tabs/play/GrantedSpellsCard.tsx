@@ -124,10 +124,12 @@ export function GrantedSpellsCard({
             >
               {/* The rail and the name's column hold together, so the rail
                   never drops above the name where the row wraps; the name
-                  keeps its 10rem beside the rail. */}
-              <div className="flex min-w-0 flex-1 basis-46 items-start gap-2">
-                {/* The rail (plan PR 15), as on a spell row: the mark before
-                    the name, beside its first line, ink for a bonus action or
+                  keeps its 10rem beside the rail's fixed 16px and the gap. */}
+              <div className="flex min-w-0 flex-1 basis-[calc(10.5rem_+_16px)] items-start gap-2">
+                {/* The rail (plan PR 15): the mark before the name, as on a
+                    spell row, but level with the name's first line rather
+                    than centred on the row, since the source line under the
+                    name is part of the row here; ink for a bonus action or
                     reaction, ink-muted for an action, empty for a longer
                     cast. The card has no level column, so the rail is at the
                     row's edge. */}
