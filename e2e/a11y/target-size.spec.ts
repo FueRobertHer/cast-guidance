@@ -297,6 +297,34 @@ test.describe('touch target sizes', () => {
     await expectFloor(page);
   });
 
+  // The HP button (Play tab round 2, PR 20), once the page is scrolled past
+  // the HP card: a 44px target at the start of the condition strip on the
+  // phone, and in the header from 640px.
+  test('the HP button, scrolled past the HP card, in the strip and in the header', async ({
+    page,
+  }) => {
+    await gotoRosterSettled(page);
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-hp-button';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+    await gotoRoster(page);
+    await importCharacterFile(page, file);
+    await answerImportPreview(page, previewTitle);
+
+    for (const viewport of [null, { width: 800, height: 600 }]) {
+      if (viewport !== null) await page.setViewportSize(viewport);
+      await gotoSheetTab(page, id, 'Play');
+      await animationsSettled(page);
+      await button(page, 'Long rest').scrollIntoViewIfNeeded();
+      const hp = button(page, /^HP \d+ of \d+/);
+      await expect(hp).toBeVisible();
+      await animationsSettled(page);
+      await expectTargets(hp, 1);
+      await expectFloor(page);
+    }
+  });
+
   test("Play's spell card past six spells: its search, Filters, Clear and filter chips", async ({
     page,
   }) => {

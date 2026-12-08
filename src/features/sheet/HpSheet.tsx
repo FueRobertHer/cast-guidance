@@ -303,7 +303,13 @@ export function HpSheet({
           className="flex max-h-[calc(100dvh-1.5rem)] flex-col"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            openedFrom.current?.focus({ preventScroll: true });
+            // The header's HP button goes once the card is back in view, so
+            // what opened the sheet may be gone: then the sheet's title, as
+            // the condition strip's sheets do.
+            const from = openedFrom.current;
+            (from?.isConnected ? from : document.getElementById('sheet-title'))?.focus({
+              preventScroll: true,
+            });
           }}
         >
           {/* Inside the panel, so each opening starts from nothing keyed. */}

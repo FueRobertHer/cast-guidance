@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import type { TableRuleId } from '@/engine/castGuidance';
 import { rollEffects } from '@/engine/playRules';
@@ -9,6 +9,7 @@ import { signed } from '@/lib/signed';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { cancelAnnouncement } from '@/stores/announcer';
 import { rollFrom } from '@/stores/heldRoll';
+import { clearHpGlance, hpGlanceStore, watchHpCard } from '@/stores/hpGlance';
 import { useRollMoment } from '@/ui/ChipFace';
 import { d20Ask, effectLines, noteLines, useIgnoreOnce } from '@/ui/d20Tests';
 import { useTip } from '@/ui/Hint';
@@ -318,6 +319,14 @@ export function Component() {
               hpDelta={hpDelta}
               openHpSheet={openHpSheet}
             />
+            {/* What the header's HP button shows while the card is out of view. */}
+            <HpGlance
+              card={hpCues}
+              current={play.currentHp}
+              max={maxHp.value}
+              temp={play.tempHp}
+              open={(from) => openHpSheet('damage', from)}
+            />
 
             {/* Death saves */}
             {dying && (
@@ -574,4 +583,45 @@ export function Component() {
       />
     </div>
   );
+}
+
+/**
+ * The HP card's numbers and its number's way into the HP sheet, published for
+ * the HP button the header shows while no part of the card is in view (DS
+ * SheetHeader, hpGlance.ts), and the watch that says when that is. Its own
+ * component, beside the card: the max in force is only worked out once the
+ * sheet has loaded, and the card's section only exists from then. Leaving the
+ * tab takes it all back, so the button never shows anywhere else.
+ */
+function HpGlance({
+  card,
+  current,
+  max,
+  temp,
+  open,
+}: {
+  card: RefObject<HTMLElement | null>;
+  current: number;
+  max: number;
+  temp: number;
+  open: (from: HTMLElement) => void;
+}) {
+  // A new function each render: the store keeps one that calls the latest.
+  const latest = useRef(open);
+  useLayoutEffect(() => {
+    latest.current = open;
+  });
+  useEffect(() => {
+    hpGlanceStore.setState({ open: (from) => latest.current(from) });
+    const el = card.current;
+    const stop = el === null ? undefined : watchHpCard(el);
+    return () => {
+      stop?.();
+      clearHpGlance();
+    };
+  }, [card]);
+  useEffect(() => {
+    hpGlanceStore.setState({ hp: { current, max, temp } });
+  }, [current, max, temp]);
+  return null;
 }

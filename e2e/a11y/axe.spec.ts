@@ -286,6 +286,24 @@ test.describe('axe: pages and overlays', () => {
     await animationsSettled(page);
     await scanState(page, 'sheet-play-condition-cues');
 
+    // Scrolled past the HP card, the HP button leads the condition strip,
+    // here with temporary hit points in it too.
+    await page.getByRole('button', { name: 'Temp HP', exact: true }).click();
+    const hpSheet = page.getByRole('dialog', { name: 'Hit points' });
+    await opened(page, hpSheet);
+    await hpSheet
+      .getByRole('group', { name: 'Keypad' })
+      .getByRole('button', { name: '5', exact: true })
+      .click();
+    await hpSheet.getByRole('button', { name: 'Set temp HP to 5' }).click();
+    await expect(hpSheet).toBeHidden();
+    await page.getByRole('button', { name: 'Long rest', exact: true }).scrollIntoViewIfNeeded();
+    await expect(
+      page.getByRole('button', { name: /^HP \d+ of \d+, plus 5 temporary/ }),
+    ).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'sheet-play-scrolled');
+
     await gotoSheetTab(page, id, 'Stats');
     await expect(page.getByText('Disadvantage on DEX saves: Restrained')).toBeVisible();
     await animationsSettled(page);

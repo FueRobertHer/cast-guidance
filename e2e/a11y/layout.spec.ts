@@ -1159,6 +1159,147 @@ test.describe("the HP card's defenses chip", () => {
 });
 
 /**
+ * The filled caster at 174 of 264 HP (three digits each, the widest the HP
+ * button shows) with 15 temp HP held, and the fixture's level of exhaustion
+ * on the condition strip.
+ */
+async function setUpHpButton(page: Page): Promise<string> {
+  const blank = await getCharacter(page, await setUp(page));
+  if (blank === undefined) throw new Error('The blank character was not stored');
+  const id = 'layout-hp-button';
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+  const json = JSON.parse(file.buffer.toString('utf8'));
+  json.character.overrides = { ...json.character.overrides, maxHp: { value: 264 } };
+  Object.assign(json.character.play, { currentHp: 174, tempHp: 15, hpInitialized: true });
+  await gotoRoster(page);
+  await importCharacterFile(page, jsonFile(file.name, json));
+  await answerImportPreview(page, previewTitle);
+  return id;
+}
+
+/**
+ * The HP button (Play tab round 2, PR 20), shown once the page is scrolled
+ * past the HP card: it must never widen the page, push the strip's end off
+ * screen or change the header's height (the first column and the button's
+ * own watch read it). Where the row is short in rem it gives way, the max,
+ * temp HP and then the button itself; from 40rem of the page's own text size
+ * it sits in the header instead.
+ */
+test.describe('the HP button, scrolled past the HP card', () => {
+  const hpButton = (page: Page) => page.getByRole('button', { name: /^HP \d+ of \d+/ });
+  const headerHeight = (page: Page) =>
+    page.getByRole('banner').evaluate((el) => el.getBoundingClientRect().height);
+
+  for (const [when, viewport, extra, shows, where] of [
+    ['at 320 CSS px', { width: 320, height: 640 }, '', '174/ 264+15', 'strip'],
+    ['on a phone', { width: 412, height: 839 }, '', '174/ 264+15', 'strip'],
+    ['on a phone with text at 200%', { width: 412, height: 839 }, '200%', '174', 'strip'],
+    ['at 390 CSS px with text at 200%', { width: 390, height: 664 }, '200%', null, 'strip'],
+    [
+      'at 640 CSS px with text at 200%',
+      { width: 640, height: 800 },
+      '200%',
+      '174/ 264+15',
+      'strip',
+    ],
+    ['at 800 CSS px', { width: 800, height: 600 }, '', '174/ 264+15', 'header'],
+    [
+      'at 1280 CSS px with text at 200%',
+      { width: 1280, height: 800 },
+      '200%',
+      '174/ 264+15',
+      'header',
+    ],
+  ] as const) {
+    test(`keeps the page, the strip's end and the header's height ${when}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const id = await setUpHpButton(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra === '' ? '' : `html { font-size: ${extra} !important; }`);
+      await animationsSettled(page);
+      const before = await headerHeight(page);
+      await expect(hpButton(page)).toBeHidden();
+
+      const longRest = page.getByRole('button', { name: 'Long rest', exact: true });
+      await longRest.scrollIntoViewIfNeeded();
+      await animationsSettled(page);
+      const route = { name: `the HP button ${when}`, open: async () => {}, primary: () => [] };
+      await expectNoSidewaysScroll(page, route);
+      expect(await headerHeight(page), 'the header kept its height').toBe(before);
+      await expect(stripEnd(page)).toBeInViewport({ ratio: 1 });
+      const button = hpButton(page);
+      if (shows === null) {
+        // No room beside the strip's end: it gives way entirely.
+        const there = page.getByRole('button', { name: /^HP \d+ of \d+/, includeHidden: true });
+        await expect(there).toHaveCount(1);
+        await expect(there).toBeHidden();
+        return;
+      }
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await expect(button).toHaveAccessibleName('HP 174 of 264, plus 15 temporary, change');
+      // What gives way is out of the layout, so innerText says what is drawn.
+      expect((await button.innerText()).replace(/\s+/g, '')).toBe(shows.replace(/\s+/g, ''));
+      const pill = button.locator('span').first();
+      expect(await textOutsidePill(pill), 'words past its pill').toBe(false);
+      const header = page.getByRole('banner');
+      const strip = page.getByRole('list', { name: 'Active effects' });
+      if (where === 'header') {
+        // Before Dice, among the header's own buttons.
+        const dice = header.getByRole('button', { name: 'Dice tray' });
+        expect(
+          await button.evaluate((el, d) => el.nextElementSibling === d, await dice.elementHandle()),
+        ).toBe(true);
+      } else {
+        // At the strip's start, beside the list rather than in it, and the
+        // end still says how many chips are out of sight.
+        expect(await strip.evaluate((el, b) => el.contains(b), await button.elementHandle())).toBe(
+          false,
+        );
+        const [b, end] = [await box(button), await box(stripEnd(page))];
+        expect(b.x + b.width, 'the button ends before the strip does').toBeLessThanOrEqual(end.x);
+        expect(Math.abs(b.y + b.height / 2 - (end.y + end.height / 2)), 'one row').toBeLessThan(1);
+      }
+    });
+  }
+
+  // The card counts as out of view once it is all under the sticky header,
+  // not only once it has left the window. No measured font: the header's own
+  // height is what is read.
+  test("counts the card out of view under the header's foot, and back in just below it", async ({
+    page,
+  }) => {
+    const id = await setUpHpButton(page);
+    await gotoSheetTab(page, id, 'Play');
+    await animationsSettled(page);
+    const card = page
+      .getByRole('button', { name: /hit points$/ })
+      .filter({ hasText: '/' })
+      .locator('xpath=ancestor::section[1]');
+    const headerFoot = () =>
+      page.getByRole('banner').evaluate((el) => el.getBoundingClientRect().bottom);
+    // Scrolls so the card's bottom sits `by` px below the header's foot.
+    const cardBottomAt = async (by: number) => {
+      const [bottom, foot] = [
+        await card.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY),
+        await headerFoot(),
+      ];
+      const y = Math.round(bottom - foot - by);
+      await page.evaluate((to) => window.scrollTo(0, to), y);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+    };
+    await cardBottomAt(-8);
+    const cardBox = await box(card);
+    expect(cardBox.y + cardBox.height, 'the card ends inside the window').toBeGreaterThan(0);
+    expect(cardBox.y + cardBox.height, 'the card ends under the header').toBeLessThan(
+      await headerFoot(),
+    );
+    await expect(hpButton(page)).toBeVisible();
+    await cardBottomAt(8);
+    await expect(hpButton(page)).toBeHidden();
+  });
+});
+
+/**
  * The caster as a Warlock 17 and Sorcerer 5: pact slots and four arcana in
  * full rows, the shared-slots caption, a 1st level of four pips (a full row),
  * then a 2nd of three and a 3rd of two (cells). The pact class is the
