@@ -313,16 +313,25 @@ export function RollChip({
     breakAfter !== undefined && display?.startsWith(`${breakAfter} `)
       ? display.slice(breakAfter.length + 1)
       : undefined;
+  const total = result !== null && (
+    <strong className="inline-block motion-safe:animate-total-in">{result}</strong>
+  );
   const text =
-    result !== null ? (
-      <strong className="inline-block motion-safe:animate-total-in">{result}</strong>
-    ) : rest !== undefined ? (
-      <span className="text-center">
-        <span className="whitespace-nowrap">{breakAfter}</span>{' '}
-        <span className="whitespace-nowrap">{rest}</span>
+    rest !== undefined ? (
+      // Under a total the label keeps its place, unseen, so a chip on two
+      // lines keeps its size while the total shows.
+      <span className="inline-grid">
+        <span
+          className={`col-start-1 row-start-1 text-center ${total ? 'invisible' : ''}`}
+          aria-hidden={total ? true : undefined}
+        >
+          <span className="whitespace-nowrap">{breakAfter}</span>{' '}
+          <span className="whitespace-nowrap">{rest}</span>
+        </span>
+        {total && <span className="col-start-1 row-start-1 place-self-center">{total}</span>}
       </span>
     ) : (
-      (display ?? expr)
+      total || (display ?? expr)
     );
 
   const chip = (

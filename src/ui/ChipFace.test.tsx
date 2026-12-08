@@ -300,6 +300,24 @@ describe('a casting chip whose label may take two lines (PR 21)', () => {
     expect(container.querySelector('.cx')?.classList.contains('cx-wraps')).toBe(true);
   });
 
+  it('keeps its label in place, unseen, under a total, so it keeps its size', () => {
+    render(
+      <RollChip
+        expr="2d6"
+        display="Cast · 2d6"
+        variant="damage"
+        breakAfter="Cast ·"
+        wear={PLAIN}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cast · 2d6' }));
+    const total = rollLogStore.getState().rolls[0]?.total;
+    const button = screen.getByRole('button', { name: String(total) });
+    const label = button.querySelector('.invisible');
+    expect(label?.textContent).toBe('Cast · 2d6');
+    expect(label?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('stays one fixed line when its label does not start with those words', () => {
     const { container } = render(
       <RollChip expr="1d20+5" display="Atk +5" breakAfter="Cast ·" wear={PLAIN} />,
