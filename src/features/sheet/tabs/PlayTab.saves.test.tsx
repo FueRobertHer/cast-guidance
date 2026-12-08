@@ -233,3 +233,108 @@ describe('the saving throws on Play', () => {
     expect((stats as { terms: { sides?: number }[] }).terms.some((t) => t.sides === 4)).toBe(true);
   });
 });
+
+// Play tab round 2, PR 13 (DS SaveStrip): six across where they fit, the
+// modifier a die's number, and the dice each save rolls in on the card.
+describe("the saving throws' compact strip and save dice", () => {
+  const strip = () => savesHeading()?.closest('section') as HTMLElement;
+  const saveChips = () =>
+    within(strip())
+      .getAllByRole('button')
+      .filter((b) => /^(STR|DEX|CON|INT|WIS|CHA) /.test(b.textContent ?? ''));
+  const diceCue = () => within(strip()).queryByRole('list', { name: 'Dice on every save' });
+
+  it("are six across on Play from 22rem, Stats' grid on Stats, the modifier in roll on both", async () => {
+    setShowSaves(true);
+    const router = renderSheet('/');
+    const chips = saveChips();
+    expect(chips).toHaveLength(6);
+    const grid = chips[0]?.parentElement as HTMLElement;
+    // Narrower, Stats' rem grid, which drops to two across and one with large text.
+    expect(grid.className.split(' ')).toEqual(
+      expect.arrayContaining([
+        'grid-cols-[repeat(auto-fit,minmax(max(5.75rem,(100%_-_1rem)/3),1fr))]',
+        'gap-2',
+        '@min-[22rem]:grid-cols-6',
+      ]),
+    );
+    for (const chip of chips) {
+      expect(chip.classList.contains('cx-save-compact')).toBe(true);
+      const bonus = chip.querySelector('.font-bold') as HTMLElement;
+      expect(bonus.className.split(' ')).toEqual(
+        expect.arrayContaining(['cx-ink', 'text-roll', 'tabular-nums']),
+      );
+    }
+
+    await act(() => router.navigate('/stats'));
+    const onStats = saveChips();
+    expect(onStats).toHaveLength(6);
+    for (const chip of onStats) {
+      expect(chip.classList.contains('cx-save-compact')).toBe(false);
+      expect(chip.querySelector('.font-bold')?.classList.contains('text-roll')).toBe(true);
+    }
+    expect(onStats[0]?.parentElement?.className).not.toContain('@min-[22rem]:grid-cols-6');
+  });
+
+  it('show Bless once under the heading, and ring and name it on every save', () => {
+    setShowSaves(true);
+    renderSheet('/');
+    const cue = diceCue();
+    expect(cue?.textContent).toBe('+d4 Bless');
+    expect(within(cue as HTMLElement).queryAllByRole('button')).toEqual([]);
+    // Under the heading, before the chips.
+    const heading = savesHeading() as HTMLElement;
+    expect(heading.compareDocumentPosition(cue as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(
+      (cue as Node).compareDocumentPosition(saveChips()[0] as Node) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // After the aura's bonus, so "raised by Aura of Protection" still leads.
+    expect(screen.getByRole('button', { name: 'WIS +4, raised by Aura of Protection, Bless' }));
+    for (const chip of saveChips()) {
+      expect(chip.textContent).toMatch(/, raised by Aura of Protection, Bless$/);
+      expect(chip.querySelector('.cx-lifted')).not.toBeNull();
+    }
+  });
+
+  it('show a die that reaches some saves on those chips alone', () => {
+    setShowSaves(true);
+    renderSheet('/', (doc) => {
+      doc.play.activeEffects = [
+        {
+          id: 'ward',
+          name: 'Dex Ward',
+          parts: [{ kind: 'rollDie', dice: '1d6', on: { rolls: ['save'], abilities: ['dex'] } }],
+        },
+      ];
+    });
+    expect(diceCue()).toBeNull();
+    const [str, dex] = saveChips();
+    expect(dex?.textContent).toBe('DEX +1, raised by Dex Ward');
+    expect(dex?.querySelector('.cx-lifted')).not.toBeNull();
+    expect(str?.textContent).toBe('STR +4');
+    expect(str?.querySelector('.cx-lifted')).toBeNull();
+  });
+
+  it('put a die from the build in the cue line alone: it rings and names no save', () => {
+    setShowSaves(true);
+    renderSheet('/', (doc) => {
+      doc.play.activeEffects = [];
+      doc.customEffects = [
+        {
+          kind: 'rollDie',
+          dice: '1d4',
+          on: { rolls: ['save'] },
+          origin: { type: 'custom', label: 'Lucky Charm', uid: 'charm' },
+        },
+      ];
+    });
+    expect(diceCue()?.textContent).toBe('+d4 Lucky Charm');
+    for (const chip of saveChips()) {
+      expect(chip.textContent).not.toContain('raised by');
+      expect(chip.querySelector('.cx-lifted')).toBeNull();
+    }
+  });
+});

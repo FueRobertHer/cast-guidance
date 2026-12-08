@@ -10,7 +10,8 @@ const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), [tabind
 
 /**
  * The saving throws on Play (DS SaveStrip): the Stats tab's chips, the same
- * rolls, under the stat strip. Off until the player turns it on; its Hide
+ * rolls, under the stat strip, six across where they fit (`compact`, a 390px
+ * phone and the first column from `lg`). Off until the player turns it on; its Hide
  * turns it off for every character. Hide leaves with the strip, so focus goes
  * on to the next card's first control rather than falling to the page.
  */
@@ -39,6 +40,7 @@ export function QuickSavesCard({
       built={built}
       doc={doc}
       ignore={ignore}
+      compact
       action={
         <button
           type="button"
