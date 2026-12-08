@@ -235,7 +235,8 @@ const TIME_ORDER: readonly SpellTime[] = ['action', 'bonus', 'reaction', 'longer
  * The chips worth offering for these rows: a casting time or a level only
  * where the rows have two or more (one alone narrows nothing), a trait only
  * where some rows have it and some do not, and a class, in class order, only
- * where two or more classes each have a row.
+ * where two or more classes each stand for some row (a class whose spells all
+ * went into another's rows counts).
  */
 export function spellFilterOptions(
   rows: readonly PlaySpellRow[],

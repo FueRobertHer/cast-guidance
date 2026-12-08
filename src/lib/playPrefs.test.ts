@@ -187,7 +187,7 @@ describe("a character's spell filter panel", () => {
     setSpellFiltersOpen('c1', true);
     expect(localStorage.getItem(spellFiltersKey('c1'))).toBe('1');
     expect(isSpellFiltersOpen('c1')).toBe(true);
-    // The closing colon keeps c1's key from passing for c10's.
+    // Another character's is its own.
     expect(isSpellFiltersOpen('c10')).toBe(false);
     setSpellFiltersOpen('c1', false);
     expect(localStorage.getItem(spellFiltersKey('c1'))).toBeNull();

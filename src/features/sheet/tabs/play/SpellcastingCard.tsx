@@ -289,7 +289,7 @@ function SpellFilterBar({
   return (
     <div className="mb-1 flex flex-col gap-1">
       {/* The buttons wrap below the field rather than squeeze it, as a pair,
-          so Clear never sits on a line of its own. */}
+          so Clear stays beside Filters wherever the two fit. */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 basis-40">
           <Search

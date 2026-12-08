@@ -1323,7 +1323,7 @@ test.describe("Play's spell slot grid", () => {
 
 /**
  * A caster past six spells, so Play's spell card has its search and filters:
- * the filled caster's lance and six more, over three casting times and four
+ * the filled caster's lance and six more, over four casting times and four
  * levels. Returns its id.
  */
 async function setUpSpellFilters(page: Page): Promise<string> {
