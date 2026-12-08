@@ -1268,10 +1268,11 @@ function PromptHeader({ face, setAside }: { face: RollFace | undefined; setAside
       </span>
     );
   }
-  // It may narrow in a row too tight for it, its words wrapping at their
-  // spaces (`PromptTop`), so it grows a line rather than run past the prompt.
+  // It may narrow in a row too tight for it (`PromptTop`), its words wrapping,
+  // so it grows a line rather than run past the prompt. Dice with no space
+  // ("1d12+10") break inside, as the last resort before running into Cancel.
   const chip =
-    'inline-flex min-h-11 min-w-14 items-center justify-center rounded-chip text-center font-semibold text-dice tabular-nums';
+    'inline-flex min-h-11 min-w-14 items-center justify-center rounded-chip text-center font-semibold text-dice tabular-nums wrap-anywhere';
   const cast = face.tone === 'cast';
   if (face.wear !== undefined) {
     return (
@@ -1307,12 +1308,12 @@ function PromptHeader({ face, setAside }: { face: RollFace | undefined; setAside
 
 /**
  * A prompt's top row: the control that rolled (`PromptHeader`), the words for
- * what rolls, and Cancel. In a prompt under 15rem wide (a phone with text at
- * 125% or more) the words take a line of their own under the chip and Cancel,
- * the chip's words wrapping where it is still too wide: side by side, the
- * three left the words no width and pushed Cancel past the prompt (WCAG 1.4.4
- * and 1.4.10). Wider, the words keep room for a word a line, the chip
- * narrowing first.
+ * what rolls, and Cancel. In a prompt under 15rem wide (text at about 110% or
+ * more on a 320px phone, 130% on a 375px one) the words take a line of their
+ * own under the chip and Cancel, the chip's words wrapping where it is still
+ * too wide: side by side, the three left the words no width and pushed Cancel
+ * past the prompt (WCAG 1.4.4 and 1.4.10). Wider, the words keep room for a
+ * word a line, the chip narrowing first.
  */
 function PromptTop({
   face,
