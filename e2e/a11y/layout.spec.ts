@@ -974,6 +974,145 @@ test.describe('the dice tray and the roll toast', () => {
   }
 });
 
+/** A box's edges, as `getBoundingClientRect` gives them. */
+interface Edges {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The lines a run of words takes, each as the box its text fills, read with a
+ * `Range` over its text: the words themselves, not their element, which a
+ * squeezed row can leave narrower than they are.
+ */
+function textLines(words: Locator): Promise<Edges[]> {
+  return words.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [...range.getClientRects()]
+      .filter((r) => r.width > 0)
+      .map(({ left, right, top, bottom }) => ({ left, right, top, bottom }));
+  });
+}
+
+/**
+ * The words of a run that break across lines, each read with a `Range` over
+ * its own letters: a word whose letters sit on two lines was split.
+ */
+function brokenWords(words: Locator): Promise<string[]> {
+  return words.evaluate((el) => {
+    const broken: string[] = [];
+    const range = document.createRange();
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const lines = new Set(
+          [...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)),
+        );
+        if (lines.size > 1) broken.push(word[0]);
+      }
+    }
+    return broken;
+  });
+}
+
+const edges = (b: { x: number; y: number; width: number; height: number }): Edges => ({
+  left: b.x,
+  right: b.x + b.width,
+  top: b.y,
+  bottom: b.y + b.height,
+});
+const within = (inner: Edges, outer: Edges) =>
+  inner.left >= outer.left - 0.5 &&
+  inner.right <= outer.right + 0.5 &&
+  inner.top >= outer.top - 0.5 &&
+  inner.bottom <= outer.bottom + 0.5;
+const overlap = (a: Edges, b: Edges) =>
+  a.left < b.right - 0.5 &&
+  b.left < a.right - 0.5 &&
+  a.top < b.bottom - 0.5 &&
+  b.top < a.bottom - 0.5;
+
+/**
+ * The roll prompt's and the damage prompt's top row: a copy of the chip that
+ * rolled, the words for what rolls, and Cancel. On a phone with text at 150%
+ * or 200%, the three side by side left the words no width (a letter a line,
+ * the prompt's top far above the screen) and pushed Cancel past the prompt's
+ * edge. Opened from the long spell's chips on Play: its attack chip, whose
+ * copy wears what Play's chips wear, and its damage chip, whose copy is plain.
+ */
+test.describe('the roll prompt', () => {
+  for (const [when, width, extra] of [
+    ['at 320 CSS px', 320, ''],
+    ['at 320 CSS px with text at 150%', 320, 'html { font-size: 150% !important; }'],
+    ['at 320 CSS px with text at 200%', 320, 'html { font-size: 200% !important; }'],
+    ['at 375 CSS px with text at 200%', 375, 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`keeps its chip, words and Cancel inside it, and on screen, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const id = await setUpFilled(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      const row = page.locator('[data-spell-row]').filter({ hasText: 'Lance of Searing Radiance' });
+      for (const opener of [
+        row.getByRole('button', { name: /Atk \+\d+$/ }),
+        row.getByRole('button', { name: /^\d+d\d+$/ }).first(),
+      ]) {
+        const face = (await opener.innerText()).trim();
+        await opener.click();
+        const prompt = page.getByRole('group', { name: /, choose and \w+$/ });
+        await expect(prompt).toBeVisible();
+        await animationsSettled(page);
+        const what = ((await prompt.getAttribute('aria-label')) ?? '').replace(
+          /, choose and \w+$/,
+          '',
+        );
+
+        // Its top on the screen: one taller than the screen scrolls inside,
+        // so its top row comes back into view, where one run up past the
+        // screen's top never could.
+        const frame = edges(await box(prompt));
+        expect(frame.top, `${what}: its top above the screen`).toBeGreaterThanOrEqual(-0.5);
+        const cancel = prompt.getByRole('button', { name: /^Cancel this/ });
+        await cancel.scrollIntoViewIfNeeded();
+        await expect(cancel, `${what}: Cancel off the screen`).toBeInViewport({ ratio: 1 });
+        expect(await pastRightEdge(prompt), `${what}: past the prompt`).toEqual([]);
+
+        const button = edges(await box(cancel));
+        // The header chip is a picture (aria-hidden), so it is found by its words.
+        const chip = await textLines(prompt.getByText(face, { exact: true }).first());
+        const label = prompt.getByText(what, { exact: true });
+        const words = await textLines(label);
+        expect(within(button, frame), `${what}: Cancel past the prompt`).toBe(true);
+        for (const [name, lines] of [
+          ['the chip’s words', chip],
+          ['the label', words],
+        ] as const) {
+          expect(lines.length, `${what}: ${name} not drawn`).toBeGreaterThan(0);
+          for (const line of lines) {
+            expect(within(line, frame), `${what}: ${name} past the prompt`).toBe(true);
+            expect(overlap(line, button), `${what}: ${name} under Cancel`).toBe(false);
+          }
+        }
+        for (const a of chip) {
+          for (const b of words)
+            expect(overlap(a, b), `${what}: the chip over the label`).toBe(false);
+        }
+        // A label squeezed narrower than its words breaks them, a letter a
+        // line once it has no width at all.
+        expect(await brokenWords(label), `${what}: words broken across lines`).toEqual([]);
+
+        await page.keyboard.press('Escape');
+        await expect(prompt).toBeHidden();
+      }
+    });
+  }
+});
+
 test.describe('the Effects picker', () => {
   for (const [when, viewport, extra] of [
     ['at 320 CSS px', { width: 320, height: 640 }, ''],
