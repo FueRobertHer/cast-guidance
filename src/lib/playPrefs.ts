@@ -4,7 +4,8 @@ import { useMemo, useSyncExternalStore } from 'react';
  * The Play tab's own preferences. They belong to this device, not to the
  * character document, so they live in localStorage like the theme and Quick
  * Roll: whether the saving throws strip shows (one setting for every
- * character), and which of a character's Play sections are folded.
+ * character), which of a character's Play sections are folded, and whether
+ * its spell filter panel is open.
  *
  * Every key starts with `cast-guidance:`, which is what `resetAppData` sweeps.
  * Storage that refuses a write (blocked, or full) leaves the choice in memory
@@ -31,6 +32,11 @@ export function playKeyPrefix(charId: string): string {
 /** Which of a character's Play sections are folded: a JSON list of section ids. */
 export function collapsedKey(charId: string): string {
   return `${playKeyPrefix(charId)}collapsed`;
+}
+
+/** Whether a character's spell filter panel on Play is open: "1", or no key. */
+export function spellFiltersKey(charId: string): string {
+  return `${playKeyPrefix(charId)}spellFilters`;
 }
 
 /** Choices this tab made that storage refused, by key; null stands for removed. */
@@ -104,6 +110,29 @@ export function showSavesSpeech(on: boolean): string {
 /** Whether the saving throws strip shows, re-rendering when it changes here or in another tab. */
 export function useShowSaves(): boolean {
   return useSyncExternalStore(subscribe, isShowSaves, () => false);
+}
+
+/**
+ * Whether this character's spell filter panel is open: closed until the player
+ * opens it, then kept, so one who filters by level opens it once (an owner
+ * decision, 2026-12-06). Anything but "1" reads as closed.
+ */
+export function isSpellFiltersOpen(charId: string): boolean {
+  return readRaw(spellFiltersKey(charId)) === '1';
+}
+
+/** Opens or closes this character's spell filter panel; closed leaves no key. */
+export function setSpellFiltersOpen(charId: string, open: boolean): void {
+  writeRaw(spellFiltersKey(charId), open ? '1' : null);
+}
+
+/** Whether this character's spell filter panel is open, re-rendering when that changes here or in another tab. */
+export function useSpellFiltersOpen(charId: string): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => isSpellFiltersOpen(charId),
+    () => false,
+  );
 }
 
 /**

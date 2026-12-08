@@ -1322,6 +1322,97 @@ test.describe("Play's spell slot grid", () => {
 });
 
 /**
+ * A caster past six spells, so Play's spell card has its search and filters:
+ * the filled caster's lance and six more, over three casting times and four
+ * levels. Returns its id.
+ */
+async function setUpSpellFilters(page: Page): Promise<string> {
+  const blank = await getCharacter(page, await setUp(page));
+  if (blank === undefined) throw new Error('The blank character was not stored');
+  const id = 'layout-spell-filters';
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+  const json = JSON.parse(file.buffer.toString('utf8'));
+  for (const [name, level, unit] of [
+    ['Ember Flick', 0, 'action'],
+    ['Thornguard', 1, 'reaction'],
+    ['Bright Oath', 1, 'bonus'],
+    ['Hold the Line', 2, 'bonus'],
+    ['Stoneward', 2, 'minute'],
+    ['Skyward Stride', 3, 'action'],
+  ] as const) {
+    json.homebrew[0].json.spell.push({
+      name,
+      source: 'E2EC',
+      level,
+      school: 'A',
+      time: [{ number: 1, unit }],
+      duration: [{ type: 'instant' }],
+      entries: [`${name} does what it says.`],
+    });
+    json.character.spellcasting['sorcerer|e2ec'].known.push({ name, source: 'E2EC' });
+  }
+  await gotoRoster(page);
+  await importCharacterFile(page, jsonFile(file.name, json));
+  await answerImportPreview(page, previewTitle);
+  return id;
+}
+
+/**
+ * Play's spell filter bar (DS-001 FilterChips), with a level chip on so Row 1
+ * holds all three: the search, Filters with its count, and Clear. The two
+ * buttons wrap below the field as a pair rather than squeeze it, and each
+ * keeps its words inside its pill, at a phone's narrowest and with text at
+ * 200%.
+ */
+test.describe("Play's spell filter bar", () => {
+  for (const [when, viewport, extra] of [
+    ['at 320 CSS px', { width: 320, height: 640 }, ''],
+    ['with text at 200%', undefined, 'html { font-size: 200% !important; }'],
+    [
+      'at 320 CSS px with text at 200%',
+      { width: 320, height: 640 },
+      'html { font-size: 200% !important; }',
+    ],
+  ] as const) {
+    test(`keeps the search, Filters and Clear whole ${when}`, async ({ page }) => {
+      if (viewport !== undefined) await page.setViewportSize(viewport);
+      const id = await setUpSpellFilters(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      const search = page.getByRole('searchbox', { name: 'Search spells' });
+      await expect(search).toBeVisible();
+      const filters = page.getByRole('button', { name: /^Filters/ });
+      await filters.click();
+      await page
+        .getByRole('group', { name: 'Spells by level', exact: true })
+        .getByRole('button', { name: 'Level 1', exact: true })
+        .click();
+      const clear = page.getByRole('button', { name: 'Clear', exact: true });
+      await expect(clear).toBeVisible();
+      await expect(filters).toHaveAccessibleName(/^Filters\s*1\s*on$/);
+      await animationsSettled(page);
+      await expectNoSidewaysScroll(page, {
+        name: "Play's spell filters",
+        open: async () => {},
+        primary: () => [],
+      });
+      // The card clips nothing here, so a control cut short would not widen
+      // the page: each is measured against the card, and its words its pill.
+      const card = search.locator('xpath=ancestor::section[1]');
+      expect(await pastRightEdge(card), 'past the card').toEqual([]);
+      for (const control of [search, filters, clear]) {
+        await control.scrollIntoViewIfNeeded();
+        await expect(control).toBeInViewport({ ratio: 1 });
+        expect(await pastRightEdge(control), `${control}: past its edge`).toEqual([]);
+      }
+      for (const control of [filters, clear]) {
+        expect(await textOutsidePill(control), `${control}: words past its pill`).toBe(false);
+      }
+    });
+  }
+});
+
+/**
  * The words of each Play card's heading row drawn over one another: the
  * card's name, its folded summary and Spellcasting's badges. A word too long
  * for its room runs past its element's box rather than wrapping, so the

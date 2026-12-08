@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The Play tab's device preferences: the saving throws strip (one setting for
-// every character, off until turned on) and each character's folded sections.
+// every character, off until turned on), each character's folded sections and
+// whether its spell filter panel is open.
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,11 +10,15 @@ import {
   collapsedSections,
   forgetPlayPrefs,
   isShowSaves,
+  isSpellFiltersOpen,
   SHOW_SAVES_KEY,
   setSectionCollapsed,
   setShowSaves,
+  setSpellFiltersOpen,
+  spellFiltersKey,
   useCollapsedSections,
   useShowSaves,
+  useSpellFiltersOpen,
 } from './playPrefs';
 
 beforeEach(() => {
@@ -176,17 +181,70 @@ describe('folded Play sections', () => {
   });
 });
 
+describe("a character's spell filter panel", () => {
+  it('is closed until opened, per character, and closing it leaves no key', () => {
+    expect(isSpellFiltersOpen('c1')).toBe(false);
+    setSpellFiltersOpen('c1', true);
+    expect(localStorage.getItem(spellFiltersKey('c1'))).toBe('1');
+    expect(isSpellFiltersOpen('c1')).toBe(true);
+    // The closing colon keeps c1's key from passing for c10's.
+    expect(isSpellFiltersOpen('c10')).toBe(false);
+    setSpellFiltersOpen('c1', false);
+    expect(localStorage.getItem(spellFiltersKey('c1'))).toBeNull();
+    expect(isSpellFiltersOpen('c1')).toBe(false);
+  });
+
+  it('reads anything but "1" as closed', () => {
+    for (const raw of ['true', '0', '', 'open', '["1"]']) {
+      localStorage.setItem(spellFiltersKey('c1'), raw);
+      expect(isSpellFiltersOpen('c1')).toBe(false);
+    }
+  });
+
+  it('survives a reload', async () => {
+    setSpellFiltersOpen('c1', true);
+    vi.resetModules();
+    const fresh = await import('./playPrefs');
+    expect(fresh.isSpellFiltersOpen('c1')).toBe(true);
+  });
+
+  it('is kept in memory for this tab when storage refuses it', () => {
+    blockStorage();
+    setSpellFiltersOpen('c1', true);
+    expect(isSpellFiltersOpen('c1')).toBe(true);
+  });
+
+  it('re-renders a component when it opens here or in another tab', () => {
+    function Probe() {
+      return createElement('span', { 'data-testid': 'o' }, String(useSpellFiltersOpen('c1')));
+    }
+    render(createElement(Probe));
+    expect(screen.getByTestId('o').textContent).toBe('false');
+    act(() => setSpellFiltersOpen('c1', true));
+    expect(screen.getByTestId('o').textContent).toBe('true');
+    localStorage.removeItem(spellFiltersKey('c1'));
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: spellFiltersKey('c1') }));
+    });
+    expect(screen.getByTestId('o').textContent).toBe('false');
+  });
+});
+
 describe('forgetting a deleted character', () => {
   it("drops that character's Play keys and no one else's", () => {
     setShowSaves(true);
     setSectionCollapsed('c1', 'spells', true);
+    setSpellFiltersOpen('c1', true);
     localStorage.setItem('cast-guidance:play:c1:order', '[]');
     setSectionCollapsed('c10', 'spells', true);
+    setSpellFiltersOpen('c10', true);
     localStorage.setItem('someone-else', 'keep');
 
     forgetPlayPrefs('c1');
 
     expect(localStorage.getItem(collapsedKey('c1'))).toBeNull();
+    expect(localStorage.getItem(spellFiltersKey('c1'))).toBeNull();
+    expect(isSpellFiltersOpen('c10')).toBe(true);
     expect(localStorage.getItem('cast-guidance:play:c1:order')).toBeNull();
     expect(localStorage.getItem(collapsedKey('c10'))).toBe('["spells"]');
     expect(localStorage.getItem(SHOW_SAVES_KEY)).toBe('1');

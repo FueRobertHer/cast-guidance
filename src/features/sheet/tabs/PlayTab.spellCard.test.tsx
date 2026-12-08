@@ -4,10 +4,13 @@
 // both cast is one row where one class's cast covers the other's (the owner's
 // rule, 2026-12-05), and one tagged row per class where it does not, each
 // casting with its own class's numbers. Past six spells, a search and filter
-// chips; while concentrating, the row tints and its Cast becomes End.
+// chips, the casting time beside it and the rest in a Filters panel kept open
+// per character (plan PR 14); while concentrating, the row tints and its Cast
+// becomes End.
 import 'fake-indexeddb/auto';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { characterRepo } from '@/db/characterRepo';
 import type { DataEntity } from '@/engine/types';
 import { heldRollStore } from '@/stores/heldRoll';
 import {
@@ -214,7 +217,8 @@ describe('the filters past six spells', () => {
     doc.spellcasting = { 'sorcerer|tst': { known: many.map(ref), prepared: [] } };
     await renderSheet(doc, { extra: world });
     expect(screen.queryByRole('searchbox', { name: 'Search spells' })).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Spells by level' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Filters/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Spells by casting time' })).toBeNull();
   });
 
   it('search and narrow the rows past six, and say when none match', async () => {
@@ -229,8 +233,21 @@ describe('the filters past six spells', () => {
         .filter((t) => [...many, 'Steady Mind'].includes(t ?? ''));
     expect(names()).toHaveLength(7);
 
+    // The levels wait behind Filters; the casting time does not. One class, so
+    // no class chips.
+    expect(screen.getByRole('group', { name: 'Spells by casting time' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Spells by level' })).toBeNull();
+    const filtersButton = () => screen.getByRole('button', { name: /^Filters/ });
+    expect(filtersButton().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(filtersButton());
+    expect(filtersButton().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.queryByRole('group', { name: 'Spells by class' })).toBeNull();
+    const panel = document.getElementById(filtersButton().getAttribute('aria-controls') ?? '');
     const levels = screen.getByRole('group', { name: 'Spells by level' });
+    expect(panel?.contains(levels)).toBe(true);
     fireEvent.click(within(levels).getByRole('button', { name: 'Level 1' }));
+    // The panel's chips that are on, counted and said.
+    expect(filtersButton().textContent).toBe('Filters 1 on');
     expect(names()).toEqual([
       'Daze Mote',
       'Fire Lance',
@@ -266,5 +283,127 @@ describe('the filters past six spells', () => {
     });
     expect(names()).toEqual([]);
     expect(screen.getByText('No spells match.')).toBeTruthy();
+  });
+
+  it('keep filtering by a chip left on in the closed panel, and Clear turns all off', async () => {
+    const doc = testCharacter('Sparks', [classEntry('Sorcerer', 9)], { cha: 16 });
+    doc.spellcasting = {
+      'sorcerer|tst': { known: [...many, 'Steady Mind'].map(ref), prepared: [] },
+    };
+    await renderSheet(doc, { extra: world });
+    const shown = () => document.querySelectorAll('[data-spell-row]').length;
+    const filtersButton = () => screen.getByRole('button', { name: /^Filters/ });
+    // Nothing on, nothing to clear.
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+
+    fireEvent.click(filtersButton());
+    fireEvent.click(screen.getByRole('button', { name: 'Level 1' }));
+    expect(shown()).toBe(5);
+    fireEvent.click(filtersButton());
+    expect(filtersButton().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('group', { name: 'Spells by level' })).toBeNull();
+    expect(shown()).toBe(5);
+    expect(filtersButton().textContent).toBe('Filters 1 on');
+
+    // The casting time and the search count for Clear, not for Filters.
+    fireEvent.click(screen.getByRole('button', { name: 'Bonus' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search spells' }), {
+      target: { value: 'bolt' },
+    });
+    expect(filtersButton().textContent).toBe('Filters 1 on');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(shown()).toBe(7);
+    expect(filtersButton().textContent).toBe('Filters');
+    const search = screen.getByRole('searchbox', { name: 'Search spells' });
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('button', { name: 'Bonus' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    // Clear went with what it cleared, so the search has the focus.
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+    expect(document.activeElement).toBe(search);
+  });
+
+  it('keep the panel open across a remount, for that character alone', async () => {
+    const spells = { 'sorcerer|tst': { known: [...many, 'Steady Mind'].map(ref), prepared: [] } };
+    const other = testCharacter('Embers', [classEntry('Sorcerer', 9)], { cha: 16 });
+    other.spellcasting = spells;
+    const doc = testCharacter('Sparks', [classEntry('Sorcerer', 9)], { cha: 16 });
+    doc.spellcasting = spells;
+    const h = await renderSheet(doc, { extra: world });
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    expect(screen.getByRole('group', { name: 'Spells by level' })).toBeTruthy();
+
+    // Off to Spells and back: Play mounts afresh, the panel still open.
+    await h.tab('Spells');
+    expect(screen.queryByRole('group', { name: 'Spells by level' })).toBeNull();
+    await h.tab('Play');
+    expect(screen.getByRole('button', { name: /^Filters/ }).getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    expect(screen.getByRole('group', { name: 'Spells by level' })).toBeTruthy();
+
+    // Another character keeps its own: closed.
+    await characterRepo.put(other);
+    await act(async () => {
+      await h.router.navigate(`/c/${other.id}`);
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Embers' });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Filters/ })).toBeTruthy());
+    expect(screen.getByRole('button', { name: /^Filters/ }).getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(screen.queryByRole('group', { name: 'Spells by level' })).toBeNull();
+  });
+});
+
+describe('the class filter for two casting classes', () => {
+  it('narrows to a class, a shared row answering to either', async () => {
+    // Sorcerer 1 / Pactcaster 3 on Charisma: Steady Mind is on both lists, one
+    // row, cast as the Pactcaster.
+    const doc = testCharacter('Hex', [classEntry('Sorcerer', 1), classEntry('Pactcaster', 3)], {
+      cha: 16,
+    });
+    doc.spellcasting = {
+      'sorcerer|tst': {
+        known: ['Guidance', 'Searing Bolt', 'Quick Bolt', 'Daze Mote', 'Steady Mind'].map(ref),
+        prepared: [],
+      },
+      'pactcaster|tst': { known: ['Steady Mind', 'Aid', 'Fire Lance'].map(ref), prepared: [] },
+    };
+    await renderSheet(doc, { extra: world });
+    const all = [
+      'Guidance',
+      'Searing Bolt',
+      'Quick Bolt',
+      'Daze Mote',
+      'Steady Mind',
+      'Aid',
+      'Fire Lance',
+    ];
+    const names = () =>
+      [...document.querySelectorAll('[data-spell-row] button[type="button"]')]
+        .map((b) => b.textContent ?? '')
+        .filter((t) => all.includes(t))
+        .sort();
+    expect(names()).toHaveLength(7);
+    expect(playSpellRows('Steady Mind')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    const classes = screen.getByRole('group', { name: 'Spells by class' });
+    expect(
+      within(classes)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Sorcerer', 'Pactcaster']);
+    fireEvent.click(within(classes).getByRole('button', { name: 'Sorcerer' }));
+    expect(names()).toEqual(['Daze Mote', 'Guidance', 'Quick Bolt', 'Searing Bolt', 'Steady Mind']);
+    fireEvent.click(within(classes).getByRole('button', { name: 'Pactcaster' }));
+    expect(names()).toHaveLength(7);
+    fireEvent.click(within(classes).getByRole('button', { name: 'Sorcerer' }));
+    expect(names()).toEqual(['Aid', 'Fire Lance', 'Steady Mind']);
+    // The rows themselves name no class: the shared one is bare.
+    const [steady] = playSpellRows('Steady Mind');
+    expect(within(steady as HTMLElement).queryByText(/^(Pactcaster|Sorcerer)$/)).toBeNull();
   });
 });

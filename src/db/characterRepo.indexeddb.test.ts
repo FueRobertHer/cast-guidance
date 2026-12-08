@@ -7,7 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newCharacterDoc } from '@/engine/types';
 import { homebrewForExport } from '@/features/characters/homebrewExport';
 import { CHARACTER_EXPORT_FORMAT } from '@/lib/guards';
-import { collapsedKey, SHOW_SAVES_KEY, setSectionCollapsed, setShowSaves } from '@/lib/playPrefs';
+import {
+  collapsedKey,
+  SHOW_SAVES_KEY,
+  setSectionCollapsed,
+  setShowSaves,
+  setSpellFiltersOpen,
+  spellFiltersKey,
+} from '@/lib/playPrefs';
 import { isQuotaError } from '@/lib/storageErrors';
 import { injectIdbFault, removeIdbFaults } from '../../tests-fixtures/idbFaults';
 import { characterRepo, partitionCharacterRows } from './characterRepo';
@@ -258,11 +265,15 @@ describe('characterRepo.delete (IndexedDB-backed)', () => {
       await characterRepo.put(newCharacterDoc('c1', 'A', 'tag'));
       setSectionCollapsed('c1', 'spells', true);
       setSectionCollapsed('c2', 'spells', true);
+      setSpellFiltersOpen('c1', true);
+      setSpellFiltersOpen('c2', true);
       setShowSaves(true);
 
       await characterRepo.delete('c1');
 
-      expect([...store.keys()].sort()).toEqual([collapsedKey('c2'), SHOW_SAVES_KEY].sort());
+      expect([...store.keys()].sort()).toEqual(
+        [collapsedKey('c2'), spellFiltersKey('c2'), SHOW_SAVES_KEY].sort(),
+      );
     } finally {
       setShowSaves(false);
       vi.unstubAllGlobals();

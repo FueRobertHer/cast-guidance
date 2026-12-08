@@ -297,7 +297,9 @@ test.describe('touch target sizes', () => {
     await expectFloor(page);
   });
 
-  test("Play's spell card past six spells: its search and filter chips", async ({ page }) => {
+  test("Play's spell card past six spells: its search, Filters, Clear and filter chips", async ({
+    page,
+  }) => {
     await gotoRosterSettled(page);
     const blankId = await createBlankCharacter(page);
     const blank = await getCharacter(page, blankId);
@@ -337,6 +339,12 @@ test.describe('touch target sizes', () => {
     await gotoSheetTab(page, id, 'Play');
     await expect(page.getByRole('searchbox', { name: 'Search spells' })).toBeVisible();
     await animationsSettled(page);
+    // Filters looks 36px tall in a 44px target, as the header's Edit does.
+    const filters = page.getByRole('button', { name: /^Filters/ });
+    await expectTargets(filters, 1);
+    // The levels and traits wait in its panel.
+    await filters.click();
+    await expect(filters).toHaveAttribute('aria-expanded', 'true');
     // A chip is 32px to the eye in a 44px target, as wide as its words.
     const CHIP = { width: FLOOR.width, height: LARGE.height };
     const chips = (name: string) =>
@@ -344,6 +352,12 @@ test.describe('touch target sizes', () => {
     await expectTargets(chips('Spells by casting time'), 4, CHIP);
     await expectTargets(chips('Spells by level'), 4, CHIP);
     await expectTargets(chips('Spells by concentration and ritual'), 1, CHIP);
+    // Clear shows once something is on, and takes a thumb too.
+    await page
+      .getByRole('group', { name: 'Spells by level', exact: true })
+      .getByRole('button', { name: 'Level 1', exact: true })
+      .click();
+    await expectTargets(page.getByRole('button', { name: 'Clear', exact: true }), 1);
     await expectFloor(page);
   });
 
