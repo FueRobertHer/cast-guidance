@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ArrowUpDown,
   Backpack,
   Cloud,
   CloudAlert,
@@ -37,7 +38,14 @@ import {
   useResolvedPath,
 } from 'react-router';
 import { DiceTray } from '@/features/dice/DiceTray';
-import { setShowSaves, showSavesSpeech, useShowSaves } from '@/lib/playPrefs';
+import {
+  reorderSpeech,
+  setReorderMode,
+  setShowSaves,
+  showSavesSpeech,
+  useReorderMode,
+  useShowSaves,
+} from '@/lib/playPrefs';
 import { raceDisplayName } from '@/lib/raceDisplayName';
 import { useBack } from '@/lib/useBack';
 import { useMediaQuery } from '@/lib/useMediaQuery';
@@ -347,6 +355,7 @@ function Sheet({ id }: { id: string | undefined }) {
   const back = useBack(from?.to ?? '/');
   const menuButton = useRef<HTMLButtonElement>(null);
   const showSaves = useShowSaves();
+  const reorderMode = useReorderMode();
   const [historyOpen, setHistoryOpen] = useState(false);
   // The HP card's numbers, while Play is open and the card is out of view:
   // the HP button in the header where it has room, at the strip's start if not.
@@ -446,10 +455,12 @@ function Sheet({ id }: { id: string | undefined }) {
         if (doc !== null) exportCharacter(doc).catch((err) => notifyFailure('Export', err));
       },
     },
-    // On Play, set apart below the usual items: a setting rather than
-    // something done to the character (DS SheetHeader). One for every
-    // character, as is the strip's own Hide and Stats' "Show on Play". The
-    // menu closes on it, so the change is said.
+    // On Play, set apart below the usual items: settings rather than things
+    // done to the character (DS SheetHeader). The saving throws strip is one
+    // for every character, as is the strip's own Hide and Stats' "Show on
+    // Play". Reorder cards turns on a mode the Play tab ends as it closes,
+    // whose Done gives focus back to the menu's button (DS PlaySection). The
+    // menu closes on either, so the change is said.
     ...(tab === ''
       ? [
           {
@@ -460,6 +471,15 @@ function Sheet({ id }: { id: string | undefined }) {
             onSelect: () => {
               setShowSaves(!showSaves);
               announce(showSavesSpeech(!showSaves), { key: 'saves-on-play' });
+            },
+          },
+          {
+            label: 'Reorder cards',
+            icon: ArrowUpDown,
+            checked: reorderMode,
+            onSelect: () => {
+              setReorderMode(!reorderMode, menuButton.current);
+              announce(reorderSpeech(!reorderMode), { key: 'play-reorder' });
             },
           },
         ]

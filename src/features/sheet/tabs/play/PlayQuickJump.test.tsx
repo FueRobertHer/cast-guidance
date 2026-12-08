@@ -40,6 +40,36 @@ function Tab({ withAttacks = true }: { withAttacks?: boolean }) {
   );
 }
 
+/** The second column's cards in the order its own state says, as reorder mode moves them. */
+let setLateOrder: (ids: string[]) => void = () => {};
+function Ordered({ initial }: { initial: string[] }) {
+  const [ids, setIds] = useState(initial);
+  setLateOrder = setIds;
+  return ids.map((id) => (
+    <section key={id} id={`play-${id}`}>
+      {id}
+    </section>
+  ));
+}
+
+/** A tab whose second column's cards are keyed and drawn in `order`. */
+function OrderedTab({ order }: { order: string[] }) {
+  return (
+    <div data-play-tab="">
+      <PlayQuickJump />
+      <section id="play-vitals">HP</section>
+      <div data-play-other="">
+        {order.map((id) => (
+          <section key={id} id={`play-${id}`}>
+            {id}
+          </section>
+        ))}
+      </div>
+      <section id="play-rests">Rests</section>
+    </div>
+  );
+}
+
 describe('the jump strip', () => {
   it('has a pill for each part drawn, in the order they are drawn', () => {
     render(<Tab />);
@@ -60,6 +90,28 @@ describe('the jump strip', () => {
     await waitFor(() => expect(pills()).toEqual(['HP', 'Attacks', 'Actions', 'Spells', 'Rests']));
     act(() => showLate(false));
     await waitFor(() => expect(pills()).toEqual(['HP', 'Attacks', 'Spells', 'Rests']));
+  });
+
+  // Plan PR 17: a card moved in reorder mode moves its section, keyed, so its
+  // pill moves with it, whether the tab draws again or the column alone does.
+  it('follows the cards into a moved order', async () => {
+    const { rerender } = render(<OrderedTab order={['attacks', 'spellcasting', 'actions']} />);
+    expect(pills()).toEqual(['HP', 'Attacks', 'Spells', 'Actions', 'Rests']);
+    rerender(<OrderedTab order={['spellcasting', 'attacks', 'actions']} />);
+    expect(pills()).toEqual(['HP', 'Spells', 'Attacks', 'Actions', 'Rests']);
+    cleanup();
+
+    render(
+      <div data-play-tab="">
+        <PlayQuickJump />
+        <div data-play-other="">
+          <Ordered initial={['resources', 'attacks', 'combat-options']} />
+        </div>
+      </div>,
+    );
+    expect(pills()).toEqual(['Resources', 'Attacks', 'Keep in mind']);
+    act(() => setLateOrder(['combat-options', 'resources', 'attacks']));
+    await waitFor(() => expect(pills()).toEqual(['Keep in mind', 'Resources', 'Attacks']));
   });
 
   describe('a tap', () => {
