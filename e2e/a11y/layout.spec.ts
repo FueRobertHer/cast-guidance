@@ -1596,23 +1596,20 @@ test.describe("Play's ritual-only spell rows", () => {
       await expect(rows).toHaveCount(3);
       for (const row of await rows.all()) {
         expect(await pastRightEdge(row), await row.innerText()).toEqual([]);
-        // The words themselves, which an element's box can hide; not those
-        // only a screen reader is given, in a 1px box by design.
+        // The mark's words themselves, which its box can hide: a word wider
+        // than the box runs past it. (Not the name's, which `truncate` clips
+        // by design, while a range still measures it whole.)
         const past = await row.evaluate((el) => {
           const edge = el.getBoundingClientRect().right;
-          const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          const mark = el.querySelector('[role="img"][aria-label="Ritual only"]');
+          if (mark === null) return ['no mark'];
           const range = document.createRange();
-          const out: string[] = [];
-          for (let node = words.nextNode(); node !== null; node = words.nextNode()) {
-            if (node.parentElement?.closest('.sr-only') != null) continue;
-            range.selectNodeContents(node);
-            if ([...range.getClientRects()].some((r) => r.width > 0 && r.right > edge + 0.5)) {
-              out.push(node.textContent ?? '');
-            }
-          }
-          return out;
+          range.selectNodeContents(mark);
+          return [...range.getClientRects()].some((r) => r.width > 0 && r.right > edge + 0.5)
+            ? [mark.textContent ?? '']
+            : [];
         });
-        expect(past, 'words past the row').toEqual([]);
+        expect(past, 'the mark’s words past the row').toEqual([]);
       }
     });
   }
