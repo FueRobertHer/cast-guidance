@@ -47,7 +47,7 @@ export function attackRolls({
   // weapon rolls one of its damage dice once more. Brutal Critical (the 2014
   // barbarian's): one more for each of its cards, at 9th, 13th and 17th level.
   // The Champion's Improved and Superior Critical: weapon attacks crit on 19,
-  // then 18 (`weaponCritFrom`, which the Always on card shares).
+  // then 18 (`weaponCritFrom`, which the Keep in mind card shares).
   const capabilities = new Set(collectCapabilityCards(sheet.features).map((c) => c.key));
   const savage = capabilities.has('savage attacks');
   const brutal = sheet.features.filter((f) => capabilityKey(f.name) === 'brutal critical').length;
