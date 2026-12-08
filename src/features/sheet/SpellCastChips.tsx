@@ -20,11 +20,21 @@ import {
   castStartLevel,
   castsByPrompt,
   castWaysKey,
+  castWaysOf,
   type SpellCast,
   usedUpTitle,
 } from './castPlan';
 import { castsLater } from './damageAdds';
 import type { SpellRollAction } from './spellRolls';
+
+/**
+ * What a casting chip's label starts with; on a row too narrow for the whole
+ * label (320px with text at 200%) it takes a line of its own.
+ */
+const CAST = 'Cast ·';
+
+/** The title of a casting control nothing can pay for (DS SpellRow). */
+const NOTHING_LEFT = 'Nothing left to pay: casting marks only your turn';
 
 /**
  * A spell row's dice and Cast (DS-001 SpellRow, with the rolls canvas's
@@ -39,11 +49,20 @@ import type { SpellRollAction } from './spellRolls';
  * The casting chip shows the dice at the level the prompt starts on, prefixed
  * with `Cast · ` when tapping it opens the cast prompt (spending a slot, charge
  * or limited use) so slot-spending damage/healing spells never read like free
- * weapon dice. Cantrips, running concentration spells and used-up grants keep
- * their bare dice. The row's other dice, an attack spell's damage among them,
- * keep the level last cast, so closing the result loses nothing; a running
- * concentration spell's roll at the level it was cast with, and spend nothing
- * more.
+ * weapon dice. A leveled attack spell's attack chip says it too ("Cast · Atk
+ * +7"), since a tap on it spends the slot, hit or miss. Cantrips, running
+ * concentration spells and used-up grants keep their bare dice and attack
+ * (owner, 2026-12-06): "Cast ·" means a tap that spends. The row's other dice,
+ * an attack spell's damage among them, keep the level last cast, so closing
+ * the result loses nothing; a running concentration spell's roll at the level
+ * it was cast with, and spend nothing more.
+ *
+ * A class row the prompt would offer no tile that can pay for (no slot left at
+ * its level or above, and no pact slot, Mystic Arcanum, ritual, Sorcery Points,
+ * grant's use or item's charges) reads muted on the control that casts, and
+ * stays pressable: its cast then spends nothing and marks only the turn
+ * (TEST-003, "guidance, not gatekeeping"). A grant with no class block is not
+ * a prompt row once nothing can pay, so it never reads muted.
  */
 export function SpellCastChips({
   cast,
@@ -108,6 +127,13 @@ export function SpellCastChips({
   // What a tap on the casting chip does: the prompt, or cast at once.
   const casts = !running && !usedUp;
   const castChip = casts ? (prompts ? { cast: plan } : { onRolled: () => castNow(cast) }) : {};
+  // The prompt's own test of a way left to pay (`castsByPrompt`), on a class row.
+  const nothingLeft =
+    casts &&
+    prompts &&
+    cast.block !== undefined &&
+    !castWaysOf(cast).some((w) => w.tiles.some((t) => t.ok));
+  const muted = nothingLeft ? { muted: true, title: NOTHING_LEFT } : {};
   const withAttack = attack === undefined ? undefined : { by: doc.id, of: info.name };
   /**
    * A spell attack's damage asked as a weapon's is (the damage prompt): its
@@ -126,12 +152,14 @@ export function SpellCastChips({
       {attack !== undefined && (
         <RollChip
           expr={attack.expr}
-          display={attack.display}
+          display={casts && prompts ? `${CAST} ${attack.display}` : attack.display}
+          breakAfter={CAST}
           label={`${info.name} spell attack`}
           variant="d20"
           roller={attack.roller}
           wear={wear}
           {...castChip}
+          {...muted}
           {...(hitDamage === undefined
             ? {}
             : {
@@ -153,7 +181,8 @@ export function SpellCastChips({
             // biome-ignore lint/suspicious/noArrayIndexKey: a spell's rolls keep their order at every level
             key={`${index}:${action.label}`}
             expr={shown.expr}
-            display={castsFromChip ? `Cast · ${shown.expr}` : undefined}
+            display={castsFromChip ? `${CAST} ${shown.expr}` : undefined}
+            breakAfter={CAST}
             label={shown.label}
             variant={shown.variant}
             withAttack={withAttack}
@@ -162,6 +191,7 @@ export function SpellCastChips({
               ? { damagePrompt: damageAsk(shown) }
               : {})}
             {...(first ? castChip : {})}
+            {...(castsFromChip ? muted : {})}
             wear={first ? (casts ? castWear : NOT_WORN) : undefined}
           />
         );
@@ -171,7 +201,8 @@ export function SpellCastChips({
           wear={castWear}
           aria-label={castName ?? `Cast ${info.name}`}
           disabled={usedUp}
-          title={usedUp ? usedUpTitle(cast) : castTitle}
+          muted={nothingLeft}
+          title={usedUp ? usedUpTitle(cast) : nothingLeft ? NOTHING_LEFT : castTitle}
           onClick={(event) => {
             if (prompts) {
               castFrom(event.currentTarget, plan(), undefined, {

@@ -239,6 +239,78 @@ describe('ChipFace, as a roll lands', () => {
   });
 });
 
+describe('a muted casting control (DS SpellRow, PR 21)', () => {
+  it('takes the muted look as its plain one, which a condition still covers', () => {
+    const { container, rerender } = render(
+      <ChipFace wear={PLAIN} rolls={0} showing={false} muted>
+        Cast · 2d6
+      </ChipFace>,
+    );
+    const root = () => container.querySelector('.cx') as HTMLElement;
+    expect(root().classList.contains('cx-muted')).toBe(true);
+    expect(root().classList.contains('cx-on')).toBe(false);
+    rerender(
+      <ChipFace wear={POISONED} rolls={0} showing={false} muted>
+        Cast · 2d6
+      </ChipFace>,
+    );
+    // The condition's look is drawn over it: `.cx-on` sets the face's own ink.
+    expect(root().classList.contains('cx-on')).toBe(true);
+    expect(root().classList.contains('cx-muted')).toBe(true);
+  });
+
+  it('is a plain face without it', () => {
+    expect(chip(PLAIN).has('cx-muted')).toBe(false);
+  });
+
+  it('reads as an outline on a chip with no face, and keeps its own title', () => {
+    render(<RollChip expr="2d6" display="Cast · 2d6" variant="damage" muted title="Why" />);
+    const button = screen.getByRole('button', { name: 'Cast · 2d6' });
+    expect(button.title).toBe('Why');
+    expect(button.className).toContain('text-ink-muted');
+    expect(button.className).toContain('ring-line-strong');
+    expect(button.className).toContain('hover:bg-surface-raised');
+    expect(button.className).not.toContain('bg-danger-soft');
+    expect(button.className).not.toContain('hover:brightness-112');
+  });
+
+  it('passes the look to its face on a chip that wears conditions, and still rolls', () => {
+    const { container } = render(
+      <RollChip expr="2d6" display="Cast · 2d6" variant="damage" wear={PLAIN} muted />,
+    );
+    expect(container.querySelector('.cx')?.classList.contains('cx-muted')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cast · 2d6' }));
+    expect(rollLogStore.getState().rolls.map((r) => r.expr)).toEqual(['2d6']);
+  });
+});
+
+describe('a casting chip whose label may take two lines (PR 21)', () => {
+  it('breaks after its first words alone, keeping its whole name', () => {
+    const { container } = render(
+      <RollChip expr="1d20+5" display="Cast · Atk +5" breakAfter="Cast ·" wear={PLAIN} />,
+    );
+    const button = screen.getByRole('button', { name: 'Cast · Atk +5' });
+    expect([...button.querySelectorAll('.whitespace-nowrap')].map((s) => s.textContent)).toEqual([
+      'Cast ·',
+      'Atk +5',
+    ]);
+    // It grows a line where the row is too narrow, and its face fits it.
+    expect(button.className).toContain('min-h-8.5');
+    expect(button.className).not.toMatch(/(^| )h-8\.5/);
+    expect(container.querySelector('.cx')?.classList.contains('cx-wraps')).toBe(true);
+  });
+
+  it('stays one fixed line when its label does not start with those words', () => {
+    const { container } = render(
+      <RollChip expr="1d20+5" display="Atk +5" breakAfter="Cast ·" wear={PLAIN} />,
+    );
+    const button = screen.getByRole('button', { name: 'Atk +5' });
+    expect(button.querySelector('.whitespace-nowrap')).toBeNull();
+    expect(button.className).toMatch(/(^| )h-8\.5/);
+    expect(container.querySelector('.cx')?.classList.contains('cx-wraps')).toBe(false);
+  });
+});
+
 describe('ChipFace, with Ignore once', () => {
   it('goes plain with a dashed ring, and shows no motion, tag or count', () => {
     const c = chip({ looks: ['Exhaustion', 'Prone', 'Blinded'], ignored: true, penalty: -2 });

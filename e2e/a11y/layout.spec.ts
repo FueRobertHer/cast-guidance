@@ -1941,6 +1941,36 @@ test.describe("Play's mark rail", () => {
 });
 
 /**
+ * A leveled attack spell's chip says "Cast · Atk +N" (round 2, PR 21), the
+ * longest a spell attack chip reads. At a phone's narrowest and with text at
+ * 200% its words stay inside the chip, and the chip and its damage inside the
+ * row: the chip breaks after "Cast ·" and takes two lines rather than run past.
+ */
+test.describe("Play's Cast · Atk chip", () => {
+  for (const [when, extra] of [
+    ['at 320 CSS px', ''],
+    ['at 320 CSS px with text at 200%', 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`keeps "Cast · Atk" inside its chip and row ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const id = await setUpFilled(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      const chip = page.getByRole('button', { name: /^Cast · Atk \+\d+$/ });
+      await expect(chip).toHaveCount(1);
+      await animationsSettled(page);
+      const { by, culprits } = await sidewaysOverflow(page);
+      expect(by, `Play scrolls sideways, past: ${culprits.join(', ')}`).toBe(0);
+      const row = page.locator('[data-spell-row]').filter({ has: chip });
+      expect(await pastRightEdge(row), await row.innerText()).toEqual([]);
+      // The chip's words themselves, which `pastRightEdge` cannot see: on a row
+      // too narrow for the whole label it takes two lines, inside the chip.
+      expect(await textOutsidePill(chip), 'the chip’s words past the chip').toBe(false);
+    });
+  }
+});
+
+/**
  * A point pool's exact amount (plan PR 11a), opened from its number in
  * Resources: with text at 200% on a short screen, the sheet keeps its top on
  * screen and scrolls its field rather than push Set off the bottom.

@@ -263,6 +263,34 @@ describe('chipFace.css', () => {
     );
   });
 
+  it('mutes a casting control with tested pairs only: ink-muted on a line-strong outline', () => {
+    // contrast.test.ts holds ink-muted to 4.5:1 on bg, surface and surface-raised,
+    // and line-strong to 3:1 on them; the face has no tint of its own.
+    expect(CSS).toMatch(
+      /^\.cx\.cx-muted \{\s*--cx-plain: transparent;\s*--cx-plain-ink: var\(--cg-ink-muted\);\s*\}/m,
+    );
+    // Its outline, at rest and on hover, never over a condition's look, and
+    // after the resting and hover edges it takes the place of.
+    const guard = String.raw`\.cx-muted:not\(\[class\*="cx-at-"\], \.cx-on, \.cx-ig\) > \.cx-face`;
+    const outline = new RegExp(
+      String.raw`^${guard},\nbutton:hover > ${guard} \{\s*box-shadow: inset 0 0 0 var\(--cg-border\) var\(--cg-line-strong\);\s*\}`,
+      'm',
+    );
+    const at = CSS.search(outline);
+    expect(at).toBeGreaterThan(0);
+    for (const edge of [
+      '.cx:not([class*="cx-at-"], .cx-ig) > .cx-face {',
+      'button:hover > .cx:not([class*="cx-at-"], .cx-ig) > .cx-face {',
+    ]) {
+      expect(CSS.indexOf(edge)).toBeGreaterThan(0);
+      expect(CSS.indexOf(edge)).toBeLessThan(at);
+    }
+  });
+
+  it('lets a two-line casting chip fit its face to the chip', () => {
+    expect(CSS).toMatch(/^\.cx-wraps > \.cx-face \{\s*flex-shrink: 1;\s*min-width: 0;/m);
+  });
+
   it('plays Prone’s fall when Prone arrived, not when something joins it', () => {
     expect(CSS).toMatch(/^\.cx-arrive\.cx-prone \.cx-body-fallen \{\s*animation: cx-fall/m);
     expect(CSS).not.toMatch(/^\.cx-arrive \.cx-body-fallen \{/m);

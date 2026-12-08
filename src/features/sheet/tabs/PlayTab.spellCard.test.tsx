@@ -125,9 +125,9 @@ describe('two classes sharing a spell on Play', () => {
     expect(rows).toHaveLength(2);
     const [mage, sorcerer] = rows as [HTMLElement, HTMLElement];
     expect(within(mage).getByText('Mage')).toBeTruthy();
-    expect(within(mage).getByRole('button', { name: 'Atk +6' })).toBeTruthy();
+    expect(within(mage).getByRole('button', { name: 'Cast · Atk +6' })).toBeTruthy();
     expect(within(sorcerer).getByText('Sorcerer')).toBeTruthy();
-    expect(within(sorcerer).getByRole('button', { name: 'Atk +4' })).toBeTruthy();
+    expect(within(sorcerer).getByRole('button', { name: 'Cast · Atk +4' })).toBeTruthy();
 
     // A spell one class alone casts has one untagged row.
     const [steady, ...moreSteady] = playSpellRows('Steady Mind');
