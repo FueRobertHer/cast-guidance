@@ -163,12 +163,16 @@ function HpButton({
   /** Whether focus is on it: it stays while it is, so a scroll never drops focus. */
   onHeld: (held: boolean) => void;
 }) {
+  // React fires no blur for a focused button it removes (a tab change, or the
+  // move between strip and header), so going lets go too.
+  useEffect(() => () => onHeld(false), [onHeld]);
+  const label = hpButtonLabel(hp);
   return (
     <button
       type="button"
-      aria-label={hpButtonLabel(hp)}
+      aria-label={label}
       aria-haspopup="dialog"
-      title="Change hit points"
+      title={label}
       onClick={(event) => open(event.currentTarget)}
       onFocus={() => onHeld(true)}
       onBlur={() => onHeld(false)}

@@ -414,6 +414,15 @@ describe('the HP button, while the card is out of view', () => {
     expect(hpGlanceStore.getState().hp).toEqual({ current: 19, max, temp: 5 });
     fireEvent.click(cardButton('Damage 1 hit point'));
     await waitFor(() => expect(hpGlanceStore.getState().hp?.temp).toBe(4));
+    await resetSheetHarness();
+
+    // 2014 Exhaustion 4 halves the max on the card, not the sheet's own.
+    const tired = warrior(5);
+    tired.rulesVersion = '2014';
+    tired.play.conditions = [{ id: 'Exhaustion', level: 4 }];
+    await renderSheet(tired);
+    expect(hp().max).toBe(Math.floor(max / 2));
+    expect(hpGlanceStore.getState().hp?.max).toBe(Math.floor(max / 2));
   });
 
   it('shows once none of the card is in view, and opens the sheet as the number does', async () => {

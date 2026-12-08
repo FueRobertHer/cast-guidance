@@ -718,4 +718,16 @@ describe('SheetLayout HP button (DS SheetHeader)', () => {
     act(() => button.blur());
     expect(hpButton()).toBeNull();
   });
+
+  it('lets go when it goes while focused, as a tab change takes it with no blur', async () => {
+    const router = renderAt('/c/x');
+    scrolledPast();
+    act(() => (hpButton() as HTMLElement).focus());
+    await act(() => router.navigate('/c/x/stats'));
+    expect(hpButton()).toBeNull();
+    // Back on Play with the card in view: nothing holds it there.
+    act(() => hpGlanceStore.setState({ offscreen: false }));
+    await act(() => router.navigate('/c/x'));
+    expect(hpButton()).toBeNull();
+  });
 });

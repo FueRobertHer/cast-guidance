@@ -1203,6 +1203,13 @@ test.describe('the HP button, scrolled past the HP card', () => {
       'strip',
     ],
     ['at 800 CSS px', { width: 800, height: 600 }, '', '174/ 264+15', 'header'],
+    [
+      'at 1280 CSS px with text at 200%',
+      { width: 1280, height: 800 },
+      '200%',
+      '174/ 264+15',
+      'header',
+    ],
   ] as const) {
     test(`keeps the page, the strip's end and the header's height ${when}`, async ({ page }) => {
       await page.setViewportSize(viewport);
@@ -1254,6 +1261,42 @@ test.describe('the HP button, scrolled past the HP card', () => {
       }
     });
   }
+
+  // The card counts as out of view once it is all under the sticky header,
+  // not only once it has left the window. No measured font: the header's own
+  // height is what is read.
+  test("counts the card out of view under the header's foot, and back in just below it", async ({
+    page,
+  }) => {
+    const id = await setUpHpButton(page);
+    await gotoSheetTab(page, id, 'Play');
+    await animationsSettled(page);
+    const card = page
+      .getByRole('button', { name: /hit points$/ })
+      .filter({ hasText: '/' })
+      .locator('xpath=ancestor::section[1]');
+    const headerFoot = () =>
+      page.getByRole('banner').evaluate((el) => el.getBoundingClientRect().bottom);
+    // Scrolls so the card's bottom sits `by` px below the header's foot.
+    const cardBottomAt = async (by: number) => {
+      const [bottom, foot] = [
+        await card.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY),
+        await headerFoot(),
+      ];
+      const y = Math.round(bottom - foot - by);
+      await page.evaluate((to) => window.scrollTo(0, to), y);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+    };
+    await cardBottomAt(-8);
+    const cardBox = await box(card);
+    expect(cardBox.y + cardBox.height, 'the card ends inside the window').toBeGreaterThan(0);
+    expect(cardBox.y + cardBox.height, 'the card ends under the header').toBeLessThan(
+      await headerFoot(),
+    );
+    await expect(hpButton(page)).toBeVisible();
+    await cardBottomAt(8);
+    await expect(hpButton(page)).toBeHidden();
+  });
 });
 
 /**
