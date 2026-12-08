@@ -6,7 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./db', () => ({ db: { close: vi.fn(), delete: vi.fn(() => Promise.resolve()) } }));
 
-import { collapsedKey, SHOW_SAVES_KEY, setSectionCollapsed, setShowSaves } from '@/lib/playPrefs';
+import {
+  collapsedKey,
+  SHOW_SAVES_KEY,
+  setSectionCollapsed,
+  setShowSaves,
+  setSpellFiltersOpen,
+  spellFiltersKey,
+} from '@/lib/playPrefs';
 import { setQuickRoll } from '@/lib/quickRoll';
 import { LEGACY_QUICK_ROLL_KEY, QUICK_ROLL_KEY } from '@/lib/quickRollKey';
 import { journalKey } from '@/stores/saveJournal';
@@ -43,9 +50,11 @@ describe('resetAppData', () => {
   it("clears the Play tab's preferences, the global one and each character's", async () => {
     setShowSaves(true);
     setSectionCollapsed('c1', 'spells', true);
+    setSpellFiltersOpen('c1', true);
     await resetAppData();
     expect(localStorage.getItem(SHOW_SAVES_KEY)).toBeNull();
     expect(localStorage.getItem(collapsedKey('c1'))).toBeNull();
+    expect(localStorage.getItem(spellFiltersKey('c1'))).toBeNull();
   });
 
   it('clears Quick Roll, and the key an earlier build kept it under', async () => {

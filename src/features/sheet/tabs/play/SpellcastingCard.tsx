@@ -1,5 +1,5 @@
-import { AlertTriangle, Brain } from 'lucide-react';
-import { useState } from 'react';
+import { AlertTriangle, Brain, ChevronDown, Search } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { CharacterDoc, DerivedSheet, PlayState, SpellcastingBlock } from '@/engine/types';
 import { isConcentratingOn } from '@/features/sheet/castResources';
@@ -14,14 +14,16 @@ import {
   SaveDcBadge,
 } from '@/features/sheet/spellcastingMarks';
 import { plural } from '@/lib/describeRemoval';
+import { setSpellFiltersOpen, useSpellFiltersOpen } from '@/lib/playPrefs';
 import { signed } from '@/lib/signed';
 import type { DocUpdater } from '@/stores/characterSession';
 import { Badge } from '@/ui/Badge';
+import { ButtonCount, buttonClass } from '@/ui/Button';
 import { EconomyIcon, EconomyMark } from '@/ui/EconomyIcon';
 import { FilterToggles } from '@/ui/FilterToggles';
 import { RitualIcon, RitualMark } from '@/ui/RitualIcon';
 import { cardClass } from '@/ui/surfaces';
-import { TextField } from '@/ui/TextField';
+import { fieldClass } from '@/ui/TextField';
 import type { AttackRolls } from './attackRolls';
 import type { Casting } from './casting';
 import { fmt } from './fmt';
@@ -134,7 +136,7 @@ export function SpellcastingCard({
     alwaysPrepared.size > 0 || rows.some((r) => r.ritual !== 'only' && r.entity?.level !== 0);
 
   const filterable = rows.length > SPELLS_BEFORE_FILTER;
-  const options = spellFilterOptions(rows);
+  const options = spellFilterOptions(rows, blocks);
   // A chip that goes takes its choice with it, and the search goes with the
   // bar, so neither comes back on its own when they do. Not while the spell
   // files settle: rows waiting on their data offer no chips yet.
@@ -143,6 +145,7 @@ export function SpellcastingCard({
         times: filters.times.filter((t) => options.times.includes(t)),
         levels: filters.levels.filter((l) => options.levels.includes(l)),
         traits: filters.traits.filter((t) => options.traits.includes(t)),
+        classes: filters.classes.filter((c) => options.classes.some((o) => o.uid === c)),
         query: filters.query,
       }
     : NO_SPELL_FILTERS;
@@ -151,6 +154,7 @@ export function SpellcastingCard({
     (on.times.length !== filters.times.length ||
       on.levels.length !== filters.levels.length ||
       on.traits.length !== filters.traits.length ||
+      on.classes.length !== filters.classes.length ||
       on.query !== filters.query)
   ) {
     setFilters(on);
@@ -212,7 +216,9 @@ export function SpellcastingCard({
 
         {(rows.length > 0 || unprepared > 0) && (
           <div className="@container mt-2 flex flex-col gap-1 border-line border-t pt-2 first:mt-0 first:border-t-0 first:pt-0">
-            {filterable && <SpellFilterBar options={options} on={on} onChange={setFilters} />}
+            {filterable && (
+              <SpellFilterBar charId={doc.id} options={options} on={on} onChange={setFilters} />
+            )}
             {rows.some((r) => hasSpellAttack(r.entity)) && attackCue('Spell attacks')}
             {filterable && shown.length === 0 && (
               <p className="text-caption text-ink-muted">No spells match.</p>
@@ -254,28 +260,96 @@ export function SpellcastingCard({
 }
 
 /**
- * The search field and the filter chips past six spells (DS-001 FilterChips):
- * the casting time, the levels present, and Concentration and Ritual. Each
- * group is named for spells, apart from the Actions card's casting time.
+ * The search field and the filter chips past six spells (DS-001 FilterChips),
+ * in two rows: the search with Filters and Clear, then the casting time, which
+ * with the search is what a player reaches for mid-fight. Filters opens a
+ * panel of the rest (the classes, the levels present, and Concentration and
+ * Ritual), open or closed per character on this device. A chip left on in the
+ * closed panel still filters, so Filters counts them. Each group is named for
+ * spells, apart from the Actions card's casting time.
  */
 function SpellFilterBar({
+  charId,
   options,
   on,
   onChange,
 }: {
+  charId: string;
   options: ReturnType<typeof spellFilterOptions>;
   on: SpellFilters;
   onChange: (next: SpellFilters) => void;
 }) {
+  const open = useSpellFiltersOpen(charId);
+  const panelId = useId();
+  const search = useRef<HTMLInputElement>(null);
+  const panel =
+    options.classes.length > 0 || options.levels.length > 0 || options.traits.length > 0;
+  const panelOn = on.classes.length + on.levels.length + on.traits.length;
+  const anyOn = panelOn > 0 || on.times.length > 0 || on.query !== '';
   return (
     <div className="mb-1 flex flex-col gap-1">
-      <TextField
-        label="Search spells"
-        search
-        type="search"
-        value={on.query}
-        onChange={(e) => onChange({ ...on, query: e.target.value })}
-      />
+      {/* The buttons wrap below the field rather than squeeze it, as a pair,
+          so Clear stays beside Filters wherever the two fit. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 basis-40">
+          <Search
+            size={20}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-3.5 left-3.5 text-ink-muted"
+          />
+          <input
+            ref={search}
+            type="search"
+            value={on.query}
+            onChange={(e) => onChange({ ...on, query: e.target.value })}
+            aria-label="Search spells"
+            placeholder="Search spells"
+            className={`${fieldClass} pl-10.5`}
+          />
+        </div>
+        {(panel || anyOn) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {panel && (
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={open ? panelId : undefined}
+                onClick={() => setSpellFiltersOpen(charId, !open)}
+                className={buttonClass({ variant: 'outline', size: 'sm' })}
+              >
+                <ChevronDown
+                  size={16}
+                  aria-hidden="true"
+                  className={`shrink-0 transition-transform duration-200 ease-arrive ${
+                    open ? '' : '-rotate-90'
+                  }`}
+                />
+                Filters
+                {panelOn > 0 && (
+                  <>
+                    {' '}
+                    <ButtonCount>{panelOn}</ButtonCount>
+                    <span className="sr-only"> on</span>
+                  </>
+                )}
+              </button>
+            )}
+            {anyOn && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(NO_SPELL_FILTERS);
+                  // Clear goes with what it cleared; the search takes the focus.
+                  search.current?.focus();
+                }}
+                className={buttonClass({ variant: 'ghost', size: 'sm' })}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       {options.times.length > 0 && (
         <FilterToggles
           label="Spells by casting time"
@@ -288,30 +362,46 @@ function SpellFilterBar({
           onChange={(times) => onChange({ ...on, times })}
         />
       )}
-      {options.levels.length > 0 && (
-        <FilterToggles
-          label="Spells by level"
-          options={options.levels.map((l) => ({
-            value: String(l),
-            label: l === 0 ? 'Cantrips' : String(l),
-            ...(l === 0 ? {} : { name: `Level ${String(l)}` }),
-          }))}
-          value={on.levels.map(String)}
-          onChange={(levels) => onChange({ ...on, levels: levels.map(Number) })}
-        />
-      )}
-      {options.traits.length > 0 && (
-        <FilterToggles
-          label="Spells by concentration and ritual"
-          options={options.traits.map((t) => ({
-            value: t,
-            label: TRAIT_WORDS[t],
-            icon:
-              t === 'ritual' ? <RitualIcon size={14} /> : <Brain size={14} aria-hidden="true" />,
-          }))}
-          value={on.traits}
-          onChange={(traits) => onChange({ ...on, traits })}
-        />
+      {panel && open && (
+        <div id={panelId} className="flex flex-col gap-1">
+          {options.classes.length > 0 && (
+            <FilterToggles
+              label="Spells by class"
+              options={options.classes.map((c) => ({ value: c.uid, label: c.name }))}
+              value={on.classes}
+              onChange={(classes) => onChange({ ...on, classes })}
+            />
+          )}
+          {options.levels.length > 0 && (
+            <FilterToggles
+              label="Spells by level"
+              options={options.levels.map((l) => ({
+                value: String(l),
+                label: l === 0 ? 'Cantrips' : String(l),
+                ...(l === 0 ? {} : { name: `Level ${String(l)}` }),
+              }))}
+              value={on.levels.map(String)}
+              onChange={(levels) => onChange({ ...on, levels: levels.map(Number) })}
+            />
+          )}
+          {options.traits.length > 0 && (
+            <FilterToggles
+              label="Spells by concentration and ritual"
+              options={options.traits.map((t) => ({
+                value: t,
+                label: TRAIT_WORDS[t],
+                icon:
+                  t === 'ritual' ? (
+                    <RitualIcon size={14} />
+                  ) : (
+                    <Brain size={14} aria-hidden="true" />
+                  ),
+              }))}
+              value={on.traits}
+              onChange={(traits) => onChange({ ...on, traits })}
+            />
+          )}
+        </div>
       )}
     </div>
   );
