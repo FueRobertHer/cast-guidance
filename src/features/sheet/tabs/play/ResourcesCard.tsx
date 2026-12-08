@@ -59,7 +59,8 @@ export function ResourcesCard({
     >
       {/* One list, a row per pool: its name and when it comes back on the
               left, the pips (or a point pool's stepper) at the end, wrapping
-              under the name where a long pool does not fit beside it. */}
+              under the name where a long pool does not fit beside it. The row
+              is the stepper's query container. */}
       <div className={listClass}>
         {pools.map((r) => {
           const used = usedOf(r.key);
@@ -67,7 +68,7 @@ export function ResourcesCard({
           return (
             <div
               key={r.key}
-              className="flex min-h-14 flex-wrap items-center justify-end gap-x-2 py-1 pr-2 pl-4"
+              className="@container flex min-h-14 flex-wrap items-center justify-end gap-x-2 py-1 pr-2 pl-4"
             >
               <div className="flex min-w-0 flex-1 basis-32 flex-col items-start py-1">
                 {info !== undefined ? (
@@ -122,8 +123,13 @@ export function ResourcesCard({
                 // twelfth; a stepper covers the whole range. ±5 as well as
                 // ±1, because a level 20 paladin heals out of a 100-point
                 // pool and single taps would not get there. The number
-                // between opens a sheet to type an exact amount.
-                <div className="flex items-center gap-1.5">
+                // between opens a sheet to type an exact amount, and its
+                // ring says it is a control: `line-strong`, the 3:1 edge of
+                // an outlined control, since `line` is as faint as the
+                // rows' own dividers. In a row narrower than 28rem
+                // the stepper takes a line of its own, spread across it;
+                // at 200% text it wraps, since the card clips what overflows.
+                <div className="flex w-full flex-wrap items-center justify-between gap-1.5 @min-[28rem]:w-auto @min-[28rem]:justify-end">
                   {([5, 1] as const).map((step) => (
                     <button
                       key={`spend-${String(step)}`}
@@ -145,7 +151,7 @@ export function ResourcesCard({
                       <button
                         type="button"
                         title="Type an exact amount"
-                        className="tap min-w-16 rounded-control px-1 text-body-strong tabular-nums hover:bg-surface-hover"
+                        className="tap min-w-16 rounded-control px-1 text-body-strong tabular-nums ring ring-line-strong ring-inset hover:bg-surface-hover"
                       >
                         {/* One span, so its spaces stay: the button is a flex
                             box, which drops a space between its own items. */}

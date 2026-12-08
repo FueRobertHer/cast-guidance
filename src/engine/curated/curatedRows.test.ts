@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { attachBuiltInRules, loadBuiltInRules } from '@/data5e/builtInRules';
+import { engineContextFor } from '@/data5e/engineAdapter';
+import { normalizeDataset } from '@/data5e/normalize';
 import { BUILT_IN_RULE_SETS } from '../../../tests-fixtures/testWorld';
 import { RULE_SET_TYPE } from '../castGuidance';
+import { deriveSheet } from '../derive';
 import { Collector } from '../effects/base';
 import { mechanicsOf, printingKeys } from '../effects/mechanics';
 import {
+  type CharacterDoc,
   type DataEntity,
   type EffectInput,
   type EffectOrigin,
   type EngineContext,
+  type EntityRef,
   type FormulaSlot,
   newCharacterDoc,
 } from '../types';
@@ -1368,5 +1374,174 @@ describe('always-on riders', () => {
     expect(emitFor('empowered evocation|school of evocation', 'Wizard')).toEqual([roll('Wizard')]);
     expect(emitFor('empowered evocation|evoker', 'Wizard')).toEqual([roll('Wizard')]);
     expect(emitFor('empowered evocation|school of evocation', 'Mage')).toEqual([roll('Mage')]);
+  });
+});
+
+/**
+ * The Fighter's Action Surge and the 2024 Goliath's Giant Ancestry, read as a
+ * sheet reads them: a registry made from release-shaped files, and the
+ * character's own view of it (`engineContextFor`). The names, levels and refs
+ * are the pinned release's (v2.41.0); the prose is this file's own, written in
+ * the shapes the prose scan reads, so a trait the row did not reach would show
+ * the chips the scan makes of it.
+ */
+describe('rows a sheet reads through its engine context', () => {
+  const PROSE = ['Placeholder text.'];
+  const fighterFeature = (name: string, source: string, level: number): DataEntity => ({
+    name,
+    source,
+    className: 'Fighter',
+    classSource: source,
+    level,
+    entries: PROSE,
+  });
+  const fighter = (source: string, features: string[]): DataEntity => ({
+    name: 'Fighter',
+    source,
+    hd: { number: 1, faces: 10 },
+    classFeatures: features,
+  });
+  const giant = (name: string, text: string) => ({ type: 'item', name, entries: [text] });
+  const GOLIATH: DataEntity = {
+    name: 'Goliath',
+    source: 'XPHB',
+    size: ['M'],
+    speed: 35,
+    entries: [
+      {
+        type: 'entries',
+        name: 'Giant Ancestry',
+        entries: [
+          'Your forebears were giants. Choose one of the following boons; you can use it a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest:',
+          {
+            type: 'list',
+            style: 'list-hang-notitle',
+            items: [
+              giant("Cloud's Jaunt (Cloud Giant)", 'As a Bonus Action, you teleport a short way.'),
+              giant(
+                "Fire's Burn (Fire Giant)",
+                'When you hit with an attack roll, the target also takes {@damage 1d10} Fire damage.',
+              ),
+              giant(
+                "Stone's Endurance (Stone Giant)",
+                'When you take damage, you can take a Reaction to roll {@dice 1d12} and lessen it.',
+              ),
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  async function sheetOf(doc: CharacterDoc) {
+    const reg = normalizeDataset(
+      new Map<string, unknown>([
+        [
+          'class/class-fighter.json',
+          {
+            // The 2014 printing's refs leave the class's source out, as the release's do.
+            class: [
+              fighter('PHB', ['Action Surge|Fighter||2', 'Action Surge (two uses)|Fighter||17']),
+              fighter('XPHB', ['Action Surge|Fighter|XPHB|2', 'Action Surge|Fighter|XPHB|17']),
+            ],
+            classFeature: [
+              fighterFeature('Action Surge', 'PHB', 2),
+              fighterFeature('Action Surge (two uses)', 'PHB', 17),
+              fighterFeature('Action Surge', 'XPHB', 2),
+              fighterFeature('Action Surge', 'XPHB', 17),
+            ],
+          },
+        ],
+        ['races.json', { race: [GOLIATH] }],
+      ]),
+    );
+    attachBuiltInRules(reg, await loadBuiltInRules());
+    return deriveSheet(doc, engineContextFor(reg, {}, doc));
+  }
+
+  function build(rulesVersion: '2014' | '2024', cls: EntityRef, levels: number): CharacterDoc {
+    const doc = newCharacterDoc('s', 'Surge', 't');
+    doc.rulesVersion = rulesVersion;
+    doc.classes = [{ ref: cls, levels, hp: Array<'avg'>(levels).fill('avg') }];
+    return doc;
+  }
+
+  it('gives a Fighter one Action Surge, worded for its edition, at level 2 and at 20', async () => {
+    for (const [rules, source, note] of [
+      ['2014', 'PHB', 'One additional action this turn'],
+      ['2024', 'XPHB', 'One additional action (not Magic)'],
+    ] as const) {
+      for (const level of [2, 20]) {
+        const sheet = await sheetOf(build(rules, { name: 'Fighter', source }, level));
+        const surges = sheet.actions.filter((a) => a.label === 'Action Surge');
+        // One chip, though the 2024 class prints the feature at 2 and at 17, and
+        // spending the pool of its name, as an action with no cost does.
+        expect(surges, `${source} ${level}`).toEqual([
+          expect.objectContaining({ economy: 'none', note, cost: undefined }),
+        ]);
+        expect(sheet.resources.find((r) => r.key === 'action-surge')).toMatchObject({
+          label: 'Action Surge',
+          max: level >= 17 ? 2 : 1,
+        });
+      }
+    }
+  });
+
+  const ANCESTRIES = [
+    ['cloud', "Cloud's Jaunt", { economy: 'bonus' }],
+    ['fire', "Fire's Burn", { economy: 'none', roll: '1d10', note: 'fire' }],
+    ['frost', "Frost's Chill", { economy: 'none', roll: '1d6', note: 'cold' }],
+    ['hill', "Hill's Tumble", { economy: 'none' }],
+    [
+      'stone',
+      "Stone's Endurance",
+      {
+        economy: 'reaction',
+        roll: '1d12',
+        plainDice: true,
+        note: 'reduce the damage by the roll + your Constitution modifier',
+      },
+    ],
+    ['storm', "Storm's Thunder", { economy: 'reaction', roll: '1d8', note: 'thunder' }],
+  ] as const;
+  const named = (sheet: Awaited<ReturnType<typeof sheetOf>>) =>
+    sheet.actions.filter(
+      (a) => a.label === 'Giant Ancestry' || ANCESTRIES.some(([, label]) => a.label === label),
+    );
+  const goliath = () => {
+    const doc = build('2024', { name: 'Fighter', source: 'XPHB' }, 5);
+    doc.race = { name: 'Goliath', source: 'XPHB' };
+    return doc;
+  };
+
+  it('asks a 2024 Goliath for its giant ancestry, in place of the chips its prose reads', async () => {
+    const sheet = await sheetOf(goliath());
+    expect(named(sheet)).toEqual([]);
+    // Its uses, a number equal to proficiency, back on a long rest.
+    expect(sheet.resources.find((r) => r.key === 'giant-ancestry')).toMatchObject({
+      label: 'Giant Ancestry',
+      max: 3,
+      resetOn: 'long',
+    });
+    const ask = sheet.pending.find((p) => p.label === 'Giant Ancestry');
+    expect(ask?.options?.map((o) => o.label)).toEqual(ANCESTRIES.map(([, label]) => label));
+  });
+
+  it('gives the chosen ancestry its own action, paid from the Giant Ancestry pool', async () => {
+    const id = (await sheetOf(goliath())).pending.find((p) => p.label === 'Giant Ancestry')?.id;
+    expect(id).toBeDefined();
+    for (const [answer, label, reads] of ANCESTRIES) {
+      const doc = goliath();
+      doc.choices[id ?? ''] = [answer];
+      const sheet = await sheetOf(doc);
+      expect(named(sheet), answer).toEqual([
+        expect.objectContaining({
+          label,
+          ...reads,
+          cost: expect.objectContaining({ resource: 'giant-ancestry', amount: 1 }),
+        }),
+      ]);
+      expect(sheet.pending.find((p) => p.id === id)).toBeUndefined();
+    }
   });
 });
