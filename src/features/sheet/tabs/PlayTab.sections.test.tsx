@@ -169,6 +169,9 @@ describe('the jump strip on Play', () => {
       'Rests #play-rests',
     ]);
     fold('Attacks');
+    // Folded, the card keeps its section, so its pill still has a part to jump to.
+    const attacks = document.getElementById('play-attacks');
+    expect(attacks?.querySelector('h2 > button')?.getAttribute('aria-expanded')).toBe('false');
     expect(pills()).toContain('Attacks #play-attacks');
   });
 });

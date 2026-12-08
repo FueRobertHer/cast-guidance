@@ -32,9 +32,11 @@ export function playPartId(id: PlayPartId): string {
  * Classes for a part's `<section>`: a jump stops 16px below the sticky header
  * (the page's `scroll-padding-top` already clears the header), and the focus
  * a jump gives it draws no ring round the whole card; Tab carries on from
- * inside it, where each control draws its own.
+ * inside it, where each control draws its own. Only while focused: a card's
+ * theme frame is its outline (decor.css), which a plain `outline-none` would
+ * take away for good.
  */
-export const PLAY_PART = 'scroll-mt-4 outline-none';
+export const PLAY_PART = 'scroll-mt-4 focus:outline-none';
 
 function isPart(id: string): id is PlayPartId {
   return Object.hasOwn(LABELS, id);
