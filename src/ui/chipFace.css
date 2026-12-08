@@ -1126,6 +1126,30 @@
 .cx-at-save .cx-course3 {
   bottom: 29px;
 }
+/* A save on Play's strip (SaveChips' `compact`), where six fit across (the
+   grid's own 22rem): its ability over its modifier, centred. Narrower, the
+   one-line save above. After the `.cx-at-save` rules, at the same
+   specificity, so these win. */
+@container (min-width: 22rem) {
+  .cx-save-compact .cx-face {
+    padding: 0.25rem 0.125rem;
+  }
+  .cx-save-compact .cx-num {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.125rem;
+  }
+  /* Petrified's three courses fill the taller stacked face (48px). */
+  .cx-save-compact .cx-course {
+    height: 15px;
+  }
+  .cx-save-compact .cx-course2 {
+    bottom: 17px;
+  }
+  .cx-save-compact .cx-course3 {
+    bottom: 33px;
+  }
+}
 
 /*
  * A cell of the stat strip. Its tags stay inside it, and it clips the pieces
