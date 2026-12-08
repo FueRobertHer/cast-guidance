@@ -105,6 +105,21 @@ export interface RollChipProps {
    * at the level picked. Built as the chip is tapped, from what is left then.
    */
   cast?: (() => HeldCast) | undefined;
+  /**
+   * Nothing is left to pay for the spell it casts (DS SpellRow): it reads as an
+   * Off toggle does, `ink-muted` on a `line-strong` outline with no tint, and
+   * stays pressable. A condition it wears still covers it.
+   */
+  muted?: boolean;
+  /** Its tooltip, where the label is not what it should say. */
+  title?: string | undefined;
+  /**
+   * Words `display` starts with ("Cast ·") that may take a line of their own:
+   * where the row is too narrow for the whole label (320px with text at 200%),
+   * the chip grows to two lines rather than run past the row. `display` stays
+   * the whole label, its name and its log text.
+   */
+  breakAfter?: string | undefined;
 }
 
 /** Can this be rolled? Free text (a custom attack's damage) cannot. */
@@ -198,6 +213,9 @@ export function RollChip({
   cast,
   damagePrompt,
   nextAttack,
+  muted = false,
+  title,
+  breakAfter,
 }: RollChipProps) {
   const [result, setResult] = useState<number | null>(null);
   const [rolls, setRolls] = useState(0);
@@ -289,11 +307,31 @@ export function RollChip({
     );
   };
 
+  // A label that may take two lines breaks after its first words alone, so
+  // "Cast ·" sits over "Atk +5" rather than "+5" over the rest.
+  const rest =
+    breakAfter !== undefined && display?.startsWith(`${breakAfter} `)
+      ? display.slice(breakAfter.length + 1)
+      : undefined;
+  const total = result !== null && (
+    <strong className="inline-block motion-safe:animate-total-in">{result}</strong>
+  );
   const text =
-    result !== null ? (
-      <strong className="inline-block motion-safe:animate-total-in">{result}</strong>
+    rest !== undefined ? (
+      // Under a total the label keeps its place, unseen, so a chip on two
+      // lines keeps its size while the total shows.
+      <span className="inline-grid">
+        <span
+          className={`col-start-1 row-start-1 text-center ${total ? 'invisible' : ''}`}
+          aria-hidden={total ? true : undefined}
+        >
+          <span className="whitespace-nowrap">{breakAfter}</span>{' '}
+          <span className="whitespace-nowrap">{rest}</span>
+        </span>
+        {total && <span className="col-start-1 row-start-1 place-self-center">{total}</span>}
+      </span>
     ) : (
-      (display ?? expr)
+      total || (display ?? expr)
     );
 
   const chip = (
@@ -306,18 +344,23 @@ export function RollChip({
       className={`${
         inline
           ? 'inline-block px-1.25 py-px align-baseline text-[0.92em] leading-snug'
-          : `inline-flex h-8.5 min-w-13 items-center justify-center text-dice ${
+          : `inline-flex ${rest !== undefined ? 'min-h-8.5' : 'h-8.5'} min-w-13 items-center justify-center text-dice ${
               // A tint on a cream card, which hover lifts to near white: the
               // resting edge keeps it a button in light (nothing in dark), the
               // strong line on hover, which the brightness filter lifts too.
-              wear === undefined
-                ? 'px-2 ring ring-edge ring-inset hover:ring-(--cg-cx-edge-hover)'
-                : 'relative'
+              // Muted, the strong line is its edge at rest.
+              wear !== undefined
+                ? 'relative'
+                : muted
+                  ? 'px-2 ring ring-line-strong ring-inset'
+                  : 'px-2 ring ring-edge ring-inset hover:ring-(--cg-cx-edge-hover)'
             }`
-      } rounded-chip font-semibold tabular-nums transition-[filter,transform] duration-120 ease-out hover:brightness-112 active:scale-95 ${
-        wear === undefined ? TONE[variant] : ''
-      }`}
-      title={label ?? expr}
+      } rounded-chip font-semibold tabular-nums transition-[filter,transform] duration-120 ease-out ${
+        // Muted, it lifts as an outline button does: a raised fill, so its
+        // `ink-muted` text stays on a ground the contrast test holds.
+        muted ? 'hover:bg-surface-raised' : 'hover:brightness-112'
+      } active:scale-95 ${wear !== undefined ? '' : muted ? 'text-ink-muted' : TONE[variant]}`}
+      title={title ?? label ?? expr}
     >
       {wear === undefined ? (
         text
@@ -329,6 +372,8 @@ export function RollChip({
           tone={FACE_TONE[variant]}
           lift={inline ? undefined : raised || lowered}
           down={lowered}
+          muted={muted}
+          wraps={rest !== undefined}
         >
           {text}
         </ChipFace>

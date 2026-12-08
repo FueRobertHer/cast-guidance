@@ -23,10 +23,14 @@ import { Lift } from '@/ui/Lift';
 import { cardClass } from '@/ui/surfaces';
 import type { HpActions } from './hpActions';
 import type { InForce } from './inForce';
+import { PLAY_PART, playPartId } from './PlayQuickJump';
 import type { RestActions } from './restActions';
 import { BAND_FILL, FIVE, LINK, STEP } from './styles';
 
-/** The HP card (DS-001 HitPoints), the hero of the tab. */
+/**
+ * The HP card (DS-001 HitPoints), the hero of the tab. Its `<section>` is the
+ * jump strip's HP (`play-vitals`), and the one the HP button watches.
+ */
 export function HpCard({
   sheet,
   play,
@@ -58,7 +62,11 @@ export function HpCard({
   Pick<RestActions, 'healWithHitDie'> &
   Pick<HpActions, 'hpDelta' | 'openHpSheet'>) {
   return (
-    <section ref={hpCues} className={`relative ${cardClass}`}>
+    <section
+      ref={hpCues}
+      id={playPartId('vitals')}
+      className={`relative ${cardClass} ${PLAY_PART}`}
+    >
       {/* Its name, and temp HP on a chip of its own: on the number's caption
             "+5 temp" had no room and wrapped at 375px. */}
       <div className="mb-2 flex min-h-7 flex-wrap items-center justify-between gap-2">
