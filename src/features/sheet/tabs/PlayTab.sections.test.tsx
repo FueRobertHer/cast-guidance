@@ -7,7 +7,7 @@
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isReorderMode, sectionOrder } from '@/lib/playPrefs';
+import { isReorderMode, sectionOrder, setReorderMode } from '@/lib/playPrefs';
 import { resetAnnouncer } from '@/stores/announcer';
 import { listenForAnnouncements } from '../../../../tests-fixtures/announcements';
 import {
@@ -26,9 +26,28 @@ vi.mock('@/app/AppShell', () =>
   import('../../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
 
+// A spell pack whose download failed, for the reorder tests' spell problem:
+// the real hook runs either way, so the hooks keep their order.
+const packs = vi.hoisted(() => ({ spellFails: false }));
+vi.mock('@/data5e/hooks', async (importActual) => {
+  const actual = await importActual<typeof import('@/data5e/hooks')>();
+  return {
+    ...actual,
+    useTypePacks: (...args: Parameters<typeof actual.useTypePacks>) => {
+      const real = actual.useTypePacks(...args);
+      return packs.spellFails && args[0] === 'spell'
+        ? { ...real, status: 'error' as const, error: 'test failure', offline: false }
+        : real;
+    },
+  };
+});
+
 vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
-afterEach(resetSheetHarness);
+afterEach(() => {
+  packs.spellFails = false;
+  return resetSheetHarness();
+});
 
 /**
  * A Warrior 5 / Sorcerer 3 with a longsword: Resources (Sorcery Points),
@@ -370,5 +389,36 @@ describe("reordering Play's cards", () => {
     );
     expect(screen.queryByRole('button', { name: 'Reset order' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+    // Nowhere to go, so no Move buttons: two controls that could do nothing.
+    expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
+  });
+
+  it('ends a mode left on before Play opens', async () => {
+    // As when the menu turned it on while a data problem stood in Play's place.
+    setReorderMode(true);
+    await renderSheet(blade());
+    expect(isReorderMode()).toBe(false);
+    expect(screen.queryByRole('heading', { name: 'Reorder cards' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
+  });
+
+  it('says a missing spell pack just above the spell card, wherever it moves', async () => {
+    packs.spellFails = true;
+    const doc = blade();
+    const bolt = { name: 'Searing Bolt', source: 'TST' };
+    doc.spellcasting = {
+      'sorcerer|tst': { known: [bolt, { name: 'Lost Bolt', source: 'TST' }], prepared: [bolt] },
+    };
+    await renderSheet(doc);
+    // The problem is a child of the second column, as each card's section is.
+    const problem = () =>
+      screen.getByText(/spell details/i).closest('[data-play-other] > *') as Element | null;
+    const spells = () => document.getElementById('play-spellcasting');
+    await waitFor(() => expect(problem()?.nextElementSibling).toBe(spells()));
+    await startReorder();
+    move('Move Sorcerer spellcasting up');
+    move('Move Sorcerer spellcasting up');
+    expect(folds()).toEqual(['Resources', 'Sorcerer spellcasting', 'Attacks', 'Keep in mind']);
+    expect(problem()?.nextElementSibling).toBe(spells());
   });
 });

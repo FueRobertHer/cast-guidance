@@ -608,7 +608,8 @@ export function Component() {
           {reorderMode && (
             <ReorderBanner charId={doc.id} count={drawn.length} heading={reorderHeading} />
           )}
-          <PlayReorderContext value={reorderMode ? reorder : null}>
+          {/* A lone card has nowhere to go, so it gets no Move buttons. */}
+          <PlayReorderContext value={reorderMode && drawn.length > 1 ? reorder : null}>
             {drawn.flatMap((id) => [
               ...(id === firstSpells ? [spellProblem] : []),
               <Fragment key={id}>{cards[id].card()}</Fragment>,

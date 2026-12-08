@@ -459,7 +459,9 @@ function Sheet({ id }: { id: string | undefined }) {
     // done to the character (DS SheetHeader). The saving throws strip is one
     // for every character, as is the strip's own Hide and Stats' "Show on
     // Play". Reorder cards turns on a mode the Play tab ends as it closes,
-    // whose Done gives focus back to the menu's button (DS PlaySection). The
+    // whose Done gives focus back to the menu's button (DS PlaySection). It is
+    // offered once the sheet is worked out: before then (data still coming,
+    // or a data problem in Play's place) there are no cards to move. The
     // menu closes on either, so the change is said.
     ...(tab === ''
       ? [
@@ -473,15 +475,19 @@ function Sheet({ id }: { id: string | undefined }) {
               announce(showSavesSpeech(!showSaves), { key: 'saves-on-play' });
             },
           },
-          {
-            label: 'Reorder cards',
-            icon: ArrowUpDown,
-            checked: reorderMode,
-            onSelect: () => {
-              setReorderMode(!reorderMode, menuButton.current);
-              announce(reorderSpeech(!reorderMode), { key: 'play-reorder' });
-            },
-          },
+          ...(state.sheet === null
+            ? []
+            : [
+                {
+                  label: 'Reorder cards',
+                  icon: ArrowUpDown,
+                  checked: reorderMode,
+                  onSelect: () => {
+                    setReorderMode(!reorderMode, menuButton.current);
+                    announce(reorderSpeech(!reorderMode), { key: 'play-reorder' });
+                  },
+                },
+              ]),
         ]
       : []),
     // Last on every tab, behind its own separator, so no routine item sits

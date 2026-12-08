@@ -35,6 +35,8 @@ const sheetState = vi.hoisted(() => {
     subrace: undefined as string | undefined,
     avatar: undefined as string | undefined,
     conditions: [] as { id: string; level?: number }[],
+    // False while the sheet is still being worked out (data still coming).
+    derived: true,
   };
   const state = { ...initial };
   // Bumped on every change, so the mocked hook below re-renders for any field.
@@ -76,11 +78,13 @@ vi.mock('./useCharacterSheet', async () => {
         rulesVersion: '2024',
         play: { conditions: sheetState.state.conditions },
       },
-      sheet: {
-        classLabel: 'Warrior 3',
-        pending: Array.from({ length: sheetState.state.pending }, (_, i) => ({ id: `p${i}` })),
-        spellcasting: sheetState.state.casts ? [{ classUid: 'c' }] : [],
-      },
+      sheet: sheetState.state.derived
+        ? {
+            classLabel: 'Warrior 3',
+            pending: Array.from({ length: sheetState.state.pending }, (_, i) => ({ id: `p${i}` })),
+            spellcasting: sheetState.state.casts ? [{ classUid: 'c' }] : [],
+          }
+        : null,
     }),
   };
 });
@@ -583,6 +587,26 @@ describe('SheetLayout overflow menu', () => {
       ]);
       cleanup();
     }
+  });
+
+  // Before the sheet is worked out Play shows no cards, or a data problem in
+  // their place, so a mode that moves them is not offered yet.
+  it('offers "Reorder cards" only once the sheet is worked out', () => {
+    sheetState.set({ derived: false });
+    renderAt('/c/x');
+    openMenu();
+    expect(menuItems()).toEqual([
+      'menuitem: History',
+      'menuitem: Duplicate',
+      'menuitem: Print',
+      'menuitem: Export',
+      '---',
+      'menuitemcheckbox: Saving throws on Play',
+      '---',
+      'menuitem: Delete',
+    ]);
+    act(() => sheetState.set({ derived: true }));
+    expect(menuItems()).toContain('menuitemcheckbox: Reorder cards');
   });
 
   it('turns the strip on and off from the menu, and says so', () => {
