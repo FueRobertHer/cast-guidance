@@ -8,6 +8,7 @@ import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isReorderMode, sectionOrder } from '@/lib/playPrefs';
+import { resetAnnouncer } from '@/stores/announcer';
 import { listenForAnnouncements } from '../../../../tests-fixtures/announcements';
 import {
   classEntry,
@@ -185,6 +186,9 @@ describe("reordering Play's cards", () => {
   beforeEach(() => {
     scroll.mockClear();
     Element.prototype.scrollIntoView = scroll;
+    // The announcer's keys outlive a test: without this, a key the last test
+    // used is still inside its second, and this test's line comes late.
+    resetAnnouncer();
   });
 
   const menuButton = () =>
