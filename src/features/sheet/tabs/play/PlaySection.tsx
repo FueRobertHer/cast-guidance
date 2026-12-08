@@ -151,7 +151,7 @@ function MoveButtons({
     });
   };
   return (
-    <div data-play-move="" className="flex shrink-0 items-center">
+    <div data-play-move="" className="ml-auto flex shrink-0 items-center">
       <button
         ref={up}
         type="button"
