@@ -974,6 +974,106 @@ test.describe('the dice tray and the roll toast', () => {
   }
 });
 
+/** A box as `getBoundingClientRect` gives it, rounded off by half a px either way. */
+interface Edges {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The lines a run of words takes, each as the box its text fills, read with a
+ * `Range` over its text: the words themselves, not their element, which a
+ * squeezed row can leave narrower than they are.
+ */
+function textLines(words: Locator): Promise<Edges[]> {
+  return words.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [...range.getClientRects()]
+      .filter((r) => r.width > 0)
+      .map(({ left, right, top, bottom }) => ({ left, right, top, bottom }));
+  });
+}
+
+const edges = (b: { x: number; y: number; width: number; height: number }): Edges => ({
+  left: b.x,
+  right: b.x + b.width,
+  top: b.y,
+  bottom: b.y + b.height,
+});
+const within = (inner: Edges, outer: Edges) =>
+  inner.left >= outer.left - 0.5 &&
+  inner.right <= outer.right + 0.5 &&
+  inner.top >= outer.top - 0.5 &&
+  inner.bottom <= outer.bottom + 0.5;
+const overlap = (a: Edges, b: Edges) =>
+  a.left < b.right - 0.5 &&
+  b.left < a.right - 0.5 &&
+  a.top < b.bottom - 0.5 &&
+  b.top < a.bottom - 0.5;
+
+/**
+ * The roll prompt's top row: a copy of the chip that rolled, the words for
+ * what rolls, and Cancel. On a phone with text at 150% or 200%, the three side
+ * by side left the words no width (a letter a line, the prompt's top far above
+ * the screen) and pushed Cancel past the prompt's edge. Opened from the long
+ * spell's attack chip on Play, the case that overflowed.
+ */
+test.describe('the roll prompt', () => {
+  for (const [when, width, extra] of [
+    ['at 320 CSS px', 320, ''],
+    ['at 320 CSS px with text at 150%', 320, 'html { font-size: 150% !important; }'],
+    ['at 320 CSS px with text at 200%', 320, 'html { font-size: 200% !important; }'],
+    ['at 375 CSS px with text at 200%', 375, 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`keeps its chip, words and Cancel inside it, and on screen, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const id = await setUpFilled(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      const row = page.locator('[data-spell-row]').filter({ hasText: 'Lance of Searing Radiance' });
+      await row.getByRole('button', { name: /Atk \+\d+$/ }).click();
+      const prompt = page.getByRole('group', { name: /, choose and \w+$/ });
+      await expect(prompt).toBeVisible();
+      await animationsSettled(page);
+
+      // A prompt taller than the screen scrolls inside, so its top comes back
+      // into view; a fixed one past the screen's top never could.
+      const cancel = prompt.getByRole('button', { name: /^Cancel this/ });
+      await cancel.scrollIntoViewIfNeeded();
+      await expect(cancel, 'Cancel off the screen').toBeInViewport({ ratio: 1 });
+      expect(await pastRightEdge(prompt), 'past the prompt').toEqual([]);
+
+      const frame = edges(await box(prompt));
+      const button = edges(await box(cancel));
+      // The header chip is a picture (aria-hidden), so it is found by its words.
+      const chip = await textLines(prompt.getByText(/Atk \+\d+$/).first());
+      const label = prompt.getByText('Lance of Searing Radiance spell attack', { exact: true });
+      const words = await textLines(label);
+      expect(within(button, frame), 'Cancel past the prompt').toBe(true);
+      for (const [name, lines] of [
+        ['the chip’s words', chip],
+        ['the label', words],
+      ] as const) {
+        expect(lines.length, `${name}: not drawn`).toBeGreaterThan(0);
+        for (const line of lines) {
+          expect(within(line, frame), `${name} past the prompt`).toBe(true);
+          expect(overlap(line, button), `${name} under Cancel`).toBe(false);
+        }
+      }
+      for (const a of chip) {
+        for (const b of words) expect(overlap(a, b), 'the chip over the label').toBe(false);
+      }
+      // A word a line at most: a label squeezed narrower than its words breaks
+      // them, a letter a line once it has no width at all.
+      const count = (await label.innerText()).split(/\s+/).length;
+      expect(words.length, 'the label breaks inside its words').toBeLessThanOrEqual(count);
+    });
+  }
+});
+
 test.describe('the Effects picker', () => {
   for (const [when, viewport, extra] of [
     ['at 320 CSS px', { width: 320, height: 640 }, ''],

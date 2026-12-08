@@ -13,6 +13,7 @@ import {
 import {
   type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   Suspense,
@@ -1184,6 +1185,13 @@ function RollResultToast({
 /** Where every toast floats, whatever its edge. */
 const FRAME =
   'fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 rounded-sheet bg-surface py-3 pr-4 pl-3 shadow-overlay ring-inset motion-safe:animate-toast-in lg:right-6 lg:bottom-6 lg:left-auto lg:w-80 [:root:has([data-dice-dock])_&]:bottom-[calc(136px+env(safe-area-inset-bottom))] lg:[:root:has([data-dice-dock])_&]:bottom-21';
+/**
+ * A prompt's tallest: the screen above its foot (FRAME's, the dice button's
+ * too), less 0.75rem at the top, so its top row and Cancel stay on screen with
+ * text at 200%. Taller, it scrolls inside.
+ */
+const PROMPT_FITS =
+  'max-h-[calc(100dvh-76px-env(safe-area-inset-bottom)-0.75rem)] overflow-y-auto lg:max-h-[calc(100dvh-2.25rem)] [:root:has([data-dice-dock])_&]:max-h-[calc(100dvh-136px-env(safe-area-inset-bottom)-0.75rem)] lg:[:root:has([data-dice-dock])_&]:max-h-[calc(100dvh-6rem)]';
 /** A toast's top row: the tile, the words, the total. */
 const ROW = 'flex items-center gap-3 text-left';
 
@@ -1260,12 +1268,18 @@ function PromptHeader({ face, setAside }: { face: RollFace | undefined; setAside
       </span>
     );
   }
+  // It may narrow in a row too tight for it, its words wrapping at their
+  // spaces (`PromptTop`), so it grows a line rather than run past the prompt.
   const chip =
-    'inline-flex h-11 min-w-14 shrink-0 items-center justify-center rounded-chip font-semibold text-dice tabular-nums';
+    'inline-flex min-h-11 min-w-14 items-center justify-center rounded-chip text-center font-semibold text-dice tabular-nums';
   const cast = face.tone === 'cast';
   if (face.wear !== undefined) {
     return (
-      <span className={`relative ${chip} ${cast ? 'ring ring-line-strong ring-inset' : ''}`}>
+      // The face is `flex: 1 0 auto` in chipFace.css, which is not in a layer,
+      // so only an important utility lets it narrow with the chip.
+      <span
+        className={`relative ${chip} [&_.cx-face]:shrink! ${cast ? 'ring ring-line-strong ring-inset' : ''}`}
+      >
         <span aria-hidden="true" className="contents">
           <ChipFace
             wear={{ ...face.wear, ignored: face.wear.ignored || setAside }}
@@ -1283,11 +1297,56 @@ function PromptHeader({ face, setAside }: { face: RollFace | undefined; setAside
     );
   }
   return (
-    <Lift on={face.lift === true} down={face.down === true} className="shrink-0 rounded-chip">
+    <Lift on={face.lift === true} down={face.down === true} shrink className="rounded-chip">
       <span className={`${chip} px-2 ${FACE_TONE[face.tone ?? 'roll']}`} aria-hidden="true">
         {face.text}
       </span>
     </Lift>
+  );
+}
+
+/**
+ * A prompt's top row: the control that rolled (`PromptHeader`), the words for
+ * what rolls, and Cancel. In a prompt under 15rem wide (a phone with text at
+ * 125% or more) the words take a line of their own under the chip and Cancel,
+ * the chip's words wrapping where it is still too wide: side by side, the
+ * three left the words no width and pushed Cancel past the prompt (WCAG 1.4.4
+ * and 1.4.10). Wider, the words keep room for a word a line, the chip
+ * narrowing first.
+ */
+function PromptTop({
+  face,
+  setAside,
+  cancel,
+  onCancel,
+  children,
+}: {
+  face: RollFace | undefined;
+  setAside: boolean;
+  /** Cancel's accessible name. */
+  cancel: string;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="@container">
+      <div className="flex items-center gap-3 text-left @max-[15rem]:grid @max-[15rem]:grid-cols-[minmax(0,1fr)_auto] @max-[15rem]:gap-y-1">
+        <span className="flex @max-[15rem]:col-start-1 @max-[15rem]:row-start-1">
+          <PromptHeader face={face} setAside={setAside} />
+        </span>
+        <span className="block min-w-24 flex-1 @max-[15rem]:col-span-2 @max-[15rem]:row-start-2 @max-[15rem]:min-w-0">
+          {children}
+        </span>
+        <button
+          type="button"
+          aria-label={cancel}
+          onClick={onCancel}
+          className="-mt-1 -mr-2 inline-flex size-11 shrink-0 items-center justify-center self-start rounded-full text-ink-muted hover:bg-surface-hover @max-[15rem]:col-start-2 @max-[15rem]:row-start-1"
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -1556,33 +1615,27 @@ function RollPrompt({
       ref={box}
       role="group"
       aria-label={`${label}, choose and ${go.word.toLowerCase()}`}
-      className={`${promptFrame(held)} ${TONE.d20.edge} flex flex-col gap-2`}
+      className={`${promptFrame(held)} ${TONE.d20.edge} ${PROMPT_FITS} flex flex-col gap-2`}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         event.stopPropagation();
         leave(cancelHeld);
       }}
     >
-      <div className={ROW}>
-        <PromptHeader face={face} setAside={setAside} />
-        <span className="block min-w-0 flex-1">
-          {/* Whole, unlike a result's: nothing here competes with it. */}
-          <span className="block break-words text-body-strong">{label}</span>
-          <span className="block text-dice-small text-ink-muted tabular-nums">
-            {ask === null
-              ? (line ?? '')
-              : `${ask.formula(choice)}${line === undefined ? '' : `, ${line}`}`}
-          </span>
+      <PromptTop
+        face={face}
+        setAside={setAside}
+        cancel={ask === null ? `Cancel this ${verb.toLowerCase()}` : 'Cancel this roll'}
+        onCancel={() => leave(cancelHeld)}
+      >
+        {/* Whole, unlike a result's: nothing here competes with it. */}
+        <span className="block break-words text-body-strong">{label}</span>
+        <span className="block text-dice-small text-ink-muted tabular-nums">
+          {ask === null
+            ? (line ?? '')
+            : `${ask.formula(choice)}${line === undefined ? '' : `, ${line}`}`}
         </span>
-        <button
-          type="button"
-          aria-label={ask === null ? `Cancel this ${verb.toLowerCase()}` : 'Cancel this roll'}
-          onClick={() => leave(cancelHeld)}
-          className="-mt-1 -mr-2 inline-flex size-11 shrink-0 items-center justify-center self-start rounded-full text-ink-muted hover:bg-surface-hover"
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-      </div>
+      </PromptTop>
       <CastTiles held={held} />
       {/* A foretold d20 is not rolled: there is no mode to pick. */}
       {ask !== null && told === undefined && (
@@ -2003,36 +2056,28 @@ function DamagePrompt({
       ref={box}
       role="group"
       aria-label={`${hit.label}, choose and roll`}
-      className={`${promptFrame(held)} ${hit.crit ? TONE.crit.edge : TONE.damage.edge} flex max-h-[calc(100dvh-7rem)] flex-col gap-2 overflow-y-auto`}
+      className={`${promptFrame(held)} ${hit.crit ? TONE.crit.edge : TONE.damage.edge} ${PROMPT_FITS} flex flex-col gap-2`}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         event.stopPropagation();
         leave(cancelHeld);
       }}
     >
-      <div className={ROW}>
-        <PromptHeader face={face} setAside={false} />
-        <span className="block min-w-0 flex-1">
-          <span className="block break-words text-body-strong">{hit.label}</span>
-          <span className="block text-dice-small text-ink-muted tabular-nums">{formula}</span>
-          {hit.parts !== '' && (
-            <span className="block text-caption text-ink-muted">{hit.parts}</span>
-          )}
-          {apart.length > 0 && (
-            <span className="block text-dice-small text-ink-muted tabular-nums">
-              Then {apart.join(', ')}
-            </span>
-          )}
-        </span>
-        <button
-          type="button"
-          aria-label="Cancel this roll"
-          onClick={() => leave(cancelHeld)}
-          className="-mt-1 -mr-2 inline-flex size-11 shrink-0 items-center justify-center self-start rounded-full text-ink-muted hover:bg-surface-hover"
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-      </div>
+      <PromptTop
+        face={face}
+        setAside={false}
+        cancel="Cancel this roll"
+        onCancel={() => leave(cancelHeld)}
+      >
+        <span className="block break-words text-body-strong">{hit.label}</span>
+        <span className="block text-dice-small text-ink-muted tabular-nums">{formula}</span>
+        {hit.parts !== '' && <span className="block text-caption text-ink-muted">{hit.parts}</span>}
+        {apart.length > 0 && (
+          <span className="block text-dice-small text-ink-muted tabular-nums">
+            Then {apart.join(', ')}
+          </span>
+        )}
+      </PromptTop>
       {(hit.after !== undefined || hit.crit) && (
         <p className="text-caption text-guide">
           {[
