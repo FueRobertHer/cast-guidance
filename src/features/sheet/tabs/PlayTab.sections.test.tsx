@@ -4,7 +4,7 @@
 // is left in its heading. The fold is kept per character on this device, and a
 // card with nothing in it is not drawn at all.
 import 'fake-indexeddb/auto';
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   classEntry,
@@ -127,5 +127,48 @@ describe('a Play card that folds', () => {
     await renderSheet(testCharacter('Plain', [classEntry('Mage', 1)], { int: 16 }));
     expect(folds()).toEqual(['Attacks', 'Mage spellcasting']);
     expect(screen.queryByRole('heading', { name: /^Keep in mind/ })).toBeNull();
+  });
+});
+
+// The jump strip (DS PlaySection; plan PR 18b), on the tab itself: jsdom has
+// no matchMedia, so the tab is drawn as on a phone, one column, Rests last.
+describe('the jump strip on Play', () => {
+  const pills = () =>
+    within(screen.getByRole('navigation', { name: 'Jump to section' }))
+      .getAllByRole('link')
+      .map((a) => `${a.textContent ?? ''} ${a.getAttribute('href') ?? ''}`);
+
+  it('has a pill for each part drawn, in the order the cards are drawn', async () => {
+    await renderSheet(blade());
+    expect(pills()).toEqual([
+      'HP #play-vitals',
+      'Resources #play-resources',
+      'Attacks #play-attacks',
+      'Keep in mind #play-combat-options',
+      'Spells #play-spellcasting',
+      'Rests #play-rests',
+    ]);
+    // Each pill's part is there to jump to, and is the card it names.
+    expect(document.getElementById('play-attacks')?.querySelector('h2')?.textContent).toBe(
+      'Attacks',
+    );
+    expect(document.getElementById('play-vitals')?.textContent).toMatch(/^Hit points/);
+    expect(
+      within(document.getElementById('play-rests') as HTMLElement).getByRole('button', {
+        name: 'Long rest',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('keeps a folded card’s pill, and has none for a card with nothing in it', async () => {
+    await renderSheet(testCharacter('Plain', [classEntry('Mage', 1)], { int: 16 }));
+    expect(pills()).toEqual([
+      'HP #play-vitals',
+      'Attacks #play-attacks',
+      'Spells #play-spellcasting',
+      'Rests #play-rests',
+    ]);
+    fold('Attacks');
+    expect(pills()).toContain('Attacks #play-attacks');
   });
 });

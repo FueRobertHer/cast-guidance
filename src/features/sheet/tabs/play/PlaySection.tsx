@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { setSectionCollapsed, useCollapsedSections } from '@/lib/playPrefs';
+import { PLAY_PART, playPartId } from './PlayQuickJump';
 
 /** The cards of Play's second column that fold, by the id their fold is kept under. */
 export type PlaySectionId =
@@ -31,6 +32,9 @@ export type PlaySectionId =
  * choice) above this, so it is still there when the card opens.
  *
  * A card with nothing in it is not drawn at all: that is the caller's check.
+ *
+ * Its `<section>` carries the DOM id `play-<id>` (`playPartId`), which the
+ * jump strip finds it by and links to (PlayQuickJump).
  */
 export function PlaySection({
   charId,
@@ -51,7 +55,7 @@ export function PlaySection({
   const folded = useCollapsedSections(charId).has(id);
   const bodyId = useId();
   return (
-    <section className="flex flex-col gap-2">
+    <section id={playPartId(id)} className={`flex flex-col gap-2 ${PLAY_PART}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 px-1">
         <h2 className="grow text-heading">
           <button

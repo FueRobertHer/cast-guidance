@@ -41,6 +41,7 @@ import { hpActions } from './play/hpActions';
 import { InspirationConcentration } from './play/InspirationConcentration';
 import { inForce } from './play/inForce';
 import { OveragesAlert } from './play/OveragesAlert';
+import { PlayQuickJump } from './play/PlayQuickJump';
 import { payments } from './play/payments';
 import { QuickSavesCard } from './play/QuickSavesCard';
 import { ResourcesCard } from './play/ResourcesCard';
@@ -281,7 +282,12 @@ export function Component() {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-play-tab="" className="flex flex-col gap-4">
+      {/* On a phone, a pill for each part below, in the order they are drawn
+          (DS PlaySection). It reads them from the page: each part's section
+          has a `play-` id, and the second column's cards are the children
+          of `data-play-other`, which it watches. */}
+      <PlayQuickJump />
       {overages.length > 0 && (
         <OveragesAlert
           sheet={sheet}
@@ -403,7 +409,11 @@ export function Component() {
           </div>
         </div>
 
-        <div ref={sticky.other} className="flex min-w-0 flex-col gap-4 empty:hidden">
+        <div
+          ref={sticky.other}
+          data-play-other=""
+          className="flex min-w-0 flex-col gap-4 empty:hidden"
+        >
           {/* Resources with pips */}
           {resourceList.length > 0 && (
             <ResourcesCard
