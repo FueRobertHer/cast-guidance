@@ -408,12 +408,13 @@ function SpellFilterBar({
 }
 
 /**
- * One spell to cast: its level, its name (which opens its rules), then what a
- * player scans for mid-fight, in this order: its turn-economy mark or its
- * casting time in words, the Brain for concentration, the ritual mark (with
- * "Ritual only", and the title muted, where it is cast only as a ritual), and
- * its class where it has a row for another class too. While
- * concentrating on it, the row tints, its Brain fills and Cast becomes End.
+ * One spell to cast: its level, its turn-economy mark in the rail, its name
+ * (which opens its rules), then what a player scans for mid-fight, in this
+ * order: a casting time longer than a turn in words, the Brain for
+ * concentration, the ritual mark (with "Ritual only", and the title muted,
+ * where it is cast only as a ritual), and its class where it has a row for
+ * another class too. While concentrating on it, the row tints, its Brain
+ * fills and Cast becomes End.
  */
 function PlaySpellLine({
   r,
@@ -468,16 +469,35 @@ function PlaySpellLine({
       className={`min-h-10 ${ROW} ${running ? '-mx-2 rounded-tick bg-arcane-soft px-2' : ''}`}
     >
       <div className={ROW_NAME}>
-        <span className="w-6 shrink-0 text-caption text-ink-muted">
-          {typeof entity?.level !== 'number' ? (
-            <span title="Level unknown: this spell isn't in the downloaded data">
-              ?<span className="sr-only"> level unknown</span>
-            </span>
-          ) : level === 0 ? (
-            'c'
-          ) : (
-            `L${level}`
-          )}
+        {/* The level and the mark rail as one, with no gap between: the
+            level's words never fill its column, which leaves the space. */}
+        <span className="flex shrink-0 items-center">
+          <span className="w-6 shrink-0 text-caption text-ink-muted">
+            {typeof entity?.level !== 'number' ? (
+              <span title="Level unknown: this spell isn't in the downloaded data">
+                ?<span className="sr-only"> level unknown</span>
+              </span>
+            ) : level === 0 ? (
+              'c'
+            ) : (
+              `L${level}`
+            )}
+          </span>
+          {/* The rail (plan PR 15): the turn-economy mark before the name, in
+              one column down the card, so bonus actions and reactions are
+              found at a glance; ink for those, ink-muted for an action. Empty
+              for a cast longer than a turn, whose time follows the name, or a
+              spell whose casting time is unknown. Outside the wrapping marks,
+              so it never drops below the name. A fixed 16px, as the 14px mark
+              is: in rem it doubled at 200% text and took the name's room. */}
+          <span data-mark-rail="" className="flex w-[16px] shrink-0 justify-center">
+            {(r.time === 'action' || r.time === 'bonus' || r.time === 'reaction') && (
+              <EconomyMark
+                economy={r.time}
+                className={r.time === 'action' ? 'text-ink-muted' : 'text-ink'}
+              />
+            )}
+          </span>
         </span>
         {/* The name keeps its line, cut short where the list is wide; the
             marks follow it, and wrap below it rather than squeeze it. */}
@@ -498,7 +518,6 @@ function PlaySpellLine({
               </button>
             }
           />
-          {r.time !== undefined && r.time !== 'longer' && <EconomyMark economy={r.time} />}
           {r.longTime !== undefined && (
             <span className="shrink-0 text-caption text-ink-muted">{r.longTime}</span>
           )}
