@@ -164,6 +164,15 @@ describe('Resources beside a row that holds its pool', () => {
 });
 
 describe("a point pool's exact amount", () => {
+  it('rings its number as a control, not as a name that opens its rules', async () => {
+    await renderSheet(sorcerer(13));
+    const number = screen.getByRole('button', { name: /^13 \/ 13 .* left$/ });
+    expect(number.className.split(' ')).toEqual(
+      expect.arrayContaining(['ring', 'ring-line', 'ring-inset']),
+    );
+    expect(number.className).not.toMatch(/decoration-dashed/);
+  });
+
   it('opens from its number and sets what is left, held to the pool', async () => {
     const h = await renderSheet(sorcerer(13));
     const number = screen.getByRole('button', { name: /^13 \/ 13 .* left$/ });

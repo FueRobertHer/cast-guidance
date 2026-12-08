@@ -4,7 +4,8 @@
 // lands its dice at the level picked), the more it deals to a Fiend or an
 // Undead, a spell concentrated on (Hex on every hit, a 2014 smite on the next
 // one alone), 2014 Great Weapon Master's -5 to hit for +10 damage, Savage
-// Attacker once a turn, and Action Surge's second Attack action.
+// Attacker once a turn, and Action Surge's second Attack action. And the
+// Giant Ancestry boon a 2024 Goliath picks, each use paid from the trait's pool.
 import 'fake-indexeddb/auto';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -509,29 +510,54 @@ describe('Savage Attacker', () => {
   });
 });
 
+/** A class feature of the world's Fighter, by its name. */
+const fighterFeature = (name: string, level: number): DataEntity => ({
+  name,
+  source: 'TST',
+  className: 'Fighter',
+  classSource: 'TST',
+  level,
+  entries: [`${name}.`],
+});
+
 describe('Action Surge', () => {
-  const origin = { label: 'Test', uid: 'feat|test', type: 'feat' } as const;
-  /** A level-5 warrior (Extra Attack) with Action Surge's pool and its Use. */
-  const surger = () =>
-    fighter((d) => {
-      d.customEffects = [
+  /**
+   * A Fighter, named as the release names the class and its feature, so the
+   * built-in row gives Action Surge's pool and its chip, with Extra Attack.
+   */
+  const world = {
+    extra: {
+      class: [
         {
-          origin,
-          kind: 'resource',
-          key: 'action-surge',
-          label: 'Action Surge',
-          max: 1,
-          resetOn: 'short',
+          name: 'Fighter',
+          source: 'TST',
+          hd: { number: 1, faces: 10 },
+          proficiency: ['str', 'con'],
+          startingProficiencies: { weapons: ['simple', 'martial'] },
+          classFeatures: ['Action Surge|Fighter|TST|2', 'Extra Attack|Fighter|TST|5'],
         },
-        { origin, kind: 'action', economy: 'none', label: 'Action Surge' },
-      ];
-    }, 5);
+      ],
+      classFeature: [fighterFeature('Action Surge', 2), fighterFeature('Extra Attack', 5)],
+    },
+  };
+  /** A level-5 Fighter: Extra Attack, and one use of Action Surge. */
+  const surger = () => {
+    const doc = testCharacter('Grog', [classEntry('Fighter', 5)], { str: 16, con: 14 });
+    doc.play.currentHp = 20;
+    doc.play.hpInitialized = true;
+    doc.equipment = carried(LONGSWORD);
+    return doc;
+  };
   const nextAttack = () => screen.queryByRole('button', { name: /^Next attack/ });
   const actionBox = () => screen.getByRole('button', { name: 'Action' });
+  const surge = () =>
+    screen.getAllByRole<HTMLButtonElement>('button', { name: 'Use Action Surge' });
 
   it('gives a second Attack action once a turn: attacks 3 and 4', async () => {
-    const sheet = await renderSheet(surger());
+    const sheet = await renderSheet(surger(), world);
     render(<RollToast />);
+    // One chip, from the Fighter's own feature.
+    expect(surge()).toHaveLength(1);
     nextFaces(1);
     rollOn(attack('Longsword'));
     fireEvent.click(nextAttack() as HTMLElement);
@@ -541,9 +567,14 @@ describe('Action Surge', () => {
     expect(nextAttack()).toBeNull();
     expect(actionBox().textContent).toContain('2 of 2 attacks');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Use Action Surge' }));
+    fireEvent.click(surge()[0] as HTMLButtonElement);
     const saved = await sheet.saved();
     expect(saved.play.turn).toMatchObject({ attacks: 2, surges: 1 });
+    // It spends the pool sharing its name, its only use until a rest.
+    expect(saved.play.resources).toContainEqual(
+      expect.objectContaining({ key: 'action-surge', used: 1 }),
+    );
+    expect(surge()[0]?.disabled).toBe(true);
     expect(actionBox().textContent).toContain('2 of 4 attacks');
 
     nextFaces(1);
@@ -556,5 +587,45 @@ describe('Action Surge', () => {
     expect((await sheet.saved()).play.turn?.attacks).toBe(4);
     expect(nextAttack()).toBeNull();
     expect(heldRollStore.getState().held).toBeNull();
+  });
+});
+
+describe('Giant Ancestry', () => {
+  /** The 2024 Goliath, whose trait the built-in row reads as a pick of six boons. */
+  const world = {
+    extra: {
+      race: [
+        {
+          name: 'Goliath',
+          source: 'XPHB',
+          size: ['M'],
+          speed: 35,
+          entries: [{ type: 'entries', name: 'Giant Ancestry', entries: ['Boons of giants.'] }],
+        },
+      ],
+    },
+  };
+  /** A level-5 Goliath (proficiency +3, so three uses) who chose `boon`. */
+  const goliath = (boon: string) =>
+    fighter((d) => {
+      d.rulesVersion = '2024';
+      d.race = { name: 'Goliath', source: 'XPHB' };
+      d.choices['race:goliath|xphb:pick-ancestry'] = [boon];
+    }, 5);
+
+  it.each([
+    ['fire', "Fire's Burn"],
+    ['stone', "Stone's Endurance"],
+  ])('spends a use of the pool as the %s boon’s dice roll', async (boon, label) => {
+    const sheet = await renderSheet(goliath(boon), world);
+    render(<RollToast />);
+    expect(screen.getByText(/Giant Ancestry: 1, 3 of 3 left$/)).toBeTruthy();
+    nextFaces(4);
+    fireEvent.click(screen.getByTitle(label));
+    expect(rolls()[0]?.total).toBe(4);
+    expect((await sheet.saved()).play.resources).toContainEqual(
+      expect.objectContaining({ key: 'giant-ancestry', used: 1 }),
+    );
+    expect(screen.getByText(/Giant Ancestry: 1, 2 of 3 left$/)).toBeTruthy();
   });
 });

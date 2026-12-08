@@ -390,6 +390,12 @@ describe('a class that reskins another', () => {
     expect(pool(warriorFirst, 'action-surge')?.max).toBe(1);
     const fighterFirst = derive(build(WARRIOR, 2, { after: { cls: FIGHTER, levels: 17 } }));
     expect(pool(fighterFirst, 'action-surge')?.max).toBe(2);
+    // Both classes give the feature, and the sheet has one chip to spend the one pool.
+    for (const sheet of [warriorFirst, fighterFirst]) {
+      expect(sheet.actions.filter((a) => a.label === 'Action Surge')).toEqual([
+        expect.objectContaining({ economy: 'none', note: 'One additional action (not Magic)' }),
+      ]);
+    }
   });
 
   it('reads the Shaman as the Barbarian it is', () => {
