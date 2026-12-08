@@ -527,6 +527,68 @@ test.describe('keyboard: dialogs and drawers', () => {
     });
   }
 
+  // The HP button (Play tab round 2, PR 20) shows once the page is scrolled
+  // past the HP card: in the header before the dice button from 640px, and at
+  // the start of the condition strip on a phone, after the header's own
+  // controls. Tab reaches it where it sits, Enter opens the HP sheet, and
+  // Escape hands focus back to it, with the page left where it was.
+  for (const [screen, viewport, previous, next] of [
+    [
+      'a desktop window',
+      { width: 800, height: 600 },
+      (page: Page) => page.getByRole('banner').getByRole('link', { name: /^Back to/ }),
+      (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Dice tray' }),
+    ],
+    [
+      'a phone',
+      { width: 412, height: 839 },
+      (page: Page) => sheetMenuButton(page),
+      (page: Page) =>
+        page.getByRole('list', { name: 'Active effects' }).getByRole('button').first(),
+    ],
+  ] as const) {
+    test(`the Play tab scrolled past the HP card, on ${screen}: the HP button by Tab, Enter and Escape`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await gotoRosterSettled(page);
+      const id = await importCaster(
+        page,
+        Array.from({ length: 40 }, (_, i) => ({
+          name: `Long Page Spell ${i + 1}`,
+          source: 'E2EC',
+        })),
+      );
+      const hp = page.getByRole('banner').getByRole('button', { name: /^HP \d+ of \d+/ });
+      const hpSheet = page.getByRole('dialog', { name: 'Hit points' });
+      const scrollY = () => page.evaluate(() => window.scrollY);
+
+      await gotoSheetTab(page, id, 'Play');
+      await animationsSettled(page);
+      await expect(hp).toBeHidden();
+      await page.evaluate(() => window.scrollTo(0, 1200));
+      await expect.poll(scrollY).toBe(1200);
+      await expect(hp).toBeVisible();
+      await animationsSettled(page);
+
+      await previous(page).evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+      await page.keyboard.press('Tab');
+      await expect(hp, `${screen}: Tab after the control before it`).toBeFocused();
+      expect(await scrollY(), `${screen}: Tab to the HP button`).toBe(1200);
+      await page.keyboard.press('Tab');
+      await expect(next(page), `${screen}: Tab past the HP button`).toBeFocused();
+
+      await page.keyboard.press('Shift+Tab');
+      await expect(hp).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(hpSheet).toBeVisible();
+      await expect(hpSheet.getByText('Enter an amount')).toBeVisible();
+      await animationsSettled(page);
+      await escapeReturnsTo(page, hpSheet, hp);
+      expect(await scrollY(), `${screen}: the HP sheet opened and closed`).toBe(1200);
+    });
+  }
+
   test("the condition strip: its picker, a condition's rules, and removing one", async ({
     page,
   }) => {

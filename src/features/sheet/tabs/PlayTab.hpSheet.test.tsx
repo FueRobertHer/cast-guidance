@@ -3,8 +3,9 @@
 // and dialog host: damage reaches temp HP first, each way in opens the right
 // mode, the confirm says what happens, and the change lands in history.
 import 'fake-indexeddb/auto';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hpGlanceStore } from '@/stores/hpGlance';
 import { rollLogStore } from '@/stores/rollLog';
 import {
   classEntry,
@@ -364,5 +365,107 @@ describe('the HP sheet', () => {
     expect(hp().current).toBe(19);
     expect(cardButton('Damage').getAttribute('aria-haspopup')).toBe('dialog');
     expect(cardButton('Heal').getAttribute('aria-haspopup')).toBe('dialog');
+  });
+});
+
+// PR 20: the HP button the header shows while the card is out of view. jsdom
+// lays nothing out, so a stand-in IntersectionObserver says where the card is.
+describe('the HP button, while the card is out of view', () => {
+  const watches: Array<{ report: (inView: boolean) => void; stopped: boolean }> = [];
+  beforeEach(() => {
+    watches.length = 0;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        stopped = false;
+        readonly callback: IntersectionObserverCallback;
+        constructor(callback: IntersectionObserverCallback) {
+          this.callback = callback;
+          watches.push(this);
+        }
+        observe() {}
+        disconnect() {
+          this.stopped = true;
+        }
+        report(inView: boolean) {
+          this.callback(
+            [{ isIntersecting: inView } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+        }
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Says whether any of the HP card is in view now. */
+  const cardInView = (inView: boolean) =>
+    act(() =>
+      watches
+        .filter((w) => !w.stopped)
+        .at(-1)
+        ?.report(inView),
+    );
+  const hpButton = () => screen.queryByRole('button', { name: /^HP \d+ of \d+/ });
+
+  it("publishes the card's own numbers, the max in force included", async () => {
+    await renderSheet(warrior(19, 5));
+    const { max } = hp();
+    expect(hpGlanceStore.getState().hp).toEqual({ current: 19, max, temp: 5 });
+    fireEvent.click(cardButton('Damage 1 hit point'));
+    await waitFor(() => expect(hpGlanceStore.getState().hp?.temp).toBe(4));
+  });
+
+  it('shows once none of the card is in view, and opens the sheet as the number does', async () => {
+    await renderSheet(warrior(19));
+    const { max } = hp();
+    expect(hpButton()).toBeNull();
+    cardInView(false);
+    const button = hpButton() as HTMLElement;
+    expect(button.getAttribute('aria-label')).toBe(`HP 19 of ${max}, change`);
+
+    button.focus();
+    fireEvent.click(button);
+    const sheet = await sheetDialog();
+    expect(pressedMode(sheet)).toBe('Damage');
+    expect(confirm(sheet).textContent).toBe('Enter an amount');
+    key(sheet, '4');
+    fireEvent.click(confirm(sheet));
+    await isClosed();
+    expect(hp().current).toBe(15);
+    // Back on the button, which now says the new number.
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    expect(button.getAttribute('aria-label')).toBe(`HP 15 of ${max}, change`);
+
+    // The card in view again: it stays while it holds focus, then goes.
+    cardInView(true);
+    expect(hpButton()).toBe(button);
+    act(() => button.blur());
+    expect(hpButton()).toBeNull();
+  });
+
+  it("puts focus on the sheet's title if the button went while the sheet was up", async () => {
+    await renderSheet(warrior(19));
+    cardInView(false);
+    const button = hpButton() as HTMLElement;
+    button.focus();
+    fireEvent.click(button);
+    const sheet = await sheetDialog();
+    // The card came back into view under the sheet: the button is gone.
+    cardInView(true);
+    expect(hpButton()).toBeNull();
+    fireEvent.keyDown(sheet, { key: 'Escape' });
+    await isClosed();
+    await waitFor(() => expect(document.activeElement?.id).toBe('sheet-title'));
+  });
+
+  it('takes it all back on leaving Play', async () => {
+    const harness = await renderSheet(warrior(19));
+    cardInView(false);
+    expect(hpButton()).not.toBeNull();
+    await harness.tab('Stats');
+    expect(hpGlanceStore.getState()).toEqual({ hp: null, offscreen: false, open: null });
+    expect(hpButton()).toBeNull();
+    expect(watches.every((w) => w.stopped)).toBe(true);
   });
 });

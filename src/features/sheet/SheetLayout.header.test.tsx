@@ -9,9 +9,10 @@ import { isShowSaves, setShowSaves } from '@/lib/playPrefs';
 import { useStickyHeight } from '@/lib/useStickyHeight';
 import { resetAnnouncer } from '@/stores/announcer';
 import { diceTrayStore } from '@/stores/diceTray';
+import { clearHpGlance, hpGlanceStore } from '@/stores/hpGlance';
 import { noticeStore } from '@/stores/notices';
 import { listenForAnnouncements } from '../../../tests-fixtures/announcements';
-import { OPEN_ELSEWHERE_TEXT, Component as SheetLayout } from './SheetLayout';
+import { hpButtonLabel, OPEN_ELSEWHERE_TEXT, Component as SheetLayout } from './SheetLayout';
 
 // The layout's own data comes from the session store and IndexedDB; a loaded
 // character stands in, so the header and the tab bar are what is under test.
@@ -585,5 +586,136 @@ describe('SheetLayout overflow menu', () => {
     await waitFor(() => expect(actions.confirmDeleteCharacter).toHaveBeenCalled());
     expect(actions.deleteCharacter).not.toHaveBeenCalled();
     expect(router.state.location.pathname).toBe('/c/x');
+  });
+});
+
+// Play tab round 2, PR 20: the HP card in brief while it is out of view. The
+// tabs render nothing here, so the store stands in for the Play tab.
+describe('SheetLayout HP button (DS SheetHeader)', () => {
+  afterEach(() => {
+    act(() => clearHpGlance());
+    vi.unstubAllGlobals();
+  });
+
+  const hpButton = () => screen.queryByRole('button', { name: /^HP \d+ of \d+/ });
+  /** The Play tab's numbers, published with the card out of view. */
+  function scrolledPast(hp = { current: 112, max: 142, temp: 0 }) {
+    const open = vi.fn();
+    act(() => hpGlanceStore.setState({ hp, offscreen: true, open }));
+    return open;
+  }
+  /** A window from `sm` up, as matchMedia says. */
+  function wideWindow() {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 40rem)',
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }));
+  }
+
+  it('names what it shows, then what it does', () => {
+    expect(hpButtonLabel({ current: 112, max: 142, temp: 0 })).toBe('HP 112 of 142, change');
+    expect(hpButtonLabel({ current: 0, max: 31, temp: 5 })).toBe(
+      'HP 0 of 31, plus 5 temporary, change',
+    );
+  });
+
+  it('shows on Play while the card is out of view, and opens the HP sheet from itself', () => {
+    renderAt('/c/x');
+    expect(hpButton()).toBeNull();
+    const open = scrolledPast();
+    const button = hpButton() as HTMLElement;
+    expect(button.getAttribute('aria-label')).toBe('HP 112 of 142, change');
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(button.textContent).toBe('112/ 142');
+    fireEvent.click(button);
+    expect(open).toHaveBeenCalledWith(button);
+    // Any of the card back in view, and it goes.
+    act(() => hpGlanceStore.setState({ offscreen: false }));
+    expect(hpButton()).toBeNull();
+  });
+
+  it('needs the numbers and the way into the sheet, which only the Play tab gives', () => {
+    renderAt('/c/x');
+    act(() => hpGlanceStore.setState({ offscreen: true }));
+    expect(hpButton()).toBeNull();
+    act(() =>
+      hpGlanceStore.setState({ hp: { current: 5, max: 9, temp: 0 }, offscreen: true, open: null }),
+    );
+    expect(hpButton()).toBeNull();
+  });
+
+  it('is on Play alone', () => {
+    for (const path of ['/c/x/stats', '/c/x/spells', '/c/x/inventory', '/c/x/features']) {
+      renderAt(path);
+      scrolledPast();
+      expect(hpButton(), path).toBeNull();
+      cleanup();
+    }
+    renderAt('/c/x/build');
+    scrolledPast();
+    expect(hpButton()).toBeNull();
+  });
+
+  it("leads the condition strip's row below sm, outside its list", () => {
+    sheetState.set({ conditions: [{ id: 'Poisoned' }] });
+    renderAt('/c/x');
+    scrolledPast();
+    const button = hpButton() as HTMLElement;
+    const list = screen.getByRole('list', { name: 'Active effects' });
+    expect(list.contains(button)).toBe(false);
+    expect(button.nextElementSibling?.contains(list)).toBe(true);
+    // Not among the header's own buttons.
+    const dice = screen.getByRole('button', { name: 'Dice tray' });
+    expect(dice.parentElement?.contains(button)).toBe(false);
+    // The strip's row is a container: the button gives way to the end in rem.
+    expect(button.parentElement?.className.split(' ')).toContain('@container');
+    expect(button.className.split(' ')).toContain('@min-[12.25rem]:flex');
+  });
+
+  it("leads the header's buttons from sm, before Dice, with everything it shows", () => {
+    wideWindow();
+    renderAt('/c/x');
+    scrolledPast({ current: 112, max: 142, temp: 5 });
+    const button = hpButton() as HTMLElement;
+    expect(button.nextElementSibling).toBe(screen.getByRole('button', { name: 'Dice tray' }));
+    expect(button.closest('header')).toBe(screen.getByRole('banner'));
+    // And not also at the strip's start.
+    expect(screen.getAllByRole('button', { name: /^HP / })).toHaveLength(1);
+    expect(
+      screen.getByRole('button', { name: 'Add an effect' }).parentElement?.className.split(' '),
+    ).not.toContain('@container');
+    // Nothing gives way in the header: no container queries on its parts.
+    expect(button.outerHTML).not.toContain('@min-');
+    expect(button.textContent).toBe('112/ 142+5');
+  });
+
+  it('says temp HP, and reads current HP in danger at 0, as the card does', () => {
+    renderAt('/c/x');
+    scrolledPast({ current: 0, max: 31, temp: 5 });
+    const button = hpButton() as HTMLElement;
+    expect(button.getAttribute('aria-label')).toBe('HP 0 of 31, plus 5 temporary, change');
+    const [now, , temp] = [...(button.firstElementChild?.children ?? [])];
+    expect(now?.textContent).toBe('0');
+    expect(now?.className.split(' ')).toContain('text-danger');
+    expect(temp?.textContent).toBe('+5');
+    expect(temp?.className.split(' ')).toContain('text-ward');
+  });
+
+  it('stays while it holds focus, so a scroll back to the card never drops it', () => {
+    renderAt('/c/x');
+    scrolledPast();
+    const button = hpButton() as HTMLElement;
+    act(() => button.focus());
+    act(() => hpGlanceStore.setState({ offscreen: false }));
+    expect(hpButton()).toBe(button);
+    expect(document.activeElement).toBe(button);
+    act(() => button.blur());
+    expect(hpButton()).toBeNull();
   });
 });

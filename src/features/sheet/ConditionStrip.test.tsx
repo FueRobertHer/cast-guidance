@@ -4,7 +4,7 @@
 // the Effects sheet behind the strip's end. Focus never drops to the page when
 // a chip it was on goes.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bardicEffect, blessEffect, rageEffect } from '@/engine/curated/namedEffects';
 import { type MomentsInForce, readMoments } from '@/engine/moments';
@@ -75,9 +75,12 @@ function renderStrip(
     edition = '2024',
     concentrating,
     moments,
+    leading,
   }: {
     /** The sheet tab, by its route segment: Play unless said. */
     tab?: string;
+    /** A control at the row's start, as the header passes the HP button. */
+    leading?: ReactNode;
     effects?: ActiveEffect[];
     immune?: DerivedSheet['conditionImmunities'];
     edition?: CharacterDoc['rulesVersion'];
@@ -114,7 +117,7 @@ function renderStrip(
           {(doc.play.activeEffects ?? []).map((e) => `${e.name}${e.off ? ' off' : ''}`).join(', ')}
         </p>
         <output data-testid="stored">{JSON.stringify(doc.play.activeEffects ?? [])}</output>
-        <ConditionStrip doc={doc} sheet={sheet} update={update} tab={tab} />
+        <ConditionStrip doc={doc} sheet={sheet} update={update} tab={tab} leading={leading} />
       </>
     );
   }
@@ -626,6 +629,54 @@ describe('effects in play on the strip', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('a control at the start of the row', () => {
+  it('sits outside the list and the scrolling part, and the end counts only chips', () => {
+    // As above: a 300px row whose end starts at 250px, the third and fourth
+    // chips past it. The leading control takes room before the row, so the
+    // row's own measure, from its left edge, is what counts.
+    const rect = (left: number, width: number) =>
+      ({ left, right: left + width, top: 0, bottom: 32, width, height: 32 }) as DOMRect;
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.tagName === 'LI') {
+          const at = [...(this.parentElement?.children ?? [])].indexOf(this);
+          return rect(at * 128, 120);
+        }
+        if (this.getAttribute('aria-haspopup') === 'dialog' && this.closest('li') === null) {
+          return rect(250, 50);
+        }
+        return rect(0, 300);
+      });
+    try {
+      renderStrip([{ id: 'Poisoned' }, { id: 'Prone' }], {
+        effects: [bless, shield],
+        leading: <button type="button">HP 12 of 20, change</button>,
+      });
+      const lead = button('HP 12 of 20, change');
+      const list = screen.getByRole('list', { name: 'Active effects' });
+      expect(list.contains(lead)).toBe(false);
+      // Before the scrolling part, which holds the list, in the same row.
+      const scroller = list.parentElement as HTMLElement;
+      expect(scroller.contains(lead)).toBe(false);
+      expect(lead.parentElement).toBe(scroller.parentElement);
+      expect(lead.nextElementSibling).toBe(scroller);
+      // The row is a container, so the control can size itself to its room.
+      expect(scroller.parentElement?.className.split(' ')).toContain('@container');
+      expect(button('Effects, 2 more not shown').textContent).toBe('2 more');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('leaves the row as it was without one', () => {
+    renderStrip([{ id: 'Poisoned' }]);
+    const scroller = screen.getByRole('list', { name: 'Active effects' }).parentElement;
+    expect(scroller?.previousElementSibling).toBeNull();
+    expect(scroller?.parentElement?.className.split(' ')).not.toContain('@container');
   });
 });
 
