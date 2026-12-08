@@ -1276,11 +1276,7 @@ function PromptHeader({ face, setAside }: { face: RollFace | undefined; setAside
   const cast = face.tone === 'cast';
   if (face.wear !== undefined) {
     return (
-      // The face is `flex: 1 0 auto` in chipFace.css, which is not in a layer,
-      // so only an important utility lets it narrow with the chip.
-      <span
-        className={`relative ${chip} [&_.cx-face]:shrink! ${cast ? 'ring ring-line-strong ring-inset' : ''}`}
-      >
+      <span className={`relative ${chip} ${cast ? 'ring ring-line-strong ring-inset' : ''}`}>
         <span aria-hidden="true" className="contents">
           <ChipFace
             wear={{ ...face.wear, ignored: face.wear.ignored || setAside }}
@@ -1290,6 +1286,7 @@ function PromptHeader({ face, setAside }: { face: RollFace | undefined; setAside
             tone={face.tone === 'cast' ? undefined : face.tone}
             lift={face.lift}
             down={face.down}
+            wraps
           >
             {face.text}
           </ChipFace>
