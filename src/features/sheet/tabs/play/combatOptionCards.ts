@@ -14,7 +14,7 @@ function attacksBlurb(attacks: number): string {
 }
 
 /**
- * The lines of Play's Always on card: the character's capability cards,
+ * The lines of Play's Keep in mind card: the character's capability cards,
  * with a rule that grows by level shown once, at the step reached.
  *
  * - Extra Attack and its later steps ("Extra Attack (3)", "Three Extra

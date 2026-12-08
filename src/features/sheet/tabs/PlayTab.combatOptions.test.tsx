@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Play's Always on card through the real sheet (plan PR 11b): a fighter who
+// Play's Keep in mind card through the real sheet (plan PR 11b): a fighter who
 // has every step of Extra Attack and both of the Champion's crit features
 // sees one line for each, at the step reached.
 import 'fake-indexeddb/auto';
@@ -34,16 +34,16 @@ const LATER = [
 ];
 const feat = (name: string): DataEntity => ({ name, source: 'TST', entries: [`${name}.`] });
 
-/** The Always on card's lines, as their buttons read. */
+/** The Keep in mind card's lines, as their buttons read. */
 function combatLines(): string[] {
-  const fold = screen.getByRole('button', { name: 'Always on', expanded: true });
+  const fold = screen.getByRole('button', { name: 'Keep in mind', expanded: true });
   const body = document.getElementById(fold.getAttribute('aria-controls') ?? '');
   return within(body as HTMLElement)
     .getAllByRole('button')
     .map((b) => b.textContent ?? '');
 }
 
-describe('Always on', () => {
+describe('Keep in mind', () => {
   it('shows Extra Attack once, at its last step, and the crit range the attacks use', async () => {
     // A Warrior 5 (Extra Attack) with every later step.
     const doc = testCharacter('Ser Brand', [classEntry('Warrior', 5)], { str: 16 });
@@ -63,14 +63,15 @@ describe('Always on', () => {
     ]);
   });
 
-  // Titled and captioned as passive, so no one looks here for actions (the
-  // round 2 UX review); folded, it counts features, as its lines are.
-  it('reads as passive features, and counts them when folded', async () => {
+  // Titled and captioned as features to remember, promising neither actions
+  // (the round 2 UX review) nor "no action" (Martial Arts and War Magic cost a
+  // bonus action); folded, it counts features, as its lines are.
+  it('reads as features to remember, and counts them when folded', async () => {
     await renderSheet(testCharacter('Ser Plain', [classEntry('Warrior', 5)], { str: 16 }));
-    expect(screen.getByText('Features that work without an action.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Always on', expanded: true }));
+    expect(screen.getByText('Features to remember as they come up.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep in mind', expanded: true }));
     expect(
-      screen.getByRole('button', { name: 'Always on 1 feature', expanded: false }),
+      screen.getByRole('button', { name: 'Keep in mind 1 feature', expanded: false }),
     ).toBeTruthy();
   });
 });

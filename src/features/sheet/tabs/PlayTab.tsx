@@ -458,7 +458,7 @@ export function Component() {
             />
           )}
 
-          {/* Always on: passive features (Extra Attack, Magic Resistance, …)
+          {/* Keep in mind: features to remember (Extra Attack, Magic Resistance, …)
           that aren't already a limited-use action chip above. Race traits
           live nested inside the race card, so the collector walks named
           sub-entries too. */}
