@@ -5,7 +5,7 @@
 // card with nothing in it is not drawn at all. In reorder mode (plan PR 17)
 // each card moves up or down, and its place is kept per character too.
 import 'fake-indexeddb/auto';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isReorderMode, sectionOrder, setReorderMode } from '@/lib/playPrefs';
 import { resetAnnouncer } from '@/stores/announcer';
@@ -394,9 +394,14 @@ describe("reordering Play's cards", () => {
   });
 
   it('ends a mode left on before Play opens', async () => {
-    // As when the menu turned it on while a data problem stood in Play's place.
-    setReorderMode(true);
-    await renderSheet(blade());
+    // The character is loaded before Play opens, as when a data problem stood
+    // in Play's place. This pins the outcome, not the line: under StrictMode
+    // the rehearsed unmount's cleanup turns the mode off as well.
+    const sheet = await renderSheet(blade());
+    await sheet.tab('Stats');
+    act(() => setReorderMode(true));
+    await sheet.tab('Play');
+    await screen.findByRole('button', { name: 'Attacks' });
     expect(isReorderMode()).toBe(false);
     expect(screen.queryByRole('heading', { name: 'Reorder cards' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
