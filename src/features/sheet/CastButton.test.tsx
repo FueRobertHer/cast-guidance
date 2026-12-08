@@ -30,6 +30,28 @@ describe('CastButton', () => {
     expect(container.querySelector('.cx-surge')).toBeNull();
   });
 
+  it('reads muted with nothing left to pay, and stays pressable', () => {
+    const onClick = vi.fn();
+    const { container } = render(
+      <CastButton
+        wear={{ looks: [], ignored: false }}
+        aria-label="Cast Shield"
+        muted
+        onClick={onClick}
+      />,
+    );
+    expect(container.querySelector('.cx')?.className).toContain('cx-muted');
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Shield' }));
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('never reads muted when it can not be pressed: disabled says that already', () => {
+    const { container } = render(
+      <CastButton wear={{ looks: [], ignored: false }} aria-label="Cast Shield" muted disabled />,
+    );
+    expect(container.querySelector('.cx')?.className).not.toContain('cx-muted');
+  });
+
   it('stays plain when it can not be pressed, so it still reads as disabled', () => {
     const { container } = render(<CastButton wear={PARALYZED} aria-label="Cast Shield" disabled />);
     expect(container.querySelector('.cx')?.className).not.toContain('cx-on');

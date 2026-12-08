@@ -698,6 +698,37 @@ describe('cast signifier on slot-spending damaging spells', () => {
     expect(left('Level 1 slot')).toBe(3);
   });
 
+  it("says Cast on a leveled attack spell's chip, on Play and Spells, and leaves an attack cantrip bare (PR 21)", async () => {
+    const guidingLight: DataEntity = {
+      name: 'Guiding Light',
+      source: 'TST',
+      level: 1,
+      school: 'V',
+      time: [{ number: 1, unit: 'action' }],
+      spellAttack: ['R'],
+      entries: ['A ranged spell attack deals {@damage 4d6} radiant damage on a hit.'],
+    };
+    const doc = sorcerer();
+    doc.spellcasting = {
+      'sorcerer|tst': { known: [ref('Guiding Light'), ref('Fire Bolt')], prepared: [] },
+    };
+    const sheet = await renderSheet(doc, { extra: { spell: [guidingLight, fireBolt] } });
+
+    // Its attack chip spends the slot, hit or miss, so it says so; the
+    // cantrip's spends nothing and stays "Atk" (owner, 2026-12-06).
+    const chip = screen.getByRole('button', { name: 'Cast · Atk +6' });
+    expect(chip.title).toBe('Guiding Light spell attack');
+    expect(screen.getByRole('button', { name: 'Atk +6' }).title).toBe('Fire Bolt spell attack');
+    fireEvent.click(chip);
+    expect(castNote()).toBe('Spends a 1st-level slot.');
+
+    await sheet.tab('Spells');
+    expect(screen.getByRole('button', { name: 'Cast · +6' }).title).toBe(
+      'Guiding Light spell attack',
+    );
+    expect(screen.getByRole('button', { name: '+6' }).title).toBe('Fire Bolt spell attack');
+  });
+
   it('drops the Cast prefix while concentrating on a running spell', async () => {
     const doc = sorcerer();
     doc.spellcasting = { 'sorcerer|tst': { known: [ref('Moon Shaft')], prepared: [] } };
