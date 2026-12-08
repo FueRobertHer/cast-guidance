@@ -1332,7 +1332,7 @@ function PromptTop({
         <span className="flex @max-[15rem]:col-start-1 @max-[15rem]:row-start-1">
           <PromptHeader face={face} setAside={setAside} />
         </span>
-        <span className="block min-w-24 flex-1 @max-[15rem]:col-span-2 @max-[15rem]:row-start-2 @max-[15rem]:min-w-0">
+        <span className="block min-w-20 flex-1 @max-[15rem]:col-span-2 @max-[15rem]:row-start-2 @max-[15rem]:min-w-0">
           {children}
         </span>
         <button
