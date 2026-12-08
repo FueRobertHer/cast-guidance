@@ -329,11 +329,17 @@ describe("reordering Play's cards", () => {
     expect(screen.queryByRole('heading', { name: 'Reorder cards' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
     expect(document.activeElement).toBe(menuButton());
+    // Done's line shares the menu's key, so it can wait out the second the
+    // announcer gives each key (THROTTLE_MS) after the mode's start was said.
+    await waitFor(
+      () =>
+        expect(heard.heard).toEqual([
+          'Cards back in their usual order',
+          "Move buttons hidden from Play's cards",
+        ]),
+      { timeout: 2000 },
+    );
     heard.stop();
-    expect(heard.heard).toEqual([
-      'Cards back in their usual order',
-      "Move buttons hidden from Play's cards",
-    ]);
   });
 
   it('keeps the order through a reload, and never the mode', async () => {

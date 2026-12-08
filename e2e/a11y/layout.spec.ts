@@ -1555,9 +1555,11 @@ test.describe("Play's spell filter bar", () => {
 
 /**
  * The words of each Play card's heading row drawn over one another: the
- * card's name, its folded summary and Spellcasting's badges. A word too long
- * for its room runs past its element's box rather than wrapping, so the
- * words' own boxes are measured, not their elements'.
+ * card's name, its folded summary, Spellcasting's badges and, in reorder mode
+ * (plan PR 17), the card's Move up and Move down. A word too long for its room
+ * runs past its element's box rather than wrapping, so the words' own boxes
+ * are measured, not their elements'. The move buttons must also stay inside
+ * the heading's row.
  */
 function headingOverlaps(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -1574,14 +1576,18 @@ function headingOverlaps(page: Page): Promise<string[]> {
     for (const button of document.querySelectorAll('h2 > button[aria-expanded]')) {
       const [title, summary] = button.querySelectorAll(':scope > span');
       const name = title?.textContent ?? '';
+      const row = button.parentElement?.parentElement;
+      const boxes = (el: Element | null | undefined) =>
+        [...(el?.querySelectorAll('*') ?? [])]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.width > 0);
+      const moves = row?.querySelector(':scope > [data-play-move]');
       const aside = button.parentElement?.nextElementSibling;
-      const badges = [...(aside?.querySelectorAll('*') ?? [])]
-        .map((e) => e.getBoundingClientRect())
-        .filter((r) => r.width > 0);
       const parts = [
         ['name', words(title)],
         ['summary', words(summary)],
-        ['badges', badges],
+        ['badges', aside === moves ? [] : boxes(aside)],
+        ['moves', boxes(moves)],
       ] as const;
       parts.forEach(([a, as], i) => {
         for (const [b, bs] of parts.slice(i + 1)) {
@@ -1592,6 +1598,9 @@ function headingOverlaps(page: Page): Promise<string[]> {
       if ([...words(title), ...words(summary)].some((r) => r.right > edge + 0.5)) {
         out.push(`${name}: past its button`);
       }
+      const rowEdge = row?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY;
+      if (boxes(moves).some((r) => r.right > rowEdge + 0.5))
+        out.push(`${name}: moves past its row`);
     }
     return out;
   });
@@ -1626,6 +1635,43 @@ test.describe("Play's card headings", () => {
       ).toBeVisible();
       await animationsSettled(page);
       expect(await headingOverlaps(page)).toEqual([]);
+    });
+  }
+
+  // Plan PR 17: in reorder mode each heading row ends with the card's Move up
+  // and Move down, which drop below the heading, never over it or past the
+  // screen, open or folded.
+  for (const [when, extra] of [
+    ['at 320 CSS px', ''],
+    ['at 320 CSS px with text at 200%', 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`draw no word over another in reorder mode, open or folded, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const id = await setUpPactCaster(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      await expect(page.getByText(/^Save DC/).first()).toBeVisible();
+      await sheetMenuButton(page).click();
+      await page.getByRole('menuitemcheckbox', { name: 'Reorder cards' }).click();
+      await expect(page.getByRole('heading', { name: 'Reorder cards', exact: true })).toBeFocused();
+      const moves = page.getByRole('button', { name: /^Move .* (up|down)$/ });
+      expect(await moves.count(), 'move buttons').toBeGreaterThan(4);
+      await animationsSettled(page);
+      expect(await headingOverlaps(page)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
+
+      const open = page.locator('h2 > button[aria-expanded="true"]');
+      while ((await open.count()) > 0) await open.first().click();
+      await expect(
+        page.getByRole('button', { name: /^Spellcasting \d+ slots? left$/ }),
+      ).toBeVisible();
+      await animationsSettled(page);
+      expect(await headingOverlaps(page)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
     });
   }
 });
