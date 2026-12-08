@@ -618,6 +618,9 @@ describe('effects in play on the strip', () => {
       renderStrip([{ id: 'Poisoned' }, { id: 'Prone' }], { effects: [bless, shield] });
       const end = button('Effects, 2 more not shown');
       expect(end.textContent).toBe('2 more');
+      // The plus before the count, so the end still reads as the button that
+      // adds (DS Conditions).
+      expect(end.querySelector('svg')).not.toBeNull();
       fireEvent.click(end);
       expect(await screen.findByRole('dialog', { name: 'Effects' })).toBeTruthy();
     } finally {

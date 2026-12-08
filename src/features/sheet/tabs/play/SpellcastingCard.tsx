@@ -321,8 +321,8 @@ function SpellFilterBar({
  * One spell to cast: its level, its name (which opens its rules), then what a
  * player scans for mid-fight, in this order: its turn-economy mark or its
  * casting time in words, the Brain for concentration, the ritual mark (with
- * "only", and the title muted, where it is cast only as a ritual), and its
- * class where it has a row for another class too. While
+ * "Ritual only", and the title muted, where it is cast only as a ritual), and
+ * its class where it has a row for another class too. While
  * concentrating on it, the row tints, its Brain fills and Cast becomes End.
  */
 function PlaySpellLine({

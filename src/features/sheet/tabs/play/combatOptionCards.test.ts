@@ -1,4 +1,4 @@
-// Play's Combat options (plan PR 11b): a rule that grows by level is one line,
+// Play's Always on card (plan PR 11b): a rule that grows by level is one line,
 // at the step the character has reached. Extra Attack's line is the feature
 // that gives the most attacks and says how many; the crit line is the tier the
 // weapon attack rolls use.

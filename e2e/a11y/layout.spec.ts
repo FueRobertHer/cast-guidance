@@ -1503,6 +1503,122 @@ test.describe("Play's granted spell rows", () => {
 });
 
 /**
+ * The caster as a Wizard 5 with Ritual Casting and three rituals in the book,
+ * none prepared, so each is cast only as a ritual: one an action, one that
+ * concentrates as well, and one that takes a minute, the widest run of marks a
+ * row carries. Returns its id.
+ */
+async function setUpRitualist(page: Page): Promise<string> {
+  const blank = await getCharacter(page, await setUp(page));
+  if (blank === undefined) throw new Error('The blank character was not stored');
+  const id = 'layout-ritualist';
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+  const json = JSON.parse(file.buffer.toString('utf8'));
+  const brew = json.homebrew[0].json;
+  brew.class.push({
+    name: 'Wizard',
+    source: 'E2EC',
+    hd: { number: 1, faces: 6 },
+    proficiency: ['int', 'wis'],
+    casterProgression: 'full',
+    spellcastingAbility: 'int',
+    preparedSpells: '<$level$> + <$int_mod$>',
+    spellsKnownProgressionFixed: Array(20).fill(2),
+    classFeatures: ['Ritual Casting|Wizard|E2EC|1'],
+  });
+  brew.classFeature.push({
+    name: 'Ritual Casting',
+    source: 'E2EC',
+    className: 'Wizard',
+    classSource: 'E2EC',
+    level: 1,
+    entries: ['Cast a ritual from your spellbook.'],
+  });
+  const ritual = (name: string, unit: string, amount: number, concentration = false) => ({
+    name,
+    source: 'E2EC',
+    level: 1,
+    school: 'D',
+    time: [{ number: amount, unit }],
+    range: { type: 'point', distance: { type: 'self' } },
+    components: { v: true, s: true },
+    duration: [
+      {
+        type: 'timed',
+        duration: { type: 'minute', amount: 10 },
+        ...(concentration && { concentration }),
+      },
+    ],
+    meta: { ritual: true },
+    entries: [`${name}.`],
+  });
+  const rituals = [
+    ritual('Comprehend Languages', 'action', 1),
+    ritual('Detect Magic', 'action', 1, true),
+    ritual("Leomund's Tiny Hut", 'minute', 1),
+  ];
+  brew.spell.push(...rituals);
+  json.character.classes = [
+    { ref: { name: 'Wizard', source: 'E2EC' }, levels: 5, hp: Array(5).fill('avg') },
+  ];
+  json.character.spellcasting = {
+    'wizard|e2ec': { known: rituals.map(({ name, source }) => ({ name, source })), prepared: [] },
+  };
+  await gotoRoster(page);
+  await importCharacterFile(page, jsonFile(file.name, json));
+  await answerImportPreview(page, previewTitle);
+  return id;
+}
+
+/**
+ * Play's ritual-only spell rows (round 2, PR 12a): the mark says "Ritual only"
+ * in words, and with the row's other marks it stays inside the row, wrapping
+ * below the name rather than running past it, at a phone's narrowest and with
+ * text at 200%.
+ */
+test.describe("Play's ritual-only spell rows", () => {
+  for (const [when, width, extra] of [
+    ['at 320 CSS px', 320, ''],
+    ['at 320 CSS px with text at 200%', 320, 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`keep "Ritual only" and their marks inside the row, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const id = await setUpRitualist(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      const marks = page.getByRole('img', { name: 'Ritual only', exact: true });
+      await expect(marks).toHaveCount(3);
+      for (const mark of await marks.all()) await expect(mark).toHaveText('Ritual only');
+      await animationsSettled(page);
+      const { by, culprits } = await sidewaysOverflow(page);
+      expect(by, `Play scrolls sideways, past: ${culprits.join(', ')}`).toBe(0);
+      const rows = page.locator('[data-spell-row]').filter({ has: marks });
+      await expect(rows).toHaveCount(3);
+      for (const row of await rows.all()) {
+        expect(await pastRightEdge(row), await row.innerText()).toEqual([]);
+        // The words themselves, which an element's box can hide; not those
+        // only a screen reader is given, in a 1px box by design.
+        const past = await row.evaluate((el) => {
+          const edge = el.getBoundingClientRect().right;
+          const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          const out: string[] = [];
+          for (let node = words.nextNode(); node !== null; node = words.nextNode()) {
+            if (node.parentElement?.closest('.sr-only') != null) continue;
+            range.selectNodeContents(node);
+            if ([...range.getClientRects()].some((r) => r.width > 0 && r.right > edge + 0.5)) {
+              out.push(node.textContent ?? '');
+            }
+          }
+          return out;
+        });
+        expect(past, 'words past the row').toEqual([]);
+      }
+    });
+  }
+});
+
+/**
  * A point pool's exact amount (plan PR 11a), opened from its number in
  * Resources: with text at 200% on a short screen, the sheet keeps its top on
  * screen and scrolls its field rather than push Set off the bottom.

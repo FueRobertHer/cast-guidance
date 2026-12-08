@@ -458,9 +458,8 @@ export function Component() {
             />
           )}
 
-          {/* Passive combat options: things you can always do (Extra Attack,
-          Magic Resistance, …) that aren't already a limited-use action chip
-          above. Race traits live nested inside the race card, so the collector
+          {/* Always on: passive features (Extra Attack, Magic Resistance, …)
+          that aren't already a limited-use action chip above. Race traits live nested inside the race card, so the collector
           walks named sub-entries too. */}
           <CombatOptions charId={doc.id} sheet={sheet} />
 

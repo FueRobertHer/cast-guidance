@@ -99,8 +99,8 @@ describe('a wizard’s spellbook on Play', () => {
 
     // A cantrip is never prepared, and always cast.
     expect(screen.getByRole('button', { name: 'Cast Guidance' })).toBeTruthy();
-    // A prepared spell is one plain row; the unprepared ritual says it is cast
-    // only as one, its title muted (DS-001 SpellRow, "On Play").
+    // A prepared spell is one plain row; the unprepared ritual says "Ritual
+    // only" after its mark, its title muted (DS-001 SpellRow, "On Play").
     const [bolt, ...moreBolts] = playSpellRows('Searing Bolt');
     expect(moreBolts).toEqual([]);
     expect(within(bolt as HTMLElement).queryByRole('img', { name: /^Ritual/ })).toBeNull();

@@ -28,7 +28,7 @@ afterEach(resetSheetHarness);
 
 /**
  * A Warrior 5 / Sorcerer 3 with a longsword: Resources (Sorcery Points),
- * Attacks (the longsword and an unarmed strike), Combat options (Extra
+ * Attacks (the longsword and an unarmed strike), Always on (Extra
  * Attack) and the Sorcerer's spellcasting, with six slots.
  */
 function blade(name = 'Blade') {
@@ -55,7 +55,7 @@ const fold = (name: string | RegExp) => fireEvent.click(screen.getByRole('button
 describe('a Play card that folds', () => {
   it('folds from its heading, keeps its place, and says what is left', async () => {
     await renderSheet(blade());
-    expect(folds()).toEqual(['Resources', 'Attacks', 'Combat options', 'Sorcerer spellcasting']);
+    expect(folds()).toEqual(['Resources', 'Attacks', 'Always on', 'Sorcerer spellcasting']);
     expect(screen.getAllByRole('button', { name: /Longsword/ }).length).toBeGreaterThan(0);
 
     fold('Attacks');
@@ -65,7 +65,7 @@ describe('a Play card that folds', () => {
     expect(folds()).toEqual([
       'Resources',
       'Attacks 2 attacks (folded)',
-      'Combat options',
+      'Always on',
       'Sorcerer spellcasting',
     ]);
     // What it held is out of reach, not just out of sight.
@@ -112,20 +112,20 @@ describe('a Play card that folds', () => {
     expect(folds()).toEqual([
       expect.stringMatching(/^Resources .* \(folded\)$/),
       'Attacks 2 attacks (folded)',
-      'Combat options',
+      'Always on',
       'Sorcerer spellcasting',
     ]);
     cleanup();
 
     // Another character's cards are its own.
     await renderSheet(blade('Edge'));
-    expect(folds()).toEqual(['Resources', 'Attacks', 'Combat options', 'Sorcerer spellcasting']);
+    expect(folds()).toEqual(['Resources', 'Attacks', 'Always on', 'Sorcerer spellcasting']);
   });
 
   it('draws no card with nothing in it', async () => {
     // A Mage 1: no pools, no options, no granted spells, no actions.
     await renderSheet(testCharacter('Plain', [classEntry('Mage', 1)], { int: 16 }));
     expect(folds()).toEqual(['Attacks', 'Mage spellcasting']);
-    expect(screen.queryByRole('heading', { name: /^Combat options/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^Always on/ })).toBeNull();
   });
 });

@@ -148,8 +148,10 @@ describe('the sheet overflow menu', () => {
   });
 });
 
-// The Play tab's overflow ends with a setting: a separator, then a checkbox
-// item that says whether it is on.
+// A setting in the overflow menu (Play's "Saving throws on Play"): a
+// separator, then a checkbox item that says whether it is on. Here it ends
+// the menu, so the keys that reach the ends reach it; the sheet puts Delete
+// after it (SheetLayout.header.test.tsx).
 describe('a setting in the overflow menu', () => {
   const SETTING = 'Saving throws on Play';
 

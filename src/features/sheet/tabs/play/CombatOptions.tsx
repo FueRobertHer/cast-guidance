@@ -8,9 +8,12 @@ import { PlaySection } from './PlaySection';
 import { HELP, RULES } from './styles';
 
 /**
- * Passive combat options: what the character can always do (Extra Attack,
- * Magic Resistance) that is not a limited-use action chip already. A rule
- * that grows by level is one line, at the step reached (`combatOptionCards`).
+ * Play's "Always on" card: the passive features a player never presses
+ * (Extra Attack, Fey Ancestry, Magic Resistance) that are not a limited-use
+ * action chip already, titled and captioned so no one looks here for actions
+ * (DS PlaySection). A rule that grows by level is one line, at the step
+ * reached (`combatOptionCards`). Its fold keeps the stored key
+ * `combat-options` from when it was named Combat options.
  */
 export function CombatOptions({ charId, sheet }: { charId: string; sheet: DerivedSheet }) {
   const actionNames = new Set(sheet.actions.map((a) => capabilityKey(a.label)));
@@ -20,10 +23,10 @@ export function CombatOptions({ charId, sheet }: { charId: string; sheet: Derive
     <PlaySection
       charId={charId}
       id="combat-options"
-      title="Combat options"
-      summary={plural(caps.length, 'option')}
+      title="Always on"
+      summary={plural(caps.length, 'feature')}
     >
-      <p className={HELP}>Things you can always do.</p>
+      <p className={HELP}>Features that work without an action.</p>
       <div className={listClass}>
         {caps.map((cap) => (
           <FeatureInfoSheet
