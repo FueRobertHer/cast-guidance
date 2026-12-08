@@ -1707,6 +1707,99 @@ test.describe("Play's ritual-only spell rows", () => {
 });
 
 /**
+ * Where a row's mark rail stands against its name, for each row a selector
+ * finds: the rail must be inside the row, wholly before the name button, and
+ * beside it rather than dropped onto a line of its own; its mark inside it.
+ * A wrapping row passes the page-width checks with its rail on a line alone,
+ * so only its geometry shows that. Rails that `align` must share one left
+ * edge, the column the card is read down. Returns what is wrong, one entry a
+ * row.
+ */
+function railCulprits(page: Page, rows: string, align: boolean): Promise<string[]> {
+  return page.evaluate(
+    ({ rows, align }) => {
+      const out: string[] = [];
+      const lefts: number[] = [];
+      const found = [...document.querySelectorAll<HTMLElement>(rows)];
+      if (found.length === 0) return ['no rows'];
+      for (const row of found) {
+        const rail = row.querySelector('[data-mark-rail]');
+        const name = row.querySelector('button');
+        const label = name?.textContent ?? row.textContent ?? '';
+        if (rail === null || name === null) {
+          out.push(`${label}: no rail or name`);
+          continue;
+        }
+        const r = rail.getBoundingClientRect();
+        const n = name.getBoundingClientRect();
+        const w = row.getBoundingClientRect();
+        lefts.push(r.left);
+        if (r.width < 15.5) out.push(`${label}: rail ${String(r.width)}px wide`);
+        if (r.left < w.left - 0.5 || r.right > w.right + 0.5)
+          out.push(`${label}: rail outside row`);
+        if (r.right > n.left + 0.5) out.push(`${label}: rail not before the name`);
+        if (r.bottom <= n.top + 0.5 || r.top >= n.bottom - 0.5)
+          out.push(`${label}: rail not beside the name`);
+        const mark = rail.querySelector('svg')?.getBoundingClientRect();
+        if (
+          mark !== undefined &&
+          (mark.left < r.left - 0.5 ||
+            mark.right > r.right + 0.5 ||
+            mark.top < r.top - 0.5 ||
+            mark.bottom > r.bottom + 0.5)
+        )
+          out.push(`${label}: mark outside its rail`);
+      }
+      if (align && Math.max(...lefts) - Math.min(...lefts) > 0.5)
+        out.push(`rails not in one column: ${lefts.map((x) => x.toFixed(1)).join(', ')}`);
+      return out;
+    },
+    { rows, align },
+  );
+}
+
+/**
+ * The mark rail (round 2, PR 15): a Play spell row and a granted spell's row
+ * lead with the turn-economy mark in a 16px column of its own. At a phone's
+ * narrowest and with text at 200% the rail stays beside the name, inside the
+ * row, and on a spell card in one column, with a longer cast's rail empty.
+ */
+test.describe("Play's mark rail", () => {
+  for (const [when, extra] of [
+    ['at 320 CSS px', ''],
+    ['at 320 CSS px with text at 200%', 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`stands before each spell's name, in one column, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const id = await setUpSpellFilters(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      await expect(page.locator('[data-spell-row]')).toHaveCount(7);
+      await animationsSettled(page);
+      const { by, culprits } = await sidewaysOverflow(page);
+      expect(by, `Play scrolls sideways, past: ${culprits.join(', ')}`).toBe(0);
+      expect(await railCulprits(page, '[data-spell-row]', true)).toEqual([]);
+      // A minute's cast leaves its rail empty; the rest carry a mark.
+      const stoneward = page.locator('[data-spell-row]').filter({ hasText: 'Stoneward' });
+      await expect(stoneward.locator('[data-mark-rail] svg')).toHaveCount(0);
+      await expect(page.locator('[data-spell-row] [data-mark-rail] svg')).toHaveCount(6);
+    });
+
+    test(`stands before each granted spell's name ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const id = await setUpFeyborn(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      await expect(page.locator('[data-grant-row]')).toHaveCount(3);
+      await animationsSettled(page);
+      const { by, culprits } = await sidewaysOverflow(page);
+      expect(by, `Play scrolls sideways, past: ${culprits.join(', ')}`).toBe(0);
+      expect(await railCulprits(page, '[data-grant-row]', true)).toEqual([]);
+    });
+  }
+});
+
+/**
  * A point pool's exact amount (plan PR 11a), opened from its number in
  * Resources: with text at 200% on a short screen, the sheet keeps its top on
  * screen and scrolls its field rather than push Set off the bottom.

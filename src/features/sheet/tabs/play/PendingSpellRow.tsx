@@ -24,8 +24,12 @@ export function PendingSpellRow({
   return (
     <div className={`${className} ${ROW}`}>
       <div className={ROW_NAME}>
-        <span aria-hidden="true" className="w-6 shrink-0 text-caption text-ink-muted">
-          …
+        {/* The level, then the mark rail flush after it as on a spell's
+            row, empty until the spell's casting time is known, so the name
+            stands where it will once the file arrives. */}
+        <span aria-hidden="true" className="flex shrink-0 items-center">
+          <span className="w-6 shrink-0 text-caption text-ink-muted">…</span>
+          <span className="w-[16px] shrink-0" />
         </span>
         <SpellInfoSheet
           name={name}

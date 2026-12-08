@@ -14,10 +14,12 @@ export const RULES = 'underline decoration-line-strong decoration-dashed';
  * both do not fit (large text, several chips on a narrow phone), wrapping among
  * themselves past the row's width, rather than squeezing the name to a letter
  * or two and pushing the page sideways (A11Y-003). ROW_NAME is a spell's side:
- * its 1.5rem level and a gap, then the name.
+ * its 1.5rem level, the mark rail flush after it (plan PR 15: 16px, as fixed
+ * as the 14px mark it holds, so 200% text does not double it) and a gap, then
+ * the name, which keeps its 4.5rem.
  */
 export const ROW = 'flex flex-wrap items-center gap-x-2 gap-y-1';
-export const ROW_NAME = 'flex min-w-0 flex-1 basis-26 items-center gap-2';
+export const ROW_NAME = 'flex min-w-0 flex-1 basis-[calc(6.5rem_+_16px)] items-center gap-2';
 export const ROW_ACTIONS = 'ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end';
 /**
  * A row's name: one line cut short while its list is at least 15rem wide, and

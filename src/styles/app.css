@@ -386,11 +386,13 @@ body {
 
 /*
  * Icons take the theme's stroke (`--cg-icon-stroke`) where they are drawn at
- * their default: a Lucide icon whose stroke is Lucide's 2, and a D20Icon
- * given none (`d20-themed`), whose front face and facet lines keep their
- * three-quarter and half weights. An icon given its own stroke keeps it.
+ * their default: a Lucide icon whose stroke is Lucide's 2, a D20Icon given
+ * none (`d20-themed`), whose front face and facet lines keep their
+ * three-quarter and half weights, and a turn-economy mark (EconomyIcon),
+ * whose shapes inherit it. An icon given its own stroke keeps it.
  */
 svg.lucide[stroke-width="2"],
+svg.economy-icon,
 .d20-themed > .d20-outline {
   stroke-width: var(--cg-icon-stroke);
 }
