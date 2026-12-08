@@ -1139,6 +1139,16 @@
     justify-content: center;
     gap: 0.125rem;
   }
+  /* Petrified's three courses fill the taller stacked face (48px). */
+  .cx-save-compact .cx-course {
+    height: 15px;
+  }
+  .cx-save-compact .cx-course2 {
+    bottom: 17px;
+  }
+  .cx-save-compact .cx-course3 {
+    bottom: 33px;
+  }
 }
 
 /*

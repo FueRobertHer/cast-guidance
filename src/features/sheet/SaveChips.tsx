@@ -198,9 +198,16 @@ export function SaveChips({
   const dice = Object.fromEntries(
     ABILITIES.map((a) => [a, rollEffects(sheet, { kind: 'save', ability: a }).dice]),
   ) as Record<Ability, SaveDie[]>;
-  const onAll = (d: SaveDie) =>
-    ABILITIES.every((a) => dice[a].some((x) => dieKey(x) === dieKey(d)));
-  const everySave = [...new Map(dice.str.filter(onAll).map((d) => [dieKey(d), d])).values()];
+  // Those on all six, each as often as every save rolls it: an effect with two
+  // like dice rolls both, so the line shows both.
+  const count = (a: Ability, key: string) => dice[a].filter((x) => dieKey(x) === key).length;
+  const seen = new Map<string, number>();
+  const everySave = dice.str.flatMap((d) => {
+    const key = dieKey(d);
+    const nth = (seen.get(key) ?? 0) + 1;
+    seen.set(key, nth);
+    return ABILITIES.every((a) => count(a, key) >= nth) ? [{ d, key: `${key}#${nth}` }] : [];
+  });
   // A die from an effect in play raises the saves it reaches, as a damage
   // chip's rider does (`riderLift`): it rings each and is named after any
   // bonus. One from the build is in the cue line alone.
@@ -209,6 +216,11 @@ export function SaveChips({
     const riders = dice[a].flatMap((d) => (d.effectId === undefined ? [] : [d.source]));
     return [...new Set([...raised, ...riders])];
   };
+  // One edge at most, green first, as a damage chip wears it (RollChip): a
+  // die in play on a save a condition lowered (Bless and a homebrew -2) is
+  // raised, and named so.
+  const lowered = (a: Ability, up: readonly string[]) =>
+    up.length > 0 ? [] : loweredBy(sheet.saves[a].total, built.saves[a].total);
   return (
     <section className="@container flex flex-col gap-2">
       {/* The control wraps under the heading where both do not fit (large text). */}
@@ -220,8 +232,8 @@ export function SaveChips({
             control in it: every save rolls them in already. */}
       {everySave.length > 0 && (
         <ul aria-label="Dice on every save" className="flex flex-wrap gap-x-3 gap-y-0.5 px-1">
-          {everySave.map((d) => (
-            <li key={dieKey(d)} className="flex gap-1.5 text-caption text-heal">
+          {everySave.map(({ d, key }) => (
+            <li key={key} className="flex gap-1.5 text-caption text-heal">
               <ChevronsUp size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
                 <span className="font-bold tabular-nums">{diceMark(d.dice)}</span> {d.source}
@@ -237,24 +249,27 @@ export function SaveChips({
         onIgnore={() => ignore.toggle('save')}
       />
       <div className={compact ? SAVES_COMPACT : SAVES}>
-        {ABILITIES.map((a) => (
-          <SaveButton
-            key={a}
-            name={a}
-            save={sheet.saves[a]}
-            wear={rollWear(conditions, saveEffects[a], ignore.armed('save'))}
-            lifted={lifted(a)}
-            lowered={loweredBy(sheet.saves[a].total, built.saves[a].total)}
-            compact={compact}
-            onRoll={rollTest(
-              `${a.toUpperCase()} save`,
-              sheet.saves[a].total.value,
-              'save',
-              saveEffects[a],
-              { kind: 'save', ability: a },
-            )}
-          />
-        ))}
+        {ABILITIES.map((a) => {
+          const up = lifted(a);
+          return (
+            <SaveButton
+              key={a}
+              name={a}
+              save={sheet.saves[a]}
+              wear={rollWear(conditions, saveEffects[a], ignore.armed('save'))}
+              lifted={up}
+              lowered={lowered(a, up)}
+              compact={compact}
+              onRoll={rollTest(
+                `${a.toUpperCase()} save`,
+                sheet.saves[a].total.value,
+                'save',
+                saveEffects[a],
+                { kind: 'save', ability: a },
+              )}
+            />
+          );
+        })}
       </div>
     </section>
   );

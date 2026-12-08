@@ -318,6 +318,59 @@ describe("the saving throws' compact strip and save dice", () => {
     expect(str?.querySelector('.cx-lifted')).toBeNull();
   });
 
+  it('wear one edge, green first, on a save a condition lowered and a die in play raised', () => {
+    setShowSaves(true);
+    renderSheet('/', (doc) => {
+      doc.play.activeEffects = [
+        {
+          id: 'bless',
+          name: 'Bless',
+          parts: [{ kind: 'rollDie', dice: '1d4', on: { rolls: ['attack', 'save'] } }],
+        },
+        { id: 'weak', name: 'Weakened', parts: [{ kind: 'saveBonus', amount: -2 }] },
+      ];
+    });
+    for (const chip of saveChips()) {
+      expect(chip.textContent).toMatch(/, raised by Bless$/);
+      expect(chip.querySelector('.cx-lifted')).not.toBeNull();
+      expect(chip.querySelector('.fx-down')).toBeNull();
+    }
+    // Without the die, the same save wears the red edge and names what lowered it.
+    cleanup();
+    renderSheet('/', (doc) => {
+      doc.play.activeEffects = [
+        { id: 'weak', name: 'Weakened', parts: [{ kind: 'saveBonus', amount: -2 }] },
+      ];
+    });
+    const [str] = saveChips();
+    expect(str?.textContent).toBe('STR +2, lowered by Weakened');
+    expect(str?.querySelector('.fx-down')).not.toBeNull();
+  });
+
+  it('show each like die as often as every save rolls it', () => {
+    setShowSaves(true);
+    renderSheet('/', (doc) => {
+      doc.play.activeEffects = [
+        {
+          id: 'twin',
+          name: 'Twin Ward',
+          parts: [
+            { kind: 'rollDie', dice: '1d4', on: { rolls: ['save'] } },
+            { kind: 'rollDie', dice: '1d4', on: { rolls: ['save'] } },
+          ],
+        },
+      ];
+    });
+    const cue = diceCue() as HTMLElement;
+    expect(
+      within(cue)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['+d4 Twin Ward', '+d4 Twin Ward']);
+    // Named once on each chip.
+    expect(saveChips()[0]?.textContent).toBe('STR +4, raised by Twin Ward');
+  });
+
   it('put a die from the build in the cue line alone: it rings and names no save', () => {
     setShowSaves(true);
     renderSheet('/', (doc) => {
