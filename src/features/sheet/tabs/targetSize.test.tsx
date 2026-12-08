@@ -109,7 +109,7 @@ function sized(pattern: RegExp) {
     const classes = b.className.split(' ');
     return {
       name: b.getAttribute('aria-label') ?? '',
-      // h-12 is the 48px ±1 HP pair, which was already big enough.
+      // h-11 is the 44px ±1 HP pair (play/styles.ts STEP); h-12, 48px, is as big.
       big: ['tap', 'h-11', 'h-12'].some((c) => classes.includes(c)),
     };
   });
