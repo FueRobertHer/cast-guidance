@@ -34,9 +34,13 @@ export const NAME = 'wrap-anywhere @min-[15rem]:truncate';
 export const TOGGLE =
   'flex min-h-tap min-w-0 grow items-center justify-center gap-2 rounded-control px-3 text-label transition-colors duration-120';
 export const TOGGLE_OFF = 'text-ink-muted ring ring-line-strong ring-inset hover:text-ink';
-/** The HP card's ±1: round `surface-raised` steppers, the icon in `danger` or `heal`. */
+/**
+ * The HP card's ±1: round 44px `surface-raised` steppers, the icon in `danger`
+ * or `heal`. `h-11 w-11`, not `size-tap`: targetSize.test.tsx reads the height
+ * class by name.
+ */
 export const STEP =
-  'flex h-12 w-12 items-center justify-center rounded-full bg-surface-raised transition-[background-color,scale] duration-120 hover:bg-surface-hover active:scale-92';
+  'flex h-11 w-11 items-center justify-center rounded-full bg-surface-raised transition-[background-color,scale] duration-120 hover:bg-surface-hover active:scale-92';
 /** The HP bar's fill in each band (hpChange.ts): green, then amber, then red as it drops. */
 export const BAND_FILL = { high: 'bg-heal', mid: 'bg-meter-mid', low: 'bg-danger' } as const;
 /** Its ±5: a 36px tint of the same role inside a 44px target (A11Y-002). */
