@@ -124,7 +124,9 @@ export function ResourcesCard({
                 // ±1, because a level 20 paladin heals out of a 100-point
                 // pool and single taps would not get there. The number
                 // between opens a sheet to type an exact amount, and its
-                // ring says it is a control. In a row narrower than 28rem
+                // ring says it is a control: `line-strong`, the 3:1 edge of
+                // an outlined control, since `line` is as faint as the
+                // rows' own dividers. In a row narrower than 28rem
                 // the stepper takes a line of its own, spread across it;
                 // at 200% text it wraps, since the card clips what overflows.
                 <div className="flex w-full flex-wrap items-center justify-between gap-1.5 @min-[28rem]:w-auto @min-[28rem]:justify-end">
@@ -149,7 +151,7 @@ export function ResourcesCard({
                       <button
                         type="button"
                         title="Type an exact amount"
-                        className="tap min-w-16 rounded-control px-1 text-body-strong tabular-nums ring ring-line ring-inset hover:bg-surface-hover"
+                        className="tap min-w-16 rounded-control px-1 text-body-strong tabular-nums ring ring-line-strong ring-inset hover:bg-surface-hover"
                       >
                         {/* One span, so its spaces stay: the button is a flex
                             box, which drops a space between its own items. */}

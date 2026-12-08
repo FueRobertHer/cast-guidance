@@ -1492,7 +1492,16 @@ describe('rows a sheet reads through its engine context', () => {
     ['fire', "Fire's Burn", { economy: 'none', roll: '1d10', note: 'fire' }],
     ['frost', "Frost's Chill", { economy: 'none', roll: '1d6', note: 'cold' }],
     ['hill', "Hill's Tumble", { economy: 'none' }],
-    ['stone', "Stone's Endurance", { economy: 'reaction', roll: '1d12', plainDice: true }],
+    [
+      'stone',
+      "Stone's Endurance",
+      {
+        economy: 'reaction',
+        roll: '1d12',
+        plainDice: true,
+        note: 'reduce the damage by the roll + your Constitution modifier',
+      },
+    ],
     ['storm', "Storm's Thunder", { economy: 'reaction', roll: '1d8', note: 'thunder' }],
   ] as const;
   const named = (sheet: Awaited<ReturnType<typeof sheetOf>>) =>

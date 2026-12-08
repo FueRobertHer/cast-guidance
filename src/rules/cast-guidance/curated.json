@@ -4179,6 +4179,7 @@
                   "label": "Stone's Endurance",
                   "roll": "1d12",
                   "plainDice": true,
+                  "note": "reduce the damage by the roll + your Constitution modifier",
                   "cost": {
                     "resource": "giant-ancestry",
                     "amount": 1
