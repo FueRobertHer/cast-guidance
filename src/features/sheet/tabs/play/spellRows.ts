@@ -173,7 +173,13 @@ export function playSpellRows({
       ...(tagged ? { tag: c.block.className } : {}),
       classes: [...new Set(classes)],
       level: typeof c.entity?.level === 'number' ? c.entity.level : undefined,
-      time: economy ?? (longTime !== undefined ? 'longer' : undefined),
+      // A spell cast only as a ritual takes 10 minutes longer, so it takes no
+      // slice of the turn: its rail stays empty and it answers "Longer" (the
+      // owner's call, 2026-12-09), whatever its own casting time.
+      time:
+        c.ritual === 'only'
+          ? 'longer'
+          : (economy ?? (longTime !== undefined ? 'longer' : undefined)),
       longTime,
       concentration: concentrationOf(c.ref.name, c.ref.source),
     };

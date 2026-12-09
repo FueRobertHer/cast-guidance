@@ -45,6 +45,45 @@ describe('spellRollActions', () => {
     ).toEqual([{ expr: '3d8+3', label: 'Cure Wounds healing', variant: 'heal' }]);
   });
 
+  it('reads "restore ... Hit Points" as healing, as the 2024 Aura of Vitality says it', () => {
+    const aura: Entity = {
+      name: 'Aura of Vitality',
+      level: 3,
+      entries: [
+        'At the start of each of your turns, you can restore {@dice 2d6} {@variantrule Hit Points|XPHB} to one creature in it.',
+      ],
+    };
+    expect(spellRollActions(aura, { characterLevel: 5 })).toEqual([
+      { expr: '2d6', label: 'Aura of Vitality healing', variant: 'heal' },
+    ]);
+    // The tags between count toward the gap: 67 characters here.
+    const mend: Entity = {
+      name: 'Mend',
+      level: 1,
+      entries: [
+        'You restore {@dice 1d8} plus your spellcasting ability modifier {@variantrule Hit Points|XPHB} to it.',
+      ],
+    };
+    expect(spellRollActions(mend, { characterLevel: 5, abilityModifier: 3 })).toEqual([
+      { expr: '1d8+3', label: 'Mend healing', variant: 'heal' },
+    ]);
+  });
+
+  it('reads no healing in "restore" with hit points in another sentence or far past it', () => {
+    const roll = (text: string) =>
+      spellRollActions({ name: 'Mend Ward', level: 1, entries: [text] }, { characterLevel: 5 });
+    const plain = [{ expr: '1d6', label: 'Mend Ward roll', variant: 'dice' }];
+    expect(
+      roll('Roll {@dice 1d6}; on a 6 you restore the ward. Its creatures keep their hit points.'),
+    ).toEqual(plain);
+    // 141 characters on, past the bound.
+    expect(
+      roll(
+        'Roll {@dice 1d6}; on a 6 you restore the ward, its shimmer, its hum and its glow, which last until the next dawn, when each creature it shelters, friend or foe alike, loses its hit points.',
+      ),
+    ).toEqual(plain);
+  });
+
   it('names and rolls damage that heals its caster as damage', () => {
     const vampiricTouch: Entity = {
       name: 'Vampiric Touch',
@@ -428,6 +467,19 @@ describe('spellRollActions on hostile text', () => {
       { expr: '1d6', label: 'Hostile roll', variant: 'dice' },
     ]);
   }, 2000);
+
+  it('stays linear on a long run of "restore" with no hit points after it', () => {
+    // The healing words look a bounded way past each "restore" for "hit
+    // points"; unbounded, each would walk the rest of the string.
+    const spell: Entity = {
+      name: 'Hostile',
+      level: 1,
+      entries: [`{@dice 1d6} ${'restore '.repeat(100_000)}`],
+    };
+    expect(spellRollActions(spell, { characterLevel: 1 })).toEqual([
+      { expr: '1d6', label: 'Hostile roll', variant: 'dice' },
+    ]);
+  }, 2000);
 });
 
 describe('dice nobody rolls as the spell is cast', () => {
@@ -601,6 +653,27 @@ describe('dice nobody rolls as the spell is cast', () => {
           entries: [
             'Each creature regains {@dice 2d4} hit points.',
             'You take {@damage 3d6} necrotic damage, and one creature regains hit points equal to the damage.',
+          ],
+        },
+      ],
+    };
+    expect(spellRollActions(spell, { characterLevel: 20 })).toEqual([
+      { expr: '2d4', label: 'Rift Mend healing', variant: 'heal' },
+    ]);
+  });
+
+  it('keeps healing worded "restore ... Hit Points" in such a sentence', () => {
+    // The owner's call, 2026-12-09: "restore" heals as "regain" does.
+    const spell: Entity = {
+      name: 'Rift Mend',
+      level: 3,
+      entries: [
+        {
+          type: 'entries',
+          name: 'Mishap',
+          entries: [
+            'You restore {@dice 2d4} {@variantrule Hit Points|XPHB} to each creature.',
+            'You take {@damage 3d6} necrotic damage.',
           ],
         },
       ],

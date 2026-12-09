@@ -262,8 +262,20 @@ describe('one row for a spell two classes cast', () => {
     );
     expect(summary(rows)).toEqual(['Detect as Wizard [Wizard]', 'Detect as Cleric [Cleric]']);
     expect(rows.map((r) => r.ritual)).toEqual(['only', 'also']);
+    // Cast only as a ritual, 10 minutes longer, the Wizard's row takes no
+    // slice of the turn (owner, 2026-12-09): no mark, and the Longer chip's.
+    // The Cleric's, with its slots, keeps the spell's own action.
+    expect(rows.map((r) => r.time)).toEqual(['longer', 'action']);
+    expect(filterSpellRows(rows, { ...NO_SPELL_FILTERS, times: ['action'] }).map(summary1)).toEqual(
+      ['Detect as Cleric'],
+    );
+    expect(filterSpellRows(rows, { ...NO_SPELL_FILTERS, times: ['longer'] }).map(summary1)).toEqual(
+      ['Detect as Wizard'],
+    );
   });
 });
+
+const summary1 = (r: PlaySpellRow) => `${r.ref.name} as ${r.block.className}`;
 
 describe('castCovers', () => {
   const sheet = sheetWith();

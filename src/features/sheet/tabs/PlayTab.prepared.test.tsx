@@ -110,6 +110,14 @@ describe('a wizard’s spellbook on Play', () => {
     expect(
       within(sense as HTMLElement).getByRole('button', { name: 'Sense Magic' }).className,
     ).toContain('text-ink-muted');
+    // A ritual takes 10 minutes longer, so no slice of the turn: its rail
+    // stays empty, where the prepared bolt's shows its action (owner, 2026-12-09).
+    expect(sense?.querySelector('[data-mark-rail]')?.childElementCount).toBe(0);
+    expect(
+      within(bolt?.querySelector('[data-mark-rail]') as HTMLElement).getByRole('img', {
+        name: 'Action',
+      }),
+    ).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Quick Bolt/ })).toBeNull();
     expect(screen.getByText(/1 more not prepared\./)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Prepare on Spells' }).getAttribute('href')).toBe(
@@ -145,6 +153,12 @@ describe('a prepared ritual on Play', () => {
     expect(more).toEqual([]);
     expect(within(row as HTMLElement).getByRole('img', { name: 'Ritual' })).toBeTruthy();
     expect(within(row as HTMLElement).queryByRole('img', { name: 'Ritual only' })).toBeNull();
+    // Prepared, it casts with a slot in its own action too, so the rail shows it.
+    expect(
+      within(row?.querySelector('[data-mark-rail]') as HTMLElement).getByRole('img', {
+        name: 'Action',
+      }),
+    ).toBeTruthy();
     expect(
       within(row as HTMLElement).getByRole('button', { name: 'Sense Magic' }).className,
     ).not.toContain('text-ink-muted');
