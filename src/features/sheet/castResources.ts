@@ -53,6 +53,28 @@ function arcanumReady(block: SpellcastingBlock, play: PlayState, spellLevel: num
 }
 
 /**
+ * The pact slots a cast can spend: a pact caster's own, which its casts reach
+ * for first, or the Warlock's that another class's spells may spend too (the
+ * multiclass rule, `sharedPactSlots`), after their own slots.
+ */
+function pactOf(
+  block: SpellcastingBlock,
+): { slots: { count: number; level: number }; first: boolean } | undefined {
+  if (block.pactSlots !== undefined) return { slots: block.pactSlots, first: true };
+  if (block.sharedPactSlots !== undefined) return { slots: block.sharedPactSlots, first: false };
+  return undefined;
+}
+
+/** Can a pact slot pay for a spell of `spellLevel` now: high enough, and one left. */
+function pactPays(
+  pact: { count: number; level: number },
+  play: PlayState,
+  spellLevel: number,
+): boolean {
+  return pact.level >= spellLevel && play.pactSlotsSpent < pact.count;
+}
+
+/**
  * Mark the Mystic Arcanum at `level` used or regained. The list stays sorted
  * and goes away when empty, so a character that never casts one, or has just
  * rested, saves exactly as it did before arcana were tracked.
@@ -178,8 +200,10 @@ export function longCastTime(entity: Entity | undefined): string | undefined {
 }
 
 /**
- * The lowest slot (pact first) a cast would reach for on its own, or `none`
- * when every slot is gone. An unused Mystic Arcanum comes before any slot,
+ * The slot a cast would reach for on its own, or `none` when every slot is
+ * gone: a pact caster's own pact slot first; otherwise the lowest that fits,
+ * another class's spell taking its own slot before a borrowed pact slot of
+ * the same level. An unused Mystic Arcanum comes before any slot,
  * since it costs nothing a slot could pay for. This is the automatic pick
  * alone: it never reaches into a convertible pool, so it is not the whole of
  * what an unchosen cast spends: see `defaultCastResource`, which is what the
@@ -194,17 +218,14 @@ export function nextCastResource(
   if (block === undefined) return { kind: 'none', level: spellLevel };
   if (spellLevel === 0) return { kind: 'cantrip', level: 0 };
   if (arcanumReady(block, play, spellLevel)) return { kind: 'arcanum', level: spellLevel };
-  if (
-    block.pactSlots !== undefined &&
-    block.pactSlots.level >= spellLevel &&
-    play.pactSlotsSpent < block.pactSlots.count
-  ) {
-    return { kind: 'pact', level: block.pactSlots.level };
-  }
+  const pact = pactOf(block);
+  const pactNow = pact !== undefined && pactPays(pact.slots, play, spellLevel);
+  if (pact !== undefined && pactNow && pact.first) return { kind: 'pact', level: pact.slots.level };
   for (let level = spellLevel; level <= 9; level++) {
     const total = block.slots[level - 1] ?? 0;
     const spent = play.slotsSpent[level - 1] ?? 0;
     if (total > 0 && spent < total) return { kind: 'slot', level };
+    if (pact !== undefined && pactNow && pact.slots.level === level) return { kind: 'pact', level };
   }
   return { kind: 'none', level: spellLevel };
 }
@@ -263,12 +284,9 @@ export function availableCastResources(
     const spent = play.slotsSpent[level - 1] ?? 0;
     if (total > 0 && spent < total) out.push({ kind: 'slot', level });
   }
-  if (
-    block.pactSlots !== undefined &&
-    block.pactSlots.level >= spellLevel &&
-    play.pactSlotsSpent < block.pactSlots.count
-  ) {
-    out.push({ kind: 'pact', level: block.pactSlots.level });
+  const pact = pactOf(block);
+  if (pact !== undefined && pactPays(pact.slots, play, spellLevel)) {
+    out.push({ kind: 'pact', level: pact.slots.level });
   }
   out.push(...poolCastResources(pools, play, spellLevel));
   return out;
@@ -432,14 +450,16 @@ export function castWays(
       slots.push({ resource: { kind: 'slot', level }, ok: left > 0, sub: `${String(left)} left` });
     }
     if (slots.length > 0) out.push({ title: 'Spell slots', tiles: slots });
-    const pact = block.pactSlots;
-    if (pact !== undefined && pact.level >= spellLevel) {
-      const left = Math.max(0, pact.count - play.pactSlotsSpent);
+    const pact = pactOf(block);
+    if (pact !== undefined && pact.slots.level >= spellLevel) {
+      const left = Math.max(0, pact.slots.count - play.pactSlotsSpent);
       out.push({
         title: 'Pact slots',
+        // On another class's spell, say why a Warlock's slot is here.
+        ...(pact.first ? {} : { sub: 'can cast spells from any class' }),
         tiles: [
           {
-            resource: { kind: 'pact', level: pact.level },
+            resource: { kind: 'pact', level: pact.slots.level },
             ok: left > 0,
             sub: `${String(left)} left`,
           },

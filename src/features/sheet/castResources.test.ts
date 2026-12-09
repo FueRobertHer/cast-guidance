@@ -96,6 +96,53 @@ describe('nextCastResource', () => {
   });
 });
 
+describe("another class's spell and a Warlock's pact slots (the multiclass rule)", () => {
+  // A Paladin's block beside a Warlock: its slots go to 2nd, the pact slots are 5th.
+  const paladin = block({ slots: [4, 3], sharedPactSlots: { count: 3, level: 5 } });
+
+  it('reaches for its own slots first, and for the pact slot when none of them fits', () => {
+    const play = emptyPlayState();
+    expect(nextCastResource(paladin, play, 1)).toEqual({ kind: 'slot', level: 1 });
+    expect(nextCastResource(paladin, play, 3)).toEqual({ kind: 'pact', level: 5 });
+    play.slotsSpent = [4, 3, 0, 0, 0, 0, 0, 0, 0];
+    expect(nextCastResource(paladin, play, 1)).toEqual({ kind: 'pact', level: 5 });
+    play.pactSlotsSpent = 3;
+    expect(nextCastResource(paladin, play, 1)).toEqual({ kind: 'none', level: 1 });
+  });
+
+  it('takes a pact slot before a higher slot of its own, and its own slot on a tie', () => {
+    // A Sorcerer 9 beside a Warlock 3: slots to 5th, two 2nd-level pact slots.
+    const sorcerer = block({ slots: [4, 3, 3, 3, 1], sharedPactSlots: { count: 2, level: 2 } });
+    const play = emptyPlayState();
+    expect(nextCastResource(sorcerer, play, 2)).toEqual({ kind: 'slot', level: 2 });
+    play.slotsSpent = [0, 3, 0, 0, 0, 0, 0, 0, 0];
+    expect(nextCastResource(sorcerer, play, 2)).toEqual({ kind: 'pact', level: 2 });
+    expect(nextCastResource(sorcerer, play, 1)).toEqual({ kind: 'slot', level: 1 });
+  });
+
+  it('offers the pact slot after its own slots, saying why it is there', () => {
+    const ctx = ctxOf(paladin);
+    const ways = castWays(ctx);
+    expect(ways.map((w) => [w.title, w.sub])).toEqual([
+      ['Spell slots', undefined],
+      ['Pact slots', 'can cast spells from any class'],
+    ]);
+    expect(defaultCastTile(ways, ctx)?.resource).toEqual({ kind: 'slot', level: 1 });
+    expect(availableCastResources(paladin, emptyPlayState(), 1)).toEqual([
+      { kind: 'slot', level: 1 },
+      { kind: 'slot', level: 2 },
+      { kind: 'pact', level: 5 },
+    ]);
+  });
+
+  it("leaves a Warlock's own pact slot first, with nothing to explain", () => {
+    const warlock = block({ slots: [4, 3], pactSlots: { count: 3, level: 5 } });
+    const ways = castWays(ctxOf(warlock));
+    expect(ways.find((w) => w.title === 'Pact slots')?.sub).toBeUndefined();
+    expect(nextCastResource(warlock, emptyPlayState(), 1)).toEqual({ kind: 'pact', level: 5 });
+  });
+});
+
 describe('availableCastResources (GAME-001 upcast options)', () => {
   it('lists every slot level >= the spell level that still has a slot, plus pact', () => {
     const play = emptyPlayState();

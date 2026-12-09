@@ -193,6 +193,19 @@ describe('spell slots', () => {
     expect(pal?.slots.slice(0, 2)).toEqual([4, 2]);
     expect(lock?.pactSlots).toEqual({ count: 2, level: 1 });
   });
+
+  it("lets the paladin's spells spend the warlock's pact slots too, as the multiclass rule allows", () => {
+    const [pal, lock] = blocks(entry('Paladin', 5), entry('Warlock', 2));
+    expect(pal?.sharedPactSlots).toEqual({ count: 2, level: 1 });
+    expect(pal?.pactSlots).toBeUndefined();
+    expect(lock && 'sharedPactSlots' in lock).toBe(false);
+  });
+
+  it('shares no pact slots where no class has pact magic', () => {
+    const [pal, wiz] = blocks(entry('Paladin', 5), entry('Wizard', 1));
+    expect(pal && 'sharedPactSlots' in pal).toBe(false);
+    expect(wiz && 'sharedPactSlots' in wiz).toBe(false);
+  });
 });
 
 describe('a copy that knows its spells', () => {

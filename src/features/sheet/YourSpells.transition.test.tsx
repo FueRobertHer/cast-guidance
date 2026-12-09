@@ -393,6 +393,20 @@ describe('who lands where', () => {
     expect(level('Level 2').caption).toBe('1 pact slot left');
   });
 
+  it("counts another class's pact slots beside its own, as the multiclass rule lets them pay", async () => {
+    const doc = testCharacter('Hex', [classEntry('Mage', 1), classEntry('Pactcaster', 3)], {
+      int: 14,
+      cha: 16,
+    });
+    doc.spellcasting = {
+      'mage|tst': { known: [ref('Steady Gaze')], prepared: [ref('Steady Gaze')] },
+      'pactcaster|tst': { known: [], prepared: [] },
+    };
+    doc.play.slotsSpent = [2, 0, 0, 0, 0, 0, 0, 0, 0];
+    await renderSheet(doc, { path: 'spells', extra: { spell: [gaze] } });
+    expect(level('Level 1').caption).toBe('0 slots left · 2 pact slots left');
+  });
+
   it('flags a spell above the class level, and does not stop it', async () => {
     const doc = sorcerer(1);
     doc.spellcasting = { 'sorcerer|tst': { known: [ref('Aid')], prepared: [] } };

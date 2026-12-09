@@ -1574,3 +1574,71 @@ describe('granted spells from two sources', () => {
     }
   });
 });
+
+describe("deriveSheet: a granted spell's class", () => {
+  it("names the class for its subclass's grants, and none for its species'", () => {
+    const sheet = deriveSheet(warriorDoc(), ctx); // Testfolk Warrior 5 / Path of Tests
+    expect(sheet.grantedSpells.find((g) => g.name === 'bless')?.className).toBe('Warrior');
+    expect(sheet.grantedSpells.find((g) => g.name === 'aid')?.className).toBeUndefined();
+  });
+
+  it("names the class that offers an option for the option's slot casts alone (an invocation's)", () => {
+    // A pact caster offering two invocations: one casts a spell with its
+    // slots, the other one at will.
+    const pact = ctx.get('class', 'Pactcaster', 'TST');
+    if (pact === undefined) throw new Error('no Pactcaster in the test world');
+    const tome = {
+      ...pact,
+      name: 'Tomecaster',
+      optionalfeatureProgression: [
+        { name: 'Invocations', featureType: ['EI'], progression: { '1': 2 } },
+      ],
+    };
+    const gift = {
+      name: 'Slot Gift',
+      source: 'TST',
+      featureType: ['EI'],
+      additionalSpells: [{ innate: { _: { daily: { '1': ['moon shaft|tst'] } } } }],
+      entries: [
+        "You can cast {@spell moon shaft} once using a warlock spell slot. You can't do so again until you finish a long rest.",
+      ],
+    };
+    const free = {
+      name: 'Free Gift',
+      source: 'TST',
+      featureType: ['EI'],
+      additionalSpells: [{ innate: { _: ['spark flick|tst'] } }],
+      entries: ['You can cast {@spell spark flick} at will.'],
+    };
+    const options = [gift, free];
+    const world = {
+      ...ctx,
+      get: (type: string, name: string, source?: string) => {
+        if (type === 'class' && name.toLowerCase() === 'tomecaster') return tome;
+        const option = options.find((o) => o.name.toLowerCase() === name.toLowerCase());
+        if (type === 'optionalfeature' && option !== undefined) return option;
+        return ctx.get(type, name, source);
+      },
+      byType: (type: string) =>
+        type === 'class'
+          ? [...ctx.byType(type), tome]
+          : type === 'optionalfeature'
+            ? [...ctx.byType(type), ...options]
+            : ctx.byType(type),
+    };
+    const doc = newCharacterDoc('t', 'Tome', 't');
+    doc.classes = [
+      { ref: { name: 'Sorcerer', source: 'TST' }, levels: 1, hp: ['avg'] },
+      { ref: { name: 'Tomecaster', source: 'TST' }, levels: 3, hp: ['avg', 'avg', 'avg'] },
+    ];
+    doc.choices = { 'class:tomecaster|tst:optfeature:EI': ['slot gift|tst', 'free gift|tst'] };
+    const granted = deriveSheet(doc, world).grantedSpells;
+    expect(granted.find((g) => g.name === 'moon shaft')).toMatchObject({
+      usage: 'prepared',
+      className: 'Tomecaster',
+    });
+    const atWill = granted.find((g) => g.name === 'spark flick');
+    expect(atWill).toBeDefined();
+    expect(atWill?.className).toBeUndefined();
+  });
+});

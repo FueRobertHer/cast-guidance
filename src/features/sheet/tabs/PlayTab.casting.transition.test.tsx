@@ -7,6 +7,7 @@ import 'fake-indexeddb/auto';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterDoc, DataEntity } from '@/engine/types';
+import { heldRollStore } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
 import {
   castHeld,
@@ -737,5 +738,66 @@ describe('cast signifier on slot-spending damaging spells', () => {
 
     expect(screen.getByRole('button', { name: '3d10' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Cast ·/ })).toBeNull();
+  });
+});
+
+describe("a subclass's always-prepared spell beside another Charisma caster", () => {
+  // A Warlock-style subclass that always prepares Moon Shaft, a level 2 spell.
+  const patron: DataEntity = {
+    name: 'Test Patron',
+    shortName: 'Patron',
+    source: 'TST',
+    className: 'Pactcaster',
+    classSource: 'TST',
+    subclassFeatures: [],
+    additionalSpells: [{ prepared: { '1': ['moon shaft|tst'] } }],
+  };
+
+  // The Sorcerer comes first and casts with Charisma too. Matched by ability
+  // alone, the grant took the Sorcerer's block, which has no level 2 slot and
+  // only borrows the pact slots: the Pactcaster's own spell, cast as another
+  // class's.
+  const twofold = () => {
+    const doc = testCharacter(
+      'Twofold',
+      [classEntry('Sorcerer', 1), { ...classEntry('Pactcaster', 3), subclass: ref('Test Patron') }],
+      { cha: 16 },
+    );
+    doc.spellcasting = {
+      'sorcerer|tst': { known: [], prepared: [] },
+      'pactcaster|tst': { known: [], prepared: [] },
+    };
+    return doc;
+  };
+
+  it('casts with its own class, so its pact slots pay', async () => {
+    await renderSheet(twofold(), { extra: { spell: [shaft], subclass: [patron] } });
+
+    const section = screen.getByText('Innate & granted spells').closest('section');
+    const row = [...(section?.querySelectorAll<HTMLElement>('[data-grant-row]') ?? [])].find((r) =>
+      r.textContent?.toLowerCase().includes('moon shaft'),
+    );
+    if (row === undefined) throw new Error('no Moon Shaft row');
+    const chip = within(row).getByRole('button', { name: /^Cast/ });
+    expect(chip.getAttribute('title')).not.toBe(
+      'Nothing left to pay: casting marks only your turn',
+    );
+    fireEvent.click(chip);
+    expect(castTiles()).toEqual(['Pact slot · level 2, 2 left']);
+    // The pact slots are its own class's, so nothing says they are borrowed.
+    const pact = heldRollStore.getState().held?.cast?.groups.find((g) => g.title === 'Pact slots');
+    expect(pact).toBeDefined();
+    expect(pact?.sub).toBeUndefined();
+  });
+
+  it("sits in its own class's list on Spells", async () => {
+    await renderSheet(twofold(), {
+      path: 'spells',
+      extra: { spell: [shaft], subclass: [patron] },
+    });
+    const listOf = (heading: string) =>
+      screen.getByRole('heading', { name: heading }).closest('section')?.textContent?.toLowerCase();
+    expect(listOf('Pactcaster spells')).toContain('moon shaft');
+    expect(listOf('Sorcerer spells')).not.toContain('moon shaft');
   });
 });

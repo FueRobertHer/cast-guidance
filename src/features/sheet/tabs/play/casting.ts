@@ -1,5 +1,11 @@
 import type { CharacterDoc, DerivedSheet, SpellcastingBlock } from '@/engine/types';
-import { grantCast, grantNumbersKey, ritualWay, type SpellCast } from '@/features/sheet/castPlan';
+import {
+  grantBlock,
+  grantCast,
+  grantNumbersKey,
+  ritualWay,
+  type SpellCast,
+} from '@/features/sheet/castPlan';
 import type { useSpellData } from '@/features/sheet/spellData';
 import type { DocUpdater } from '@/stores/characterSession';
 import type { InForce } from './inForce';
@@ -74,7 +80,7 @@ export function casting({
   } => {
     const entity = spellEntity(g.name, g.source);
     const block =
-      sheet.spellcasting.find((sc) => sc.ability === g.ability) ??
+      grantBlock(g, sheet, doc.classes) ??
       (g.usage === 'prepared' ? sheet.spellcasting[0] : undefined);
     const numbers = grantCast(g, sheet);
     // "1/day" grants carry their own pool; casting spends from it.
