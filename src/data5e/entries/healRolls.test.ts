@@ -3,6 +3,8 @@ import { IMPORT_LIMITS } from '@/lib/guards';
 import { tokenizeEntryText } from '../tags';
 import { healingRolls } from './healRolls';
 
+const MAX = IMPORT_LIMITS.maxStringLength;
+
 /** The heal flags of the text's tags, in order. */
 const heals = (text: string) => {
   const tokens = tokenizeEntryText(text);
@@ -13,24 +15,33 @@ describe('healingRolls', () => {
   it('reads only dice and scaledice chips', () => {
     expect(
       heals(
-        'You regain {@dice 1d6} {@variantrule Hit Points|XPHB} and {@scaledice 1d6|1-9|1d6} more {@damage 1d4}.',
+        'You regain {@dice 1d6} {@variantrule Hit Points|XPHB}. You regain {@scaledice 1d6|1-9|1d6} hit points. You regain {@damage 1d4} hit points.',
       ),
     ).toEqual([true, false, true, false]);
+  });
+
+  it('reads a whole clause however long, across the tags in it', () => {
+    expect(heals(`You regain ${'x '.repeat(300)}{@dice 1d6} hit points.`)).toEqual([true]);
+    expect(heals(`${'{@b word} '.repeat(5_000)}you regain {@dice 1d6} hit points.`).at(-1)).toBe(
+      true,
+    );
+    expect(heals(`You regain {@dice 1d6}${' {@b word}'.repeat(5_000)} hit points.`)[0]).toBe(true);
   });
 });
 
 describe('healingRolls on hostile text', () => {
   it('stays linear on a sentence of heal words and dice with no full stop', () => {
     // Every "restore" tries the 120 characters after it for hit points, so a
-    // chip that read its whole sentence each side took about eighteen seconds
-    // on this string. The budget here is the test timeout.
+    // chip that read past the chips beside it took about eighteen seconds on
+    // this string. The budget here is the test timeout.
     const unit = 'restore{@dice 1}';
-    const text = unit.repeat(Math.floor(IMPORT_LIMITS.maxStringLength / unit.length));
-    expect(heals(text).some(Boolean)).toBe(false);
+    expect(heals(unit.repeat(Math.floor(MAX / unit.length))).some(Boolean)).toBe(false);
   }, 2000);
 
-  it('still reads a heal at the end of a long sentence', () => {
-    const text = `${'{@b word} '.repeat(5_000)}you regain {@dice 1d6} {@variantrule Hit Points|XPHB}.`;
-    expect(heals(text).at(-2)).toBe(true);
-  });
+  it('stays linear on one chip in a clause of heal words and tags', () => {
+    const unit = 'restore {@b x} ';
+    const run = unit.repeat(Math.floor((MAX - 20) / unit.length));
+    expect(heals(`${run}{@dice 1}`).at(-1)).toBe(false);
+    expect(heals(`{@dice 1}${run}`)[0]).toBe(false);
+  }, 2000);
 });

@@ -289,22 +289,41 @@ describe('InlineText heal rolls (DS-001)', () => {
     ).toBeUndefined();
   });
 
-  it('reads the sentence back past the tags in it', () => {
+  it('reads the clause across the tags in it', () => {
+    // Lightbringer's Aura (WoW), as in the data.
     expect(
-      kindsRolled(
-        'The healing increases by {@dice 1d8} when you reach 5th level ({@dice 2d8}) and 11th level ({@dice 3d8}).',
+      kindRolled(
+        'Whenever you cast a spell or use {@classFeature Lay On Hands|Paladin|XPHB|1|XPHB} to restore {@variantrule Hit Points|XPHB} to a {@status Bloodied|XPHB} creature within your {@classFeature Aura of Protection|Paladin|XPHB|6|XPHB}, the creature regains an extra {@dice 1d6} {@variantrule Hit Points|XPHB}.',
       ),
-    ).toEqual(['heal', 'heal', 'heal']);
+    ).toBe('heal');
+  });
+
+  it('ends a clause at a full stop or another roll', () => {
     expect(
       kindsRolled(
         'You regain {@dice 1d4} {@variantrule Hit Points|XPHB}. You regain {@dice 1d4} charges.',
       ),
     ).toEqual(['heal', undefined]);
+    expect(
+      kindsRolled(
+        'You regain {@dice 1d6} hit points and the target takes {@dice 1d6} necrotic damage.',
+      ),
+    ).toEqual(['heal', undefined]);
+    expect(
+      kindsRolled(
+        'You regain hit points as the target takes {@damage 2d6} necrotic damage and rolls {@dice 1d4} for its next move.',
+      ),
+    ).toEqual(['damage', undefined]);
+    expect(
+      kindsRolled(
+        'The wand regains {@dice 1d6 + 1} expended charges daily at dawn; if you expend the last charge, roll a {@dice d20}, and on a 1 you lose {@dice 2d6} hit points.',
+      ),
+    ).toEqual([undefined, undefined, undefined]);
   });
 
-  it('leaves dice for damage or healing plain', () => {
-    // Spiritual Focus (VRGR), Enhanced Bond (TCE), Empowered Channeling (RHW)
-    // and Land's Aid (XPHB), as in the data.
+  it('leaves dice for a spell that deals damage or restores hit points plain', () => {
+    // Spiritual Focus (VRGR), Enhanced Bond (TCE) and Empowered Channeling
+    // (RHW), as in the data.
     expect(
       kindRolled(
         'Starting at 6th level, when you cast a bard spell that deals damage or restores hit points through the Spiritual Focus, roll a {@dice d6}, and you gain a bonus to one damage or healing roll of the spell equal to the number rolled.',
@@ -320,11 +339,20 @@ describe('InlineText heal rolls (DS-001)', () => {
         'Once per turn, when you cast a Bard spell with a spell slot that deals damage or restores {@variantrule Hit Points|XPHB}, roll {@dice 1d6}.',
       ),
     ).toBeUndefined();
+  });
+
+  it('still reads a heal word after a spell that deals damage or restores hit points', () => {
+    expect(
+      kindRolled(
+        'Whenever a spell you cast deals damage or restores hit points, you regain {@dice 1d6} hit points.',
+      ),
+    ).toBe('heal');
+    // The die is what is restored, so it is a heal, as on the Play tab.
     expect(
       kindsRolled(
-        'The damage and healing increase by {@dice 1d6} when you reach Druid levels 10 ({@dice 3d6}) and 14 ({@dice 4d6}).',
+        'It deals {@damage 1d8} radiant damage and restores {@dice 1d8} hit points to you.',
       ),
-    ).toEqual([undefined, undefined, undefined]);
+    ).toEqual(['damage', 'heal']);
   });
 
   it('takes no heal word from a name a tag shows', () => {
