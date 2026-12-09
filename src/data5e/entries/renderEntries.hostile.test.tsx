@@ -72,8 +72,9 @@ describe('hostile rules text', () => {
 
   it('reads a sentence of heal words and dice with no full stop in linear time', () => {
     // Every "restore" tries the 120 characters after it for hit points, in
-    // the sentence each side of every chip.
-    const tag = 'restore {@dice 1} ';
+    // the sentence each side of every chip. healRolls.test.ts holds the tight
+    // budget; this is the whole renderer.
+    const tag = 'restore{@dice 1}';
     const { container } = render(<InlineText text={tag.repeat(Math.floor(MAX / tag.length))} />);
     expect(container.querySelectorAll('button').length).toBe(Math.floor(MAX / tag.length));
   });
