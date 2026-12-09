@@ -17,7 +17,7 @@ export const MAX_NESTING = 4;
  * The body of `{@dc 15}` and `{@chance 10}` is a bare number, so they read with
  * the word the renderer adds: "a 15 Dexterity saving throw" is not what the page says.
  */
-function tagWords(tag: string, args: string[]): string {
+export function tagWords(tag: string, args: string[]): string {
   if (PLAIN_REF_TAGS.has(tag) || Object.hasOwn(LINKED_TYPES, tag)) {
     return parseEntityRef(args, DISPLAY_ARG.get(tag)).display;
   }

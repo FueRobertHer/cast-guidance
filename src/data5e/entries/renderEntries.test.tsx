@@ -192,7 +192,11 @@ describe('InlineText roll chips and target size (A11Y-002)', () => {
 describe('InlineText heal rolls (DS-001)', () => {
   /** The kind the text's first roll chip logs its roll with. */
   const kindRolled = (text: string) => {
-    const { container, unmount } = render(<InlineText text={text} />);
+    const { container, unmount } = render(
+      <MemoryRouter>
+        <InlineText text={text} />
+      </MemoryRouter>,
+    );
     container.querySelector('button')?.click();
     unmount();
     return rollLogStore.getState().rolls[0]?.kind;
@@ -216,6 +220,120 @@ describe('InlineText heal rolls (DS-001)', () => {
     expect(kindRolled('It regains {@dice 1d4} charges. You regain hit points.')).toBeUndefined();
     expect(kindRolled('Deals {@damage 1d6} fire damage.')).toBe('damage');
     expect(kindRolled('The damage increases by {@scaledamage 8d6|3-9|1d6}.')).toBe('damage');
+  });
+
+  /** The kinds every roll chip in the text logs, in order. */
+  const kindsRolled = (text: string) => {
+    rollLogStore.getState().clear();
+    const { container, unmount } = render(
+      <MemoryRouter>
+        <InlineText text={text} />
+      </MemoryRouter>,
+    );
+    for (const button of container.querySelectorAll('button')) button.click();
+    unmount();
+    return rollLogStore
+      .getState()
+      .rolls.map((roll) => roll.kind)
+      .reverse();
+  };
+
+  it('reads hit points the 2024 books tag as a rules term', () => {
+    // Cure Wounds, Healing Word and Aura of Vitality (XPHB), as in the data.
+    expect(
+      kindRolled(
+        'A creature you touch regains a number of {@variantrule Hit Points|XPHB} equal to {@dice 2d8} plus your spellcasting ability modifier.',
+      ),
+    ).toBe('heal');
+    expect(
+      kindRolled(
+        'A creature of your choice that you can see within range regains {@variantrule Hit Points|XPHB} equal to {@dice 2d4} plus your spellcasting ability modifier.',
+      ),
+    ).toBe('heal');
+    expect(
+      kindRolled(
+        'When you create the aura and at the start of each of your turns while it persists, you can restore {@dice 2d6} {@variantrule Hit Points|XPHB} to one creature in it.',
+      ),
+    ).toBe('heal');
+    expect(kindRolled('The target regains {@dice 2d6 + 2} {@variantrule Hit Points|XPHB}.')).toBe(
+      'heal',
+    );
+  });
+
+  it('reads "restore" with hit points just after it as a heal', () => {
+    // The Healer feat (PHB) and the Moon Sickle (TCE).
+    expect(
+      kindRolled(
+        "As an action, you can spend one use of a {@item healer's kit|phb} to tend to a creature and restore {@dice 1d6 + 4} hit points to it.",
+      ),
+    ).toBe('heal');
+    expect(
+      kindRolled(
+        'When you cast a spell that restores hit points, you can roll a {@dice d4} and add the number rolled to the amount of hit points restored.',
+      ),
+    ).toBe('heal');
+  });
+
+  it('reads "restore" only ahead of the dice, with hit points close after it', () => {
+    expect(kindRolled('Roll {@dice 1d6} to restore that many hit points.')).toBeUndefined();
+    expect(
+      kindRolled(
+        `You restore ${'the shine on a weapon '.repeat(6)}for {@dice 1d6} days, but not its hit points.`,
+      ),
+    ).toBeUndefined();
+    // "restoring" and "restored" are not read (Supreme Healing, PHB).
+    expect(
+      kindRolled(
+        'For example, instead of restoring {@dice 2d6} hit points to a creature, you restore 12.',
+      ),
+    ).toBeUndefined();
+  });
+
+  it('reads the sentence back past the tags in it', () => {
+    expect(
+      kindsRolled(
+        'The healing increases by {@dice 1d8} when you reach 5th level ({@dice 2d8}) and 11th level ({@dice 3d8}).',
+      ),
+    ).toEqual(['heal', 'heal', 'heal']);
+    expect(
+      kindsRolled(
+        'You regain {@dice 1d4} {@variantrule Hit Points|XPHB}. You regain {@dice 1d4} charges.',
+      ),
+    ).toEqual(['heal', undefined]);
+  });
+
+  it('leaves dice for damage or healing plain', () => {
+    // Spiritual Focus (VRGR), Enhanced Bond (TCE), Empowered Channeling (RHW)
+    // and Land's Aid (XPHB), as in the data.
+    expect(
+      kindRolled(
+        'Starting at 6th level, when you cast a bard spell that deals damage or restores hit points through the Spiritual Focus, roll a {@dice d6}, and you gain a bonus to one damage or healing roll of the spell equal to the number rolled.',
+      ),
+    ).toBeUndefined();
+    expect(
+      kindRolled(
+        'Whenever you cast a spell that deals fire damage or restores hit points while your wildfire spirit is summoned, roll a {@dice d8}, and you gain a bonus equal to the number rolled to one damage or healing roll of the spell.',
+      ),
+    ).toBeUndefined();
+    expect(
+      kindRolled(
+        'Once per turn, when you cast a Bard spell with a spell slot that deals damage or restores {@variantrule Hit Points|XPHB}, roll {@dice 1d6}.',
+      ),
+    ).toBeUndefined();
+    expect(
+      kindsRolled(
+        'The damage and healing increase by {@dice 1d6} when you reach Druid levels 10 ({@dice 3d6}) and 14 ({@dice 4d6}).',
+      ),
+    ).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('takes no heal word from a name a tag shows', () => {
+    // Greater Mark of Healing (EFA), as in the data.
+    expect(
+      kindRolled(
+        'When you use the Medical Intuition benefit of your {@feat Mark of Healing|EFA} feat, you can roll {@dice 1d6} instead of {@dice 1d4}.',
+      ),
+    ).toBeUndefined();
   });
 });
 
