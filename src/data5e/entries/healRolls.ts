@@ -32,10 +32,26 @@ function readThrough(t: EntryToken): string | undefined {
  */
 const DAMAGE_OR_RESTORE = /\bdamage[sd]?\b[^.]{0,20}?\b(?:or|and) restores?\b/gi;
 
-function withoutMixedRestore(lead: string): string {
-  const hitPoints = lead.toLowerCase().lastIndexOf('hit point');
-  if (hitPoints === -1) return lead;
-  return lead.replace(DAMAGE_OR_RESTORE, (phrase: string, at: number) =>
+/**
+ * Dice that grow "the damage and healing" (Land's Aid, Holy Nova's upcast),
+ * "the extra damage or healing" (Entropic Embrace) or "the healing or damage"
+ * (Cauterizing Flames) add to both, so that "healing" is not read: the
+ * owner's call, 2026-12-09. Only "and" or "or", and a "the", may come between
+ * the two words: "the damage increases by 1, and the healing increases by
+ * {@dice 1d6}" is a heal.
+ * A "regain" or "restore" ahead of the dice is still read.
+ */
+const DAMAGE_OR_HEALING =
+  /\bdamage (?:or|and) (?:the )?healing\b|\bhealing (?:or|and) (?:the )?damage\b/gi;
+
+/** `lead` without the heal words that name damage and healing both. */
+function withoutMixedWords(lead: string): string {
+  const named = lead.replace(DAMAGE_OR_HEALING, (phrase: string) =>
+    phrase.replace(/\bhealing\b/gi, ' '),
+  );
+  const hitPoints = named.toLowerCase().lastIndexOf('hit point');
+  if (hitPoints === -1) return named;
+  return named.replace(DAMAGE_OR_RESTORE, (phrase: string, at: number) =>
     at + phrase.length <= hitPoints ? phrase.replace(/restores?$/i, ' ') : phrase,
   );
 }
@@ -58,7 +74,7 @@ const RESTORES_HIT_POINTS = /\brestores?\b[^.]{0,120}?\bhit points?\b/i;
  * charges" is not a heal.
  */
 function healsIn(before: string, trail: string): boolean {
-  const lead = withoutMixedRestore(before);
+  const lead = withoutMixedWords(before);
   if (/\bhealing\b/i.test(lead)) return true;
   const clause = `${lead} ${trail}`;
   if (/\bregains?\b/i.test(lead) && /\bhit points?\b/i.test(clause)) return true;

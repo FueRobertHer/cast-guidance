@@ -388,6 +388,41 @@ describe('InlineText heal rolls (DS-001)', () => {
     ).toBe('heal');
   });
 
+  it('leaves dice that grow the damage and the healing both plain', () => {
+    // Earthen (WoW), Land's Aid (XPHB), Improved Defender (EFA), Entropic
+    // Embrace and Holy Nova upcasts (WoW), Cauterizing Flames (TCE), as in the
+    // data: the owner's call, 2026-12-09.
+    expect(
+      kindsRolled(
+        'Both the damage and the healing increase by {@dice 1d10} when you reach character levels 5 ({@dice 2d10}), 11 ({@dice 3d10}), and 17 ({@dice 4d10}).',
+      ),
+    ).toEqual([undefined, undefined, undefined, undefined]);
+    expect(
+      kindsRolled(
+        'The damage and healing increase by {@dice 1d6} when you reach Druid levels 10 ({@dice 3d6}) and 14 ({@dice 4d6}).',
+      ),
+    ).toEqual([undefined, undefined, undefined]);
+    for (const text of [
+      'The extra damage and healing of your Arcane Jolt both increase to {@dice 4d6}.',
+      'The extra damage or healing from the Touch of the Void effect increases by {@dice 1d4} for each spell slot level above 1.',
+      'The damage and healing each increase by {@dice 1d6} for each spell slot level above 4.',
+      'The healing or damage equals {@dice 2d10} + your Wisdom modifier.',
+      'The healing and the damage each increase by {@dice 1d6}.',
+      'The damage and healing of the spell, and the damage and healing of its aura, increase by {@dice 1d6}.',
+    ]) {
+      expect(kindRolled(text)).toBeUndefined();
+    }
+  });
+
+  it('still reads healing apart from damage, or a regain after both', () => {
+    expect(kindRolled('The damage increases by 1, and the healing increases by {@dice 1d6}.')).toBe(
+      'heal',
+    );
+    expect(
+      kindRolled('The damage and healing increase, and you regain {@dice 1d6} hit points.'),
+    ).toBe('heal');
+  });
+
   it('takes no heal word from a name a tag shows', () => {
     // Greater Mark of Healing (EFA), as in the data.
     expect(
