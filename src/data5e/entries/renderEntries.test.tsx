@@ -381,6 +381,11 @@ describe('InlineText heal rolls (DS-001)', () => {
         'It deals {@damage 1d8} radiant damage and restores {@dice 1d8} hit points to you.',
       ),
     ).toEqual(['damage', 'heal']);
+    expect(
+      kindRolled(
+        'If the target is below half its hit points, the spell deals fire damage or restores {@dice 2d6} hit points (your choice).',
+      ),
+    ).toBe('heal');
   });
 
   it('takes no heal word from a name a tag shows', () => {
