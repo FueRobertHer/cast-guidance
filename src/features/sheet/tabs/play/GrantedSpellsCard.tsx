@@ -189,7 +189,15 @@ export function GrantedSpellsCard({
                       {g.origin}
                       {g.ability !== undefined && ` · ${g.ability.toUpperCase()}`}
                     </span>
-                    {g.usage === 'prepared' && <Badge className="shrink-0">Always prepared</Badge>}
+                    {/* "Always", as the Spells tab's badge reads: the full
+                        words did not fit beside the origin, the rail and a
+                        row's DC and Cast chips at 380px, and took a third
+                        line. A screen reader hears them whole. */}
+                    {g.usage === 'prepared' && (
+                      <Badge className="shrink-0" title="Always prepared">
+                        Always<span className="sr-only"> prepared</span>
+                      </Badge>
+                    )}
                     {g.added && (
                       <Badge tone="guide" className="shrink-0">
                         Outside your class
