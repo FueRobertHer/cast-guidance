@@ -9,37 +9,36 @@ import { tagWords } from './plainText';
 const READS_HEAL: ReadonlySet<string> = new Set(['dice', 'scaledice']);
 
 /**
- * Every tag drawn as a roll chip. Each ends the clause the chips either side
- * of it read: in "You regain {@dice 1d6} hit points and the target takes
- * {@dice 1d6} necrotic damage", the second die is no heal.
+ * The words a clause reads through a token, or undefined where the token ends
+ * it. The 2024 books tag "Hit Points" as a rules term ("regains a number of
+ * {@variantrule Hit Points|XPHB} equal to {@dice 2d8}"), so a clause reads
+ * through that tag as its words. Any other tag ends it, as a roll chip, a
+ * name or a condition starts something else: in "You regain {@dice 1d6} hit
+ * points and the target takes {@dice 1d6} necrotic damage", the second die is
+ * no heal.
  */
-const ROLLS: ReadonlySet<string> = new Set([
-  'dice',
-  'damage',
-  'scaledice',
-  'scaledamage',
-  'hit',
-  'd20',
-]);
-
-/**
- * What a tag gives the clause: the 2024 books tag "Hit Points" as a rules
- * term, so that tag reads as its words. Any other tag is a space: a name is
- * not the sentence speaking ("your {@feat Mark of Healing|EFA} feat, you can
- * roll {@dice 1d6}" is no heal).
- */
-function wordsOf(t: EntryToken): string {
+function readThrough(t: EntryToken): string | undefined {
   if (t.kind === 'text') return t.text;
   const shown = tagWords(t.tag, t.args);
-  return shown.length < 20 && /^\s*hit points?\s*$/i.test(shown) ? shown : ' ';
+  return shown.length < 20 && /^\s*hit points?\s*$/i.test(shown) ? shown : undefined;
 }
 
 /**
  * A spell "that deals damage or restores hit points", whose die then adds to
- * either (Spiritual Focus, Enhanced Bond): its "restores" names the spell, not
- * what the die does, so it is not read. A "regain" after it still is.
+ * either (Spiritual Focus, Enhanced Bond): "damage", then "or" or "and" and
+ * "restore(s)" a few words on. Its "restores" names the spell, not what the
+ * die does, so it is not read when the hit points it restores come before
+ * the die too. A "regain" after it still is.
  */
-const DAMAGE_OR_RESTORES = /\b(damage (?:or|and) )restores?( hit points?)\b/gi;
+const DAMAGE_OR_RESTORE = /\bdamage[sd]?\b[^.]{0,20}?\b(?:or|and) restores?\b/gi;
+
+function withoutMixedRestore(lead: string): string {
+  const hitPoints = lead.toLowerCase().lastIndexOf('hit point');
+  if (hitPoints === -1) return lead;
+  return lead.replace(DAMAGE_OR_RESTORE, (phrase: string, at: number) =>
+    at + phrase.length <= hitPoints ? phrase.replace(/restores?$/i, ' ') : phrase,
+  );
+}
 
 /**
  * "restore(s)" with "hit point(s)" up to 120 characters on, as the Play tab
@@ -59,7 +58,7 @@ const RESTORES_HIT_POINTS = /\brestores?\b[^.]{0,120}?\bhit points?\b/i;
  * charges" is not a heal.
  */
 function healsIn(before: string, trail: string): boolean {
-  const lead = before.replace(DAMAGE_OR_RESTORES, '$1$2');
+  const lead = withoutMixedRestore(before);
   if (/\bhealing\b/i.test(lead)) return true;
   const clause = `${lead} ${trail}`;
   if (/\bregains?\b/i.test(lead) && /\bhit points?\b/i.test(clause)) return true;
@@ -69,19 +68,20 @@ function healsIn(before: string, trail: string): boolean {
 
 /**
  * For each token, whether it is a chip its clause calls a heal. A clause runs
- * across the tags in it, back and on to a full stop or another roll chip, so
- * each piece of text is read by the two chips beside it at most: one pass
- * forward and one back, rather than a walk per chip.
+ * back and on to a full stop or a tag, through any "Hit Points" tag, so each
+ * piece of text is read by the two chips beside it at most: one pass forward
+ * and one back, rather than a walk per chip.
  */
 export function healingRolls(tokens: readonly EntryToken[]): boolean[] {
   const leads: (string | undefined)[] = [];
   let run = '';
   for (const t of tokens) {
     leads.push(t.kind === 'tag' && READS_HEAL.has(t.tag) ? run : undefined);
-    if (t.kind === 'tag') run = ROLLS.has(t.tag) ? '' : run + wordsOf(t);
+    const words = readThrough(t);
+    if (words === undefined) run = '';
     else {
-      const stop = t.text.lastIndexOf('.');
-      run = stop === -1 ? run + t.text : t.text.slice(stop + 1);
+      const stop = t.kind === 'text' ? words.lastIndexOf('.') : -1;
+      run = stop === -1 ? run + words : words.slice(stop + 1);
     }
   }
   const heals = tokens.map(() => false);
@@ -90,10 +90,11 @@ export function healingRolls(tokens: readonly EntryToken[]): boolean[] {
     const lead = leads[i];
     if (lead !== undefined) heals[i] = healsIn(lead, trail);
     const t = tokens[i] as EntryToken;
-    if (t.kind === 'tag') trail = ROLLS.has(t.tag) ? '' : wordsOf(t) + trail;
+    const words = readThrough(t);
+    if (words === undefined) trail = '';
     else {
-      const stop = t.text.indexOf('.');
-      trail = stop === -1 ? t.text + trail : t.text.slice(0, stop);
+      const stop = t.kind === 'text' ? words.indexOf('.') : -1;
+      trail = stop === -1 ? words + trail : words.slice(0, stop);
     }
   }
   return heals;

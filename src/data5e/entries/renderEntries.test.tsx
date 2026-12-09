@@ -289,13 +289,31 @@ describe('InlineText heal rolls (DS-001)', () => {
     ).toBeUndefined();
   });
 
-  it('reads the clause across the tags in it', () => {
+  it('reads a clause through the tagged hit points in it', () => {
     // Lightbringer's Aura (WoW), as in the data.
     expect(
       kindRolled(
         'Whenever you cast a spell or use {@classFeature Lay On Hands|Paladin|XPHB|1|XPHB} to restore {@variantrule Hit Points|XPHB} to a {@status Bloodied|XPHB} creature within your {@classFeature Aura of Protection|Paladin|XPHB|6|XPHB}, the creature regains an extra {@dice 1d6} {@variantrule Hit Points|XPHB}.',
       ),
     ).toBe('heal');
+  });
+
+  it('ends a clause at any other tag', () => {
+    expect(
+      kindRolled(
+        'The staff regains {@dice 1d6 + 4} expended charges daily at dawn, and if you hold it with {@item holy water (flask)|phb}, you also lose 5 hit points.',
+      ),
+    ).toBeUndefined();
+    expect(
+      kindRolled(
+        'If you drink a healing potion while {@condition poisoned}, roll {@dice 1d6}; on a 1 the potion has no effect.',
+      ),
+    ).toBeUndefined();
+    expect(
+      kindsRolled(
+        'You regain {@b {@dice 2d6}} hit points, and the target loses {@dice 1d6} hit points.',
+      ),
+    ).toEqual([undefined, undefined]);
   });
 
   it('ends a clause at a full stop or another roll', () => {
@@ -339,6 +357,16 @@ describe('InlineText heal rolls (DS-001)', () => {
         'Once per turn, when you cast a Bard spell with a spell slot that deals damage or restores {@variantrule Hit Points|XPHB}, roll {@dice 1d6}.',
       ),
     ).toBeUndefined();
+    // The same said other ways, and twice.
+    for (const spell of [
+      'deals damage, or restores a number of hit points',
+      'damages or restore hit points',
+      'deals damage to or restores hit points to a creature',
+      'deals damage and restores hit points',
+      'deals damage or restores hit points, or a potion that deals damage or restores hit points',
+    ]) {
+      expect(kindRolled(`When you cast a spell that ${spell}, roll {@dice d4}.`)).toBeUndefined();
+    }
   });
 
   it('still reads a heal word after a spell that deals damage or restores hit points', () => {
