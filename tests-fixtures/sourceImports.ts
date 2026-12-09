@@ -6,7 +6,7 @@
  * Paths are relative to `src/`, with forward slashes (`engine/derive.ts`).
  */
 
-import ts from 'typescript';
+import ts from 'typescript-api';
 
 export interface Import {
   spec: string;

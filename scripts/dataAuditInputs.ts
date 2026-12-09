@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
-import ts from 'typescript';
+import ts from 'typescript-api';
 
 /** The audit's entry point, relative to the repository root. */
 export const AUDIT_ENTRY = 'scripts/data-audit.ts';
