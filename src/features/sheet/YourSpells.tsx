@@ -33,6 +33,7 @@ import { fieldClass } from '@/ui/TextField';
 import { RemoveAddedSpell } from './AddSpellSheet';
 import {
   grantBadgeTitle,
+  grantBlock,
   grantCast,
   grantLimitWords,
   grantNumbersKey,
@@ -81,7 +82,10 @@ const levelLabel = (level: number) => (level === 0 ? 'Cantrips' : `Level ${level
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-/** Above each level's spells: what the player has left to cast them with. */
+/**
+ * Above each level's spells: what the player has left to cast them with,
+ * another class's pact slots included, as the cast prompt offers them.
+ */
 export function levelCaption(block: SpellcastingBlock, play: PlayState, level: number): string {
   if (level === 0) return 'at will';
   if (block.mysticArcanum?.includes(level) === true) {
@@ -92,8 +96,9 @@ export function levelCaption(block: SpellcastingBlock, play: PlayState, level: n
   if (total > 0) {
     parts.push(`${plural(Math.max(0, total - (play.slotsSpent[level - 1] ?? 0)), 'slot')} left`);
   }
-  if (block.pactSlots !== undefined && block.pactSlots.level >= level) {
-    const left = Math.max(0, block.pactSlots.count - play.pactSlotsSpent);
+  const pact = block.pactSlots ?? block.sharedPactSlots;
+  if (pact !== undefined && pact.level >= level) {
+    const left = Math.max(0, pact.count - play.pactSlotsSpent);
     parts.push(`${plural(left, 'pact slot')} left`);
   }
   return parts.length > 0 ? parts.join(' · ') : 'no slots at this level';
@@ -537,9 +542,10 @@ function ClassSection({
   });
 
   // Always prepared first: a domain spell also picked by hand is one row.
-  // A grant sits here because it casts with this class's ability, which does
-  // not make it this class's spell: a species' or feat's is no one's, unless
-  // the class picked it too.
+  // A class's or subclass's grant sits here as its own; any other sits here
+  // because it casts with this class's ability, which does not make it this
+  // class's spell: a species' or feat's is no one's, unless the class picked
+  // it too.
   const alwaysNames = new Set(granted.map((g) => g.name.toLowerCase()));
   const picked = new Set([...state.known, ...state.prepared].map((r) => r.name.toLowerCase()));
   const own = new Map<string, OwnSpell>();
@@ -801,8 +807,7 @@ export function YourSpells({
   };
 
   // Always prepared grants cast with a class's slots, so they sit in its list.
-  const blockFor = (g: Granted) =>
-    sheet.spellcasting.find((sc) => sc.ability === g.ability) ?? sheet.spellcasting[0];
+  const blockFor = (g: Granted) => grantBlock(g, sheet, doc.classes) ?? sheet.spellcasting[0];
   const alwaysPrepared = sheet.grantedSpells.filter((g) => g.usage === 'prepared');
   const innate = sheet.grantedSpells.filter((g) => g.usage !== 'prepared');
   const f = filter.trim().toLowerCase();

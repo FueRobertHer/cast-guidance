@@ -43,6 +43,9 @@ function ways(ritual: RitualWay | undefined): { slots: boolean; ritual: boolean 
   return { slots: ritual !== 'only', ritual: ritual !== undefined };
 }
 
+// A class's own pact slot: another class's spells reach the Warlock's too
+// (`sharedPactSlots`), but only after their own slots, so the Warlock's cast,
+// which starts on it, is still the one that covers a spell both share.
 const pactFor = (block: SpellcastingBlock, level: number) =>
   block.pactSlots !== undefined && block.pactSlots.count > 0 && block.pactSlots.level >= level;
 

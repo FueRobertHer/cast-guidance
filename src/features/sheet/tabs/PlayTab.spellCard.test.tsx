@@ -15,6 +15,7 @@ import type { DataEntity } from '@/engine/types';
 import { heldRollStore } from '@/stores/heldRoll';
 import {
   castHeld,
+  castNote,
   castTiles,
   classEntry,
   concentratingOn,
@@ -151,7 +152,7 @@ describe('two classes sharing a spell on Play', () => {
     expect(screen.getByRole('button', { name: 'Cast Steady Mind as Sorcerer' })).toBeTruthy();
   });
 
-  it('casts each tagged row as its own class: the pact slot only as the Pactcaster', async () => {
+  it("casts each tagged row as its own class: the pact slot first as the Pactcaster, after the Mage's slots as the Mage", async () => {
     // Mage 3 on INT 16, Pactcaster 3 on CHA 12: other numbers, so a row each.
     const doc = testCharacter('Twin', [classEntry('Mage', 3), classEntry('Pactcaster', 3)], {
       int: 16,
@@ -164,13 +165,21 @@ describe('two classes sharing a spell on Play', () => {
     await renderSheet(doc, { extra: world });
     const pact = () => castTiles().filter((t) => t.startsWith('Pact slot'));
 
+    // The multiclass rule: the Pactcaster's slots pay for the Mage's spell too,
+    // offered after the Mage's own, and said why.
+    const pactGroup = () =>
+      heldRollStore.getState().held?.cast?.groups.find((g) => g.title === 'Pact slots');
     press('Cast Steady Mind as Mage');
-    expect(castTiles().length).toBeGreaterThan(0);
-    expect(pact()).toEqual([]);
+    expect(pact()).toEqual(['Pact slot · level 2, 2 left']);
+    expect(castTiles()[0]).toBe('Level 1 slot, 4 left');
+    expect(castNote()).toBe('Spends a 1st-level slot.');
+    expect(pactGroup()?.sub).toBe('can cast spells from any class');
     heldRollStore.setState({ held: null });
 
     press('Cast Steady Mind as Pactcaster');
     expect(pact()).toEqual(['Pact slot · level 2, 2 left']);
+    expect(castNote()).toBe('Spends a pact slot (2nd level).');
+    expect(pactGroup()?.sub).toBeUndefined();
   });
 });
 

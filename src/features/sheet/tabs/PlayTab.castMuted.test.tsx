@@ -179,7 +179,8 @@ describe('a class row nothing can pay for (PR 21)', () => {
     expect(mutedNamed('Cast · Atk +5')).toBe(true);
   });
 
-  it("mutes a Mage's row of a spell while the Pactcaster's row of it still has a pact slot", async () => {
+  // A Mage 1 beside a Pactcaster 3, its two level 1 slots spent.
+  const hexed = (pactSpent: number) => {
     const doc = testCharacter('Hex', [classEntry('Mage', 1), classEntry('Pactcaster', 3)], {
       int: 14,
       cha: 16,
@@ -189,12 +190,27 @@ describe('a class row nothing can pay for (PR 21)', () => {
       'pactcaster|tst': { known: [ref('Steady Gaze')], prepared: [] },
     };
     doc.play.slotsSpent = [2, 0, 0, 0, 0, 0, 0, 0, 0];
-    await renderSheet(doc, { extra: spells });
-    expect(left('Pact slot')).toBe(2);
+    doc.play.pactSlotsSpent = pactSpent;
+    return doc;
+  };
 
-    // Pact slots are offered only from their own block, as the prompt offers them.
-    expect(mutedNamed('Cast Steady Gaze as Mage')).toBe(true);
+  it("keeps a Mage's row of a spell plain while a pact slot is left, as the multiclass rule lets it pay", async () => {
+    await renderSheet(hexed(0), { extra: spells });
+    expect(left('Pact slot')).toBe(2);
+    expect(mutedNamed('Cast Steady Gaze as Mage')).toBe(false);
     expect(mutedNamed('Cast Steady Gaze as Pactcaster')).toBe(false);
+
+    // With its own slots gone, the Mage's cast starts on the pact slot and spends it.
+    press('Cast Steady Gaze as Mage');
+    expect(castNote()).toBe('Spends a pact slot (2nd level).');
+    castHeld();
+    expect(left('Pact slot')).toBe(1);
+  });
+
+  it("mutes every class's row of a spell once the pact slots are gone too", async () => {
+    await renderSheet(hexed(2), { extra: spells });
+    expect(mutedNamed('Cast Steady Gaze as Mage')).toBe(true);
+    expect(mutedNamed('Cast Steady Gaze as Pactcaster')).toBe(true);
   });
 
   it('keeps a Mystic Arcanum row plain until the arcanum is cast', async () => {

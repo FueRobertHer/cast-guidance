@@ -438,6 +438,11 @@ export interface EffectOrigin {
     | 'added';
   /** The rule pack whose patch this comes from, shown beside what it changes. */
   pack?: string;
+  /**
+   * An optional feature's (an invocation, a pact boon): the uid of the class
+   * or subclass that offers it, as `uid` is the option's own.
+   */
+  hostUid?: string;
 }
 
 /**
@@ -1349,6 +1354,12 @@ export interface SpellcastingBlock {
    * level and up are arcana in both editions, never spells known or prepared.
    */
   mysticArcanum?: number[];
+  /**
+   * Another class's pact slots, on a class without its own: the multiclass
+   * rule lets Pact Magic's slots pay for any class's spells, as the shared
+   * slots pay for a Warlock's. Its casts offer them after its own slots.
+   */
+  sharedPactSlots?: { count: number; level: number };
   cantripsKnown?: number;
   preparedMax?: number;
   /**

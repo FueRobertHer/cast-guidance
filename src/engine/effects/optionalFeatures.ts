@@ -126,6 +126,7 @@ export function readOptionalFeatures(
             label: `${name}: ${str(of.name) ?? uid}`,
             uid,
             type: origin.type,
+            hostUid: origin.uid,
           };
           col.features.push({ name: ofOrigin.label, origin: ofOrigin, entries: of.entries });
           // The spells it gives (an invocation's, a pact's), gated by the host's level.

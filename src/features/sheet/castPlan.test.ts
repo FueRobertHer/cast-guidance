@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '@/data5e/copyMod';
 import {
+  type CharacterDoc,
   type DataEntity,
   type DerivedSheet,
   newCharacterDoc,
@@ -17,6 +18,7 @@ import {
   castsByPrompt,
   castWaysOf,
   grantBadgeTitle,
+  grantBlock,
   grantCast,
   grantLimitWords,
   grantNumbersKey,
@@ -482,5 +484,35 @@ describe('ritualWay: whether a class spell casts as a ritual', () => {
       'Spell slots',
       'Ritual',
     ]);
+  });
+});
+
+describe('grantBlock: the class block a granted spell casts with', () => {
+  const block = (classUid: string, ability: SpellcastingBlock['ability']) =>
+    ({ classUid, ability }) as SpellcastingBlock;
+  const paladin = block('paladin|tst', 'cha');
+  const warlock = block('warlock|tst', 'cha');
+  const sheet = { spellcasting: [paladin, warlock] };
+  const entry = (name: string, levels: number): CharacterDoc['classes'][number] => ({
+    ref: { name, source: 'TST' },
+    levels,
+    hp: [],
+  });
+  const classes = [entry('Paladin', 9), entry('Warlock', 11), entry('Fighter', 1)];
+
+  it("takes its own class's block, not the first that shares its ability", () => {
+    expect(grantBlock({ ability: 'cha', className: 'Warlock' }, sheet, classes)).toBe(warlock);
+  });
+
+  it('takes the first block of its ability when no class grants it (a species or feat)', () => {
+    expect(grantBlock({ ability: 'cha', className: undefined }, sheet, classes)).toBe(paladin);
+  });
+
+  it('takes the first block of its ability when its own class casts nothing', () => {
+    expect(grantBlock({ ability: 'cha', className: 'Fighter' }, sheet, classes)).toBe(paladin);
+  });
+
+  it('finds none when nothing casts with its ability', () => {
+    expect(grantBlock({ ability: 'int', className: undefined }, sheet, classes)).toBeUndefined();
   });
 });
