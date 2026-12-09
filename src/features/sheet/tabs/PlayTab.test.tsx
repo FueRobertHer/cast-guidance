@@ -471,7 +471,7 @@ describe('PlayTab limited always-prepared grants', () => {
   it('gives a non-caster its free use and nothing past it', () => {
     const { sheet, getDoc } = renderPlay(undefined, withSigil);
     expect(sheet.grantedSpells).toHaveLength(1);
-    expect(screen.queryByText('Always prepared')).toBeNull();
+    expect(screen.queryByTitle('Always prepared')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cast daze mote' }));
     expect(tiles()).toEqual(['Mote Sigil · level 1, 1 left']);
@@ -490,7 +490,11 @@ describe('PlayTab limited always-prepared grants', () => {
   it('gives a caster a slot row and a free row, each spending its own', () => {
     const { sheet, getDoc } = renderSorcerer(undefined, withSigil);
     expect(sheet.grantedSpells.map((g) => g.usage)).toEqual(['prepared', '1/day']);
-    expect(screen.getByText('Always prepared')).toBeTruthy();
+    // "Always" to the eye, so the row's second line fits beside its chips;
+    // the full words on hover and to a screen reader.
+    const always = screen.getByTitle('Always prepared');
+    expect(always.textContent).toBe('Always prepared');
+    expect(always.querySelector('.sr-only')?.textContent).toBe(' prepared');
     expect(screen.getByText('1 of 1 per day')).toBeTruthy();
 
     const [withSlot, free] = screen.getAllByRole('button', { name: 'Cast daze mote' });
