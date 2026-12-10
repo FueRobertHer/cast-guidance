@@ -365,9 +365,18 @@ function plus(roll: TaggedRoll, amount: number): TaggedRoll {
   return { ...roll, expr: `${dice}${total > 0 ? '+' : ''}${total}` };
 }
 
-/** Whether text speaks of restoring hit points: "regain", "regains" or "healing". */
+/**
+ * Whether text speaks of restoring hit points: "regain", "regains", "healing",
+ * or "restore(s)" with "hit point(s)" later in its sentence (the owner's call,
+ * 2026-12-09), as the 2024 Aura of Vitality says it. The gap leaves room for
+ * the tags between ("restore {@dice 1d8} plus your spellcasting ability
+ * modifier {@variantrule Hit Points|XPHB}") but is bounded, so a long string
+ * costs its length once, not its length squared.
+ */
 function healingWords(text: string): boolean {
-  return /\bregains?\b|\bhealing\b/.test(text.toLowerCase());
+  return /\bregains?\b|\bhealing\b|\brestores?\b[^.]{0,120}?\bhit points?\b/.test(
+    text.toLowerCase(),
+  );
 }
 
 /** Whether a roll restores hit points, by the words of the whole string it came from. */

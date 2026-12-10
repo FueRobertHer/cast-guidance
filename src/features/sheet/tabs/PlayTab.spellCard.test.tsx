@@ -129,6 +129,19 @@ describe('two classes sharing a spell on Play', () => {
     expect(within(mage).getByRole('button', { name: 'Cast · Atk +6' })).toBeTruthy();
     expect(within(sorcerer).getByText('Sorcerer')).toBeTruthy();
     expect(within(sorcerer).getByRole('button', { name: 'Cast · Atk +4' })).toBeTruthy();
+    // The class never runs past its row: no wider than the row, and where the
+    // list is narrower than 15rem (a 320px phone, text at 200%) it breaks as
+    // the name does there (the owner's call, 2026-12-09). jsdom has no
+    // container queries, so this pins the classes; the PR measured them.
+    expect(within(sorcerer).getByText('Sorcerer').className.split(' ')).toEqual(
+      expect.arrayContaining([
+        '@max-[15rem]:max-w-full',
+        '@max-[15rem]:h-auto',
+        '@max-[15rem]:min-h-5.5',
+        '@max-[15rem]:whitespace-normal',
+        '@max-[15rem]:wrap-anywhere',
+      ]),
+    );
 
     // A spell one class alone casts has one untagged row.
     const [steady, ...moreSteady] = playSpellRows('Steady Mind');

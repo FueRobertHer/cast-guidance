@@ -486,8 +486,10 @@ function PlaySpellLine({
           {/* The rail (plan PR 15): the turn-economy mark before the name, in
               one column down the card, so bonus actions and reactions are
               found at a glance; ink for those, ink-muted for an action. Empty
-              for a cast longer than a turn, whose time follows the name, or a
-              spell whose casting time is unknown. Outside the wrapping marks,
+              for a cast longer than a turn, whose time follows the name, a
+              spell cast only as a ritual (10 minutes longer, "Ritual only"
+              follows the name), or a spell whose casting time is unknown.
+              Outside the wrapping marks,
               so it never drops below the name. A fixed 16px, as the 14px mark
               is: in rem it doubled at 200% text and took the name's room. */}
           <span data-mark-rail="" className="flex w-[16px] shrink-0 justify-center">
@@ -523,7 +525,17 @@ function PlaySpellLine({
           )}
           {r.concentration && <ConcentrationMark on={running} />}
           {ritual !== undefined && <RitualMark only={ritualOnly} />}
-          {r.tag !== undefined && <Badge>{r.tag}</Badge>}
+          {/* The class wraps under the name where both do not fit, and where
+              even its own line is narrower than the badge (a 320px phone,
+              text at 200%: the level and the rail keep their width), it
+              breaks as the name does there rather than run past the row.
+              Capped only there: wider, the badge keeps to one line, and a
+              cap would only push its words out of the pill. */}
+          {r.tag !== undefined && (
+            <Badge className="@max-[15rem]:h-auto @max-[15rem]:min-h-5.5 @max-[15rem]:max-w-full @max-[15rem]:whitespace-normal @max-[15rem]:wrap-anywhere">
+              {r.tag}
+            </Badge>
+          )}
           {noVerbal && (
             <span
               className="shrink-0 text-guide"
