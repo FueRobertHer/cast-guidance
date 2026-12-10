@@ -408,10 +408,12 @@ export interface AddedSpell {
   /** The ability it casts with, chosen when it was added. */
   ability: Ability;
   /**
-   * How often it casts with no slot, at its own level: once per long rest, once
-   * per short or long rest, or at will. A cantrip is at will whatever this says.
+   * How often it casts: with no slot at its own level, once per long rest, once
+   * per short or long rest, or at will; or with the character's spell slots, at
+   * its level or higher, as a prepared spell does (`slots`, for a character
+   * with a casting class). A cantrip is at will whatever this says.
    */
-  uses: 'long' | 'short' | 'will';
+  uses: 'long' | 'short' | 'will' | 'slots';
 }
 
 // ---------------------------------------------------------------------------

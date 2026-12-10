@@ -164,7 +164,7 @@ describe('a prepared ritual on Play', () => {
     ).not.toContain('text-ink-muted');
 
     fireEvent.click(screen.getByRole('button', { name: 'Cast Sense Magic' }));
-    expect(castTiles()[0]).toMatch(/^Level 1 slot/);
+    expect(castTiles()[0]).toMatch(/^1st level slot/);
     expect(castTiles().at(-1)).toBe('Ritual · level 1, no slot');
   });
 
@@ -234,6 +234,6 @@ describe('preparing on Spells', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cast Sense Magic' }));
     expect(castTiles().at(-1)).toBe('Ritual · level 1, no slot');
-    expect(castTiles()[0]).toMatch(/^Level 1 slot/);
+    expect(castTiles()[0]).toMatch(/^1st level slot/);
   });
 });

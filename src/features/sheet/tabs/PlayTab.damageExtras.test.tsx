@@ -153,12 +153,12 @@ describe('a smite cast as the hit lands', () => {
 
     fireEvent.click(smite);
     expect(castTiles().slice(0, 3)).toEqual([
-      'Level 1 slot, 4 left',
-      'Level 2 slot, 3 left',
-      'Level 3 slot, 2 left',
+      '1st level slot, 4 left',
+      '2nd level slot, 3 left',
+      '3rd level slot, 2 left',
     ]);
     expect(pressed(extra(group, /^\+d6 fire Searing Strike, spell/))).toBe(true);
-    press(group, 'Level 2 slot, 3 left');
+    press(group, '2nd level slot, 3 left');
     expect(pressed(extra(group, /^\+2d6 fire Searing Strike, spell/))).toBe(true);
 
     nextFaces(4, 2, 5);

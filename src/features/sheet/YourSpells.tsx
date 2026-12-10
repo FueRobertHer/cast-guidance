@@ -2,6 +2,7 @@ import { AlertTriangle, ChevronRight, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Entity } from '@/data5e/copyMod';
 import { d20Effects } from '@/engine/conditions';
+import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
 import { rollEffects } from '@/engine/playRules';
 import {
   type Ability,
@@ -38,6 +39,7 @@ import {
   grantLimitWords,
   grantNumbersKey,
   grantRowKey,
+  grantSlotBlock,
   grantUsedUp,
   ritualWay,
   type SpellCast,
@@ -382,7 +384,10 @@ function InnateSpellRow({
     },
     entity,
     level: spell.level ?? 1,
+    // A spell added "With your slots" spends a class's slots, as Play's row does.
+    block: grantSlotBlock(grant, sheet, doc.classes),
     className: grant.className,
+    ...(grant.usage === ADDED_SLOTS_USAGE ? { outsideClass: true as const } : {}),
     abilityModifier,
     grantPool:
       limited === undefined
@@ -451,7 +456,11 @@ function InnateSpellRow({
             }
             wear={ctx.wear}
             castWear={ctx.castWear}
-            castTitle={limited === undefined ? 'Cast (no slot)' : 'Cast: choose how to cast it'}
+            castTitle={
+              cast.block === undefined && limited === undefined
+                ? 'Cast (no slot)'
+                : 'Cast: choose how to cast it'
+            }
           />
           {concentrating && (
             <EndButton

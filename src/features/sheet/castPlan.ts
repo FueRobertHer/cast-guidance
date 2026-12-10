@@ -13,6 +13,7 @@ import {
   itemChargesOf,
 } from '@/engine/curated/itemCharges';
 import { applyEffect, type HpLimits } from '@/engine/effectLife';
+import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
 import {
   type CharacterDoc,
   type DerivedSheet,
@@ -72,6 +73,12 @@ export interface SpellCast {
   attack: boolean;
   /** It can be cast as a ritual (`ritualWay`): beside its slots, or as the only way. */
   ritual?: RitualWay | undefined;
+  /**
+   * A spell the player added "With your slots": it spends `block`'s slots, yet
+   * is no spell of that class, so its row is its own (`castRowId`) and what
+   * the class adds to its spells' damage does not reach it.
+   */
+  outsideClass?: true | undefined;
   /** The registry's lookups: what a carried item's charges cast (`itemChargesOf`). */
   entities: ChargeLookup;
 }
@@ -84,7 +91,7 @@ const lower = (s: string) => s.trim().toLowerCase();
  */
 export function castDamageBonuses(c: SpellCast): Array<{ amount: number; oneRoll?: true }> {
   const name = typeof c.entity?.name === 'string' ? lower(c.entity.name) : lower(c.info.name);
-  const cls = c.className ?? c.block?.className;
+  const cls = c.outsideClass === true ? undefined : (c.className ?? c.block?.className);
   const school = typeof c.entity?.school === 'string' ? c.entity.school.toUpperCase() : undefined;
   return c.sheet.spellDamageBonuses.flatMap((b) =>
     (b.spells === undefined || b.spells.some((s) => lower(s) === name)) &&
@@ -239,6 +246,26 @@ export function grantBlock(
 }
 
 /**
+ * The class block a granted spell's row spends slots from: an always-prepared
+ * grant's (`grantBlock`, else the first class's), or for a spell the player
+ * added "With your slots" the block of its ability, else the first, without
+ * the Mystic Arcanum, which pays only for the Warlock's own chosen spell. None
+ * for an innate grant, which spends its own pool or casts at will, nor for an
+ * added one on a character with no casting class to spend from.
+ */
+export function grantSlotBlock(
+  g: Pick<DerivedSheet['grantedSpells'][number], 'ability' | 'className' | 'usage'>,
+  sheet: Pick<DerivedSheet, 'spellcasting'>,
+  classes: CharacterDoc['classes'],
+): SpellcastingBlock | undefined {
+  if (g.usage !== 'prepared' && g.usage !== ADDED_SLOTS_USAGE) return undefined;
+  const block = grantBlock(g, sheet, classes) ?? sheet.spellcasting[0];
+  if (block === undefined || g.usage === 'prepared') return block;
+  const { mysticArcanum: _arcanum, ...slots } = block;
+  return slots;
+}
+
+/**
  * What a granted spell casts with: its save DC, its spell attack bonus, and
  * the ability modifier its dice add. An item's says them (what its text fixes,
  * or the character's own spellcasting); any other grant's are by its ability,
@@ -342,7 +369,8 @@ export function grantLimitWords(usage: string | undefined): string {
  * grant's (Bless always prepared, and once a day from a feat).
  */
 export function castRowId(c: SpellCast): string {
-  const from = c.block?.classUid ?? c.grantPool?.key ?? 'innate';
+  const from =
+    c.outsideClass === true ? 'added' : (c.block?.classUid ?? c.grantPool?.key ?? 'innate');
   // A class's or a pool's row is one of its kind already; two at-will grants
   // of one spell are not, without their numbers.
   const row = from === 'innate' && c.numbers !== undefined ? `|${c.numbers}` : '';

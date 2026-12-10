@@ -56,7 +56,7 @@ import { GrantedSpellsCard } from './play/GrantedSpellsCard';
 import { resourcePools } from './play/grantPools';
 import { HpCard } from './play/HpCard';
 import { cancelHeldDeathSave, HP_SETTLE_MS, hpSpeech } from './play/hp';
-import { hpActions } from './play/hpActions';
+import { hpActions, type OwedLater, type OwedSoon, type PlayNow } from './play/hpActions';
 import { InspirationConcentration } from './play/InspirationConcentration';
 import { inForce } from './play/inForce';
 import { OveragesAlert } from './play/OveragesAlert';
@@ -119,6 +119,12 @@ export function Component() {
     mode: 'damage',
   });
   const hpSheetFrom = useRef<HTMLElement>(null);
+  // A concentration save lands after the render that asked for it: what it
+  // settles against is the newest render's. One the HP sheet's hit owes waits
+  // for the sheet to go.
+  const playNow = useRef<PlayNow | null>(null);
+  const owedAfterSheet = useRef<OwedLater | null>(null);
+  const owedSoon = useRef<OwedSoon | null>(null);
   // The HP card's cues for damage, healing and temp HP. A change made while
   // the HP sheet or the rest sheet covers the card plays as the sheet goes.
   const hpCues = useHpCues({
@@ -203,8 +209,10 @@ export function Component() {
     concentrationEffects,
     concentrationRiders,
     deathRiders,
+    concentrationAsk,
     rollConcentrationSave,
   } = inForce({ sheet, builtSheet, doc, play, conditionEntry, ignore, registry, entities });
+  playNow.current = { charId: doc.id, play, hp: hpNow, ask: concentrationAsk };
   const { finishRest, healWithHitDie } = restActions({
     sheet,
     doc,
@@ -273,17 +281,23 @@ export function Component() {
     usedOf,
     castableSpells,
   });
-  const { hpDelta, openHpSheet, applyFromHpSheet } = hpActions({
+  const { hpDelta, openHpSheet, applyFromHpSheet, askAfterHpSheet } = hpActions({
     sheet,
     play,
+    charId: doc.id,
     update,
     hpKey,
     hpSheetFrom,
+    hpNumber,
     setHpSheet,
     hpNow,
     maxHp,
+    concentrationAsk,
     rollConcentrationSave,
     usedOf,
+    playNow,
+    owedAfterSheet,
+    owedSoon,
   });
 
   const rollInitiative = (from: HTMLElement, promptOnly = false) =>
@@ -628,6 +642,7 @@ export function Component() {
         types={defendedTypes(defenses)}
         onApply={applyFromHpSheet}
         onOpenChange={(open) => setHpSheet((s) => ({ ...s, open }))}
+        onClosed={askAfterHpSheet}
         openedFrom={hpSheetFrom}
       />
       <RuleSheet

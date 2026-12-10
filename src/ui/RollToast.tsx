@@ -1532,7 +1532,9 @@ function RollPrompt({
   const named = once.filter((_, i) => held.named[i] === true);
   const left = once.filter((_, i) => held.named[i] !== true);
   // Under the house rule an effect's die left is gone; a feature's own comes back.
-  const gone = dropUnnamed ? left.filter((o) => o.pay === undefined) : [];
+  // A roll settled as it lands offers nothing after it, so every die left is gone.
+  const gone =
+    ask?.settled === true ? left : dropUnnamed ? left.filter((o) => o.pay === undefined) : [];
   // What declaring costs comes first: it lasts past this roll.
   // One that holds for this roll alone says, by its name, what it pays and
   // when it holds ("Flanking: only with an ally next to the target ...",
@@ -1564,7 +1566,7 @@ function RollPrompt({
           : `Left, ${andWords(gone.map((o) => o.source))} ${gone.length === 1 ? 'is' : 'are'} gone once the d20 shows; the rest come back after the roll.`;
   // One note: what declaring costs and what the roll spends (the cast's
   // tile, then the dice added), else what happens to the dice left, else
-  // that the control rolls too.
+  // that the control rolls too (or the ask's own line, when no control does).
   const note =
     cast !== undefined
       ? [
@@ -1578,7 +1580,7 @@ function RollPrompt({
         ? [...costs, spends].filter((n) => n !== '').join(' ')
         : leftNote !== ''
           ? leftNote
-          : `Tap ${held.face?.text ?? 'it'} again to roll.`;
+          : (ask?.note ?? `Tap ${held.face?.text ?? 'it'} again to roll.`);
   // A cast with no d20: its header chip shows the dice at the level picked,
   // and its button says what it does.
   const dice = cast?.dice(picked);

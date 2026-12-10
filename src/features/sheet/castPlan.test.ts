@@ -2,6 +2,7 @@
 // items whose charges each row offers, and the dice a spell rolls at a level.
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '@/data5e/copyMod';
+import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
 import {
   type CharacterDoc,
   type DataEntity,
@@ -23,6 +24,7 @@ import {
   grantLimitWords,
   grantNumbersKey,
   grantRowKey,
+  grantSlotBlock,
   grantUsedUp,
   grantUseWays,
   itemChargeWays,
@@ -424,6 +426,17 @@ describe('what the character adds to a cast’s damage', () => {
     ]);
     expect(from(cast('Chill Touch', 0, { block: 'Wizard' }, 'N'))).toEqual([]);
   });
+
+  it("gives a spell added with the class's slots nothing the class adds to its own", () => {
+    const added = { ...cast('Fireball', 3, { block: 'Wizard' }), outsideClass: true as const };
+    expect(from(added)).toEqual([]);
+    // A named spell's bonus is the spell's, whoever casts it.
+    const blast = {
+      ...cast('Eldritch Blast', 0, { block: 'Warlock' }),
+      outsideClass: true as const,
+    };
+    expect(from(blast)).toEqual([3]);
+  });
 });
 
 describe('ritualWay: whether a class spell casts as a ritual', () => {
@@ -514,5 +527,70 @@ describe('grantBlock: the class block a granted spell casts with', () => {
 
   it('finds none when nothing casts with its ability', () => {
     expect(grantBlock({ ability: 'int', className: undefined }, sheet, classes)).toBeUndefined();
+  });
+});
+
+describe('grantSlotBlock: the slots a granted spell row spends', () => {
+  const sorcerer = {
+    classUid: 'sorcerer|tst',
+    ability: 'cha',
+    slots: [4, 3, 2],
+  } as unknown as SpellcastingBlock;
+  const warlock = {
+    classUid: 'warlock|tst',
+    ability: 'cha',
+    slots: [],
+    pactSlots: { count: 3, level: 5 },
+    mysticArcanum: [6],
+  } as unknown as SpellcastingBlock;
+  const entry = (name: string): CharacterDoc['classes'][number] => ({
+    ref: { name, source: 'TST' },
+    levels: 11,
+    hp: [],
+  });
+  const added = (ability: SpellcastingBlock['ability']) => ({
+    ability,
+    className: undefined,
+    usage: ADDED_SLOTS_USAGE,
+  });
+
+  it('spends the block of its ability, else the first, for a spell added with your slots', () => {
+    const both = { spellcasting: [sorcerer, warlock] };
+    const classes = [entry('Sorcerer'), entry('Warlock')];
+    expect(grantSlotBlock(added('cha'), both, classes)?.classUid).toBe('sorcerer|tst');
+    // WIS casts with no class here: the first block's slots still pay.
+    expect(grantSlotBlock(added('wis'), both, classes)?.slots).toEqual([4, 3, 2]);
+  });
+
+  it("keeps a Warlock's pact slots and drops its Mystic Arcanum, which pays only for its own spell", () => {
+    const block = grantSlotBlock(added('cha'), { spellcasting: [warlock] }, [entry('Warlock')]);
+    expect(block?.pactSlots).toEqual({ count: 3, level: 5 });
+    expect(block?.mysticArcanum).toBeUndefined();
+    // The class's own row keeps it.
+    expect(warlock.mysticArcanum).toEqual([6]);
+  });
+
+  it('keeps an always-prepared grant on its class block, arcanum and all', () => {
+    const prepared = { ability: 'cha' as const, className: 'Warlock', usage: 'prepared' };
+    const block = grantSlotBlock(prepared, { spellcasting: [warlock] }, [entry('Warlock')]);
+    expect(block).toBe(warlock);
+  });
+
+  it('gives an innate grant, or a character with no casting class, no block', () => {
+    const innate = { ability: 'cha' as const, className: undefined, usage: '1/day' };
+    expect(grantSlotBlock(innate, { spellcasting: [sorcerer] }, [])).toBeUndefined();
+    expect(grantSlotBlock(added('cha'), { spellcasting: [] }, [])).toBeUndefined();
+  });
+});
+
+describe('castRowId: the row a spell added with your slots casts from', () => {
+  it("is its own, not the class's row of the same spell", () => {
+    const base = {
+      doc: { id: 'c1' },
+      info: { name: 'Aid', source: 'TST' },
+      block: { classUid: 'sorcerer|tst' },
+    } as unknown as SpellCast;
+    expect(castRowId(base)).toBe('c1|sorcerer|tst|aid|tst');
+    expect(castRowId({ ...base, outsideClass: true })).toBe('c1|added|aid|tst');
   });
 });

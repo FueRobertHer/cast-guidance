@@ -464,8 +464,12 @@ describe('a natural 1’s moment on a concentration save', () => {
       }),
       { extra: { classFeature: [shaky] } },
     );
-    nextFaces(1);
     press('Damage 5 hit points');
+    // The save waits in the roll prompt; Roll lands it, and the moment joins
+    // the notice its landing gives.
+    expect(heldRollStore.getState().held?.ask?.label).toBe('Concentration save (DC 10)');
+    nextFaces(1);
+    act(() => rollHeld());
     await act(async () => {});
     expect(rollLogStore.getState().rolls[0]?.meta).toMatchObject({
       test: 'save',
@@ -475,12 +479,20 @@ describe('a natural 1’s moment on a concentration save', () => {
     expect(said?.title).toMatch(/^Concentration/);
     expect(said?.detail).toContain('Bless');
     expect(said?.detail).toContain('Natural 1 · Drop your shield. · Grit');
-    // Said once each: the concentration save, then the moment in its own words
-    // (a polite line may wait out the announcer's throttle).
+    // Said once each: the prompt asking, the concentration save's result, then
+    // the moment in its own words (a polite line may wait out the announcer's
+    // throttle: the prompt's, when an earlier roll spoke on its key just now).
     const spoken = () => announcerStore.getState().messages.map((m) => m.text);
-    await waitFor(() => expect(spoken()).toContain('Natural 1. Drop your shield. · Grit'), {
-      timeout: THROTTLE_MS * 2,
-    });
-    expect(spoken().filter((t) => t.includes('Concentration'))).toHaveLength(1);
+    await waitFor(
+      () => {
+        expect(spoken()).toContain('Natural 1. Drop your shield. · Grit');
+        expect(spoken()).toContain('Concentration save (DC 10). Choose, then Roll.');
+      },
+      { timeout: THROTTLE_MS * 2 },
+    );
+    expect(spoken().filter((t) => t.startsWith('Concentration save'))).toEqual([
+      'Concentration save (DC 10). Choose, then Roll.',
+    ]);
+    expect(spoken().filter((t) => /^Concentration (held|broken)/.test(t))).toHaveLength(1);
   });
 });

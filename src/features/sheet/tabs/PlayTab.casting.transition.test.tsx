@@ -98,8 +98,8 @@ describe('casting from the Play tab (TEST-003)', () => {
   it('spends the upcast slot the player chose, at the dice it scales to', async () => {
     const sheet = await renderSheet(sorcerer());
     press('Cast · 2d6');
-    expect(castTiles()).toContain('Level 3 slot, 2 left');
-    castHeld('Level 3 slot');
+    expect(castTiles()).toContain('3rd level slot, 2 left');
+    castHeld('3rd level slot');
 
     // The dice are the pick's.
     expect(rollLogStore.getState().rolls.map((r) => r.expr)).toEqual(['4d6']);
@@ -115,7 +115,7 @@ describe('casting from the Play tab (TEST-003)', () => {
   it('converts sorcery points instead of a slot when that is the pick', async () => {
     const sheet = await renderSheet(sorcerer());
     press('Cast · 2d6');
-    castHeld('Level 1 slot from Sorcery Points');
+    castHeld('1st level slot from Sorcery Points');
 
     expect(left('Level 1 slot')).toBe(4);
     expect(pips('Sorcery Points use')).toEqual([
@@ -145,7 +145,7 @@ describe('casting from the Play tab (TEST-003)', () => {
     // the chip shows the dice of the pact slot the prompt starts on.
     press('Cast · 3d6');
     expect(castNote()).toBe('Spends a pact slot (2nd level).');
-    expect(castTiles()).toEqual(['Level 1 slot, 2 left', 'Pact slot · level 2, 2 left']);
+    expect(castTiles()).toEqual(['1st level slot, 2 left', '2nd level pact slot, 2 left']);
     press('Cast · 3d6');
 
     expect(pips('Pact slot')).toEqual(['available', 'spent']);
@@ -175,7 +175,7 @@ describe('casting from the Play tab (TEST-003)', () => {
     doc.spellcasting = { 'sorcerer|tst': { known: [ref('Moon Shaft')], prepared: [] } };
     await renderSheet(doc, { extra: { spell: [shaft] } });
     press('Cast · 2d10');
-    castHeld('Level 3 slot');
+    castHeld('3rd level slot');
     expect(left('Level 3 slot')).toBe(1);
     expect(concentratingOn()).toBe('Moon Shaft');
 
@@ -264,7 +264,7 @@ describe('casting with nothing left (TEST-003)', () => {
 
     press('Cast Steady Gaze');
     // The spent slot stays on show, and Roll says the cast spends nothing.
-    expect(castTiles()).toEqual(['Level 1 slot, 0 left, cannot pay now']);
+    expect(castTiles()).toEqual(['1st level slot, 0 left, cannot pay now']);
     expect(castNote()).toBe('Nothing left to spend: it marks only your turn.');
     castHeld();
 
@@ -345,20 +345,20 @@ describe("casting from an item's charges", () => {
 
     press1d8(rowsIn('Sorcerer spellcasting', 'Cure Wounds')[0]);
     expect(castTiles()).toEqual([
-      'Level 1 slot, 4 left',
-      'Level 2 slot, 3 left',
-      'Level 3 slot, 2 left',
-      'Level 1 slot from Sorcery Points, 2 points',
-      'Level 2 slot from Sorcery Points, 3 points',
-      'Level 3 slot from Sorcery Points, 5 points',
-      'Level 4 slot from Sorcery Points, 6 points, cannot pay now',
-      'Level 5 slot from Sorcery Points, 7 points, cannot pay now',
-      'Level 1 from Staff of Healing, 1 charge',
-      'Level 2 from Staff of Healing, 2 charges',
-      'Level 3 from Staff of Healing, 3 charges',
-      'Level 4 from Staff of Healing, 4 charges',
+      '1st level slot, 4 left',
+      '2nd level slot, 3 left',
+      '3rd level slot, 2 left',
+      '1st level slot from Sorcery Points, 2 points',
+      '2nd level slot from Sorcery Points, 3 points',
+      '3rd level slot from Sorcery Points, 5 points',
+      '4th level slot from Sorcery Points, 6 points, cannot pay now',
+      '5th level slot from Sorcery Points, 7 points, cannot pay now',
+      '1st level from Staff of Healing, 1 charge',
+      '2nd level from Staff of Healing, 2 charges',
+      '3rd level from Staff of Healing, 3 charges',
+      '4th level from Staff of Healing, 4 charges',
     ]);
-    castHeld('Level 3 from Staff of Healing');
+    castHeld('3rd level from Staff of Healing');
 
     expect(rollLogStore.getState().rolls.map((r) => [r.expr, r.kind])).toEqual([['3d8', 'heal']]);
     expect(left('Staff of Healing charges use')).toBe(7);
@@ -393,10 +393,10 @@ describe("casting from an item's charges", () => {
     );
     press1d8(own[0]);
     expect(castTiles()).toEqual([
-      'Level 1 from Staff of Healing, 1 charge',
-      'Level 2 from Staff of Healing, 2 charges',
-      'Level 3 from Staff of Healing, 3 charges',
-      'Level 4 from Staff of Healing, 4 charges',
+      '1st level from Staff of Healing, 1 charge',
+      '2nd level from Staff of Healing, 2 charges',
+      '3rd level from Staff of Healing, 3 charges',
+      '4th level from Staff of Healing, 4 charges',
     ]);
   });
 
@@ -417,12 +417,12 @@ describe("casting from an item's charges", () => {
 
     // Its own use's row (cast with Wisdom), beside the staff's row of the same spell.
     press1d8(rowsIn('Innate & granted spells', 'WIS')[0]);
-    expect(castTiles().some((t) => t.startsWith("Healer's Spark"))).toBe(true);
+    expect(castTiles().some((t) => t.startsWith("1st level, Healer's Spark,"))).toBe(true);
     expect(castTiles().filter((t) => t.includes('Staff of Healing'))).toEqual([
-      'Level 1 from Staff of Healing, 1 charge',
-      'Level 2 from Staff of Healing, 2 charges',
-      'Level 3 from Staff of Healing, 3 charges',
-      'Level 4 from Staff of Healing, 4 charges',
+      '1st level from Staff of Healing, 1 charge',
+      '2nd level from Staff of Healing, 2 charges',
+      '3rd level from Staff of Healing, 3 charges',
+      '4th level from Staff of Healing, 4 charges',
     ]);
   });
 });
@@ -480,8 +480,8 @@ describe('what an item casts as its text says (O2b)', () => {
 
     // Its dice are the level it casts at, not the spell's own.
     fireEvent.click(within(rowOf('Robe of Stars')).getByRole('button', { name: 'Cast · 5d4' }));
-    expect(castTiles()).toEqual(['Level 5 from Robe of Stars, 1 charge']);
-    castHeld('Level 5 from Robe of Stars');
+    expect(castTiles()).toEqual(['5th level from Robe of Stars, 1 charge']);
+    castHeld('5th level from Robe of Stars');
 
     expect(rollLogStore.getState().rolls.map((r) => [r.expr, r.kind])).toEqual([['5d4', 'damage']]);
     expect(left('Robe of Stars charges use')).toBe(5);
@@ -552,9 +552,9 @@ const rodEntry = (id: string, equipped = true) => ({
 describe("a homebrew item's own charges", () => {
   const world = (cost = 1) => ({ extra: { spell: [cureWounds], item: [rodOf(cost)] } });
   const ROD_TILES = [
-    'Level 1 from Rod of Mending, 1 charge',
-    'Level 2 from Rod of Mending, 2 charges',
-    'Level 3 from Rod of Mending, 3 charges',
+    '1st level from Rod of Mending, 1 charge',
+    '2nd level from Rod of Mending, 2 charges',
+    '3rd level from Rod of Mending, 3 charges',
   ];
   const rodTiles = () => castTiles().filter((t) => t.includes('Rod of Mending'));
   const mender = (known: boolean, ...ids: string[]) => {
@@ -576,7 +576,7 @@ describe("a homebrew item's own charges", () => {
 
     press('Cast · 1d8');
     expect(castTiles()).toEqual(ROD_TILES);
-    castHeld('Level 2 from Rod of Mending');
+    castHeld('2nd level from Rod of Mending');
 
     expect(rollLogStore.getState().rolls.map((r) => [r.expr, r.kind])).toEqual([['2d8', 'heal']]);
     expect(left('Rod of Mending charges use')).toBe(5);
@@ -589,7 +589,7 @@ describe("a homebrew item's own charges", () => {
     await renderSheet(mender(true, 'r1'), world());
     // The class's row comes first, then the rod's own.
     fireEvent.click(screen.getAllByRole('button', { name: 'Cast · 1d8' })[0] as HTMLElement);
-    expect(castTiles()[0]).toBe('Level 1 slot, 4 left');
+    expect(castTiles()[0]).toBe('1st level slot, 4 left');
     expect(rodTiles()).toEqual(ROD_TILES);
   });
 
@@ -626,11 +626,11 @@ describe("a homebrew item's own charges", () => {
 
     fireEvent.click(chips[1] as HTMLElement);
     expect(castTiles()).toEqual([
-      'Level 1 from Rod of Mending 2, 1 charge',
-      'Level 2 from Rod of Mending 2, 2 charges',
-      'Level 3 from Rod of Mending 2, 3 charges',
+      '1st level from Rod of Mending 2, 1 charge',
+      '2nd level from Rod of Mending 2, 2 charges',
+      '3rd level from Rod of Mending 2, 3 charges',
     ]);
-    castHeld('Level 1 from Rod of Mending 2');
+    castHeld('1st level from Rod of Mending 2');
     expect((await sheet.saved()).play.resources).toEqual([{ key: 'item-charges:r2', used: 1 }]);
   });
 });
@@ -695,7 +695,7 @@ describe('cast signifier on slot-spending damaging spells', () => {
     // Tapping the Cast · chip opens the cast prompt and spends a slot on cast.
     fireEvent.click(missileChip);
     expect(castNote()).toBe('Spends a 1st-level slot.');
-    castHeld('Level 1 slot');
+    castHeld('1st level slot');
     expect(left('Level 1 slot')).toBe(3);
   });
 
@@ -783,7 +783,7 @@ describe("a subclass's always-prepared spell beside another Charisma caster", ()
       'Nothing left to pay: casting marks only your turn',
     );
     fireEvent.click(chip);
-    expect(castTiles()).toEqual(['Pact slot · level 2, 2 left']);
+    expect(castTiles()).toEqual(['2nd level pact slot, 2 left']);
     // The pact slots are its own class's, so nothing says they are borrowed.
     const pact = heldRollStore.getState().held?.cast?.groups.find((g) => g.title === 'Pact slots');
     expect(pact).toBeDefined();

@@ -256,6 +256,40 @@ describe('the roll prompt', () => {
     expect(screen.queryByRole('button', { name: /Bardic Inspiration|Guidance/ })).toBeNull();
   });
 
+  it('offers a roll settled as it lands its dice first only, and says its own line', () => {
+    const lucky = { source: 'Lucky', die: 'all' as const, ifFailed: false };
+    const save = (offers: RollOffer[]) => () =>
+      d20Ask('1d20+2', {
+        label: 'Concentration save (DC 10)',
+        riders: riders({ offers, rerollOffers: [lucky] }),
+        settled: true,
+        note: 'Cancel to roll your own dice: concentration stays until you end it.',
+      });
+    const { container } = render(<RollToast />);
+    // With no house rule, a die left would come back after the roll: not here.
+    act(() => rollFrom(control('Damage 5'), save([bardic])));
+    expect(prompt('Concentration save (DC 10)').textContent).toContain(
+      'Dice you leave are gone once the d20 shows.',
+    );
+    act(() => cancelHeld());
+    // With nothing to add, its own line in place of "Tap it again to roll".
+    act(() => rollFrom(control('Damage 1'), save([])));
+    const group = prompt('Concentration save (DC 10)');
+    expect(group.textContent).toContain(
+      'Cancel to roll your own dice: concentration stays until you end it.',
+    );
+    expect(group.textContent).not.toContain('again to roll');
+    act(() => cancelHeld());
+    // Rolled with the die left out, nothing is offered after it: no die, no reroll.
+    act(() => rollFrom(control('Damage 5'), save([bardic])));
+    nextFaces(3);
+    fireEvent.click(roll());
+    expect(container.textContent).toContain('Concentration save (DC 10)');
+    expect(rollLogStore.getState().rolls[0]?.meta?.offers).toBeUndefined();
+    expect(rollLogStore.getState().rolls[0]?.meta?.rerolls).toBeUndefined();
+    expect(screen.queryByRole('button', { name: /Bardic Inspiration|Lucky/ })).toBeNull();
+  });
+
   it('cancels with the x or Esc, landing nothing and sending focus back', () => {
     render(<RollToast />);
     const from = control('Athletics');

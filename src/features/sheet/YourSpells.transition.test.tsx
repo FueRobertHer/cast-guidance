@@ -160,7 +160,7 @@ describe('Cast and End on a row', () => {
 
     // One slot fits, and the prompt says so before anything is spent.
     press('Cast Steady Gaze');
-    expect(castTiles()).toEqual(['Level 1 slot, 2 left']);
+    expect(castTiles()).toEqual(['1st level slot, 2 left']);
     expect(left('Level 1 slot')).toBe(2);
     // Cast again, as Cast in the prompt is pressed.
     press('Cast Steady Gaze');
@@ -188,11 +188,11 @@ describe('Cast and End on a row', () => {
 
     press('Cast Steady Gaze');
     expect(castTiles().slice(0, 3)).toEqual([
-      'Level 1 slot, 4 left',
-      'Level 2 slot, 3 left',
-      'Level 3 slot, 2 left',
+      '1st level slot, 4 left',
+      '2nd level slot, 3 left',
+      '3rd level slot, 2 left',
     ]);
-    castHeld('Level 3 slot');
+    castHeld('3rd level slot');
 
     expect(left('Level 3 slot')).toBe(1);
     expect(left('Level 1 slot')).toBe(4);
@@ -218,7 +218,7 @@ describe('a spell that rolls', () => {
     const sheet = await renderSheet(sorcerer(), { path: 'spells' });
     press('Cast · 2d6');
     expect(castNote()).toBe('Spends a 1st-level slot.');
-    castHeld('Level 3 slot');
+    castHeld('3rd level slot');
 
     expect(rollLogStore.getState().rolls.map((r) => r.expr)).toEqual(['4d6']);
     expect(left('Level 3 slot')).toBe(1);
@@ -230,7 +230,7 @@ describe('a spell that rolls', () => {
     doc.spellcasting = { 'sorcerer|tst': { known: [ref('Moon Shaft')], prepared: [] } };
     await renderSheet(doc, { path: 'spells', extra: { spell: [shaft] } });
     press('Cast · 2d10');
-    castHeld('Level 3 slot');
+    castHeld('3rd level slot');
     expect(left('Level 3 slot')).toBe(1);
 
     // Its next turn: the same dice, the same slots, and End beside them.
@@ -347,7 +347,7 @@ describe('who lands where', () => {
 
     expect(within(group).getByText('2/2 per day')).toBeTruthy();
     fireEvent.click(within(group).getByRole('button', { name: 'Cast · 2d6' }));
-    expect(castTiles()).toEqual(['Spark Touched · level 1, 2 left']);
+    expect(castTiles()).toEqual(['1st level, Spark Touched, 2 left']);
     castHeld();
     expect(within(group).getByText('1/2 per day')).toBeTruthy();
     expect(left('Level 1 slot')).toBe(4);
@@ -386,7 +386,7 @@ describe('who lands where', () => {
     expect(level('Level 2').caption).toBe('2 pact slots left');
 
     press('Cast Steady Gaze');
-    expect(castTiles()).toEqual(['Pact slot · level 2, 2 left']);
+    expect(castTiles()).toEqual(['2nd level pact slot, 2 left']);
     castHeld();
 
     expect(level('Level 1').caption).toBe('1 pact slot left');
@@ -460,10 +460,10 @@ describe("an item's charges on the Spells tab", () => {
     return doc;
   };
   const STAFF_TILES = [
-    'Level 1 from Staff of Healing, 1 charge',
-    'Level 2 from Staff of Healing, 2 charges',
-    'Level 3 from Staff of Healing, 3 charges',
-    'Level 4 from Staff of Healing, 4 charges',
+    '1st level from Staff of Healing, 1 charge',
+    '2nd level from Staff of Healing, 2 charges',
+    '3rd level from Staff of Healing, 3 charges',
+    '4th level from Staff of Healing, 4 charges',
   ];
   const staffTiles = () => castTiles().filter((t) => t.includes('Staff of Healing'));
   /** The rows of a group (its heading's section) whose text has `has`. */
@@ -502,7 +502,7 @@ describe("an item's charges on the Spells tab", () => {
     const level1 = screen.getByRole('heading', { level: 3, name: 'Level 1' });
     press1d8(rowsIn(level1, 'Cure Wounds')[0]);
     expect(staffTiles()).toEqual(STAFF_TILES);
-    castHeld('Level 2 from Staff of Healing');
+    castHeld('2nd level from Staff of Healing');
     expect((await sheet.saved()).play.resources).toEqual([{ key: 'item-charges:s1', used: 2 }]);
   });
 
@@ -518,7 +518,7 @@ describe("an item's charges on the Spells tab", () => {
     );
     expect(spark).toHaveLength(1);
     press1d8(spark[0]);
-    expect(castTiles().some((t) => t.startsWith("Healer's Spark"))).toBe(true);
+    expect(castTiles().some((t) => t.startsWith("1st level, Healer's Spark,"))).toBe(true);
     expect(staffTiles()).toEqual(STAFF_TILES);
   });
 });
@@ -585,11 +585,11 @@ describe("a homebrew item's own charges on the Spells tab", () => {
     );
     fireEvent.click(within(group).getByRole('button', { name: 'Cast · 1d8' }));
     expect(castTiles()).toEqual([
-      'Level 1 from Rod of Mending, 1 charge',
-      'Level 2 from Rod of Mending, 2 charges',
-      'Level 3 from Rod of Mending, 3 charges',
+      '1st level from Rod of Mending, 1 charge',
+      '2nd level from Rod of Mending, 2 charges',
+      '3rd level from Rod of Mending, 3 charges',
     ]);
-    castHeld('Level 3 from Rod of Mending');
+    castHeld('3rd level from Rod of Mending');
     expect(within(group).getByText('4/7 charges')).toBeTruthy();
     expect((await sheet.saved()).play.resources).toEqual([{ key: 'item-charges:r1', used: 3 }]);
   });
