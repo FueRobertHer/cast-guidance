@@ -208,6 +208,18 @@ export interface D20Ask {
   autoFail: boolean;
   /** Conditions reach it and are not ignored: a mode other than the preset sets them aside. */
   conditions: boolean;
+  /**
+   * Settled the moment it lands (a concentration save, which holds or breaks
+   * then): nothing is offered after it, so a one-use die left out of the
+   * prompt is gone once the d20 shows.
+   */
+  settled?: boolean;
+  /**
+   * What the prompt says under it when nothing else needs saying, in place of
+   * "Tap … again to roll": a roll the sheet asks for itself has no control
+   * to tap again (a concentration save after a hit).
+   */
+  note?: string;
   /** The mode the sheet sets with what `choice` declares counted: `preset` when it declares nothing. */
   presetFor(choice?: D20Choice): RollMode;
   /**
@@ -274,6 +286,13 @@ function chosenCue(mode: RollMode, preset: RollMode, e: D20Effects): string {
  *
  * `attack` marks an attack roll with whose it is and whether it crit (the kept
  * d20 at `critFrom` or above), which the damage that goes with it reads.
+ *
+ * `settled` is a roll whose outcome is acted on the moment it lands (a
+ * concentration save breaks or holds then): the riders' dice named before the
+ * roll (2014 Guidance and Bardic) are offered in the prompt and nowhere after,
+ * and what only comes after a roll (2024 Bardic, added on a failure; a
+ * reroll) is not offered at all, since nothing after it could change what it
+ * did. `note` is the prompt's line under it when nothing else needs saying.
  */
 export function d20Ask(
   expr: string,
@@ -284,6 +303,8 @@ export function d20Ask(
     advantageFrom = [],
     riders,
     settlesOnNatural = false,
+    settled: settledOnLanding = false,
+    note,
     attack,
     thisTurn = [],
   }: {
@@ -293,6 +314,8 @@ export function d20Ask(
     advantageFrom?: readonly string[];
     riders?: RollEffects;
     settlesOnNatural?: boolean;
+    settled?: boolean;
+    note?: string;
     thisTurn?: readonly TurnExtra[];
     /**
      * An attack roll: the character's id, the attack's name, and the lowest
@@ -408,6 +431,8 @@ export function d20Ask(
     attack: settlesOnNatural,
     autoFail: resolution.autoFail,
     conditions: conditionsApply && !ignored,
+    ...(settledOnLanding ? { settled: true } : {}),
+    ...(note === undefined ? {} : { note }),
     presetFor,
     cueFor,
     formula: (choice) => {
@@ -482,7 +507,9 @@ export function d20Ask(
       const crit =
         attack !== undefined && natural !== undefined && natural >= (attack.critFrom ?? 20);
       const settled =
-        resolution.autoFail || (settlesOnNatural && (natural === 1 || natural === 20 || crit));
+        settledOnLanding ||
+        resolution.autoFail ||
+        (settlesOnNatural && (natural === 1 || natural === 20 || crit));
       const named = once.filter((_, i) => choice?.named?.[i] === true);
       const after = settled
         ? []
@@ -493,9 +520,10 @@ export function d20Ask(
               // Bardic); a feature's own (Precision Attack) waits as written.
               !(choice?.dropUnnamed === true && namedFirst(o) && o.pay === undefined),
           );
-      // A reroll still helps a natural 1 that missed, never a crit or an automatic failure.
+      // A reroll still helps a natural 1 that missed, never a crit or an automatic failure,
+      // nor a roll already acted on as it landed.
       const rerolls =
-        resolution.autoFail || (settlesOnNatural && (natural === 20 || crit))
+        settledOnLanding || resolution.autoFail || (settlesOnNatural && (natural === 20 || crit))
           ? []
           : (riders?.rerollOffers ?? []).filter((o) => canReroll(result, o));
       // A foretold d20 says the mode it set aside, as the prompt did.
@@ -544,10 +572,7 @@ export function d20Ask(
   };
 }
 
-/**
- * A d20 test rolled at once, as the sheet sets it (`d20Ask`): the rolls settled
- * on the spot (a death save, a concentration save), which no prompt asks about.
- */
+/** A d20 test rolled at once, as the sheet sets it (`d20Ask`), with no prompt to ask about it. */
 export function rollD20Test(expr: string, options: Parameters<typeof d20Ask>[1]): RollResult {
   return d20Ask(expr, options).roll();
 }

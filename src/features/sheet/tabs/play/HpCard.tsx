@@ -111,7 +111,7 @@ export function HpCard({
           <button
             type="button"
             aria-label="Damage 5 hit points"
-            onClick={() => void hpDelta(-5)}
+            onClick={(event) => void hpDelta(-5, event.currentTarget)}
             className={FIVE}
             title="Damage 5"
           >
@@ -122,7 +122,7 @@ export function HpCard({
           <button
             type="button"
             aria-label="Damage 1 hit point"
-            onClick={() => void hpDelta(-1)}
+            onClick={(event) => void hpDelta(-1, event.currentTarget)}
             className={`${STEP} text-danger`}
             title="Damage 1"
           >

@@ -48,13 +48,85 @@ export function applyHp(play: PlayState, delta: number, maxHp: number): void {
 }
 
 /**
- * A concentrating character who takes damage must make a CON save
- * (`concentrationDc`: 10 or half the damage, 30 at most in 2024). Rolls it
- * with `rollSave` (the sheet's d20 test, so War Caster and the character's
- * conditions count), logs it, and
- * breaks concentration on a failure. Mutates the draft; returns a notice to
- * show. No-op when not concentrating or already dropped to 0 HP (that breaks
- * it too).
+ * The CON save a hit owes a concentrating character (`concentrationDc`: 10 or
+ * half the damage, 30 at most in 2024): the spell it keeps up, as it stood
+ * when the hit landed, and the DC.
+ */
+export interface OwedSave {
+  focus: { label: string; level?: number };
+  dc: number;
+  /** The roll's label: "Concentration save (DC 12)". */
+  label: string;
+}
+
+/**
+ * The save a hit owes, read off the draft once the hit has landed: none when
+ * not concentrating, or when the hit dropped the character to 0 HP (that
+ * breaks concentration by itself).
+ */
+export function concentrationOwed(
+  play: PlayState,
+  damageTaken: number,
+  edition: HpLimits['edition'],
+): OwedSave | null {
+  const focus = play.concentratingOn;
+  if (focus === undefined || damageTaken <= 0 || play.currentHp === 0) return null;
+  const dc = concentrationDc(damageTaken, edition);
+  return {
+    focus: { label: focus.label, ...(focus.level === undefined ? {} : { level: focus.level }) },
+    dc,
+    label: `Concentration save (DC ${dc})`,
+  };
+}
+
+/**
+ * Whether the save still decides anything as it lands: the character
+ * concentrates on the very spell it was owed for, above 0 HP. A spell ended
+ * since (by hand, by a drop to 0, by casting another) is not broken again.
+ */
+export function saveStands(play: PlayState, owed: OwedSave): boolean {
+  const focus = play.concentratingOn;
+  return (
+    play.currentHp > 0 &&
+    focus !== undefined &&
+    focus.label === owed.focus.label &&
+    focus.level === owed.focus.level
+  );
+}
+
+/** Did the roll make the save? An automatic failure never does. */
+export function savePassed(r: RollResult, dc: number): boolean {
+  return r.meta?.autoFail !== true && r.total >= dc;
+}
+
+/**
+ * The save's roll lands: concentration holds, or breaks and ends what it held.
+ * Mutates the draft; returns the notice to show, or null when the save no
+ * longer stands (`saveStands`), which leaves everything as it is.
+ */
+export function settleConcentration(
+  play: PlayState,
+  owed: OwedSave,
+  r: RollResult,
+  hp: HpLimits,
+): Notice | null {
+  if (!saveStands(play, owed)) return null;
+  const held = savePassed(r, owed.dc);
+  const ended = held ? [] : setConcentration(play, undefined, hp).ended;
+  const cue = r.meta?.cue === undefined ? '' : ` · ${r.meta.cue}`;
+  const gone = ended.length === 0 ? '' : ` · Ended ${andList(ended)}`;
+  return {
+    title: held ? 'Concentration held' : 'Concentration broken',
+    detail: `${owed.focus.label} · rolled ${r.total} vs DC ${owed.dc}${cue}${gone}`,
+    tone: held ? 'good' : 'warn',
+  };
+}
+
+/**
+ * The save rolled at once, inside the hit (Quick Roll): with `rollSave` (the
+ * sheet's d20 test, so War Caster and the character's conditions count),
+ * logged, and settled on the draft. Returns a notice to show, or null when
+ * the hit owes no save.
  */
 export function rollConcentration(
   play: PlayState,
@@ -62,18 +134,15 @@ export function rollConcentration(
   rollSave: (label: string) => RollResult,
   hp: HpLimits,
 ): Notice | null {
-  const label = play.concentratingOn?.label;
-  if (label === undefined || damageTaken <= 0 || play.currentHp === 0) return null;
-  const dc = concentrationDc(damageTaken, hp.edition);
-  const r = rollSave(`Concentration save (DC ${dc})`);
+  const owed = concentrationOwed(play, damageTaken, hp.edition);
+  if (owed === null) return null;
+  const r = rollSave(owed.label);
   rollLogStore.getState().append(r);
-  const held = r.meta?.autoFail !== true && r.total >= dc;
-  const ended = held ? [] : setConcentration(play, undefined, hp).ended;
-  const cue = r.meta?.cue === undefined ? '' : ` · ${r.meta.cue}`;
-  const gone = ended.length === 0 ? '' : ` · Ended ${andList(ended)}`;
-  return {
-    title: held ? 'Concentration held' : 'Concentration broken',
-    detail: `${label} · rolled ${r.total} vs DC ${dc}${cue}${gone}`,
-    tone: held ? 'good' : 'warn',
-  };
+  return settleConcentration(play, owed, r, hp);
+}
+
+/** Is a concentration save waiting in the roll prompt? */
+export function heldConcentrationSave(): boolean {
+  const label = heldRollStore.getState().held?.ask?.label;
+  return label !== undefined && /^concentration save\b/i.test(label);
 }

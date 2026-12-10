@@ -7,6 +7,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deriveSheet } from '@/engine/derive';
 import { type CharacterDoc, HIT_DIE_COST, newCharacterDoc, SLOT_COST } from '@/engine/types';
+import { setQuickRoll } from '@/lib/quickRoll';
 import { getAnnouncerState, resetAnnouncer } from '@/stores/announcer';
 import { castLevelStore } from '@/stores/castLevels';
 import { heldRollStore, pickHeldTile, rollHeld } from '@/stores/heldRoll';
@@ -61,6 +62,7 @@ const castOn = (id?: string) => {
 
 afterEach(() => {
   cleanup();
+  setQuickRoll(false);
   rollLogStore.getState().clear();
   heldRollStore.setState({ held: null });
   castLevelStore.setState({ levels: {} });
@@ -120,17 +122,33 @@ describe('PlayTab HP controls (FIX-003)', () => {
     expect(getDoc().play.currentHp).toBe(start - 1);
   });
 
-  it('rolls exactly one concentration save for a single damage gesture', () => {
+  const concentrationSaves = () =>
+    rollLogStore.getState().rolls.filter((r) => /Concentration save/.test(r.label ?? ''));
+
+  it('asks exactly one concentration save for a single damage gesture', () => {
     const { getDoc } = renderPlay((d) => {
       d.play.concentratingOn = { label: 'Bless' };
     });
     rollLogStore.getState().clear();
     fireEvent.click(screen.getByLabelText('Damage 5 hit points'));
-    const { rolls } = rollLogStore.getState();
-    const conc = rolls.filter((r) => /Concentration save/.test(r.label ?? ''));
-    expect(conc).toHaveLength(1);
+    // It waits in the roll prompt; Roll lands the one save.
+    expect(heldRollStore.getState().held?.ask?.label).toBe('Concentration save (DC 10)');
+    expect(concentrationSaves()).toHaveLength(0);
+    act(() => rollHeld());
+    expect(concentrationSaves()).toHaveLength(1);
     // Concentration is still held (nothing dropped it to 0) unless the save failed.
     expect(getDoc().play.currentHp).toBeGreaterThan(0);
+  });
+
+  it('rolls exactly one at once for a single damage gesture under Quick Roll', () => {
+    setQuickRoll(true);
+    renderPlay((d) => {
+      d.play.concentratingOn = { label: 'Bless' };
+    });
+    rollLogStore.getState().clear();
+    fireEvent.click(screen.getByLabelText('Damage 5 hit points'));
+    expect(heldRollStore.getState().held).toBeNull();
+    expect(concentrationSaves()).toHaveLength(1);
   });
 });
 

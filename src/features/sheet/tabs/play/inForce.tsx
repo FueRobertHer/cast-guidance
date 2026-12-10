@@ -15,8 +15,9 @@ import {
   raisedBy,
 } from '@/features/sheet/effectsInPlay';
 import { detectPlayStateOverages } from '@/features/sheet/playStateLimits';
+import { pricedRollEffects } from '@/features/sheet/rollPrice';
 import type { useSpellData } from '@/features/sheet/spellData';
-import { conditionWear, rollD20Test, rollWear, type useIgnoreOnce } from '@/ui/d20Tests';
+import { conditionWear, d20Ask, rollWear, type useIgnoreOnce } from '@/ui/d20Tests';
 import { fmt } from './fmt';
 
 /**
@@ -176,14 +177,24 @@ export function inForce({
     purpose: 'concentration',
   });
   const deathRiders = rollEffects(sheet, { kind: 'save', purpose: 'death' });
-  const rollConcentrationSave = (label: string) =>
-    rollD20Test(`1d20${fmt(sheet.saves.con.total.value)}`, {
+  /**
+   * The concentration save a hit asks for, as any save's prompt asks (Bless
+   * rolling in, Bardic Inspiration and the character's own paid extras to add
+   * first). It breaks or holds concentration the moment it lands, so nothing
+   * is offered after it (`settled`): a die or reroll there could turn a
+   * failure into a pass once concentration had already ended.
+   */
+  const concentrationAsk = (label: string) =>
+    d20Ask(`1d20${fmt(sheet.saves.con.total.value)}`, {
       label,
       effects: concentrationEffects,
       ignored: ignore.take('concentration', concentrationEffects),
-      // Settled on the spot, so nothing is offered after it.
-      riders: { ...concentrationRiders, offers: [] },
+      riders: pricedRollEffects(concentrationRiders, sheet, play),
+      settled: true,
+      note: 'Cancel to roll your own dice: concentration stays until you end it.',
     });
+  /** The same save rolled at once, as the sheet sets it (Quick Roll). */
+  const rollConcentrationSave = (label: string) => concentrationAsk(label).roll();
   return {
     rules,
     hpNow,
@@ -218,6 +229,7 @@ export function inForce({
     concentrationEffects,
     concentrationRiders,
     deathRiders,
+    concentrationAsk,
     rollConcentrationSave,
   };
 }

@@ -5,6 +5,7 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { heldRollStore, rollHeld } from '@/stores/heldRoll';
 import { hpGlanceStore } from '@/stores/hpGlance';
 import { rollLogStore } from '@/stores/rollLog';
 import {
@@ -285,18 +286,28 @@ describe('the HP sheet', () => {
     expect(confirm(sheet).textContent).toBe('Take 13 damage');
   });
 
-  it('applies once and rolls one concentration save, however fast the taps', async () => {
+  it('applies once and asks one concentration save, however fast the taps, once the sheet has gone', async () => {
     const doc = warrior(19);
     doc.play.concentratingOn = { label: 'Bless' };
     await renderSheet(doc);
-    fireEvent.click(cardButton('Damage'));
+    const opener = cardButton('Damage');
+    fireEvent.click(opener);
     const sheet = await sheetDialog();
     key(sheet, '7');
     const take = confirm(sheet);
     fireEvent.click(take);
     fireEvent.click(take);
+    // Not while the sheet is up: under a modal sheet the prompt sits hidden
+    // and out of reach.
+    expect(heldRollStore.getState().held).toBeNull();
     await isClosed();
     expect(hp().current).toBe(12);
+    await waitFor(() =>
+      expect(heldRollStore.getState().held?.ask?.label).toBe('Concentration save (DC 10)'),
+    );
+    // Asked from what opened the sheet, where focus went back.
+    expect(heldRollStore.getState().held?.from).toBe(opener);
+    act(() => rollHeld());
     const saves = rollLogStore
       .getState()
       .rolls.filter((r) => /Concentration save/.test(r.label ?? ''));
@@ -304,26 +315,22 @@ describe('the HP sheet', () => {
   });
 
   it('sets the concentration save at 10 or half the damage, no more than 30 in 2024', async () => {
-    const saveLabels = () =>
-      rollLogStore
-        .getState()
-        .rolls.filter((r) => /Concentration save/.test(r.label ?? ''))
-        .map((r) => r.label);
     for (const edition of ['2014', '2024'] as const) {
       // Temporary hit points take the hit, so it is damage taken and no drop to 0.
       const doc = warrior(19, 100);
       doc.rulesVersion = edition;
       doc.play.concentratingOn = { label: 'Bless' };
       await renderSheet(doc);
-      rollLogStore.getState().clear();
       fireEvent.click(cardButton('Damage'));
       const sheet = await sheetDialog();
       key(sheet, '70');
       fireEvent.click(confirm(sheet));
       await isClosed();
-      expect(saveLabels(), edition).toEqual([
-        `Concentration save (DC ${edition === '2024' ? 30 : 35})`,
-      ]);
+      await waitFor(() =>
+        expect(heldRollStore.getState().held?.ask?.label, edition).toBe(
+          `Concentration save (DC ${edition === '2024' ? 30 : 35})`,
+        ),
+      );
       await resetSheetHarness();
     }
   });

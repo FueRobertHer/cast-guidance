@@ -274,6 +274,7 @@ export function HpSheet({
   hp,
   onApply,
   onOpenChange,
+  onClosed,
   openedFrom,
   defenses = NO_DEFENSES,
   types = [],
@@ -288,6 +289,12 @@ export function HpSheet({
   types?: readonly DefendedType[];
   onApply: (mode: HpMode, amount: number) => void | Promise<void>;
   onOpenChange: (open: boolean) => void;
+  /**
+   * The sheet has gone from the page and focus is back where it was: what
+   * the change set off may now ask in the roll prompt (a concentration save),
+   * which a modal sheet would hide and hold focus from.
+   */
+  onClosed?: () => void;
   /** Where focus goes back to: this sheet has no trigger of its own for Radix to use. */
   openedFrom: RefObject<HTMLElement | null>;
 }) {
@@ -310,6 +317,7 @@ export function HpSheet({
             (from?.isConnected ? from : document.getElementById('sheet-title'))?.focus({
               preventScroll: true,
             });
+            onClosed?.();
           }}
         >
           {/* Inside the panel, so each opening starts from nothing keyed. */}
