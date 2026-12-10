@@ -407,6 +407,7 @@ describe('InlineText heal rolls (DS-001)', () => {
       'The extra damage or healing from the Touch of the Void effect increases by {@dice 1d4} for each spell slot level above 1.',
       'The damage and healing each increase by {@dice 1d6} for each spell slot level above 4.',
       'The healing or damage equals {@dice 2d10} + your Wisdom modifier.',
+      // Made up: the other order with "the", and the phrase twice.
       'The healing and the damage each increase by {@dice 1d6}.',
       'The damage and healing of the spell, and the damage and healing of its aura, increase by {@dice 1d6}.',
     ]) {
@@ -414,13 +415,18 @@ describe('InlineText heal rolls (DS-001)', () => {
     }
   });
 
-  it('still reads healing apart from damage, or a regain after both', () => {
-    expect(kindRolled('The damage increases by 1, and the healing increases by {@dice 1d6}.')).toBe(
-      'heal',
-    );
-    expect(
-      kindRolled('The damage and healing increase, and you regain {@dice 1d6} hit points.'),
-    ).toBe('heal');
+  it('still reads healing apart from damage, or a regain or restore after both', () => {
+    for (const text of [
+      'The damage increases by 1, and the healing increases by {@dice 1d6}.',
+      'This spell deals no damage and the healing it grants increases by {@dice 1d8} for each slot level above 1st.',
+      'Undead take no damage and healing from this spell is {@dice 2d8}.',
+      'The damage and healing increase, and you regain {@dice 1d6} hit points.',
+      // "healing" is not read, but its length still keeps "damage" too far
+      // from "and restores" for that guard.
+      'The damage and healing increase, and restores {@variantrule Hit Points|XPHB} equal to {@dice 1d6}.',
+    ]) {
+      expect(kindRolled(text)).toBe('heal');
+    }
   });
 
   it('takes no heal word from a name a tag shows', () => {

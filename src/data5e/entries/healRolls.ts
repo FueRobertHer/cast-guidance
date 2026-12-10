@@ -38,16 +38,20 @@ const DAMAGE_OR_RESTORE = /\bdamage[sd]?\b[^.]{0,20}?\b(?:or|and) restores?\b/gi
  * (Cauterizing Flames) add to both, so that "healing" is not read: the
  * owner's call, 2026-12-09. Only "and" or "or", and a "the", may come between
  * the two words: "the damage increases by 1, and the healing increases by
- * {@dice 1d6}" is a heal.
- * A "regain" or "restore" ahead of the dice is still read.
+ * {@dice 1d6}" is a heal, and so is "deals no damage and the healing it grants
+ * increases by {@dice 1d8}". A "regain" or "restore" ahead of the dice is
+ * still read.
  */
 const DAMAGE_OR_HEALING =
-  /\bdamage (?:or|and) (?:the )?healing\b|\bhealing (?:or|and) (?:the )?damage\b/gi;
+  /(?<!\bno )\bdamage (?:or|and) (?:the )?healing\b|\bhealing (?:or|and) (?:the )?damage\b/gi;
 
-/** `lead` without the heal words that name damage and healing both. */
+/**
+ * `lead` without the heal words that name damage and healing both. "healing"
+ * goes to as many spaces, so the gap the guard below allows stays as written.
+ */
 function withoutMixedWords(lead: string): string {
   const named = lead.replace(DAMAGE_OR_HEALING, (phrase: string) =>
-    phrase.replace(/\bhealing\b/gi, ' '),
+    phrase.replace(/\bhealing\b/gi, (word: string) => ' '.repeat(word.length)),
   );
   const hitPoints = named.toLowerCase().lastIndexOf('hit point');
   if (hitPoints === -1) return named;
