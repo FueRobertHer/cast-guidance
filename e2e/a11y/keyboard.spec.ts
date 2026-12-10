@@ -413,7 +413,7 @@ test.describe('keyboard: dialogs and drawers', () => {
       const opener = header.getByRole('button', { name: 'Dice tray' });
       const dice = page.getByRole('dialog', { name: 'Dice' });
       const menuButton = sheetMenuButton(page);
-      // Every item, the checkbox that ends the menu on Play included.
+      // Every item, the checkbox above Delete on Play included.
       const items = page.getByRole('menu').locator('[role="menuitem"], [role="menuitemcheckbox"]');
       const at = 800;
       const scrollY = () => page.evaluate(() => window.scrollY);
@@ -524,6 +524,68 @@ test.describe('keyboard: dialogs and drawers', () => {
         await spellTop(),
         `${text}: the spell, focused from the header, clears it`,
       ).toBeGreaterThanOrEqual(headerBottom - 1);
+    });
+  }
+
+  // The HP button (Play tab round 2, PR 20) shows once the page is scrolled
+  // past the HP card: in the header before the dice button from 640px, and at
+  // the start of the condition strip on a phone, after the header's own
+  // controls. Tab reaches it where it sits, Enter opens the HP sheet, and
+  // Escape hands focus back to it, with the page left where it was.
+  for (const [screen, viewport, previous, next] of [
+    [
+      'a desktop window',
+      { width: 800, height: 600 },
+      (page: Page) => page.getByRole('banner').getByRole('link', { name: /^Back to/ }),
+      (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Dice tray' }),
+    ],
+    [
+      'a phone',
+      { width: 412, height: 839 },
+      (page: Page) => sheetMenuButton(page),
+      (page: Page) =>
+        page.getByRole('list', { name: 'Active effects' }).getByRole('button').first(),
+    ],
+  ] as const) {
+    test(`the Play tab scrolled past the HP card, on ${screen}: the HP button by Tab, Enter and Escape`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await gotoRosterSettled(page);
+      const id = await importCaster(
+        page,
+        Array.from({ length: 40 }, (_, i) => ({
+          name: `Long Page Spell ${i + 1}`,
+          source: 'E2EC',
+        })),
+      );
+      const hp = page.getByRole('banner').getByRole('button', { name: /^HP \d+ of \d+/ });
+      const hpSheet = page.getByRole('dialog', { name: 'Hit points' });
+      const scrollY = () => page.evaluate(() => window.scrollY);
+
+      await gotoSheetTab(page, id, 'Play');
+      await animationsSettled(page);
+      await expect(hp).toBeHidden();
+      await page.evaluate(() => window.scrollTo(0, 1200));
+      await expect.poll(scrollY).toBe(1200);
+      await expect(hp).toBeVisible();
+      await animationsSettled(page);
+
+      await previous(page).evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+      await page.keyboard.press('Tab');
+      await expect(hp, `${screen}: Tab after the control before it`).toBeFocused();
+      expect(await scrollY(), `${screen}: Tab to the HP button`).toBe(1200);
+      await page.keyboard.press('Tab');
+      await expect(next(page), `${screen}: Tab past the HP button`).toBeFocused();
+
+      await page.keyboard.press('Shift+Tab');
+      await expect(hp).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(hpSheet).toBeVisible();
+      await expect(hpSheet.getByText('Enter an amount')).toBeVisible();
+      await animationsSettled(page);
+      await escapeReturnsTo(page, hpSheet, hp);
+      expect(await scrollY(), `${screen}: the HP sheet opened and closed`).toBe(1200);
     });
   }
 
@@ -819,6 +881,61 @@ test.describe('keyboard: pages', () => {
     await expectTrapped(page, confirm);
     await escapeReturnsTo(page, confirm, menuButton);
     await expect(page).toHaveURL(new RegExp(`/c/${id}/stats$`));
+  });
+
+  // Plan PR 17: reorder mode by keyboard alone. The menu item starts it with
+  // focus on the banner's heading; a move keeps focus on the button pressed
+  // (on the other one once the card reaches an end), though the card's
+  // section moved in the page; Done gives focus back to the menu button.
+  test('the Play tab: cards reordered by keyboard alone, focus kept through each move', async ({
+    page,
+  }) => {
+    await gotoRosterSettled(page);
+    const id = await importCaster(page, [], 1);
+    await gotoSheetTab(page, id, 'Play');
+    const menuButton = sheetMenuButton(page);
+    await menuButton.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('r');
+    const item = page.getByRole('menuitemcheckbox', { name: 'Reorder cards' });
+    await expect(item).toBeFocused();
+    await page.keyboard.press('Enter');
+    const heading = page.getByRole('heading', { name: 'Reorder cards', exact: true });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+
+    const titles = () =>
+      page
+        .locator('h2 > button[aria-expanded]')
+        .evaluateAll((bs) => bs.map((b) => b.querySelector('span')?.textContent ?? ''));
+    const before = await titles();
+    expect(before.length, 'cards to move').toBeGreaterThan(2);
+    const [first, second, third] = before as [string, string, string];
+    const move = (title: string, way: 'up' | 'down') =>
+      page.getByRole('button', { name: `Move ${title} ${way}`, exact: true });
+
+    // The third card up: second now, and focus stays on its Move up.
+    await move(third, 'up').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(titles).toEqual([first, third, second, ...before.slice(3)]);
+    await expect(move(third, 'up')).toBeFocused();
+    // Up again, with Space: first now, so focus goes to its Move down.
+    await page.keyboard.press('Space');
+    await expect.poll(titles).toEqual([third, first, second, ...before.slice(3)]);
+    await expect(move(third, 'down')).toBeFocused();
+    await expect(move(third, 'up')).toHaveAttribute('aria-disabled', 'true');
+    // And down, focus staying on Move down.
+    await page.keyboard.press('Enter');
+    await expect.poll(titles).toEqual([first, third, second, ...before.slice(3)]);
+    await expect(move(third, 'down')).toBeFocused();
+
+    // Done ends the mode, with focus back on the menu button.
+    const done = page.getByRole('button', { name: 'Done', exact: true });
+    await done.focus();
+    await page.keyboard.press('Enter');
+    await expect(menuButton).toBeFocused();
+    await expect(page.getByRole('button', { name: /^Move / })).toHaveCount(0);
+    await expect(heading).toHaveCount(0);
   });
 
   // Build's change bar and Items' Undo bar stick under the header, and the

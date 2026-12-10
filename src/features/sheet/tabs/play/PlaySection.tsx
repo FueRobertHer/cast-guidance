@@ -1,15 +1,25 @@
-import { ChevronDown } from 'lucide-react';
-import { type ReactNode, useId } from 'react';
-import { setSectionCollapsed, useCollapsedSections } from '@/lib/playPrefs';
+import { ArrowDown, ArrowUp, ChevronDown } from 'lucide-react';
+import { createContext, type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'react';
+import { type PlaySectionId, setSectionCollapsed, useCollapsedSections } from '@/lib/playPrefs';
+import { announce } from '@/stores/announcer';
+import { buttonClass } from '@/ui/Button';
+import { PLAY_PART, playPartId } from './PlayQuickJump';
 
-/** The cards of Play's second column that fold, by the id their fold is kept under. */
-export type PlaySectionId =
-  | 'resources'
-  | 'attacks'
-  | 'actions'
-  | 'combat-options'
-  | 'spellcasting'
-  | 'granted-spells';
+export type { PlaySectionId };
+
+/**
+ * Reorder mode as the Play tab hands it to its cards (DS PlaySection): the
+ * cards drawn, in the order they are drawn, and the move that swaps one with
+ * the card drawn next to it. Null while the mode is off. A context rather than
+ * a prop, so the cards, which each render their own PlaySection, need not
+ * pass it on.
+ */
+export interface PlayReorder {
+  drawn: readonly PlaySectionId[];
+  move: (id: PlaySectionId, by: -1 | 1) => void;
+}
+
+export const PlayReorderContext = createContext<PlayReorder | null>(null);
 
 /**
  * A card on Play that folds from its heading (DS-001 PlaySection), so a long
@@ -28,9 +38,15 @@ export type PlaySectionId =
  * over another. The fold is kept per character on this device (`playPrefs`).
  * Folded, the body is `hidden`: out of sight, and out of reach of the
  * keyboard and screen readers. A card keeps its own state (a filter's
- * choice) above this, so it is still there when the card opens.
+ * choice) above this, so it is still there when the card opens, or moves.
  *
  * A card with nothing in it is not drawn at all: that is the caller's check.
+ *
+ * In reorder mode (`PlayReorderContext`) the row ends, after the aside, with
+ * the card's Move up and Move down (`MoveButtons`).
+ *
+ * Its `<section>` carries the DOM id `play-<id>` (`playPartId`), which the
+ * jump strip finds it by and links to (PlayQuickJump).
  */
 export function PlaySection({
   charId,
@@ -49,9 +65,10 @@ export function PlaySection({
   children: ReactNode;
 }) {
   const folded = useCollapsedSections(charId).has(id);
+  const reorder = useContext(PlayReorderContext);
   const bodyId = useId();
   return (
-    <section className="flex flex-col gap-2">
+    <section id={playPartId(id)} className={`flex flex-col gap-2 ${PLAY_PART}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 px-1">
         <h2 className="grow text-heading">
           <button
@@ -82,10 +99,79 @@ export function PlaySection({
           </button>
         </h2>
         {aside}
+        {reorder !== null && <MoveButtons id={id} title={title} reorder={reorder} />}
       </div>
       <div id={bodyId} hidden={folded} className="flex flex-col gap-1.5">
         {children}
       </div>
     </section>
+  );
+}
+
+const MOVE = buttonClass({ variant: 'ghost', size: 'icon' });
+
+/**
+ * A card's Move up and Move down, in reorder mode: 44px icon buttons named for
+ * the card ("Move Attacks up"). A move swaps the card with the one drawn above
+ * or below it and says so. React then moves a card's section in the page,
+ * which can take focus away, so focus goes back to the button pressed, or to
+ * the other one once the card reaches that end. The button at an end stays
+ * focusable (`aria-disabled`, not `disabled`), so focus always has a place.
+ */
+function MoveButtons({
+  id,
+  title,
+  reorder,
+}: {
+  id: PlaySectionId;
+  title: string;
+  reorder: PlayReorder;
+}) {
+  const at = reorder.drawn.indexOf(id);
+  const first = at <= 0;
+  const last = at === -1 || at === reorder.drawn.length - 1;
+  const up = useRef<HTMLButtonElement>(null);
+  const down = useRef<HTMLButtonElement>(null);
+  // Which way the last move went, until focus is back on one of the buttons.
+  const moved = useRef<-1 | 1 | null>(null);
+  useLayoutEffect(() => {
+    const by = moved.current;
+    if (by === null) return;
+    moved.current = null;
+    const keep = by === -1 ? (first ? down : up) : last ? up : down;
+    keep.current?.focus();
+  });
+  const press = (by: -1 | 1) => {
+    if (by === -1 ? first : last) return;
+    moved.current = by;
+    reorder.move(id, by);
+    announce(`Moved ${title} ${by === -1 ? 'up' : 'down'}`, {
+      key: 'play-reorder-move',
+      repeat: true,
+    });
+  };
+  return (
+    <div data-play-move="" className="ml-auto flex shrink-0 items-center">
+      <button
+        ref={up}
+        type="button"
+        aria-label={`Move ${title} up`}
+        aria-disabled={first ? true : undefined}
+        onClick={() => press(-1)}
+        className={MOVE}
+      >
+        <ArrowUp size={18} aria-hidden="true" />
+      </button>
+      <button
+        ref={down}
+        type="button"
+        aria-label={`Move ${title} down`}
+        aria-disabled={last ? true : undefined}
+        onClick={() => press(1)}
+        className={MOVE}
+      >
+        <ArrowDown size={18} aria-hidden="true" />
+      </button>
+    </div>
   );
 }

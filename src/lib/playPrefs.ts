@@ -4,7 +4,9 @@ import { useMemo, useSyncExternalStore } from 'react';
  * The Play tab's own preferences. They belong to this device, not to the
  * character document, so they live in localStorage like the theme and Quick
  * Roll: whether the saving throws strip shows (one setting for every
- * character), and which of a character's Play sections are folded.
+ * character), which of a character's Play sections are folded, the order its
+ * sections are drawn in, and whether its spell filter panel is open. Reorder
+ * mode lives here too, though only in memory: it is never kept.
  *
  * Every key starts with `cast-guidance:`, which is what `resetAppData` sweeps.
  * Storage that refuses a write (blocked, or full) leaves the choice in memory
@@ -32,6 +34,39 @@ export function playKeyPrefix(charId: string): string {
 export function collapsedKey(charId: string): string {
   return `${playKeyPrefix(charId)}collapsed`;
 }
+
+/** Whether a character's spell filter panel on Play is open: "1", or no key. */
+export function spellFiltersKey(charId: string): string {
+  return `${playKeyPrefix(charId)}spellFilters`;
+}
+
+/** The order of a character's Play sections, when the player has set one: a JSON list of section ids. */
+export function sectionOrderKey(charId: string): string {
+  return `${playKeyPrefix(charId)}order`;
+}
+
+/**
+ * The cards of Play's second column, by the id their fold and place are kept
+ * under. Here rather than with the cards, so this module needs nothing from
+ * the features (PlaySection re-exports it).
+ */
+export type PlaySectionId =
+  | 'resources'
+  | 'attacks'
+  | 'actions'
+  | 'combat-options'
+  | 'spellcasting'
+  | 'granted-spells';
+
+/** The order the sections are drawn in until the player moves one (DS PlaySection). */
+export const DEFAULT_SECTION_ORDER: readonly PlaySectionId[] = [
+  'resources',
+  'attacks',
+  'actions',
+  'combat-options',
+  'spellcasting',
+  'granted-spells',
+];
 
 /** Choices this tab made that storage refused, by key; null stands for removed. */
 const unstored = new Map<string, string | null>();
@@ -107,6 +142,29 @@ export function useShowSaves(): boolean {
 }
 
 /**
+ * Whether this character's spell filter panel is open: closed until the player
+ * opens it, then kept, so one who filters by level opens it once (an owner
+ * decision, 2026-12-06). Anything but "1" reads as closed.
+ */
+export function isSpellFiltersOpen(charId: string): boolean {
+  return readRaw(spellFiltersKey(charId)) === '1';
+}
+
+/** Opens or closes this character's spell filter panel; closed leaves no key. */
+export function setSpellFiltersOpen(charId: string, open: boolean): void {
+  writeRaw(spellFiltersKey(charId), open ? '1' : null);
+}
+
+/** Whether this character's spell filter panel is open, re-rendering when that changes here or in another tab. */
+export function useSpellFiltersOpen(charId: string): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => isSpellFiltersOpen(charId),
+    () => false,
+  );
+}
+
+/**
  * The section ids a stored value names. Anything else (a hand-edited key,
  * unreadable JSON, a list holding other things) reads as nothing folded, or
  * as the strings it does hold.
@@ -147,6 +205,126 @@ export function useCollapsedSections(charId: string): ReadonlySet<string> {
     () => null,
   );
   return useMemo(() => new Set(parseCollapsed(raw)), [raw]);
+}
+
+const isSectionId = (id: unknown): id is PlaySectionId =>
+  typeof id === 'string' && (DEFAULT_SECTION_ORDER as readonly string[]).includes(id);
+
+/**
+ * The order a stored value names, always every section once. What it cannot
+ * use (unreadable JSON, something other than a list, an id no section has, a
+ * second copy of one) is dropped, and a section it leaves out, such as one a
+ * later version adds, goes after the rest in its usual place among them.
+ */
+function parseSectionOrder(raw: string | null): PlaySectionId[] {
+  let named: PlaySectionId[] = [];
+  if (raw !== null) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) named = [...new Set(parsed.filter(isSectionId))];
+    } catch {
+      // Read as no order at all.
+    }
+  }
+  return [...named, ...DEFAULT_SECTION_ORDER.filter((id) => !named.includes(id))];
+}
+
+const isDefaultOrder = (order: readonly PlaySectionId[]) =>
+  order.every((id, i) => id === DEFAULT_SECTION_ORDER[i]);
+
+/** The order this character's Play sections are drawn in, every section once. */
+export function sectionOrder(charId: string): PlaySectionId[] {
+  return parseSectionOrder(readRaw(sectionOrderKey(charId)));
+}
+
+/**
+ * Keeps an order for this character's Play sections. The whole order, drawn
+ * or not, so a card that comes back comes back where it was. The usual order
+ * leaves no key.
+ */
+export function setSectionOrder(charId: string, order: readonly PlaySectionId[]): void {
+  const whole = parseSectionOrder(JSON.stringify(order));
+  writeRaw(sectionOrderKey(charId), isDefaultOrder(whole) ? null : JSON.stringify(whole));
+}
+
+/** Puts this character's Play sections back in the usual order. */
+export function resetSectionOrder(charId: string): void {
+  writeRaw(sectionOrderKey(charId), null);
+}
+
+/**
+ * The order with `id` swapped for the section drawn next to it, `by` places
+ * up or down among those `drawn`. Each takes the other's place in the whole
+ * order, so a section not drawn between them stays where it was. Unchanged
+ * when `id` is not drawn or is already at that end.
+ */
+export function movedSectionOrder(
+  order: readonly PlaySectionId[],
+  drawn: readonly PlaySectionId[],
+  id: PlaySectionId,
+  by: -1 | 1,
+): PlaySectionId[] {
+  const next = [...order];
+  const at = drawn.indexOf(id);
+  const other = at === -1 ? undefined : drawn[at + by];
+  const i = next.indexOf(id);
+  const j = other === undefined ? -1 : next.indexOf(other);
+  if (other === undefined || i === -1 || j === -1) return next;
+  next[i] = other;
+  next[j] = id;
+  return next;
+}
+
+/**
+ * The order this character's Play sections are drawn in, re-rendering when it
+ * changes here or in another tab. The stored text is the snapshot, so the list
+ * is new only when the text is.
+ */
+export function useSectionOrder(charId: string): readonly PlaySectionId[] {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => readRaw(sectionOrderKey(charId)),
+    () => null,
+  );
+  return useMemo(() => parseSectionOrder(raw), [raw]);
+}
+
+/**
+ * Reorder mode: whether Play's cards show their Move up and Move down. Only in
+ * memory, for this tab: the Play tab turns it off as it opens and as it
+ * closes, so it never outlives the visit it was turned on in. `opener` is the
+ * control it was turned on from, which Done gives focus back to.
+ */
+let reorder: { on: boolean; opener: HTMLElement | null } = { on: false, opener: null };
+
+/** Whether Play's cards are in reorder mode. */
+export function isReorderMode(): boolean {
+  return reorder.on;
+}
+
+/** Turns reorder mode on (from `opener`, which takes focus back from Done) or off. */
+export function setReorderMode(on: boolean, opener: HTMLElement | null = null): void {
+  if (reorder.on === on && (!on || reorder.opener === opener)) return;
+  reorder = { on, opener: on ? opener : null };
+  notify();
+}
+
+/** The control reorder mode was turned on from, while it is on. */
+export function reorderOpener(): HTMLElement | null {
+  return reorder.opener;
+}
+
+/**
+ * Said as reorder mode comes or goes from a control that does not say it
+ * itself (the header menu, which closes; Done, which goes with the mode).
+ */
+export function reorderSpeech(on: boolean): string {
+  return on ? "Move buttons shown on Play's cards" : "Move buttons hidden from Play's cards";
+}
+
+/** Whether Play's cards are in reorder mode, re-rendering when that changes. */
+export function useReorderMode(): boolean {
+  return useSyncExternalStore(subscribe, isReorderMode, () => false);
 }
 
 /**

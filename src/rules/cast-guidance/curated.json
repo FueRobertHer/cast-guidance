@@ -1857,6 +1857,20 @@
             }
           },
           "reset": "short"
+        },
+        {
+          "kind": "action",
+          "edition": "2014",
+          "economy": "none",
+          "label": "Action Surge",
+          "note": "One additional action this turn"
+        },
+        {
+          "kind": "action",
+          "edition": "2024",
+          "economy": "none",
+          "label": "Action Surge",
+          "note": "One additional action (not Magic)"
         }
       ]
     },
@@ -4069,6 +4083,128 @@
           "kind": "armorPenaltyLift",
           "penalty": "strength",
           "armor": "heavy"
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["giant ancestry|goliath|xphb"],
+      "effects": [
+        {
+          "kind": "resource",
+          "key": "giant-ancestry",
+          "label": "Giant Ancestry",
+          "max": {
+            "f": "prof"
+          },
+          "reset": "long"
+        },
+        {
+          "kind": "pick",
+          "id": "ancestry",
+          "ask": "option",
+          "label": "Giant Ancestry",
+          "options": [
+            {
+              "id": "cloud",
+              "label": "Cloud's Jaunt",
+              "gives": [
+                {
+                  "kind": "action",
+                  "economy": "bonus",
+                  "label": "Cloud's Jaunt",
+                  "cost": {
+                    "resource": "giant-ancestry",
+                    "amount": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "fire",
+              "label": "Fire's Burn",
+              "gives": [
+                {
+                  "kind": "action",
+                  "economy": "none",
+                  "label": "Fire's Burn",
+                  "roll": "1d10",
+                  "note": "fire",
+                  "cost": {
+                    "resource": "giant-ancestry",
+                    "amount": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "frost",
+              "label": "Frost's Chill",
+              "gives": [
+                {
+                  "kind": "action",
+                  "economy": "none",
+                  "label": "Frost's Chill",
+                  "roll": "1d6",
+                  "note": "cold",
+                  "cost": {
+                    "resource": "giant-ancestry",
+                    "amount": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "hill",
+              "label": "Hill's Tumble",
+              "gives": [
+                {
+                  "kind": "action",
+                  "economy": "none",
+                  "label": "Hill's Tumble",
+                  "cost": {
+                    "resource": "giant-ancestry",
+                    "amount": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "stone",
+              "label": "Stone's Endurance",
+              "gives": [
+                {
+                  "kind": "action",
+                  "economy": "reaction",
+                  "label": "Stone's Endurance",
+                  "roll": "1d12",
+                  "plainDice": true,
+                  "note": "reduce the damage by the roll + your Constitution modifier",
+                  "cost": {
+                    "resource": "giant-ancestry",
+                    "amount": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "storm",
+              "label": "Storm's Thunder",
+              "gives": [
+                {
+                  "kind": "action",
+                  "economy": "reaction",
+                  "label": "Storm's Thunder",
+                  "roll": "1d8",
+                  "note": "thunder",
+                  "cost": {
+                    "resource": "giant-ancestry",
+                    "amount": 1
+                  }
+                }
+              ]
+            }
+          ]
         }
       ]
     },

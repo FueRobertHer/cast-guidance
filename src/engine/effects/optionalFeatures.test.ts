@@ -110,7 +110,12 @@ describe('the spells a picked option gives', () => {
         spell: { name: 'fake whisper' },
         ability: 'cha',
         usage: undefined,
-        origin: { label: 'Secrets: Whisper Secret', uid: 'whisper secret|hb', type: 'class' },
+        origin: {
+          label: 'Secrets: Whisper Secret',
+          uid: 'whisper secret|hb',
+          type: 'class',
+          hostUid: 'keeper|hb',
+        },
       },
     ]);
   });

@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ArrowUpDown,
   Backpack,
   Cloud,
   CloudAlert,
@@ -18,7 +19,15 @@ import {
   Swords,
   Trash2,
 } from 'lucide-react';
-import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   Link,
   NavLink,
@@ -29,14 +38,23 @@ import {
   useResolvedPath,
 } from 'react-router';
 import { DiceTray } from '@/features/dice/DiceTray';
-import { setShowSaves, showSavesSpeech, useShowSaves } from '@/lib/playPrefs';
+import {
+  reorderSpeech,
+  setReorderMode,
+  setShowSaves,
+  showSavesSpeech,
+  useReorderMode,
+  useShowSaves,
+} from '@/lib/playPrefs';
 import { raceDisplayName } from '@/lib/raceDisplayName';
 import { useBack } from '@/lib/useBack';
+import { useMediaQuery } from '@/lib/useMediaQuery';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { useStickyHeight } from '@/lib/useStickyHeight';
 import { announce } from '@/stores/announcer';
 import { useCharacterSession } from '@/stores/characterSession';
 import { diceTrayStore } from '@/stores/diceTray';
+import { type HpShown, useHpGlance } from '@/stores/hpGlance';
 import { notify, notifyFailure } from '@/stores/notices';
 import { RegistryViewProvider } from '@/stores/registryViewContext';
 import { Banner } from '@/ui/Banner';
@@ -119,6 +137,100 @@ export function buildFrom(state: unknown): (typeof tabs)[number] | undefined {
 export function editLabel(pending: number): string {
   if (pending === 0) return 'Edit character';
   return `Edit character, ${pending} ${pending === 1 ? 'choice' : 'choices'} to make`;
+}
+
+/** The HP button's accessible name: what it shows, then what it does. */
+export function hpButtonLabel(hp: HpShown): string {
+  const temp = hp.temp > 0 ? `, plus ${hp.temp} temporary` : '';
+  return `HP ${hp.current} of ${hp.max}${temp}, change`;
+}
+
+/**
+ * The HP button (DS SheetHeader): the Play tab's HP card in brief, shown while
+ * no part of the card is in view, as an outline pill like the condition
+ * strip's end. Current HP in bold (`danger` at 0, as on the card), the max
+ * after a slash in `ink-muted`, temp HP in `ward` while any is held. It opens
+ * the HP sheet as the card's number does.
+ *
+ * In the header it leads the buttons (see {@link useHpInHeader}). In the
+ * strip's row it gives way as the row narrows in rem, a large text size, so
+ * the strip's end stays whole on screen: the max below 19rem, temp HP below
+ * 15rem, the button itself below 12.25rem (measured at 200% text, 412px wide:
+ * the row is 12.4rem, and the current HP and the end take about 11.8). Its name
+ * still says all of it.
+ */
+function HpButton({
+  hp,
+  open,
+  inStrip,
+  onHeld,
+}: {
+  hp: HpShown;
+  open: (from: HTMLElement) => void;
+  inStrip: boolean;
+  /** Whether focus is on it: it stays while it is, so a scroll never drops focus. */
+  onHeld: (held: boolean) => void;
+}) {
+  // React fires no blur for a focused button it removes (a tab change, or the
+  // move between strip and header), so going lets go too.
+  useEffect(() => () => onHeld(false), [onHeld]);
+  const label = hpButtonLabel(hp);
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-haspopup="dialog"
+      title={label}
+      onClick={(event) => open(event.currentTarget)}
+      onFocus={() => onHeld(true)}
+      onBlur={() => onHeld(false)}
+      className={`group min-h-tap shrink-0 items-center text-label text-ink tabular-nums ${
+        inStrip ? 'hidden pl-3 @min-[12.25rem]:flex' : 'flex px-1'
+      }`}
+    >
+      <span className="flex h-8 items-center gap-1 whitespace-nowrap rounded-pill px-3 ring ring-line-strong ring-inset group-hover:bg-surface-raised">
+        <span className={`font-bold ${hp.current === 0 && hp.max > 0 ? 'text-danger' : ''}`}>
+          {hp.current}
+        </span>
+        <span
+          className={`font-normal text-ink-muted ${inStrip ? 'hidden @min-[19rem]:inline' : ''}`}
+        >
+          / {hp.max}
+        </span>
+        {hp.temp > 0 && (
+          <span className={`font-bold text-ward ${inStrip ? 'hidden @min-[15rem]:inline' : ''}`}>
+            +{hp.temp}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+/** The window's width over the page's own rem: 640 / 16 at the default text size. */
+function remsWide(): number {
+  return window.innerWidth / Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+}
+
+function onResize(changed: () => void): () => void {
+  window.addEventListener('resize', changed);
+  return () => window.removeEventListener('resize', changed);
+}
+
+/**
+ * Whether the HP button goes in the header rather than the strip: from `sm`,
+ * and only while the window is 40rem wide in the page's own text size too. At
+ * 200% text that is 1280px: at 640 and 800px the button wrapped the header's
+ * buttons onto a line of their own, and the button must never change the
+ * header's height (the Play tab's first column and the button's own watch
+ * both read it). Measured where the window is read, so a text size set after
+ * load counts by the time the button shows.
+ */
+function useHpInHeader(): boolean {
+  const sm = useMediaQuery('(min-width: 40rem)');
+  // NaN where nothing is laid out (jsdom): then `sm` alone decides.
+  const narrow = useSyncExternalStore(onResize, () => remsWide() < 40);
+  return sm && !narrow;
 }
 
 /** A click a link should take as it would without script: new tab, window, download. */
@@ -243,7 +355,15 @@ function Sheet({ id }: { id: string | undefined }) {
   const back = useBack(from?.to ?? '/');
   const menuButton = useRef<HTMLButtonElement>(null);
   const showSaves = useShowSaves();
+  const reorderMode = useReorderMode();
   const [historyOpen, setHistoryOpen] = useState(false);
+  // The HP card's numbers, while Play is open and the card is out of view:
+  // the HP button in the header where it has room, at the strip's start if not.
+  const wide = useHpInHeader();
+  const hp = useHpGlance((s) => s.hp);
+  const hpOffscreen = useHpGlance((s) => s.offscreen);
+  const openHp = useHpGlance((s) => s.open);
+  const [hpHeld, setHpHeld] = useState(false);
   // The layout owns the title for every tab (see usePageTitle): the tabs are
   // its children, and their effects would run first and lose to it anyway.
   usePageTitle(
@@ -299,6 +419,10 @@ function Sheet({ id }: { id: string | undefined }) {
     .filter(Boolean)
     .join(' ');
   const saveState = saveIndicator(state.saveStatus);
+  const hpButton =
+    tab === '' && hp !== null && openHp !== null && (hpOffscreen || hpHeld) ? (
+      <HpButton hp={hp} open={openHp} inStrip={!wide} onHeld={setHpHeld} />
+    ) : undefined;
 
   const menu = [
     { label: 'History', icon: History, dialog: true, onSelect: () => setHistoryOpen(true) },
@@ -331,24 +455,14 @@ function Sheet({ id }: { id: string | undefined }) {
         if (doc !== null) exportCharacter(doc).catch((err) => notifyFailure('Export', err));
       },
     },
-    {
-      label: 'Delete',
-      icon: Trash2,
-      danger: true,
-      dialog: true,
-      onSelect: async () => {
-        if (doc === null || !(await confirmDeleteCharacter(doc.name))) return;
-        // Off the sheet first, so it never draws the character going away
-        // under the person. A failed delete is reported over the roster,
-        // where the character is still listed.
-        await navigate('/', { replace: true });
-        await deleteCharacter(doc.id).catch((err) => notifyFailure('Delete', err));
-      },
-    },
-    // On Play, last and set apart: a setting rather than something done to
-    // the character (DS SheetHeader). One for every character, as is the
-    // strip's own Hide and Stats' "Show on Play". The menu closes on it, so
-    // the change is said.
+    // On Play, set apart below the usual items: settings rather than things
+    // done to the character (DS SheetHeader). The saving throws strip is one
+    // for every character, as is the strip's own Hide and Stats' "Show on
+    // Play". Reorder cards turns on a mode the Play tab ends as it closes,
+    // whose Done gives focus back to the menu's button (DS PlaySection). It is
+    // offered once the sheet is worked out: before then (data still coming,
+    // or a data problem in Play's place) there are no cards to move. The
+    // menu closes on either, so the change is said.
     ...(tab === ''
       ? [
           {
@@ -361,8 +475,38 @@ function Sheet({ id }: { id: string | undefined }) {
               announce(showSavesSpeech(!showSaves), { key: 'saves-on-play' });
             },
           },
+          ...(state.sheet === null
+            ? []
+            : [
+                {
+                  label: 'Reorder cards',
+                  icon: ArrowUpDown,
+                  checked: reorderMode,
+                  onSelect: () => {
+                    setReorderMode(!reorderMode, menuButton.current);
+                    announce(reorderSpeech(!reorderMode), { key: 'play-reorder' });
+                  },
+                },
+              ]),
         ]
       : []),
+    // Last on every tab, behind its own separator, so no routine item sits
+    // under the one that destroys (DS SheetHeader).
+    {
+      label: 'Delete',
+      icon: Trash2,
+      danger: true,
+      dialog: true,
+      separatorBefore: true,
+      onSelect: async () => {
+        if (doc === null || !(await confirmDeleteCharacter(doc.name))) return;
+        // Off the sheet first, so it never draws the character going away
+        // under the person. A failed delete is reported over the roster,
+        // where the character is still listed.
+        await navigate('/', { replace: true });
+        await deleteCharacter(doc.id).catch((err) => notifyFailure('Delete', err));
+      },
+    },
   ];
 
   return (
@@ -443,6 +587,7 @@ function Sheet({ id }: { id: string | undefined }) {
             Edit is the current page, and passes Build's own state on: a link to
             the page it is on replaces that history entry. */}
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
+          {wide && hpButton}
           {rollsHere && (
             <Button
               variant="ghost"
@@ -480,7 +625,13 @@ function Sheet({ id }: { id: string | undefined }) {
             the height the header publishes. Not on Build, which edits the
             character rather than plays it. */}
         {doc !== null && !onBuild && (
-          <ConditionStrip doc={doc} sheet={state.sheet} update={state.update} tab={tab} />
+          <ConditionStrip
+            doc={doc}
+            sheet={state.sheet}
+            update={state.update}
+            tab={tab}
+            leading={wide ? undefined : hpButton}
+          />
         )}
         {id !== undefined && (
           <HistoryDrawer

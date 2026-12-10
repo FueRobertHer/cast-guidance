@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TypePacksState } from '@/data5e/hooks';
 import { deriveSheet } from '@/engine/derive';
 import { type CharacterDoc, type EntityRef, newCharacterDoc } from '@/engine/types';
+import { forgetPlayPrefs } from '@/lib/playPrefs';
 import { heldRollStore } from '@/stores/heldRoll';
 import { makeTestContext } from '../../../../tests-fixtures/testWorld';
 import type { CharacterSheetState } from '../useCharacterSheet';
@@ -125,6 +126,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   heldRollStore.setState({ held: null });
+  // The spell filter panel's open state, kept per character.
+  forgetPlayPrefs('s1');
 });
 
 describe('a known spell on the Play tab', () => {
@@ -208,9 +211,12 @@ describe('the spell filters while the data changes', () => {
       name: 'Level 1',
     });
   const rows = () => document.querySelectorAll('[data-spell-row]').length;
+  /** The levels wait in the Filters panel, which stays open once opened. */
+  const openFilters = () => fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
 
   it('keep a chip on while the spell files settle again', () => {
     renderCaster(known);
+    openFilters();
     fireEvent.click(levelOne());
     expect(rows()).toBe(3);
 
@@ -230,6 +236,7 @@ describe('the spell filters while the data changes', () => {
 
   it('let a chip that goes take its choice with it', () => {
     renderCaster(known);
+    openFilters();
     fireEvent.click(levelOne());
     expect(rows()).toBe(3);
 

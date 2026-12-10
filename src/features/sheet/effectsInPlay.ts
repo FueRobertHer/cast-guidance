@@ -90,12 +90,15 @@ export function immunityTo(id: string, immune: readonly ConditionImmunity[]): st
   return [...new Set(immune.filter((i) => lower(i.condition) === lower(id)).map((i) => i.origin))];
 }
 
+/** A die as the strip marks it: "+d4", "+2d6". */
+export function diceMark(dice: string): string {
+  return `+${dice.replace(/^1d/i, 'd')}`;
+}
+
 /** The die an effect rolls in or offers, as its chip marks it: "+d4", "+2d6". */
 export function effectMark(effect: ActiveEffect): string | undefined {
   for (const p of effect.parts) {
-    if (p.kind === 'rollDie' || p.kind === 'rollOffer') {
-      return `+${p.dice.replace(/^1d/i, 'd')}`;
-    }
+    if (p.kind === 'rollDie' || p.kind === 'rollOffer') return diceMark(p.dice);
   }
   return undefined;
 }

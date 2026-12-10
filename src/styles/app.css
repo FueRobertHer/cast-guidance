@@ -65,6 +65,7 @@
   --text-title-sheet--font-weight: var(--cg-weight-semibold);
   --text-title-card--font-weight: var(--cg-weight-semibold);
   --text-stat-hero--font-weight: var(--cg-weight-bold);
+  --text-stat-hero-sm--font-weight: var(--cg-weight-bold);
   --text-stat--font-weight: var(--cg-weight-bold);
   --text-heading--font-weight: var(--cg-weight-bold);
   --text-body-strong--font-weight: var(--cg-weight-semibold);
@@ -128,6 +129,9 @@
   --text-stat-hero: 3rem; /* 48px: current HP, and only that */
   --text-stat-hero--line-height: 3.25rem;
   --text-stat-hero--letter-spacing: -0.02em;
+  --text-stat-hero-sm: 2rem; /* 32px: current HP on a phone, so 174 / 264 fits one line */
+  --text-stat-hero-sm--line-height: 2.25rem;
+  --text-stat-hero-sm--letter-spacing: -0.02em;
   --text-stat: 1.625rem; /* 26px: AC, initiative, modifiers, roll totals */
   --text-stat--line-height: 1.875rem;
   --text-stat--letter-spacing: -0.01em;
@@ -382,11 +386,13 @@ body {
 
 /*
  * Icons take the theme's stroke (`--cg-icon-stroke`) where they are drawn at
- * their default: a Lucide icon whose stroke is Lucide's 2, and a D20Icon
- * given none (`d20-themed`), whose front face and facet lines keep their
- * three-quarter and half weights. An icon given its own stroke keeps it.
+ * their default: a Lucide icon whose stroke is Lucide's 2, a D20Icon given
+ * none (`d20-themed`), whose front face and facet lines keep their
+ * three-quarter and half weights, and a turn-economy mark (EconomyIcon),
+ * whose shapes inherit it. An icon given its own stroke keeps it.
  */
 svg.lucide[stroke-width="2"],
+svg.economy-icon,
 .d20-themed > .d20-outline {
   stroke-width: var(--cg-icon-stroke);
 }

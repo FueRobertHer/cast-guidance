@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The ritual mark (D3): named for assistive tech, "only" where a spell casts
-// only as a ritual, and gradients that never collide between two marks.
+// The ritual mark (D3): named for assistive tech, "Ritual only" where a spell
+// casts only as a ritual, and gradients that never collide between two marks.
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RitualMark } from './RitualIcon';
@@ -8,7 +8,7 @@ import { RitualMark } from './RitualIcon';
 afterEach(cleanup);
 
 describe('RitualMark', () => {
-  it('is named Ritual, or Ritual only with the word after it', () => {
+  it('is named Ritual, or Ritual only with the words after it', () => {
     render(
       <>
         <RitualMark />
@@ -16,7 +16,7 @@ describe('RitualMark', () => {
       </>,
     );
     expect(screen.getByRole('img', { name: 'Ritual' }).textContent).toBe('');
-    expect(screen.getByRole('img', { name: 'Ritual only' }).textContent).toBe('only');
+    expect(screen.getByRole('img', { name: 'Ritual only' }).textContent).toBe('Ritual only');
   });
 
   it('gives each mark gradients of its own, which its shapes point at', () => {

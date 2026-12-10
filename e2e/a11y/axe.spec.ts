@@ -206,8 +206,8 @@ test.describe('axe: pages and overlays', () => {
     await expect(menu.getByRole('menuitem', { name: 'History' })).toBeFocused();
     await animationsSettled(page);
     await scanState(page, 'sheet-header-menu');
-    // On Play the menu ends with the saving throws' checkbox: on, the strip
-    // shows under the stat strip.
+    // On Play the menu holds the saving throws' checkbox, set apart above
+    // Delete: on, the strip shows under the stat strip.
     await menu.getByRole('menuitemcheckbox', { name: 'Saving throws on Play' }).click();
     await expect(menu).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Saving throws' })).toBeVisible();
@@ -285,6 +285,24 @@ test.describe('axe: pages and overlays', () => {
     await expect(ignoreAttacks.last()).toHaveAttribute('aria-pressed', 'true');
     await animationsSettled(page);
     await scanState(page, 'sheet-play-condition-cues');
+
+    // Scrolled past the HP card, the HP button leads the condition strip,
+    // here with temporary hit points in it too.
+    await page.getByRole('button', { name: 'Temp HP', exact: true }).click();
+    const hpSheet = page.getByRole('dialog', { name: 'Hit points' });
+    await opened(page, hpSheet);
+    await hpSheet
+      .getByRole('group', { name: 'Keypad' })
+      .getByRole('button', { name: '5', exact: true })
+      .click();
+    await hpSheet.getByRole('button', { name: 'Set temp HP to 5' }).click();
+    await expect(hpSheet).toBeHidden();
+    await page.getByRole('button', { name: 'Long rest', exact: true }).scrollIntoViewIfNeeded();
+    await expect(
+      page.getByRole('button', { name: /^HP \d+ of \d+, plus 5 temporary/ }),
+    ).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'sheet-play-scrolled');
 
     await gotoSheetTab(page, id, 'Stats');
     await expect(page.getByText('Disadvantage on DEX saves: Restrained')).toBeVisible();

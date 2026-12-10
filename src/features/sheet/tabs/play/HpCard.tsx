@@ -23,10 +23,14 @@ import { Lift } from '@/ui/Lift';
 import { cardClass } from '@/ui/surfaces';
 import type { HpActions } from './hpActions';
 import type { InForce } from './inForce';
+import { PLAY_PART, playPartId } from './PlayQuickJump';
 import type { RestActions } from './restActions';
 import { BAND_FILL, FIVE, LINK, STEP } from './styles';
 
-/** The HP card (DS-001 HitPoints), the hero of the tab. */
+/**
+ * The HP card (DS-001 HitPoints), the hero of the tab. Its `<section>` is the
+ * jump strip's HP (`play-vitals`), and the one the HP button watches.
+ */
 export function HpCard({
   sheet,
   play,
@@ -58,7 +62,11 @@ export function HpCard({
   Pick<RestActions, 'healWithHitDie'> &
   Pick<HpActions, 'hpDelta' | 'openHpSheet'>) {
   return (
-    <section ref={hpCues} className={`relative ${cardClass}`}>
+    <section
+      ref={hpCues}
+      id={playPartId('vitals')}
+      className={`relative ${cardClass} ${PLAY_PART}`}
+    >
       {/* Its name, and temp HP on a chip of its own: on the number's caption
             "+5 temp" had no room and wrapped at 375px. */}
       <div className="mb-2 flex min-h-7 flex-wrap items-center justify-between gap-2">
@@ -140,19 +148,25 @@ export function HpCard({
             openHpSheet('damage', event.currentTarget);
           }}
         >
-          {/* `stat` under 360px and `stat-hero` from there: three-digit HP
-                between two 94px button pairs has about 50px at 320
-                (A11Y-002). The total may break before "/ max" and nowhere
-                else: kept on one line whole, even a two-digit total would
-                push the heal pair onto a line of its own at 320px. */}
+          {/* `stat` under 360px, `stat-hero-sm` from there and `stat-hero`
+                from `sm`: three-digit HP between two 90px button pairs has
+                64px at 320 (A11Y-002), and at `stat-hero` "174 / 264"
+                wraps at 390. At `stat-hero-sm` it keeps one line from 375
+                up, with 1 to 2px to spare at 375 in Atkinson and Inter, so
+                a changed max's padding (Lift) wraps it there but not at
+                390. The total may break before "/ max" and nowhere else:
+                kept on one line whole, even a two-digit total would push
+                the heal pair onto a line of its own at 320px. */}
           <div
             {...cuePart('readout')}
-            className="text-stat tabular-nums min-[360px]:text-stat-hero"
+            className="text-stat tabular-nums min-[360px]:text-stat-hero-sm sm:text-stat-hero"
           >
-            {/* Red while dying. The cues' tallies sit beside its digits. */}
+            {/* Red while dying. The cues' tallies sit beside its digits, over
+                "/ max" where it shares their line (`z-1`: the max comes later
+                and would draw over a damage tally drifting down onto it). */}
             <span
               {...cuePart('number')}
-              className={`relative inline-block origin-[50%_85%] ${dying ? 'text-danger' : ''}`}
+              className={`relative z-1 inline-block origin-[50%_85%] ${dying ? 'text-danger' : ''}`}
             >
               {play.currentHp}
               <NumberCues />

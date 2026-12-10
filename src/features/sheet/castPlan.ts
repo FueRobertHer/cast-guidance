@@ -13,7 +13,12 @@ import {
   itemChargesOf,
 } from '@/engine/curated/itemCharges';
 import { applyEffect, type HpLimits } from '@/engine/effectLife';
-import type { CharacterDoc, DerivedSheet, SpellcastingBlock } from '@/engine/types';
+import {
+  type CharacterDoc,
+  type DerivedSheet,
+  refUid,
+  type SpellcastingBlock,
+} from '@/engine/types';
 import { randomId } from '@/lib/randomId';
 import { rememberCastLevel } from '@/stores/castLevels';
 import type { DocUpdater } from '@/stores/characterSession';
@@ -212,6 +217,25 @@ function contextOf(c: SpellCast): CastContext {
     rulesVersion: c.doc.rulesVersion,
     classes: c.doc.classes,
   };
+}
+
+/**
+ * The class block a granted spell casts with: its own class's when a class or
+ * subclass grants it, since two classes can share an ability (a Fiend
+ * Patron's spells are the Warlock's, pact slots and all, beside a Paladin who
+ * also casts with Charisma), else the first block of its ability.
+ */
+export function grantBlock(
+  g: Pick<DerivedSheet['grantedSpells'][number], 'ability' | 'className'>,
+  sheet: Pick<DerivedSheet, 'spellcasting'>,
+  classes: CharacterDoc['classes'],
+): SpellcastingBlock | undefined {
+  const own = classes.find((c) => c.ref.name === g.className);
+  const ownBlock =
+    own === undefined
+      ? undefined
+      : sheet.spellcasting.find((sc) => sc.classUid === refUid(own.ref));
+  return ownBlock ?? sheet.spellcasting.find((sc) => sc.ability === g.ability);
 }
 
 /**

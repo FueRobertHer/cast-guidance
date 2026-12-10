@@ -14,10 +14,12 @@ export const RULES = 'underline decoration-line-strong decoration-dashed';
  * both do not fit (large text, several chips on a narrow phone), wrapping among
  * themselves past the row's width, rather than squeezing the name to a letter
  * or two and pushing the page sideways (A11Y-003). ROW_NAME is a spell's side:
- * its 1.5rem level and a gap, then the name.
+ * its 1.5rem level, the mark rail flush after it (plan PR 15: 16px, as fixed
+ * as the 14px mark it holds, so 200% text does not double it) and a gap, then
+ * the name, which keeps its 4.5rem.
  */
 export const ROW = 'flex flex-wrap items-center gap-x-2 gap-y-1';
-export const ROW_NAME = 'flex min-w-0 flex-1 basis-26 items-center gap-2';
+export const ROW_NAME = 'flex min-w-0 flex-1 basis-[calc(6.5rem_+_16px)] items-center gap-2';
 export const ROW_ACTIONS = 'ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end';
 /**
  * A row's name: one line cut short while its list is at least 15rem wide, and
@@ -34,9 +36,13 @@ export const NAME = 'wrap-anywhere @min-[15rem]:truncate';
 export const TOGGLE =
   'flex min-h-tap min-w-0 grow items-center justify-center gap-2 rounded-control px-3 text-label transition-colors duration-120';
 export const TOGGLE_OFF = 'text-ink-muted ring ring-line-strong ring-inset hover:text-ink';
-/** The HP card's ±1: round `surface-raised` steppers, the icon in `danger` or `heal`. */
+/**
+ * The HP card's ±1: round 44px `surface-raised` steppers, the icon in `danger`
+ * or `heal`. `h-11 w-11`, not `size-tap`: targetSize.test.tsx reads the height
+ * class by name.
+ */
 export const STEP =
-  'flex h-12 w-12 items-center justify-center rounded-full bg-surface-raised transition-[background-color,scale] duration-120 hover:bg-surface-hover active:scale-92';
+  'flex h-11 w-11 items-center justify-center rounded-full bg-surface-raised transition-[background-color,scale] duration-120 hover:bg-surface-hover active:scale-92';
 /** The HP bar's fill in each band (hpChange.ts): green, then amber, then red as it drops. */
 export const BAND_FILL = { high: 'bg-heal', mid: 'bg-meter-mid', low: 'bg-danger' } as const;
 /** Its ±5: a 36px tint of the same role inside a 44px target (A11Y-002). */

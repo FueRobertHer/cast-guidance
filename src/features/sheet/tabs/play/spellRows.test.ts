@@ -63,6 +63,12 @@ const spells: Record<string, Entity> = {
   Shield: { name: 'Shield', source: 'TST', level: 1, time: [{ number: 1, unit: 'reaction' }] },
   Ward: { name: 'Ward', source: 'TST', level: 2, time: [{ number: 1, unit: 'minute' }] },
   Gate: { name: 'Gate', source: 'TST', level: 6, time: [{ number: 1, unit: 'action' }] },
+  'Dispel Magic': {
+    name: 'Dispel Magic',
+    source: 'TST',
+    level: 3,
+    time: [{ number: 1, unit: 'action' }],
+  },
   Smite: {
     name: 'Smite',
     source: 'TST',
@@ -133,6 +139,16 @@ describe('one row for a spell two classes cast', () => {
     expect(summary(rows)).toEqual(['Bless as Warlock']);
   });
 
+  it('stands for both classes where it is one row: Dispel Magic, on both lists', () => {
+    const { rows } = rowsOf([paladin, warlock], {
+      Paladin: { known: ['Dispel Magic'], prepared: ['Dispel Magic'] },
+      Warlock: { known: ['Dispel Magic'] },
+    });
+    expect(summary(rows)).toEqual(['Dispel Magic as Warlock']);
+    // The Warlock's own first, then the Paladin's it covers.
+    expect(rows[0]?.classes).toEqual(['Warlock', 'Paladin']);
+  });
+
   it('is one row per class, each tagged, for a Cleric 5 / Wizard 9 on Wisdom and Intelligence', () => {
     const { rows } = rowsOf([cleric, wizard], {
       Cleric: { known: ['Cure Wounds'], prepared: ['Cure Wounds'] },
@@ -143,6 +159,7 @@ describe('one row for a spell two classes cast', () => {
       'Cure Wounds as Wizard [Wizard]',
     ]);
     expect(new Set(rows.map((r) => r.key)).size).toBe(2);
+    expect(rows.map((r) => r.classes)).toEqual([['Cleric'], ['Wizard']]);
   });
 
   it('is one per class where one class alone adds damage to it', () => {
@@ -186,6 +203,8 @@ describe('one row for a spell two classes cast', () => {
       Wizard: { known: ['Bless'], prepared: ['Bless'] },
     });
     expect(summary(rows)).toEqual(['Bless as Warlock [Warlock]', 'Bless as Wizard [Wizard]']);
+    // The Sorcerer went into the Warlock's row, not the Wizard's.
+    expect(rows.map((r) => r.classes)).toEqual([['Warlock', 'Sorcerer'], ['Wizard']]);
   });
 
   it('is one row per class for a spell one class lists twice', () => {
@@ -198,6 +217,8 @@ describe('one row for a spell two classes cast', () => {
       'Cure Wounds as Cleric [Cleric]',
     ]);
     expect(new Set(rows.map((r) => r.key)).size).toBe(2);
+    // The class listed twice is named once.
+    expect(rows.map((r) => r.classes)).toEqual([['Wizard'], ['Cleric']]);
   });
 
   it('takes the class that casts it with slots over a wizard’s ritual alone', () => {
@@ -241,8 +262,20 @@ describe('one row for a spell two classes cast', () => {
     );
     expect(summary(rows)).toEqual(['Detect as Wizard [Wizard]', 'Detect as Cleric [Cleric]']);
     expect(rows.map((r) => r.ritual)).toEqual(['only', 'also']);
+    // Cast only as a ritual, 10 minutes longer, the Wizard's row takes no
+    // slice of the turn (owner, 2026-12-09): no mark, and the Longer chip's.
+    // The Cleric's, with its slots, keeps the spell's own action.
+    expect(rows.map((r) => r.time)).toEqual(['longer', 'action']);
+    expect(filterSpellRows(rows, { ...NO_SPELL_FILTERS, times: ['action'] }).map(summary1)).toEqual(
+      ['Detect as Cleric'],
+    );
+    expect(filterSpellRows(rows, { ...NO_SPELL_FILTERS, times: ['longer'] }).map(summary1)).toEqual(
+      ['Detect as Wizard'],
+    );
   });
 });
+
+const summary1 = (r: PlaySpellRow) => `${r.ref.name} as ${r.block.className}`;
 
 describe('castCovers', () => {
   const sheet = sheetWith();
@@ -284,6 +317,7 @@ describe('the rows', () => {
       },
     });
     expect(rows.map((r) => r.ref.name)).toEqual(['Light', 'Bless', 'Shield', 'Ward']);
+    expect(rows.every((r) => r.classes.length === 1 && r.classes[0] === 'Cleric')).toBe(true);
     expect(unprepared).toBe(1);
     expect(rows.map((r) => r.time)).toEqual(['action', 'bonus', 'reaction', 'longer']);
     expect(rows.find((r) => r.ref.name === 'Ward')?.longTime).toBe('1 min');
@@ -301,21 +335,28 @@ describe('the filters', () => {
     filterSpellRows(rows, { ...NO_SPELL_FILTERS, ...f }).map((r) => r.ref.name);
 
   it('offers a chip only where it narrows the list', () => {
-    expect(spellFilterOptions(rows)).toEqual({
+    expect(spellFilterOptions(rows, [cleric])).toEqual({
       times: ['action', 'bonus', 'reaction', 'longer'],
       levels: [0, 1, 2],
       traits: ['concentration', 'ritual'],
+      classes: [],
     });
     // One casting time and one level narrow nothing; Detect alone concentrates.
     const oneLevel = rows.filter((r) => r.level === 1 && r.time === 'action');
-    expect(spellFilterOptions(oneLevel)).toEqual({
+    expect(spellFilterOptions(oneLevel, [cleric])).toEqual({
       times: [],
       levels: [],
       traits: ['concentration', 'ritual'],
+      classes: [],
     });
     // Every row concentrating, the chip narrows nothing either.
     const detect = rows.filter((r) => r.ref.name === 'Detect');
-    expect(spellFilterOptions(detect)).toEqual({ times: [], levels: [], traits: [] });
+    expect(spellFilterOptions(detect, [cleric])).toEqual({
+      times: [],
+      levels: [],
+      traits: [],
+      classes: [],
+    });
   });
 
   it('widens within a group and narrows across groups and with the search', () => {
@@ -332,5 +373,61 @@ describe('the filters', () => {
     expect(filterSpellRows([unknown], { ...NO_SPELL_FILTERS, levels: [0] })).toEqual([]);
     expect(filterSpellRows([unknown], { ...NO_SPELL_FILTERS, times: ['action'] })).toEqual([]);
     expect(filterSpellRows([unknown], NO_SPELL_FILTERS)).toEqual([unknown]);
+  });
+});
+
+describe('the class filter', () => {
+  // Paladin 12 / Warlock 6 on Charisma: Dispel Magic is on both lists, one row.
+  const blocks = [paladin, warlock];
+  const { rows } = rowsOf(blocks, {
+    Paladin: {
+      known: ['Bless', 'Cure Wounds', 'Dispel Magic'],
+      prepared: ['Bless', 'Cure Wounds', 'Dispel Magic'],
+    },
+    Warlock: { known: ['Dispel Magic', 'Shield'] },
+  });
+  const names = (classes: string[]) =>
+    filterSpellRows(rows, { ...NO_SPELL_FILTERS, classes }).map((r) => r.ref.name);
+
+  it('offers a chip per class, in class order, where two classes each have a row', () => {
+    expect(spellFilterOptions(rows, blocks).classes).toEqual([
+      { uid: 'Paladin', name: 'Paladin' },
+      { uid: 'Warlock', name: 'Warlock' },
+    ]);
+    // A class listed twice is one chip.
+    expect(spellFilterOptions(rows, [paladin, warlock, paladin]).classes).toHaveLength(2);
+  });
+
+  it('counts a class whose only spell went into another class’s row', () => {
+    const merged = rowsOf(blocks, {
+      Paladin: { known: ['Dispel Magic'], prepared: ['Dispel Magic'] },
+      Warlock: { known: ['Dispel Magic', 'Shield'] },
+    }).rows;
+    expect(spellFilterOptions(merged, blocks).classes.map((c) => c.uid)).toEqual([
+      'Paladin',
+      'Warlock',
+    ]);
+  });
+
+  it('offers none for one class, or where a second class has no row', () => {
+    const one = rowsOf([paladin], { Paladin: { known: ['Bless'], prepared: ['Bless'] } }).rows;
+    expect(spellFilterOptions(one, [paladin]).classes).toEqual([]);
+    const idle = rowsOf(blocks, {
+      Paladin: { known: ['Bless'], prepared: ['Bless'] },
+      Warlock: { known: [] },
+    }).rows;
+    expect(spellFilterOptions(idle, blocks).classes).toEqual([]);
+  });
+
+  it('keeps a row any of its classes matches, a shared row under either class', () => {
+    expect(names([])).toEqual(['Bless', 'Cure Wounds', 'Shield', 'Dispel Magic']);
+    expect(names(['Paladin'])).toEqual(['Bless', 'Cure Wounds', 'Dispel Magic']);
+    expect(names(['Warlock'])).toEqual(['Shield', 'Dispel Magic']);
+    expect(names(['Paladin', 'Warlock'])).toHaveLength(4);
+    expect(
+      filterSpellRows(rows, { ...NO_SPELL_FILTERS, classes: ['Warlock'], levels: [1] }).map(
+        (r) => r.ref.name,
+      ),
+    ).toEqual(['Shield']);
   });
 });

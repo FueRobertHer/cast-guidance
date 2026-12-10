@@ -469,5 +469,11 @@ export function calcSpellcasting(
       ...(expanded.length > 0 ? { expanded } : {}),
     });
   }
+  // The multiclass rule: a Warlock's pact slots pay for every class's spells,
+  // as the shared slots already pay for the Warlock's.
+  const pact = blocks.find((b) => b.pactSlots !== undefined)?.pactSlots;
+  if (pact !== undefined) {
+    for (const b of blocks) if (b.pactSlots === undefined) b.sharedPactSlots = { ...pact };
+  }
   return blocks;
 }

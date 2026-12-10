@@ -974,6 +974,145 @@ test.describe('the dice tray and the roll toast', () => {
   }
 });
 
+/** A box's edges, as `getBoundingClientRect` gives them. */
+interface Edges {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The lines a run of words takes, each as the box its text fills, read with a
+ * `Range` over its text: the words themselves, not their element, which a
+ * squeezed row can leave narrower than they are.
+ */
+function textLines(words: Locator): Promise<Edges[]> {
+  return words.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [...range.getClientRects()]
+      .filter((r) => r.width > 0)
+      .map(({ left, right, top, bottom }) => ({ left, right, top, bottom }));
+  });
+}
+
+/**
+ * The words of a run that break across lines, each read with a `Range` over
+ * its own letters: a word whose letters sit on two lines was split.
+ */
+function brokenWords(words: Locator): Promise<string[]> {
+  return words.evaluate((el) => {
+    const broken: string[] = [];
+    const range = document.createRange();
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const lines = new Set(
+          [...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)),
+        );
+        if (lines.size > 1) broken.push(word[0]);
+      }
+    }
+    return broken;
+  });
+}
+
+const edges = (b: { x: number; y: number; width: number; height: number }): Edges => ({
+  left: b.x,
+  right: b.x + b.width,
+  top: b.y,
+  bottom: b.y + b.height,
+});
+const within = (inner: Edges, outer: Edges) =>
+  inner.left >= outer.left - 0.5 &&
+  inner.right <= outer.right + 0.5 &&
+  inner.top >= outer.top - 0.5 &&
+  inner.bottom <= outer.bottom + 0.5;
+const overlap = (a: Edges, b: Edges) =>
+  a.left < b.right - 0.5 &&
+  b.left < a.right - 0.5 &&
+  a.top < b.bottom - 0.5 &&
+  b.top < a.bottom - 0.5;
+
+/**
+ * The roll prompt's and the damage prompt's top row: a copy of the chip that
+ * rolled, the words for what rolls, and Cancel. On a phone with text at 150%
+ * or 200%, the three side by side left the words no width (a letter a line,
+ * the prompt's top far above the screen) and pushed Cancel past the prompt's
+ * edge. Opened from the long spell's chips on Play: its attack chip, whose
+ * copy wears what Play's chips wear, and its damage chip, whose copy is plain.
+ */
+test.describe('the roll prompt', () => {
+  for (const [when, width, extra] of [
+    ['at 320 CSS px', 320, ''],
+    ['at 320 CSS px with text at 150%', 320, 'html { font-size: 150% !important; }'],
+    ['at 320 CSS px with text at 200%', 320, 'html { font-size: 200% !important; }'],
+    ['at 375 CSS px with text at 200%', 375, 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`keeps its chip, words and Cancel inside it, and on screen, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const id = await setUpFilled(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      const row = page.locator('[data-spell-row]').filter({ hasText: 'Lance of Searing Radiance' });
+      for (const opener of [
+        row.getByRole('button', { name: /Atk \+\d+$/ }),
+        row.getByRole('button', { name: /^\d+d\d+$/ }).first(),
+      ]) {
+        const face = (await opener.innerText()).trim();
+        await opener.click();
+        const prompt = page.getByRole('group', { name: /, choose and \w+$/ });
+        await expect(prompt).toBeVisible();
+        await animationsSettled(page);
+        const what = ((await prompt.getAttribute('aria-label')) ?? '').replace(
+          /, choose and \w+$/,
+          '',
+        );
+
+        // Its top on the screen: one taller than the screen scrolls inside,
+        // so its top row comes back into view, where one run up past the
+        // screen's top never could.
+        const frame = edges(await box(prompt));
+        expect(frame.top, `${what}: its top above the screen`).toBeGreaterThanOrEqual(-0.5);
+        const cancel = prompt.getByRole('button', { name: /^Cancel this/ });
+        await cancel.scrollIntoViewIfNeeded();
+        await expect(cancel, `${what}: Cancel off the screen`).toBeInViewport({ ratio: 1 });
+        expect(await pastRightEdge(prompt), `${what}: past the prompt`).toEqual([]);
+
+        const button = edges(await box(cancel));
+        // The header chip is a picture (aria-hidden), so it is found by its words.
+        const chip = await textLines(prompt.getByText(face, { exact: true }).first());
+        const label = prompt.getByText(what, { exact: true });
+        const words = await textLines(label);
+        expect(within(button, frame), `${what}: Cancel past the prompt`).toBe(true);
+        for (const [name, lines] of [
+          ['the chip’s words', chip],
+          ['the label', words],
+        ] as const) {
+          expect(lines.length, `${what}: ${name} not drawn`).toBeGreaterThan(0);
+          for (const line of lines) {
+            expect(within(line, frame), `${what}: ${name} past the prompt`).toBe(true);
+            expect(overlap(line, button), `${what}: ${name} under Cancel`).toBe(false);
+          }
+        }
+        for (const a of chip) {
+          for (const b of words)
+            expect(overlap(a, b), `${what}: the chip over the label`).toBe(false);
+        }
+        // A label squeezed narrower than its words breaks them, a letter a
+        // line once it has no width at all.
+        expect(await brokenWords(label), `${what}: words broken across lines`).toEqual([]);
+
+        await page.keyboard.press('Escape');
+        await expect(prompt).toBeHidden();
+      }
+    });
+  }
+});
+
 test.describe('the Effects picker', () => {
   for (const [when, viewport, extra] of [
     ['at 320 CSS px', { width: 320, height: 640 }, ''],
@@ -1159,6 +1298,147 @@ test.describe("the HP card's defenses chip", () => {
 });
 
 /**
+ * The filled caster at 174 of 264 HP (three digits each, the widest the HP
+ * button shows) with 15 temp HP held, and the fixture's level of exhaustion
+ * on the condition strip.
+ */
+async function setUpHpButton(page: Page): Promise<string> {
+  const blank = await getCharacter(page, await setUp(page));
+  if (blank === undefined) throw new Error('The blank character was not stored');
+  const id = 'layout-hp-button';
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+  const json = JSON.parse(file.buffer.toString('utf8'));
+  json.character.overrides = { ...json.character.overrides, maxHp: { value: 264 } };
+  Object.assign(json.character.play, { currentHp: 174, tempHp: 15, hpInitialized: true });
+  await gotoRoster(page);
+  await importCharacterFile(page, jsonFile(file.name, json));
+  await answerImportPreview(page, previewTitle);
+  return id;
+}
+
+/**
+ * The HP button (Play tab round 2, PR 20), shown once the page is scrolled
+ * past the HP card: it must never widen the page, push the strip's end off
+ * screen or change the header's height (the first column and the button's
+ * own watch read it). Where the row is short in rem it gives way, the max,
+ * temp HP and then the button itself; from 40rem of the page's own text size
+ * it sits in the header instead.
+ */
+test.describe('the HP button, scrolled past the HP card', () => {
+  const hpButton = (page: Page) => page.getByRole('button', { name: /^HP \d+ of \d+/ });
+  const headerHeight = (page: Page) =>
+    page.getByRole('banner').evaluate((el) => el.getBoundingClientRect().height);
+
+  for (const [when, viewport, extra, shows, where] of [
+    ['at 320 CSS px', { width: 320, height: 640 }, '', '174/ 264+15', 'strip'],
+    ['on a phone', { width: 412, height: 839 }, '', '174/ 264+15', 'strip'],
+    ['on a phone with text at 200%', { width: 412, height: 839 }, '200%', '174', 'strip'],
+    ['at 390 CSS px with text at 200%', { width: 390, height: 664 }, '200%', null, 'strip'],
+    [
+      'at 640 CSS px with text at 200%',
+      { width: 640, height: 800 },
+      '200%',
+      '174/ 264+15',
+      'strip',
+    ],
+    ['at 800 CSS px', { width: 800, height: 600 }, '', '174/ 264+15', 'header'],
+    [
+      'at 1280 CSS px with text at 200%',
+      { width: 1280, height: 800 },
+      '200%',
+      '174/ 264+15',
+      'header',
+    ],
+  ] as const) {
+    test(`keeps the page, the strip's end and the header's height ${when}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const id = await setUpHpButton(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra === '' ? '' : `html { font-size: ${extra} !important; }`);
+      await animationsSettled(page);
+      const before = await headerHeight(page);
+      await expect(hpButton(page)).toBeHidden();
+
+      const longRest = page.getByRole('button', { name: 'Long rest', exact: true });
+      await longRest.scrollIntoViewIfNeeded();
+      await animationsSettled(page);
+      const route = { name: `the HP button ${when}`, open: async () => {}, primary: () => [] };
+      await expectNoSidewaysScroll(page, route);
+      expect(await headerHeight(page), 'the header kept its height').toBe(before);
+      await expect(stripEnd(page)).toBeInViewport({ ratio: 1 });
+      const button = hpButton(page);
+      if (shows === null) {
+        // No room beside the strip's end: it gives way entirely.
+        const there = page.getByRole('button', { name: /^HP \d+ of \d+/, includeHidden: true });
+        await expect(there).toHaveCount(1);
+        await expect(there).toBeHidden();
+        return;
+      }
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await expect(button).toHaveAccessibleName('HP 174 of 264, plus 15 temporary, change');
+      // What gives way is out of the layout, so innerText says what is drawn.
+      expect((await button.innerText()).replace(/\s+/g, '')).toBe(shows.replace(/\s+/g, ''));
+      const pill = button.locator('span').first();
+      expect(await textOutsidePill(pill), 'words past its pill').toBe(false);
+      const header = page.getByRole('banner');
+      const strip = page.getByRole('list', { name: 'Active effects' });
+      if (where === 'header') {
+        // Before Dice, among the header's own buttons.
+        const dice = header.getByRole('button', { name: 'Dice tray' });
+        expect(
+          await button.evaluate((el, d) => el.nextElementSibling === d, await dice.elementHandle()),
+        ).toBe(true);
+      } else {
+        // At the strip's start, beside the list rather than in it, and the
+        // end still says how many chips are out of sight.
+        expect(await strip.evaluate((el, b) => el.contains(b), await button.elementHandle())).toBe(
+          false,
+        );
+        const [b, end] = [await box(button), await box(stripEnd(page))];
+        expect(b.x + b.width, 'the button ends before the strip does').toBeLessThanOrEqual(end.x);
+        expect(Math.abs(b.y + b.height / 2 - (end.y + end.height / 2)), 'one row').toBeLessThan(1);
+      }
+    });
+  }
+
+  // The card counts as out of view once it is all under the sticky header,
+  // not only once it has left the window. No measured font: the header's own
+  // height is what is read.
+  test("counts the card out of view under the header's foot, and back in just below it", async ({
+    page,
+  }) => {
+    const id = await setUpHpButton(page);
+    await gotoSheetTab(page, id, 'Play');
+    await animationsSettled(page);
+    const card = page
+      .getByRole('button', { name: /hit points$/ })
+      .filter({ hasText: '/' })
+      .locator('xpath=ancestor::section[1]');
+    const headerFoot = () =>
+      page.getByRole('banner').evaluate((el) => el.getBoundingClientRect().bottom);
+    // Scrolls so the card's bottom sits `by` px below the header's foot.
+    const cardBottomAt = async (by: number) => {
+      const [bottom, foot] = [
+        await card.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY),
+        await headerFoot(),
+      ];
+      const y = Math.round(bottom - foot - by);
+      await page.evaluate((to) => window.scrollTo(0, to), y);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+    };
+    await cardBottomAt(-8);
+    const cardBox = await box(card);
+    expect(cardBox.y + cardBox.height, 'the card ends inside the window').toBeGreaterThan(0);
+    expect(cardBox.y + cardBox.height, 'the card ends under the header').toBeLessThan(
+      await headerFoot(),
+    );
+    await expect(hpButton(page)).toBeVisible();
+    await cardBottomAt(8);
+    await expect(hpButton(page)).toBeHidden();
+  });
+});
+
+/**
  * The caster as a Warlock 17 and Sorcerer 5: pact slots and four arcana in
  * full rows, the shared-slots caption, a 1st level of four pips (a full row),
  * then a 2nd of three and a 3rd of two (cells). The pact class is the
@@ -1322,10 +1602,103 @@ test.describe("Play's spell slot grid", () => {
 });
 
 /**
+ * A caster past six spells, so Play's spell card has its search and filters:
+ * the filled caster's lance and six more, over four casting times and four
+ * levels. Returns its id.
+ */
+async function setUpSpellFilters(page: Page): Promise<string> {
+  const blank = await getCharacter(page, await setUp(page));
+  if (blank === undefined) throw new Error('The blank character was not stored');
+  const id = 'layout-spell-filters';
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+  const json = JSON.parse(file.buffer.toString('utf8'));
+  for (const [name, level, unit] of [
+    ['Ember Flick', 0, 'action'],
+    ['Thornguard', 1, 'reaction'],
+    ['Bright Oath', 1, 'bonus'],
+    ['Hold the Line', 2, 'bonus'],
+    ['Stoneward', 2, 'minute'],
+    ['Skyward Stride', 3, 'action'],
+  ] as const) {
+    json.homebrew[0].json.spell.push({
+      name,
+      source: 'E2EC',
+      level,
+      school: 'A',
+      time: [{ number: 1, unit }],
+      duration: [{ type: 'instant' }],
+      entries: [`${name} does what it says.`],
+    });
+    json.character.spellcasting['sorcerer|e2ec'].known.push({ name, source: 'E2EC' });
+  }
+  await gotoRoster(page);
+  await importCharacterFile(page, jsonFile(file.name, json));
+  await answerImportPreview(page, previewTitle);
+  return id;
+}
+
+/**
+ * Play's spell filter bar (DS-001 FilterChips), with a level chip on so Row 1
+ * holds all three: the search, Filters with its count, and Clear. The two
+ * buttons wrap below the field as a pair rather than squeeze it, and each
+ * keeps its words inside its pill, at a phone's narrowest and with text at
+ * 200%.
+ */
+test.describe("Play's spell filter bar", () => {
+  for (const [when, viewport, extra] of [
+    ['at 320 CSS px', { width: 320, height: 640 }, ''],
+    ['with text at 200%', undefined, 'html { font-size: 200% !important; }'],
+    [
+      'at 320 CSS px with text at 200%',
+      { width: 320, height: 640 },
+      'html { font-size: 200% !important; }',
+    ],
+  ] as const) {
+    test(`keeps the search, Filters and Clear whole ${when}`, async ({ page }) => {
+      if (viewport !== undefined) await page.setViewportSize(viewport);
+      const id = await setUpSpellFilters(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      const search = page.getByRole('searchbox', { name: 'Search spells' });
+      await expect(search).toBeVisible();
+      const filters = page.getByRole('button', { name: /^Filters/ });
+      await filters.click();
+      await page
+        .getByRole('group', { name: 'Spells by level', exact: true })
+        .getByRole('button', { name: 'Level 1', exact: true })
+        .click();
+      const clear = page.getByRole('button', { name: 'Clear', exact: true });
+      await expect(clear).toBeVisible();
+      await expect(filters).toHaveAccessibleName(/^Filters\s*1\s*on$/);
+      await animationsSettled(page);
+      await expectNoSidewaysScroll(page, {
+        name: "Play's spell filters",
+        open: async () => {},
+        primary: () => [],
+      });
+      // The card clips nothing here, so a control cut short would not widen
+      // the page: each is measured against the card, and its words its pill.
+      const card = search.locator('xpath=ancestor::section[1]');
+      expect(await pastRightEdge(card), 'past the card').toEqual([]);
+      for (const control of [search, filters, clear]) {
+        await control.scrollIntoViewIfNeeded();
+        await expect(control).toBeInViewport({ ratio: 1 });
+        expect(await pastRightEdge(control), `${control}: past its edge`).toEqual([]);
+      }
+      for (const control of [filters, clear]) {
+        expect(await textOutsidePill(control), `${control}: words past its pill`).toBe(false);
+      }
+    });
+  }
+});
+
+/**
  * The words of each Play card's heading row drawn over one another: the
- * card's name, its folded summary and Spellcasting's badges. A word too long
- * for its room runs past its element's box rather than wrapping, so the
- * words' own boxes are measured, not their elements'.
+ * card's name, its folded summary, Spellcasting's badges and, in reorder mode
+ * (plan PR 17), the card's Move up and Move down. A word too long for its room
+ * runs past its element's box rather than wrapping, so the words' own boxes
+ * are measured, not their elements'. The move buttons must also stay inside
+ * the heading's row.
  */
 function headingOverlaps(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -1342,14 +1715,18 @@ function headingOverlaps(page: Page): Promise<string[]> {
     for (const button of document.querySelectorAll('h2 > button[aria-expanded]')) {
       const [title, summary] = button.querySelectorAll(':scope > span');
       const name = title?.textContent ?? '';
+      const row = button.parentElement?.parentElement;
+      const boxes = (el: Element | null | undefined) =>
+        [...(el?.querySelectorAll('*') ?? [])]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.width > 0);
+      const moves = row?.querySelector(':scope > [data-play-move]');
       const aside = button.parentElement?.nextElementSibling;
-      const badges = [...(aside?.querySelectorAll('*') ?? [])]
-        .map((e) => e.getBoundingClientRect())
-        .filter((r) => r.width > 0);
       const parts = [
         ['name', words(title)],
         ['summary', words(summary)],
-        ['badges', badges],
+        ['badges', aside === moves ? [] : boxes(aside)],
+        ['moves', boxes(moves)],
       ] as const;
       parts.forEach(([a, as], i) => {
         for (const [b, bs] of parts.slice(i + 1)) {
@@ -1360,6 +1737,9 @@ function headingOverlaps(page: Page): Promise<string[]> {
       if ([...words(title), ...words(summary)].some((r) => r.right > edge + 0.5)) {
         out.push(`${name}: past its button`);
       }
+      const rowEdge = row?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY;
+      if (boxes(moves).some((r) => r.right > rowEdge + 0.5))
+        out.push(`${name}: moves past its row`);
     }
     return out;
   });
@@ -1394,6 +1774,43 @@ test.describe("Play's card headings", () => {
       ).toBeVisible();
       await animationsSettled(page);
       expect(await headingOverlaps(page)).toEqual([]);
+    });
+  }
+
+  // Plan PR 17: in reorder mode each heading row ends with the card's Move up
+  // and Move down, which drop below the heading, never over it or past the
+  // screen, open or folded.
+  for (const [when, extra] of [
+    ['at 320 CSS px', ''],
+    ['at 320 CSS px with text at 200%', 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`draw no word over another in reorder mode, open or folded, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const id = await setUpPactCaster(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      await expect(page.getByText(/^Save DC/).first()).toBeVisible();
+      await sheetMenuButton(page).click();
+      await page.getByRole('menuitemcheckbox', { name: 'Reorder cards' }).click();
+      await expect(page.getByRole('heading', { name: 'Reorder cards', exact: true })).toBeFocused();
+      const moves = page.getByRole('button', { name: /^Move .* (up|down)$/ });
+      expect(await moves.count(), 'move buttons').toBeGreaterThan(4);
+      await animationsSettled(page);
+      expect(await headingOverlaps(page)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
+
+      const open = page.locator('h2 > button[aria-expanded="true"]');
+      while ((await open.count()) > 0) await open.first().click();
+      await expect(
+        page.getByRole('button', { name: /^Spellcasting \d+ slots? left$/ }),
+      ).toBeVisible();
+      await animationsSettled(page);
+      expect(await headingOverlaps(page)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
     });
   }
 });
@@ -1498,6 +1915,242 @@ test.describe("Play's granted spell rows", () => {
         }),
       );
       expect(cut, 'granted spell names cut short').toEqual([]);
+    });
+  }
+});
+
+/**
+ * The caster as a Wizard 5 with Ritual Casting and three rituals in the book,
+ * none prepared, so each is cast only as a ritual: one an action, one that
+ * concentrates as well, and one that takes a minute, the widest run of marks a
+ * row carries. Returns its id.
+ */
+async function setUpRitualist(page: Page): Promise<string> {
+  const blank = await getCharacter(page, await setUp(page));
+  if (blank === undefined) throw new Error('The blank character was not stored');
+  const id = 'layout-ritualist';
+  const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+  const json = JSON.parse(file.buffer.toString('utf8'));
+  const brew = json.homebrew[0].json;
+  brew.class.push({
+    name: 'Wizard',
+    source: 'E2EC',
+    hd: { number: 1, faces: 6 },
+    proficiency: ['int', 'wis'],
+    casterProgression: 'full',
+    spellcastingAbility: 'int',
+    preparedSpells: '<$level$> + <$int_mod$>',
+    spellsKnownProgressionFixed: Array(20).fill(2),
+    classFeatures: ['Ritual Casting|Wizard|E2EC|1'],
+  });
+  brew.classFeature.push({
+    name: 'Ritual Casting',
+    source: 'E2EC',
+    className: 'Wizard',
+    classSource: 'E2EC',
+    level: 1,
+    entries: ['Cast a ritual from your spellbook.'],
+  });
+  const ritual = (name: string, unit: string, amount: number, concentration = false) => ({
+    name,
+    source: 'E2EC',
+    level: 1,
+    school: 'D',
+    time: [{ number: amount, unit }],
+    range: { type: 'point', distance: { type: 'self' } },
+    components: { v: true, s: true },
+    duration: [
+      {
+        type: 'timed',
+        duration: { type: 'minute', amount: 10 },
+        ...(concentration && { concentration }),
+      },
+    ],
+    meta: { ritual: true },
+    entries: [`${name}.`],
+  });
+  const rituals = [
+    ritual('Comprehend Languages', 'action', 1),
+    ritual('Detect Magic', 'action', 1, true),
+    ritual("Leomund's Tiny Hut", 'minute', 1),
+  ];
+  brew.spell.push(...rituals);
+  json.character.classes = [
+    { ref: { name: 'Wizard', source: 'E2EC' }, levels: 5, hp: Array(5).fill('avg') },
+  ];
+  json.character.spellcasting = {
+    'wizard|e2ec': { known: rituals.map(({ name, source }) => ({ name, source })), prepared: [] },
+  };
+  await gotoRoster(page);
+  await importCharacterFile(page, jsonFile(file.name, json));
+  await answerImportPreview(page, previewTitle);
+  return id;
+}
+
+/**
+ * Play's ritual-only spell rows (round 2, PR 12a): the mark says "Ritual only"
+ * in words, and with the row's other marks it stays inside the row, wrapping
+ * below the name rather than running past it, at a phone's narrowest and with
+ * text at 200%.
+ */
+test.describe("Play's ritual-only spell rows", () => {
+  for (const [when, width, extra] of [
+    ['at 320 CSS px', 320, ''],
+    ['at 320 CSS px with text at 200%', 320, 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`keep "Ritual only" and their marks inside the row, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const id = await setUpRitualist(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      const marks = page.getByRole('img', { name: 'Ritual only', exact: true });
+      await expect(marks).toHaveCount(3);
+      for (const mark of await marks.all()) await expect(mark).toHaveText('Ritual only');
+      await animationsSettled(page);
+      const { by, culprits } = await sidewaysOverflow(page);
+      expect(by, `Play scrolls sideways, past: ${culprits.join(', ')}`).toBe(0);
+      const rows = page.locator('[data-spell-row]').filter({ has: marks });
+      await expect(rows).toHaveCount(3);
+      for (const row of await rows.all()) {
+        expect(await pastRightEdge(row), await row.innerText()).toEqual([]);
+        // The mark's words themselves, which its box can hide: a word wider
+        // than the box runs past it. (Not the name's, which `truncate` clips
+        // by design, while a range still measures it whole.)
+        const past = await row.evaluate((el) => {
+          const edge = el.getBoundingClientRect().right;
+          const mark = el.querySelector('[role="img"][aria-label="Ritual only"]');
+          if (mark === null) return ['no mark'];
+          const range = document.createRange();
+          range.selectNodeContents(mark);
+          return [...range.getClientRects()].some((r) => r.width > 0 && r.right > edge + 0.5)
+            ? [mark.textContent ?? '']
+            : [];
+        });
+        expect(past, 'the mark’s words past the row').toEqual([]);
+      }
+    });
+  }
+});
+
+/**
+ * Where a row's mark rail stands against its name, for each row a selector
+ * finds: the rail must be inside the row, wholly before the name button, and
+ * beside it rather than dropped onto a line of its own; its mark inside it.
+ * A wrapping row passes the page-width checks with its rail on a line alone,
+ * so only its geometry shows that. Rails that `align` must share one left
+ * edge, the column the card is read down. Returns what is wrong, one entry a
+ * row.
+ */
+function railCulprits(page: Page, rows: string, align: boolean): Promise<string[]> {
+  return page.evaluate(
+    ({ rows, align }) => {
+      const out: string[] = [];
+      const lefts: number[] = [];
+      const found = [...document.querySelectorAll<HTMLElement>(rows)];
+      if (found.length === 0) return ['no rows'];
+      for (const row of found) {
+        const rail = row.querySelector('[data-mark-rail]');
+        const name = row.querySelector('button');
+        const label = name?.textContent ?? row.textContent ?? '';
+        if (rail === null || name === null) {
+          out.push(`${label}: no rail or name`);
+          continue;
+        }
+        const r = rail.getBoundingClientRect();
+        const n = name.getBoundingClientRect();
+        const w = row.getBoundingClientRect();
+        lefts.push(r.left);
+        if (r.width < 15.5) out.push(`${label}: rail ${String(r.width)}px wide`);
+        if (r.left < w.left - 0.5 || r.right > w.right + 0.5)
+          out.push(`${label}: rail outside row`);
+        if (r.right > n.left + 0.5) out.push(`${label}: rail not before the name`);
+        if (r.bottom <= n.top + 0.5 || r.top >= n.bottom - 0.5)
+          out.push(`${label}: rail not beside the name`);
+        const mark = rail.querySelector('svg')?.getBoundingClientRect();
+        if (
+          mark !== undefined &&
+          (mark.left < r.left - 0.5 ||
+            mark.right > r.right + 0.5 ||
+            mark.top < r.top - 0.5 ||
+            mark.bottom > r.bottom + 0.5)
+        )
+          out.push(`${label}: mark outside its rail`);
+      }
+      if (align && Math.max(...lefts) - Math.min(...lefts) > 0.5)
+        out.push(`rails not in one column: ${lefts.map((x) => x.toFixed(1)).join(', ')}`);
+      return out;
+    },
+    { rows, align },
+  );
+}
+
+/**
+ * The mark rail (round 2, PR 15): a Play spell row and a granted spell's row
+ * lead with the turn-economy mark in a 16px column of its own. At a phone's
+ * narrowest and with text at 200% the rail stays beside the name, inside the
+ * row, and on a spell card in one column, with a longer cast's rail empty.
+ */
+test.describe("Play's mark rail", () => {
+  for (const [when, extra] of [
+    ['at 320 CSS px', ''],
+    ['at 320 CSS px with text at 200%', 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`stands before each spell's name, in one column, ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const id = await setUpSpellFilters(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      await expect(page.locator('[data-spell-row]')).toHaveCount(7);
+      await animationsSettled(page);
+      const { by, culprits } = await sidewaysOverflow(page);
+      expect(by, `Play scrolls sideways, past: ${culprits.join(', ')}`).toBe(0);
+      expect(await railCulprits(page, '[data-spell-row]', true)).toEqual([]);
+      // A minute's cast leaves its rail empty; the rest carry a mark.
+      const stoneward = page.locator('[data-spell-row]').filter({ hasText: 'Stoneward' });
+      await expect(stoneward.locator('[data-mark-rail] svg')).toHaveCount(0);
+      await expect(page.locator('[data-spell-row] [data-mark-rail] svg')).toHaveCount(6);
+    });
+
+    test(`stands before each granted spell's name ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const id = await setUpFeyborn(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      await expect(page.locator('[data-grant-row]')).toHaveCount(3);
+      await animationsSettled(page);
+      const { by, culprits } = await sidewaysOverflow(page);
+      expect(by, `Play scrolls sideways, past: ${culprits.join(', ')}`).toBe(0);
+      expect(await railCulprits(page, '[data-grant-row]', true)).toEqual([]);
+    });
+  }
+});
+
+/**
+ * A leveled attack spell's chip says "Cast · Atk +N" (round 2, PR 21), the
+ * longest a spell attack chip reads. At a phone's narrowest and with text at
+ * 200% its words stay inside the chip, and the chip and its damage inside the
+ * row: the chip breaks after "Cast ·" and takes two lines rather than run past.
+ */
+test.describe("Play's Cast · Atk chip", () => {
+  for (const [when, extra] of [
+    ['at 320 CSS px', ''],
+    ['at 320 CSS px with text at 200%', 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`keeps "Cast · Atk" inside its chip and row ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const id = await setUpFilled(page);
+      await gotoSheetTab(page, id, 'Play');
+      await applyMeasuredFont(page, extra);
+      const chip = page.getByRole('button', { name: /^Cast · Atk \+\d+$/ });
+      await expect(chip).toHaveCount(1);
+      await animationsSettled(page);
+      const { by, culprits } = await sidewaysOverflow(page);
+      expect(by, `Play scrolls sideways, past: ${culprits.join(', ')}`).toBe(0);
+      const row = page.locator('[data-spell-row]').filter({ has: chip });
+      expect(await pastRightEdge(row), await row.innerText()).toEqual([]);
+      // The chip's words themselves, which `pastRightEdge` cannot see: on a row
+      // too narrow for the whole label it takes two lines, inside the chip.
+      expect(await textOutsidePill(chip), 'the chip’s words past the chip').toBe(false);
     });
   }
 });

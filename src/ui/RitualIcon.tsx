@@ -68,7 +68,9 @@ export function RitualIcon({ size = 16 }: { size?: number }) {
  * The mark that trails a spell row's name where it can be cast as a ritual, in
  * `arcane` at 16px, named "Ritual" for assistive tech and in its tooltip.
  * `only` is a spell cast only as a ritual (a wizard's unprepared spellbook
- * ritual): the mark says "only" after it, and is named "Ritual only".
+ * ritual): the mark says "Ritual only" after it, so it reads without a legend,
+ * and is named "Ritual only". Short of room (320px with text at 200%), the
+ * mark may shrink, so "only" wraps under "Ritual" rather than run past the row.
  */
 export function RitualMark({ only = false }: { only?: boolean }) {
   return (
@@ -80,10 +82,10 @@ export function RitualMark({ only = false }: { only?: boolean }) {
           ? 'Ritual only: not prepared, so cast as a ritual, with no slot and 10 minutes longer'
           : 'Ritual: can be cast with no slot, 10 minutes longer'
       }
-      className="inline-flex shrink-0 items-center gap-0.5 text-arcane"
+      className="inline-flex items-center gap-0.5 text-arcane"
     >
       <RitualIcon />
-      {only && <span className="text-caption text-ink-muted">only</span>}
+      {only && <span className="text-caption text-ink-muted">Ritual only</span>}
     </span>
   );
 }

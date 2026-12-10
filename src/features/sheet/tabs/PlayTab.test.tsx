@@ -471,7 +471,7 @@ describe('PlayTab limited always-prepared grants', () => {
   it('gives a non-caster its free use and nothing past it', () => {
     const { sheet, getDoc } = renderPlay(undefined, withSigil);
     expect(sheet.grantedSpells).toHaveLength(1);
-    expect(screen.queryByText('Always prepared')).toBeNull();
+    expect(screen.queryByTitle('Always prepared')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cast daze mote' }));
     expect(tiles()).toEqual(['Mote Sigil · level 1, 1 left']);
@@ -490,7 +490,11 @@ describe('PlayTab limited always-prepared grants', () => {
   it('gives a caster a slot row and a free row, each spending its own', () => {
     const { sheet, getDoc } = renderSorcerer(undefined, withSigil);
     expect(sheet.grantedSpells.map((g) => g.usage)).toEqual(['prepared', '1/day']);
-    expect(screen.getByText('Always prepared')).toBeTruthy();
+    // "Always" to the eye, so the row's second line fits beside its chips;
+    // the full words on hover and to a screen reader.
+    const always = screen.getByTitle('Always prepared');
+    expect(always.textContent).toBe('Always prepared');
+    expect(always.querySelector('.sr-only')?.textContent).toBe(' prepared');
     expect(screen.getByText('1 of 1 per day')).toBeTruthy();
 
     const [withSlot, free] = screen.getAllByRole('button', { name: 'Cast daze mote' });
@@ -856,17 +860,23 @@ describe('PlayTab toggles', () => {
 });
 
 describe('PlayTab turn tracker (DS-001 TurnTracker)', () => {
-  it('says Ready or Used in words, and keeps each name whatever its state', () => {
+  it('says its state with its mark, no word, and keeps each name whatever its state', () => {
     renderPlay((d) => {
       d.play.turn = { action: true, bonus: false, reaction: false };
     });
     const action = screen.getByRole('button', { name: 'Action', pressed: true });
     const bonus = screen.getByRole('button', { name: 'Bonus action', pressed: false });
-    expect(action.textContent).toBe('ActionUsed');
-    expect(bonus.textContent).toBe('Bonus actionReady');
-    // Used strikes the name, not the word that says so.
+    // No Ready or Used (plan PR 15): the name is all the tile says.
+    expect(action.textContent).toBe('Action');
+    expect(bonus.textContent).toBe('Bonus action');
+    // Used strikes the name and leaves its mark hollow; ready fills it.
     expect(within(action).getByText('Action').className).toContain('line-through');
-    expect(within(action).getByText('Used').className).not.toContain('line-through');
+    const filled = (tile: HTMLElement) =>
+      [...tile.querySelectorAll('svg[data-economy] path')].some(
+        (p) => p.getAttribute('fill') === 'currentColor',
+      );
+    expect(filled(action)).toBe(false);
+    expect(filled(bonus)).toBe(true);
   });
 });
 

@@ -86,9 +86,10 @@ export function TurnCard({
                 })
               }
               // Three equal slots, so all ink (DS-001 TurnTracker): ready is
-              // an outline, used fills and strikes the name. Each says its
-              // state in words; the word is left out of the name, which a
-              // toggle keeps whatever its state (aria-pressed says it).
+              // an outline, used fills and strikes the name. The mark says
+              // the state in place of a word (plan PR 15): filled while ready,
+              // hollow once used. A toggle keeps its name whatever its state
+              // (aria-pressed says it), so nothing in the name changes.
               className={`flex min-h-15 flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-2 text-label transition-colors duration-120 ${
                 used
                   ? 'bg-surface-raised text-ink-muted'
@@ -98,30 +99,31 @@ export function TurnCard({
                 used ? `${label} used: tap to undo` : `Tap when you use your ${label.toLowerCase()}`
               }
             >
-              {/* Each tile's mark above its name (Action's flat-top Hexagon,
-                  Bonus action's Triangle, Reaction's Diamond), so this card
-                  is the key to the marks on the rows below. */}
-              <span aria-hidden="true" className="flex h-3.5 items-center text-ink-muted">
-                <EconomyIcon economy={key} />
+              {/* Each tile's mark above its name (Action's flat-top hexagon,
+                  Bonus action's triangle, Reaction's diamond), so this card
+                  is the key to the marks on the rows below. It takes the
+                  tile's colour: ink while ready, ink-muted once used. */}
+              <span aria-hidden="true" className="flex h-4.5 items-center">
+                <EconomyIcon economy={key} filled={!used} size={18} />
               </span>
               <span className={used ? 'line-through decoration-[1.5px]' : undefined}>{label}</span>
-              <span
-                aria-hidden="true"
-                className="font-normal text-[0.6875rem] text-ink-muted leading-3.5"
-              >
-                {key === 'action' && attacksWords !== undefined
-                  ? attacksWords
-                  : used
-                    ? 'Used'
-                    : 'Ready'}
-              </span>
+              {/* Only Action has a caption: how many of its attacks are made. */}
+              {key === 'action' && attacksWords !== undefined && (
+                <span
+                  aria-hidden="true"
+                  className="font-normal text-[0.6875rem] text-ink-muted leading-3.5"
+                >
+                  {attacksWords}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
       {/* A box an effect adds (Haste's action), outlined in heal green for
             the effect, which each new turn resets. Its note says what it can
-            do while ready. */}
+            do, used or not: it is part of the toggle's name, which must not
+            change when it is pressed. */}
       {sheet.extraActions.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {sheet.extraActions.map((x) => {
@@ -149,16 +151,22 @@ export function TurnCard({
                 title={used ? `${x.label} used: tap to undo` : `Tap when you use your ${x.label}`}
               >
                 {/* The mark of the slot it is one more of, as on the tile
-                    above for that slot: Haste's takes Action's Hexagon. */}
-                <span aria-hidden="true" className="flex h-3.5 items-center text-ink-muted">
-                  <EconomyIcon economy={x.economy} />
+                    above for that slot (Haste's takes Action's hexagon), with
+                    a plus: heal green while ready, ink-muted once used. */}
+                <span
+                  aria-hidden="true"
+                  className={`flex h-4.5 items-center ${used ? '' : 'text-heal'}`}
+                >
+                  <EconomyIcon economy={x.economy} filled={!used} extra size={18} />
                 </span>
                 <span className={used ? 'line-through decoration-[1.5px]' : undefined}>
                   {x.label}
                 </span>
-                <span className="font-normal text-[0.6875rem] text-ink-muted leading-3.5">
-                  {used ? 'Used' : (x.note ?? 'Ready')}
-                </span>
+                {x.note !== undefined && (
+                  <span className="font-normal text-[0.6875rem] text-ink-muted leading-3.5">
+                    {x.note}
+                  </span>
+                )}
               </button>
             );
           })}

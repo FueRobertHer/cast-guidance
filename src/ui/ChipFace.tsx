@@ -224,6 +224,12 @@ function Part({ className }: { className: string }) {
  * there whenever `lift` is given, so its motion keeps time with the face's from
  * the moment a condition arrives, and a ring that comes later only draws in.
  * One an effect lowered passes `down` too: the same edge in danger red.
+ *
+ * A spell's casting control with nothing left to pay passes `muted`: at rest
+ * it reads as an Off toggle does, `ink-muted` on a `line-strong` outline with
+ * no tint (DS SpellRow). It is its plain look, so a condition still covers it.
+ * A chip whose label may take two lines (`RollChip`'s `breakAfter`) passes
+ * `wraps`: its face then fits the chip's width rather than run past it.
  */
 export function ChipFace({
   wear,
@@ -233,6 +239,8 @@ export function ChipFace({
   tone,
   lift,
   down = false,
+  muted = false,
+  wraps = false,
   children,
 }: {
   wear: ChipWear;
@@ -246,6 +254,10 @@ export function ChipFace({
   lift?: boolean | undefined;
   /** With `lift`: an effect lowered it, so its edge is the red one, chevrons down. */
   down?: boolean | undefined;
+  /** Nothing is left to pay for what it casts: its plain look is the muted one. */
+  muted?: boolean | undefined;
+  /** Its label may wrap: the face fits the chip's width, a line at a time. */
+  wraps?: boolean | undefined;
   children: ReactNode;
 }) {
   const animate = useAnimateConditions();
@@ -284,6 +296,8 @@ export function ChipFace({
     'cx',
     surface !== 'chip' && `cx-at-${surface}`,
     tone !== undefined && `cx-tone-${tone}`,
+    muted && 'cx-muted',
+    wraps && 'cx-wraps',
     lead !== undefined && `cx-on cx-${lead.toLowerCase()}`,
     looks.length > 1 && 'cx-two',
     m.arriving && 'cx-arrive',

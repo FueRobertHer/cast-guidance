@@ -9,7 +9,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deriveSheet } from '@/engine/derive';
 import { type DerivedSheet, newCharacterDoc } from '@/engine/types';
-import { setShowSaves } from '@/lib/playPrefs';
+import { forgetPlayPrefs, setShowSaves } from '@/lib/playPrefs';
 import type { DocUpdater } from '@/stores/characterSession';
 import { makeTestContext } from '../../../../tests-fixtures/testWorld';
 import { Component as BuildPage } from '../BuildPage';
@@ -40,6 +40,8 @@ vi.mock('@/ui/dialogs', () => ({
 afterEach(() => {
   cleanup();
   setShowSaves(false);
+  // The spell filter panel's open state, kept per character.
+  forgetPlayPrefs('t1');
 });
 
 const PAGES = { play: <PlayTab />, build: <BuildPage />, stats: <StatsTab /> };
@@ -109,7 +111,7 @@ function sized(pattern: RegExp) {
     const classes = b.className.split(' ');
     return {
       name: b.getAttribute('aria-label') ?? '',
-      // h-12 is the 48px ±1 HP pair, which was already big enough.
+      // h-11 is the 44px ±1 HP pair (play/styles.ts STEP); h-12, 48px, is as big.
       big: ['tap', 'h-11', 'h-12'].some((c) => classes.includes(c)),
     };
   });
@@ -158,6 +160,15 @@ describe('touch targets (A11Y-002)', () => {
     const spells = ['Guidance', 'Searing Bolt', 'Quick Bolt', 'Daze Mote', 'Aid', 'Flame Strike'];
     render13('play', undefined, [], { spells: [...spells, 'Unwritten Hymn'] });
     expect(screen.getByRole('searchbox', { name: 'Search spells' })).toBeTruthy();
+    // Filters opens the levels; it and Clear take a thumb too.
+    const filters = screen.getByRole('button', { name: /^Filters/ });
+    expect(filters.className.split(' ')).toEqual(
+      expect.arrayContaining(['min-h-tap', 'min-w-tap']),
+    );
+    fireEvent.click(filters);
+    fireEvent.click(screen.getByRole('button', { name: 'Bonus' }));
+    const clear = screen.getByRole('button', { name: 'Clear' });
+    expect(clear.className.split(' ')).toEqual(expect.arrayContaining(['min-h-tap', 'min-w-tap']));
     const groups = ['Spells by casting time', 'Spells by level'].map((name) =>
       within(screen.getByRole('group', { name })).getAllByRole('button'),
     );

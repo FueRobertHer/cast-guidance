@@ -40,6 +40,8 @@ interface TaggedRoll {
   sentence: string;
   /** Set when the roll came from a scaling block: that block's own label. */
   scalingLabel?: string;
+  /** Whether `source` has the words `heals` looks for, read once per string. */
+  sourceHeals: boolean;
 }
 
 function stringsIn(value: unknown, out: string[] = []): string[] {
@@ -114,6 +116,9 @@ const SCALE_TAG = new RegExp(
 function taggedRolls(value: unknown): TaggedRoll[] {
   const out: TaggedRoll[] = [];
   for (const { text: source, name } of namedStringsIn(value)) {
+    // Read at the string's first roll and shared by the rest: read per roll,
+    // a string holding thousands of tags cost time in its length squared.
+    let sourceHeals: boolean | undefined;
     // `matchAll` iterates a copy, so the shared pattern's `lastIndex` stays put.
     for (const match of source.matchAll(TAGGED_ROLL)) {
       const kind = match[1]?.toLowerCase();
@@ -127,7 +132,8 @@ function taggedRolls(value: unknown): TaggedRoll[] {
       // The name is bounded too: every roll under it carries a copy.
       const heading = name.slice(0, MAX_SENTENCE_SIDE);
       const sentence = `${heading} ${sentenceAround(source, start, end)}`.trim();
-      out.push({ expr, kind, source, after, sentence });
+      sourceHeals ??= healingWords(source);
+      out.push({ expr, kind, source, after, sentence, sourceHeals });
     }
   }
   return out;
@@ -177,6 +183,7 @@ function levelScaledRoll(
     after: '',
     sentence: '',
     scalingLabel: label,
+    sourceHeals: healingWords(label),
   };
 }
 
@@ -358,9 +365,23 @@ function plus(roll: TaggedRoll, amount: number): TaggedRoll {
   return { ...roll, expr: `${dice}${total > 0 ? '+' : ''}${total}` };
 }
 
-/** Whether a roll restores hit points, by the words around it. */
+/**
+ * Whether text speaks of restoring hit points: "regain", "regains", "healing",
+ * or "restore(s)" with "hit point(s)" later in its sentence (the owner's call,
+ * 2026-12-09), as the 2024 Aura of Vitality says it. The gap leaves room for
+ * the tags between ("restore {@dice 1d8} plus your spellcasting ability
+ * modifier {@variantrule Hit Points|XPHB}") but is bounded, so a long string
+ * costs its length once, not its length squared.
+ */
+function healingWords(text: string): boolean {
+  return /\bregains?\b|\bhealing\b|\brestores?\b[^.]{0,120}?\bhit points?\b/.test(
+    text.toLowerCase(),
+  );
+}
+
+/** Whether a roll restores hit points, by the words of the whole string it came from. */
 function heals(roll: TaggedRoll): boolean {
-  return /\bregains?\b|\bhealing\b/.test(roll.source.toLowerCase());
+  return roll.sourceHeals;
 }
 
 /**
@@ -381,8 +402,8 @@ function testsATarget(entity: Entity): boolean {
 }
 
 /**
- * Whether a roll is one of those dice. Healing never is. The bounded sentence
- * is read first: `heals` reads the roll's whole string.
+ * Whether a roll is one of those dice. Healing never is: `heals` reads the
+ * roll's whole string, not only its sentence.
  */
 function notRolledAtCast(roll: TaggedRoll): boolean {
   return NOT_ROLLED_AT_CAST.test(roll.sentence) && (roll.kind === 'damage' || !heals(roll));

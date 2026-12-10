@@ -1126,6 +1126,30 @@
 .cx-at-save .cx-course3 {
   bottom: 29px;
 }
+/* A save on Play's strip (SaveChips' `compact`), where six fit across (the
+   grid's own 22rem): its ability over its modifier, centred. Narrower, the
+   one-line save above. After the `.cx-at-save` rules, at the same
+   specificity, so these win. */
+@container (min-width: 22rem) {
+  .cx-save-compact .cx-face {
+    padding: 0.25rem 0.125rem;
+  }
+  .cx-save-compact .cx-num {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.125rem;
+  }
+  /* Petrified's three courses fill the taller stacked face (48px). */
+  .cx-save-compact .cx-course {
+    height: 15px;
+  }
+  .cx-save-compact .cx-course2 {
+    bottom: 17px;
+  }
+  .cx-save-compact .cx-course3 {
+    bottom: 33px;
+  }
+}
 
 /*
  * A cell of the stat strip. Its tags stay inside it, and it clips the pieces
@@ -1302,13 +1326,43 @@
   left: auto;
 }
 
-/* A worn control's mat covers its own hover fill, so it brightens as a chip does. */
+/* A worn control's mat covers its own hover fill, so it brightens as a chip does.
+   A muted chip's hover is a fill (below), so worn it brightens the same way. */
 @media (hover: hover) {
+  button:hover > .cx-muted.cx-on:not(.cx-ig) > .cx-face,
   button:hover > .cx-at-cast.cx-on:not(.cx-ig) > .cx-face,
   button:hover > .cx-at-save.cx-on:not(.cx-ig) > .cx-face,
   button:hover > .cx-at-cell.cx-on:not(.cx-ig) > .cx-face {
     filter: brightness(1.12);
   }
+}
+
+/*
+ * Nothing left to pay (DS SpellRow): a spell's casting control reads as an Off
+ * toggle does, `ink-muted` on a `line-strong` outline with no tint. It is the
+ * control's plain look, so a condition's look covers it. A chip keeps the
+ * outline on hover too, where its resting edge would give way; its hover fill
+ * is the outline button's (RollChip), so its text stays on a tested ground.
+ */
+.cx.cx-muted {
+  --cx-plain: transparent;
+  --cx-plain-ink: var(--cg-ink-muted);
+}
+.cx-muted:not([class*="cx-at-"], .cx-on, .cx-ig) > .cx-face,
+button:hover > .cx-muted:not([class*="cx-at-"], .cx-on, .cx-ig) > .cx-face {
+  box-shadow: inset 0 0 0 var(--cg-border) var(--cg-line-strong);
+}
+
+/*
+ * A label that may take two lines ("Cast · Atk +13", RollChip's `breakAfter`):
+ * where the row is narrower than the whole label, the face fits the chip
+ * rather than run past it, and the chip grows a line. At rest on one line
+ * nothing changes: the chip's own height is the taller.
+ */
+.cx-wraps > .cx-face {
+  flex-shrink: 1;
+  min-width: 0;
+  padding-block: 0.25rem;
 }
 
 /* "Animate condition effects" off (Settings): the still poses, nothing moving. */

@@ -297,7 +297,37 @@ test.describe('touch target sizes', () => {
     await expectFloor(page);
   });
 
-  test("Play's spell card past six spells: its search and filter chips", async ({ page }) => {
+  // The HP button (Play tab round 2, PR 20), once the page is scrolled past
+  // the HP card: a 44px target at the start of the condition strip on the
+  // phone, and in the header from 640px.
+  test('the HP button, scrolled past the HP card, in the strip and in the header', async ({
+    page,
+  }) => {
+    await gotoRosterSettled(page);
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-hp-button';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+    await gotoRoster(page);
+    await importCharacterFile(page, file);
+    await answerImportPreview(page, previewTitle);
+
+    for (const viewport of [null, { width: 800, height: 600 }]) {
+      if (viewport !== null) await page.setViewportSize(viewport);
+      await gotoSheetTab(page, id, 'Play');
+      await animationsSettled(page);
+      await button(page, 'Long rest').scrollIntoViewIfNeeded();
+      const hp = button(page, /^HP \d+ of \d+/);
+      await expect(hp).toBeVisible();
+      await animationsSettled(page);
+      await expectTargets(hp, 1);
+      await expectFloor(page);
+    }
+  });
+
+  test("Play's spell card past six spells: its search, Filters, Clear and filter chips", async ({
+    page,
+  }) => {
     await gotoRosterSettled(page);
     const blankId = await createBlankCharacter(page);
     const blank = await getCharacter(page, blankId);
@@ -337,6 +367,12 @@ test.describe('touch target sizes', () => {
     await gotoSheetTab(page, id, 'Play');
     await expect(page.getByRole('searchbox', { name: 'Search spells' })).toBeVisible();
     await animationsSettled(page);
+    // Filters looks 36px tall in a 44px target, as the header's Edit does.
+    const filters = page.getByRole('button', { name: /^Filters/ });
+    await expectTargets(filters, 1);
+    // The levels and traits wait in its panel.
+    await filters.click();
+    await expect(filters).toHaveAttribute('aria-expanded', 'true');
     // A chip is 32px to the eye in a 44px target, as wide as its words.
     const CHIP = { width: FLOOR.width, height: LARGE.height };
     const chips = (name: string) =>
@@ -344,6 +380,12 @@ test.describe('touch target sizes', () => {
     await expectTargets(chips('Spells by casting time'), 4, CHIP);
     await expectTargets(chips('Spells by level'), 4, CHIP);
     await expectTargets(chips('Spells by concentration and ritual'), 1, CHIP);
+    // Clear shows once something is on, and takes a thumb too.
+    await page
+      .getByRole('group', { name: 'Spells by level', exact: true })
+      .getByRole('button', { name: 'Level 1', exact: true })
+      .click();
+    await expectTargets(page.getByRole('button', { name: 'Clear', exact: true }), 1);
     await expectFloor(page);
   });
 
@@ -375,6 +417,52 @@ test.describe('touch target sizes', () => {
     await expectTargets(folds, count);
     expect(await overlaps(folds), 'folded: a fold button over another control').toEqual([]);
     await expectFloor(page);
+  });
+
+  // Plan PR 17: reorder mode's Move up and Move down on every card, and the
+  // banner's Reset order and Done, are 44px targets over no other control,
+  // before and after a move, on a phone and at 320px with text at 200%.
+  test("Play's reorder mode: each move a 44px target, over no other control", async ({ page }) => {
+    await gotoRosterSettled(page);
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-reorder';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+    await gotoRoster(page);
+    await importCharacterFile(page, file);
+    await answerImportPreview(page, previewTitle);
+
+    for (const [viewport, css] of [
+      [null, ''],
+      [{ width: 320, height: 740 }, 'html { font-size: 200% !important; }'],
+    ] as const) {
+      if (viewport !== null) await page.setViewportSize(viewport);
+      await gotoSheetTab(page, id, 'Play');
+      if (css !== '') await page.addStyleTag({ content: css });
+      const menu = await openSheetMenu(page);
+      await menu.getByRole('menuitemcheckbox', { name: 'Reorder cards' }).click();
+      await expect(page.getByRole('heading', { name: 'Reorder cards', exact: true })).toBeFocused();
+      const folds = page.locator('h2 > button[aria-expanded]');
+      const cards = await folds.count();
+      expect(cards, 'cards to move').toBeGreaterThan(2);
+      const moves = page.getByRole('button', { name: /^Move .* (up|down)$/ });
+      await animationsSettled(page);
+      await expectTargets(moves, cards * 2);
+      await expectTargets(button(page, 'Reset order'), 1);
+      await expectTargets(button(page, 'Done'), 1);
+      const all = page.locator('h2 > button[aria-expanded], [data-play-move] > button');
+      expect(await overlaps(all), 'a fold or move button over another control').toEqual([]);
+
+      // The last card moved up: the rows change, the targets do not.
+      await moves.nth(cards * 2 - 2).click();
+      await animationsSettled(page);
+      await expectTargets(moves, cards * 2);
+      expect(await overlaps(all), 'after a move').toEqual([]);
+      await expectFloor(page);
+      await button(page, 'Reset order').click();
+      await button(page, 'Done').click();
+      await expect(moves).toHaveCount(0);
+    }
   });
 
   test('a collection of yours, on its page', async ({ page }) => {

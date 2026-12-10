@@ -29,13 +29,18 @@ export function Badge({
   tone,
   children,
   className,
+  title,
 }: {
   tone?: BadgeTone;
   /** The text, with an optional 14px Lucide icon before it. */
   children: ReactNode;
   className?: string;
+  /** The full words, on hover, where the badge shortens them. */
+  title?: string;
 }) {
   return (
-    <span className={`${badgeClass(tone)}${className ? ` ${className}` : ''}`}>{children}</span>
+    <span className={`${badgeClass(tone)}${className ? ` ${className}` : ''}`} title={title}>
+      {children}
+    </span>
   );
 }

@@ -19,6 +19,12 @@ export interface PlaySpellRow {
   ritual: RitualWay | undefined;
   /** Its class's name, where the spell has a row for another class too. */
   tag?: string;
+  /**
+   * Every class uid whose list the row stands for, its own first: a class
+   * whose cast another covers joins the row that covers it. The class filter
+   * reads it; the row shows no class words for it.
+   */
+  classes: readonly string[];
   /** Undefined while no file says (still downloading, or a spell no file holds). */
   level: number | undefined;
   time: SpellTime | undefined;
@@ -37,6 +43,9 @@ function ways(ritual: RitualWay | undefined): { slots: boolean; ritual: boolean 
   return { slots: ritual !== 'only', ritual: ritual !== undefined };
 }
 
+// A class's own pact slot: another class's spells reach the Warlock's too
+// (`sharedPactSlots`), but only after their own slots, so the Warlock's cast,
+// which starts on it, is still the one that covers a spell both share.
 const pactFor = (block: SpellcastingBlock, level: number) =>
   block.pactSlots !== undefined && block.pactSlots.count > 0 && block.pactSlots.level >= level;
 
@@ -151,6 +160,7 @@ export function playSpellRows({
       ritual: RitualWay | undefined;
     },
     tagged: boolean,
+    classes: readonly string[],
   ): PlaySpellRow => {
     const economy = castingEconomy(c.entity);
     const longTime = longCastTime(c.entity);
@@ -161,8 +171,15 @@ export function playSpellRows({
       block: c.block,
       ritual: c.ritual,
       ...(tagged ? { tag: c.block.className } : {}),
+      classes: [...new Set(classes)],
       level: typeof c.entity?.level === 'number' ? c.entity.level : undefined,
-      time: economy ?? (longTime !== undefined ? 'longer' : undefined),
+      // A spell cast only as a ritual takes 10 minutes longer, so it takes no
+      // slice of the turn: its rail stays empty and it answers "Longer" (the
+      // owner's call, 2026-12-09), whatever its own casting time.
+      time:
+        c.ritual === 'only'
+          ? 'longer'
+          : (economy ?? (longTime !== undefined ? 'longer' : undefined)),
       longTime,
       concentration: concentrationOf(c.ref.name, c.ref.source),
     };
@@ -173,7 +190,7 @@ export function playSpellRows({
     const first = candidates[0];
     if (first === undefined) continue;
     if (candidates.length === 1) {
-      rows.push(row(first, false));
+      rows.push(row(first, false, [first.block.classUid]));
       continue;
     }
     // Each class whose cast another's covers goes; of two that cover each
@@ -183,7 +200,14 @@ export function playSpellRows({
       (a, i) =>
         !withCast.some((b, j) => j !== i && castCovers(b, a) && (j < i || !castCovers(a, b))),
     );
-    for (const c of kept) rows.push(row(c, kept.length > 1));
+    // A class that went is still one the row stands for, on every kept row
+    // that covers it (covering is transitive, so at least one does).
+    for (const c of kept) {
+      const covered = withCast.filter((d) => !kept.includes(d) && castCovers(c, d));
+      rows.push(
+        row(c, kept.length > 1, [c.block.classUid, ...covered.map((d) => d.block.classUid)]),
+      );
+    }
   }
   // By level (cantrips first), then name, then class order: not alphabetically.
   const order = new Map(blocks.map((b, i) => [b.classUid, i]));
@@ -201,23 +225,44 @@ export interface SpellFilters {
   times: readonly SpellTime[];
   levels: readonly number[];
   traits: readonly SpellTrait[];
+  /** Class uids. */
+  classes: readonly string[];
   query: string;
 }
 
-export const NO_SPELL_FILTERS: SpellFilters = { times: [], levels: [], traits: [], query: '' };
+export const NO_SPELL_FILTERS: SpellFilters = {
+  times: [],
+  levels: [],
+  traits: [],
+  classes: [],
+  query: '',
+};
 
 const TIME_ORDER: readonly SpellTime[] = ['action', 'bonus', 'reaction', 'longer'];
 
 /**
  * The chips worth offering for these rows: a casting time or a level only
- * where the rows have two or more (one alone narrows nothing), and a trait
- * only where some rows have it and some do not.
+ * where the rows have two or more (one alone narrows nothing), a trait only
+ * where some rows have it and some do not, and a class, in class order, only
+ * where two or more classes each stand for some row (a class whose spells all
+ * went into another's rows counts).
  */
-export function spellFilterOptions(rows: readonly PlaySpellRow[]): {
+export function spellFilterOptions(
+  rows: readonly PlaySpellRow[],
+  blocks: readonly SpellcastingBlock[],
+): {
   times: SpellTime[];
   levels: number[];
   traits: SpellTrait[];
+  classes: Array<{ uid: string; name: string }>;
 } {
+  const classes: Array<{ uid: string; name: string }> = [];
+  for (const b of blocks) {
+    if (classes.some((c) => c.uid === b.classUid)) continue;
+    if (rows.some((r) => r.classes.includes(b.classUid))) {
+      classes.push({ uid: b.classUid, name: b.className });
+    }
+  }
   const times = TIME_ORDER.filter((t) => rows.some((r) => r.time === t));
   const levels = [...new Set(rows.flatMap((r) => (r.level === undefined ? [] : [r.level])))].sort(
     (a, b) => a - b,
@@ -234,6 +279,7 @@ export function spellFilterOptions(rows: readonly PlaySpellRow[]): {
     times: times.length > 1 ? times : [],
     levels: levels.length > 1 ? levels : [],
     traits,
+    classes: classes.length > 1 ? classes : [],
   };
 }
 
@@ -250,6 +296,7 @@ export function filterSpellRows(rows: readonly PlaySpellRow[], f: SpellFilters):
       (f.times.length === 0 || (r.time !== undefined && f.times.includes(r.time))) &&
       (f.levels.length === 0 || (r.level !== undefined && f.levels.includes(r.level))) &&
       (f.traits.length === 0 ||
-        f.traits.some((t) => (t === 'concentration' ? r.concentration : r.ritual !== undefined))),
+        f.traits.some((t) => (t === 'concentration' ? r.concentration : r.ritual !== undefined))) &&
+      (f.classes.length === 0 || r.classes.some((uid) => f.classes.includes(uid))),
   );
 }

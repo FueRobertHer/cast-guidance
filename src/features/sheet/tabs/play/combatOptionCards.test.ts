@@ -1,11 +1,11 @@
-// Play's Combat options (plan PR 11b): a rule that grows by level is one line,
+// Play's Keep in mind card (plan PR 11b): a rule that grows by level is one line,
 // at the step the character has reached. Extra Attack's line is the feature
 // that gives the most attacks and says how many; the crit line is the tier the
 // weapon attack rolls use.
 import { describe, expect, it } from 'vitest';
-import type { FeatureCard } from '@/engine/types';
+import type { DerivedSheet, FeatureCard } from '@/engine/types';
 import { COMBAT_CAPABILITIES } from '@/features/sheet/combatCapabilities';
-import { combatOptionCards } from './combatOptionCards';
+import { combatOptionCards, hasCombatOptions } from './combatOptionCards';
 
 const feature = (name: string, label = 'Fighter'): FeatureCard => ({
   name,
@@ -114,5 +114,18 @@ describe('combatOptionCards', () => {
   it('drops what is already an action chip', () => {
     const fighter = [feature('Extra Attack'), feature('Extra Attack (2)')];
     expect(lines(fighter, new Set(['extra attack']))).toEqual([]);
+  });
+});
+
+// Plan PR 17: the tab leaves an empty Keep in mind out of the cards it reorders.
+describe('hasCombatOptions', () => {
+  const action = (label: string) =>
+    ({ economy: 'action', label, origin: 'Fighter' }) as DerivedSheet['actions'][number];
+
+  it('says whether the card has a line, an action chip left out as the card leaves it', () => {
+    const features = [feature('Extra Attack')];
+    expect(hasCombatOptions({ features, actions: [] })).toBe(true);
+    expect(hasCombatOptions({ features, actions: [action('Extra Attack (2)')] })).toBe(false);
+    expect(hasCombatOptions({ features: [], actions: [] })).toBe(false);
   });
 });

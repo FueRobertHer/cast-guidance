@@ -64,7 +64,7 @@ jobs:
           bun-version-file: .bun-version
 
       - name: Install dependencies (frozen lockfile)
-        # For `typescript`, which reads and resolves the audit's imports.
+        # For `typescript-api` (TypeScript 6, kept for its compiler API), which reads and resolves the audit's imports.
         run: bun install --frozen-lockfile
 
       - name: Does the PR touch the audit's inputs?

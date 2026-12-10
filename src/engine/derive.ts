@@ -871,7 +871,9 @@ function dedupeGrantedSpells(
   classes: CharacterDoc['classes'],
   itemFallback: ItemCast,
 ): DerivedSheet['grantedSpells'] {
-  // A class's and its subclass's grants are that class's spells.
+  // A class's and its subclass's grants are that class's spells. So is an
+  // option's (an invocation's) that casts with its host's slots; one it casts
+  // on its own stays no one's, as a species' does.
   const classOf = new Map<string, string>();
   for (const c of classes) {
     classOf.set(`class:${refUid(c.ref)}`, c.ref.name);
@@ -901,7 +903,9 @@ function dedupeGrantedSpells(
       usage: e.usage,
       resourceKey: e.resourceKey,
       origin: e.origin.label,
-      className: classOf.get(`${e.origin.type}:${e.origin.uid}`),
+      className: classOf.get(
+        `${e.origin.type}:${(e.usage === 'prepared' ? e.origin.hostUid : undefined) ?? e.origin.uid}`,
+      ),
       ...(added ? { added: true as const } : {}),
       ...cast,
       ...(e.origin.type === 'item' && (e.dc !== undefined || e.attack !== undefined)

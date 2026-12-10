@@ -1,7 +1,8 @@
 import { attacksForName, attacksPerAction } from '@/engine/calc/attacksPerAction';
-import type { FeatureCard } from '@/engine/types';
+import type { DerivedSheet, FeatureCard } from '@/engine/types';
 import {
   type CapabilityCard,
+  capabilityKey,
   collectCapabilityCards,
   weaponCritFrom,
 } from '@/features/sheet/combatCapabilities';
@@ -14,7 +15,7 @@ function attacksBlurb(attacks: number): string {
 }
 
 /**
- * The lines of Play's Combat options card: the character's capability cards,
+ * The lines of Play's Keep in mind card: the character's capability cards,
  * with a rule that grows by level shown once, at the step reached.
  *
  * - Extra Attack and its later steps ("Extra Attack (3)", "Three Extra
@@ -51,4 +52,15 @@ export function combatOptionCards(
     const tier = weaponCritFrom(new Set([c.key]));
     return tier < 20 && tier !== critFrom ? [] : [c];
   });
+}
+
+/**
+ * Whether Play's Keep in mind card has a line to show, worked out as the card
+ * does (`CombatOptions`), with what is already an action chip left out. The
+ * tab asks so it can leave the card out of the cards it reorders: an empty
+ * card draws nothing.
+ */
+export function hasCombatOptions(sheet: Pick<DerivedSheet, 'features' | 'actions'>): boolean {
+  const actionKeys = new Set(sheet.actions.map((a) => capabilityKey(a.label)));
+  return combatOptionCards(sheet.features, actionKeys).length > 0;
 }

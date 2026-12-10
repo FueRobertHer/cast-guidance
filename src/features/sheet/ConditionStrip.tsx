@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {
   lazy,
+  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
@@ -234,6 +235,7 @@ export function ConditionStrip({
   sheet,
   update,
   tab,
+  leading,
 }: {
   doc: CharacterDoc;
   /** The derived sheet: what the character is immune to, and their HP maximum. */
@@ -241,6 +243,12 @@ export function ConditionStrip({
   update: DocUpdater;
   /** The sheet tab it is on, by its route segment ('' is Play): its effects lead the sheet. */
   tab: string;
+  /**
+   * A control at the row's start, outside the list and the part that scrolls
+   * (the HP button, on a phone). The row is then a container, so the control
+   * can size itself to the room the row has.
+   */
+  leading?: ReactNode;
 }) {
   const conditions = doc.play.conditions;
   const effects = effectsInPlay(doc.play);
@@ -638,7 +646,10 @@ export function ConditionStrip({
 
   return (
     <>
-      <div className="flex min-w-0 basis-full items-center">
+      <div
+        className={`flex min-w-0 basis-full items-center ${leading === undefined ? '' : '@container'}`}
+      >
+        {leading}
         {/* Padded so the chips' 44px targets, wider than the 32px pills, fit
               inside the scrolling row instead of being clipped by it. The
               scroll padding does the same for a chip scrolled to (by focus,
@@ -780,8 +791,9 @@ export function ConditionStrip({
         {/* The end holds the row's right edge, outside the scrolling part,
               so a full strip never hides it and a chip scrolled toward it is
               clipped rather than covered. A word while the strip is empty, a
-              plus once anything is on, and how many are out of sight when
-              some are. */}
+              plus once anything is on, and the plus with how many are out of
+              sight when some are, so it still reads as the button that adds
+              (DS Conditions). */}
         <button
           ref={add}
           type="button"
@@ -804,7 +816,10 @@ export function ConditionStrip({
           )}
           <span className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-pill px-3 ring ring-line-strong ring-inset">
             {hidden > 0 ? (
-              `${hidden} more`
+              <>
+                <Plus size={14} aria-hidden="true" />
+                <span>{hidden} more</span>
+              </>
             ) : (
               <>
                 <Plus size={16} aria-hidden="true" />
