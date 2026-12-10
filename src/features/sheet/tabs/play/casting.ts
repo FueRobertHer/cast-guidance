@@ -1,8 +1,9 @@
+import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
 import type { CharacterDoc, DerivedSheet, SpellcastingBlock } from '@/engine/types';
 import {
-  grantBlock,
   grantCast,
   grantNumbersKey,
+  grantSlotBlock,
   ritualWay,
   type SpellCast,
 } from '@/features/sheet/castPlan';
@@ -79,9 +80,7 @@ export function casting({
     limited: DerivedSheet['resources'][number] | undefined;
   } => {
     const entity = spellEntity(g.name, g.source);
-    const block =
-      grantBlock(g, sheet, doc.classes) ??
-      (g.usage === 'prepared' ? sheet.spellcasting[0] : undefined);
+    const block = grantSlotBlock(g, sheet, doc.classes);
     const numbers = grantCast(g, sheet);
     // "1/day" grants carry their own pool; casting spends from it.
     const limited =
@@ -102,13 +101,14 @@ export function casting({
       },
       entity,
       level: spellLevelOf(g.name, g.source),
-      block: g.usage === 'prepared' ? block : undefined,
+      block,
       // Always prepared, so a ritual casts as one where its class's would.
       ritual:
         g.usage === 'prepared' && block !== undefined
           ? ritualWay(sheet, block, entity, doc.rulesVersion, true)
           : undefined,
       className: g.className,
+      ...(g.usage === ADDED_SLOTS_USAGE ? { outsideClass: true as const } : {}),
       abilityModifier: numbers.mod,
       grantPool:
         limited === undefined ? undefined : { key: limited.key, label: g.origin, max: limited.max },

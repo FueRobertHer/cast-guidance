@@ -38,6 +38,29 @@ const USES = [
   { value: 'will', label: 'At will' },
 ] as const satisfies ReadonlyArray<{ value: AddedSpell['uses']; label: string; name?: string }>;
 
+/** The fourth choice, for a character with slots to spend (an owner decision, 2026-12-10). */
+const WITH_SLOTS = {
+  value: 'slots',
+  label: 'Your slots',
+  name: 'With your slots',
+} as const satisfies { value: AddedSpell['uses']; label: string; name: string };
+
+/**
+ * The highest level of slot the character has, a pact slot's included, or
+ * none with no slot at all (a half caster's first level). As the sheet tests
+ * for slots (`dedupeGrantedSpells`).
+ */
+export function highestSlotLevel(sheet: Pick<DerivedSheet, 'spellcasting'>): number | undefined {
+  let top: number | undefined;
+  for (const sc of sheet.spellcasting) {
+    const own = sc.slots.reduce((hi, n, i) => (n > 0 ? i + 1 : hi), 0);
+    const pact = sc.pactSlots?.level ?? 0;
+    const level = Math.max(own, pact);
+    if (level > 0 && (top === undefined || level > top)) top = level;
+  }
+  return top;
+}
+
 /** As the dice tray's offers: dashed, since it changes the list rather than adding to it. */
 const OFFER =
   'mb-1 min-h-tap rounded-control border border-line-strong border-dashed px-3 py-2 text-left text-caption text-ink-muted transition-colors duration-120 hover:bg-surface-raised hover:text-ink';
@@ -104,7 +127,14 @@ function startingAbility(sheet: DerivedSheet): Ability {
   );
 }
 
-function usesHint(uses: AddedSpell['uses'], level: number): string {
+function usesHint(uses: AddedSpell['uses'], level: number, highest: number | undefined): string {
+  if (uses === 'slots') {
+    const room =
+      highest !== undefined && highest < level
+        ? ` Your highest slot is ${ordinal(highest)} level, so it waits until you have one.`
+        : '';
+    return `With your spell slots, at ${ordinal(level)} level or higher, as a prepared spell.${room}`;
+  }
   const at = `cast at ${ordinal(level)} level with no slot`;
   if (uses === 'long') return `Once per long rest, ${at}.`;
   if (uses === 'short') return `Once per short or long rest, ${at}.`;
@@ -299,6 +329,7 @@ function SpellSettings({
 }) {
   const [ability, setAbility] = useState<Ability>(() => startingAbility(sheet));
   const [uses, setUses] = useState<AddedSpell['uses']>('long');
+  const highest = highestSlotLevel(sheet);
   const name = nameOf(spell);
   const level = typeof spell.level === 'number' ? spell.level : 1;
   const cantrip = level === 0;
@@ -343,12 +374,12 @@ function SpellSettings({
             <>
               <SegmentedControl<AddedSpell['uses']>
                 label="How often"
-                options={USES}
+                options={highest === undefined ? USES : [...USES, WITH_SLOTS]}
                 value={uses}
                 onChange={setUses}
                 block
               />
-              <p className="text-caption text-ink-muted">{usesHint(uses, level)}</p>
+              <p className="text-caption text-ink-muted">{usesHint(uses, level, highest)}</p>
             </>
           )}
         </div>

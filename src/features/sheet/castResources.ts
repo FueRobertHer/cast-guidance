@@ -1,6 +1,7 @@
 import type { Entity } from '@/data5e/copyMod';
 import type { RulesVersion } from '@/data5e/rulesVersion';
 import { type HpLimits, setConcentration } from '@/engine/effectLife';
+import { isAddedSpellPoolKey } from '@/engine/effects/addedSpells';
 import type {
   ClassLevelEntry,
   DerivedResource,
@@ -321,23 +322,28 @@ export function castResourceId(resource: CastResource): string {
   return `${resource.kind}-${String(resource.level)}`;
 }
 
-/** Spoken form, for a tile's or a control's accessible name. */
+/**
+ * Spoken form, for a tile's accessible name. It starts with the words the tile
+ * shows, its level as "1st" (or "Ritual"), so a player who says what they see
+ * reaches it (WCAG 2.5.3).
+ */
 export function castResourceLabel(resource: CastResource): string {
+  const level = `${ordinal(resource.level)} level`;
   switch (resource.kind) {
     case 'cantrip':
       return 'Cantrip (no slot)';
     case 'arcanum':
-      return `Mystic Arcanum · level ${String(resource.level)}`;
+      return `${level} Mystic Arcanum`;
     case 'pact':
-      return `Pact slot · level ${String(resource.level)}`;
+      return `${level} pact slot`;
     case 'slot':
-      return `Level ${String(resource.level)} slot`;
+      return `${level} slot`;
     case 'pool':
-      return `Level ${String(resource.level)} slot from ${resource.label}`;
+      return `${level} slot from ${resource.label}`;
     case 'uses':
-      return `${resource.label} · level ${String(resource.level)}`;
+      return `${level}, ${resource.label}`;
     case 'charges':
-      return `Level ${String(resource.level)} from ${resource.label}`;
+      return `${level} from ${resource.label}`;
     case 'ritual':
       return `Ritual · level ${String(resource.level)}`;
     case 'none':
@@ -547,6 +553,17 @@ export function ordinal(n: number): string {
 }
 
 /**
+ * An added spell's own use, named by the rest that brings it back (an owner
+ * decision, 2026-12-10): its pool's label, "Added by you", reads oddly after
+ * "a use of", where a feat's or a species' name does not.
+ */
+function addedUseNote(resetOn: 'short' | 'long' | undefined): string {
+  if (resetOn === 'short') return 'Spends its use until your next short or long rest.';
+  if (resetOn === 'long') return 'Spends its use until your next long rest.';
+  return 'Spends its use until you rest.';
+}
+
+/**
  * The note beside Roll for a way to cast: what casting spends, in words, and
  * what converting points costs the turn or needs of the character. Nothing
  * left to spend says so, since the cast then marks only the turn.
@@ -565,7 +582,9 @@ export function castNote(resource: CastResource | undefined, ctx: CastContext): 
     case 'slot':
       return `Spends a ${ordinal(resource.level)}-level slot.`;
     case 'uses':
-      return `Spends a use of ${resource.label}.`;
+      return isAddedSpellPoolKey(resource.key)
+        ? addedUseNote(ctx.pools?.find((p) => p.key === resource.key)?.resetOn)
+        : `Spends a use of ${resource.label}.`;
     case 'charges':
       return `Spends ${plural(resource.cost, `${resource.label} charge`)}.`;
     case 'ritual':

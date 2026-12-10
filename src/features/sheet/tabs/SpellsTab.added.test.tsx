@@ -8,6 +8,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addedSpellPoolKey } from '@/engine/effects/addedSpells';
 import {
+  castHeld,
+  castNote,
+  castTiles,
   classEntry,
   HARNESS_TIMEOUT,
   renderSheet,
@@ -159,5 +162,88 @@ describe('spells for every character', () => {
     await search(sheet, 'bolt');
     expect(within(sheet).queryByRole('button', { name: /^Searing Bolt/ })).toBeNull();
     expect(within(sheet).getByRole('button', { name: /^Quick Bolt/ })).toBeTruthy();
+  });
+});
+
+/** Whether a casting control reads muted: its face's look and its title (PlayTab.castMuted). */
+function mutedCast(control: HTMLElement): boolean {
+  const look = control.querySelector('.cx')?.classList.contains('cx-muted') ?? false;
+  return (
+    look && control.getAttribute('title') === 'Nothing left to pay: casting marks only your turn'
+  );
+}
+
+describe('an added spell cast with your slots (an owner decision, 2026-12-10)', () => {
+  it('offers a caster With your slots, and its row on Spells casts from them', async () => {
+    const h = await renderSheet(sorcerer(), { path: 'spells' });
+    let sheet = await openAddSheet();
+    await search(sheet, 'aid');
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Aid/ }));
+    sheet = await screen.findByRole('dialog', { name: 'Aid' });
+    const often = within(sheet).getByRole('group', { name: 'How often' });
+    expect(
+      within(often)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Long rest', 'Short rest', 'At will', 'Your slots']);
+    // Each name holds the words its button shows (WCAG 2.5.3).
+    for (const b of within(often).getAllByRole('button')) {
+      const name = b.getAttribute('aria-label') ?? b.textContent ?? '';
+      expect(name.toLowerCase()).toContain((b.textContent ?? '').toLowerCase());
+    }
+    fireEvent.click(within(often).getByRole('button', { name: 'With your slots' }));
+    expect(
+      within(sheet).getByText(
+        'With your spell slots, at 2nd level or higher, as a prepared spell.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add Aid' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await h.saved()).addedSpells).toEqual([
+      { spell: { name: 'Aid', source: 'TST' }, ability: 'cha', uses: 'slots' },
+    ]);
+    expect(screen.getByText('Outside your class')).toBeTruthy();
+
+    // Through the prompt, from the slots at its level and up, as a prepared spell.
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Aid' }));
+    expect(castTiles().slice(0, 2)).toEqual(['2nd level slot, 3 left', '3rd level slot, 2 left']);
+    expect(castNote()).toBe('Spends a 2nd-level slot.');
+    castHeld('3rd level slot');
+    await waitFor(async () => expect((await h.saved()).play.slotsSpent[2]).toBe(1));
+  });
+
+  it('offers no slots to a character with none', async () => {
+    await renderSheet(warrior(), { path: 'spells' });
+    let sheet = await openAddSheet();
+    await search(sheet, 'aid');
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Aid/ }));
+    sheet = await screen.findByRole('dialog', { name: 'Aid' });
+    const often = within(sheet).getByRole('group', { name: 'How often' });
+    expect(within(often).queryByRole('button', { name: 'With your slots' })).toBeNull();
+  });
+
+  it('casts it on Play with the ability chosen for it, and mutes Cast above the highest slot', async () => {
+    const doc = sorcerer();
+    doc.addedSpells = [
+      { spell: { name: 'Daze Mote', source: 'TST' }, ability: 'wis', uses: 'slots' },
+      { spell: { name: 'Flame Strike', source: 'TST' }, ability: 'cha', uses: 'slots' },
+    ];
+    const h = await renderSheet(doc);
+    const cast = screen.getByRole('button', { name: 'Cast Daze Mote' });
+    // WIS 10: proficiency 3, so DC 11, where the sorcerer's own CHA 16 casts at 14.
+    const row = cast.closest('[data-grant-row]');
+    expect(row?.textContent).toContain('DC 11');
+    expect(row?.textContent).not.toContain('DC 14');
+    expect(mutedCast(cast)).toBe(false);
+    fireEvent.click(cast);
+    expect(castTiles()[0]).toBe('1st level slot, 4 left');
+    expect(castTiles().some((t) => /Mystic Arcanum|Ritual/.test(t))).toBe(false);
+    castHeld('1st level slot');
+    await waitFor(async () => expect((await h.saved()).play.slotsSpent[0]).toBe(1));
+
+    // A 5th-level spell, past the sorcerer's 3rd-level slots: nothing pays, so
+    // Cast reads muted, and still casts through the prompt with nothing spent.
+    const strike = screen.getByRole('button', { name: 'Cast Flame Strike' });
+    expect(mutedCast(strike)).toBe(true);
   });
 });

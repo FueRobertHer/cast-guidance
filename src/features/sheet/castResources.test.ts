@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '@/data5e/copyMod';
+import { addedSpellPoolKey } from '@/engine/effects/addedSpells';
 import {
   type CharacterDoc,
   type ClassLevelEntry,
@@ -415,7 +416,7 @@ describe('Mystic Arcanum casting', () => {
     const arcanum = { kind: 'arcanum', level: 6 } as const;
     const ctx = { ...ctxOf(warlock), spellLevel: 6, characterLevel: 13 };
     expect(castResourceId(arcanum)).toBe('arcanum-6');
-    expect(castResourceLabel(arcanum)).toBe('Mystic Arcanum · level 6');
+    expect(castResourceLabel(arcanum)).toBe('6th level Mystic Arcanum');
     expect(castWays(ctx)).toEqual([
       {
         title: 'Mystic Arcanum',
@@ -757,6 +758,56 @@ describe('ways to cast, as tiles', () => {
     expect(castWays({ ...ctx, spellLevel: 4 })).toEqual([]);
   });
 
+  it("names the rest that brings back an added spell's use, not its pool's label", () => {
+    const pool = (resetOn: 'short' | 'long'): DerivedResource => ({
+      key: addedSpellPoolKey('Aid'),
+      label: 'Aid',
+      max: 1,
+      resetOn,
+      origin: 'Added by you',
+    });
+    const resource = {
+      kind: 'uses',
+      level: 2,
+      key: addedSpellPoolKey('Aid'),
+      label: 'Added by you',
+    } as const;
+    const at = (pools: DerivedResource[]) => ({
+      ...ctxOf(undefined, emptyPlayState(), pools),
+      spellLevel: 2,
+    });
+    expect(castNote(resource, at([pool('long')]))).toBe(
+      'Spends its use until your next long rest.',
+    );
+    expect(castNote(resource, at([pool('short')]))).toBe(
+      'Spends its use until your next short or long rest.',
+    );
+    // With no pool to read, it still says what the use waits for.
+    expect(castNote(resource, at([]))).toBe('Spends its use until you rest.');
+  });
+
+  it('names every tile by its level first, the words the tile shows (WCAG 2.5.3)', () => {
+    const resources = [
+      { kind: 'slot', level: 1 },
+      { kind: 'pact', level: 3 },
+      { kind: 'arcanum', level: 6 },
+      { kind: 'pool', level: 2, key: 'sorcery-points', label: 'Sorcery Points', cost: 3 },
+      { kind: 'uses', level: 1, key: 'tiefling-rebuke', label: 'Infernal Legacy' },
+      { kind: 'charges', level: 4, key: 'item-charges:s1', label: 'Staff of Healing', cost: 4 },
+    ] as const;
+    expect(resources.map((r) => castResourceLabel(r))).toEqual([
+      '1st level slot',
+      '3rd level pact slot',
+      '6th level Mystic Arcanum',
+      '2nd level slot from Sorcery Points',
+      '1st level, Infernal Legacy',
+      '4th level from Staff of Healing',
+    ]);
+    for (const r of resources) expect(castResourceLabel(r).startsWith(ordinal(r.level))).toBe(true);
+    // A ritual's tile shows "Ritual", and its name starts with it.
+    expect(castResourceLabel({ kind: 'ritual', level: 1 }).startsWith('Ritual')).toBe(true);
+  });
+
   it('offers an innate grant its uses, with no class to cast it', () => {
     const play = emptyPlayState();
     const use = { key: 'tiefling-rebuke', label: 'Infernal Legacy', max: 1 };
@@ -793,7 +844,7 @@ describe('ways to cast, as tiles', () => {
     ]);
     const second = charged?.tiles[1]?.resource;
     expect(second && castNote(second, ctx)).toBe('Spends 2 Staff of Healing charges.');
-    expect(second && castResourceLabel(second)).toBe('Level 2 from Staff of Healing');
+    expect(second && castResourceLabel(second)).toBe('2nd level from Staff of Healing');
   });
 
   it('says nothing of a per-level cost for a one-level item', () => {

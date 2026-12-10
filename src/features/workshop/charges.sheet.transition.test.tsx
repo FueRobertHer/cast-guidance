@@ -116,11 +116,11 @@ describe("an item's charges from the Workshop to the sheet", () => {
     });
     press('Cast · 1d8');
     expect(castTiles()).toEqual([
-      'Level 1 from Rod of Mending, 1 charge',
-      'Level 2 from Rod of Mending, 2 charges',
-      'Level 3 from Rod of Mending, 3 charges',
+      '1st level from Rod of Mending, 1 charge',
+      '2nd level from Rod of Mending, 2 charges',
+      '3rd level from Rod of Mending, 3 charges',
     ]);
-    castHeld('Level 2 from Rod of Mending');
+    castHeld('2nd level from Rod of Mending');
     expect(rollLogStore.getState().rolls.map((r) => [r.expr, r.kind])).toEqual([['2d8', 'heal']]);
     expect(left('Rod of Mending charges use')).toBe(1);
 
@@ -130,7 +130,7 @@ describe("an item's charges from the Workshop to the sheet", () => {
     // With none left, a spell slot buys one back, into this copy's pool.
     expect(left('Level 1 slot')).toBe(4);
     press('Restore Rod of Mending charges, spending a spell slot');
-    castHeld('Level 1 slot');
+    castHeld('1st level slot');
     expect(left('Rod of Mending charges use')).toBe(1);
     expect(left('Level 1 slot')).toBe(3);
     expect((await sheet.saved()).play.resources).toEqual([{ key: 'item-charges:r1', used: 6 }]);

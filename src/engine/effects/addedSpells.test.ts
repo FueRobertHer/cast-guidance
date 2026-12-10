@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { makeTestContext } from '../../../tests-fixtures/testWorld';
 import { deriveSheet } from '../derive';
 import { type AddedSpell, type CharacterDoc, newCharacterDoc } from '../types';
-import { addedSpellPoolKey, addedSpellsOf } from './addedSpells';
+import {
+  ADDED_SLOTS_USAGE,
+  addedSpellPoolKey,
+  addedSpellsOf,
+  isAddedSpellPoolKey,
+} from './addedSpells';
 
 const ctx = makeTestContext();
 
@@ -70,6 +75,31 @@ describe('added spells', () => {
     expect(sheet.resources.some((r) => r.key.startsWith('spell:added:'))).toBe(false);
   });
 
+  it('casts a spell added with your slots from no pool of its own, as no class spell', () => {
+    const sheet = deriveSheet(
+      fighter([{ spell: { name: 'Aid', source: 'TST' }, ability: 'wis', uses: 'slots' }]),
+      ctx,
+    );
+    expect(sheet.grantedSpells).toEqual([
+      {
+        name: 'Aid',
+        source: 'TST',
+        ability: 'wis',
+        usage: ADDED_SLOTS_USAGE,
+        resourceKey: undefined,
+        origin: 'Added by you',
+        className: undefined,
+        added: true,
+      },
+    ]);
+    expect(sheet.resources.some((r) => isAddedSpellPoolKey(r.key))).toBe(false);
+  });
+
+  it('knows an added spell pool by its key', () => {
+    expect(isAddedSpellPoolKey(addedSpellPoolKey('Aid'))).toBe(true);
+    expect(isAddedSpellPoolKey('feat:fey-touched')).toBe(false);
+  });
+
   it('marks only added spells as added', () => {
     const doc = fighter([]);
     doc.race = { name: 'Testfolk', source: 'TST' };
@@ -101,11 +131,13 @@ describe('added spells', () => {
       { spell: { name: 'Aid', source: 'TST' }, ability: 'luck', uses: 'long' },
       { spell: { name: 'Aid', source: 'TST' }, ability: 'wis', uses: 'daily' },
       { spell: { name: 'Aid', source: 'TST' }, ability: 'wis', uses: 'will' },
+      { spell: { name: 'Flame Strike', source: 'TST' }, ability: 'int', uses: 'slots' },
     ];
     expect(addedSpellsOf(doc)).toEqual([
       { spell: { name: 'Aid', source: 'TST' }, ability: 'wis', uses: 'will' },
+      { spell: { name: 'Flame Strike', source: 'TST' }, ability: 'int', uses: 'slots' },
     ]);
     expect(addedSpellsOf({})).toEqual([]);
-    expect(deriveSheet(doc, ctx).grantedSpells.map((g) => g.name)).toEqual(['Aid']);
+    expect(deriveSheet(doc, ctx).grantedSpells.map((g) => g.name)).toEqual(['Aid', 'Flame Strike']);
   });
 });

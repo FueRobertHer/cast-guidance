@@ -269,7 +269,7 @@ describe('a spell attack cast at a level', () => {
     await renderSheet(lancer(), { extra: { spell: [lance] } });
     cast();
     nextFaces(20);
-    castHeld('Level 3 slot');
+    castHeld('3rd level slot');
     expect(left('Level 3 slot')).toBe(1);
     expect(newest()?.meta?.attack).toMatchObject({ of: 'Ray Lance', crit: true });
 

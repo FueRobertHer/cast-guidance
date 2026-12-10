@@ -425,7 +425,7 @@ export async function dismiss(): Promise<void> {
 
 /**
  * The ways to cast the roll prompt holds, each tile by its accessible name
- * ("Level 3 slot, 2 left"). The harness renders no prompt, so this reads the
+ * ("3rd level slot, 2 left"). The harness renders no prompt, so this reads the
  * store the prompt draws from; `RollToast.held.test.tsx` covers the drawing.
  */
 export function castTiles(): string[] {

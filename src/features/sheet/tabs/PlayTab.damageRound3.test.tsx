@@ -191,7 +191,7 @@ describe("a spell attack's damage", () => {
     nextFaces();
     fireEvent.click(screen.getByTitle('Ray Lance spell attack'));
     const group = prompt('Ray Lance spell attack');
-    press(group, 'Level 2 slot, 3 left');
+    press(group, '2nd level slot, 3 left');
     fireEvent.click(screen.getByTitle('Ray Lance fire damage'));
     expect(heldRollStore.getState().held?.queued).toBeDefined();
     expect(rolls()).toHaveLength(0);

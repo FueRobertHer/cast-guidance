@@ -141,8 +141,8 @@ describe('a class row nothing can pay for (PR 21)', () => {
     // with nothing spent, as TEST-003 has it.
     press('Cast · 2d6');
     expect(castTiles()).toEqual([
-      'Level 1 slot, 0 left, cannot pay now',
-      'Level 2 slot, 0 left, cannot pay now',
+      '1st level slot, 0 left, cannot pay now',
+      '2nd level slot, 0 left, cannot pay now',
     ]);
     expect(castNote()).toBe('Nothing left to spend: it marks only your turn.');
     castHeld();

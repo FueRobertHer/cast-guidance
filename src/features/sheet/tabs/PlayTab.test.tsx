@@ -257,16 +257,21 @@ describe('PlayTab ways to cast (GAME-001)', () => {
     renderSorcerer();
     fireEvent.click(chip());
     expect(tiles()).toEqual([
-      'Level 1 slot, 4 left',
-      'Level 2 slot, 3 left',
-      'Level 3 slot, 2 left',
-      'Level 1 slot from Sorcery Points, 2 points',
-      'Level 2 slot from Sorcery Points, 3 points',
-      'Level 3 slot from Sorcery Points, 5 points',
-      'Level 4 slot from Sorcery Points, 6 points, cannot pay now',
-      'Level 5 slot from Sorcery Points, 7 points, cannot pay now',
+      '1st level slot, 4 left',
+      '2nd level slot, 3 left',
+      '3rd level slot, 2 left',
+      '1st level slot from Sorcery Points, 2 points',
+      '2nd level slot from Sorcery Points, 3 points',
+      '3rd level slot from Sorcery Points, 5 points',
+      '4th level slot from Sorcery Points, 6 points, cannot pay now',
+      '5th level slot from Sorcery Points, 7 points, cannot pay now',
     ]);
     expect(picked()).toBe('slot-1');
+    // Each name starts with the words its tile shows, and holds the rest (WCAG 2.5.3).
+    for (const t of waiting().groups.flatMap((g) => g.tiles)) {
+      expect(t.aria.startsWith(`${t.head} `)).toBe(true);
+      expect(t.aria).toContain(t.sub);
+    }
   });
 
   it('says the dice of the tile picked before anything is rolled', () => {
@@ -327,7 +332,7 @@ describe('PlayTab ways to cast (GAME-001)', () => {
     // That last level 3 slot goes elsewhere (the slot pips) while the cast waits.
     fireEvent.click(screen.getByLabelText('Level 3 slot 2'));
     await waitFor(() => expect(picked()).toBe('slot-1'));
-    expect(tiles()).toContain('Level 3 slot, 0 left, cannot pay now');
+    expect(tiles()).toContain('3rd level slot, 0 left, cannot pay now');
     act(() => pickHeldTile('slot-3'));
     expect(picked()).toBe('slot-1');
 
@@ -343,7 +348,7 @@ describe('PlayTab ways to cast (GAME-001)', () => {
 
     // A pip spends up to itself: the first spends one.
     fireEvent.click(screen.getByLabelText('Level 1 slot 1'));
-    await waitFor(() => expect(tiles()).toContain('Level 1 slot, 3 left'));
+    await waitFor(() => expect(tiles()).toContain('1st level slot, 3 left'));
     expect(picked()).toBe('slot-3');
     castOn();
     expect(getDoc().play.slotsSpent.slice(0, 3)).toEqual([1, 0, 1]);
@@ -451,9 +456,9 @@ describe('PlayTab always-prepared grants (GAME-001)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cast bless' }));
     expect(tiles().slice(0, 3)).toEqual([
-      'Level 1 slot, 4 left',
-      'Level 2 slot, 3 left',
-      'Level 3 slot, 2 left',
+      '1st level slot, 4 left',
+      '2nd level slot, 3 left',
+      '3rd level slot, 2 left',
     ]);
     castOn('slot-2');
     expect(getDoc().play.slotsSpent[1]).toBe(1);
@@ -474,7 +479,7 @@ describe('PlayTab limited always-prepared grants', () => {
     expect(screen.queryByTitle('Always prepared')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cast daze mote' }));
-    expect(tiles()).toEqual(['Mote Sigil · level 1, 1 left']);
+    expect(tiles()).toEqual(['1st level, Mote Sigil, 1 left']);
     castOn();
     expect(getDoc().play.resources).toContainEqual({ key: keyOf(sheet), used: 1 });
   });
@@ -1252,9 +1257,9 @@ describe('PlayTab action costs', () => {
       expect(screen.getByText('Spell slots: 9 left')).toBeTruthy();
       fireEvent.click(useButton());
       expect(tiles()).toEqual([
-        'Level 1 slot, 4 left',
-        'Level 2 slot, 3 left',
-        'Level 3 slot, 2 left',
+        '1st level slot, 4 left',
+        '2nd level slot, 3 left',
+        '3rd level slot, 2 left',
       ]);
       expect(play().slotsSpent.slice(0, 3)).toEqual([0, 0, 0]);
       nextFaces(1, 2, 3, 4);
@@ -1356,7 +1361,7 @@ describe('PlayTab action costs', () => {
           name: 'Restore Quick Step, spending a level 2+ spell slot',
         }),
       );
-      expect(tiles()).toEqual(['Level 2 slot, 3 left', 'Level 3 slot, 2 left']);
+      expect(tiles()).toEqual(['2nd level slot, 3 left', '3rd level slot, 2 left']);
       castOn();
       expect(usedOf('own')).toBe(0);
       expect(play().slotsSpent.slice(0, 3)).toEqual([0, 1, 0]);
