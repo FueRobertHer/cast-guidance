@@ -32,6 +32,12 @@ export interface OwedLater {
   charId: string;
 }
 
+/** A save a hit owes that is asked a tick after it (`askSoon`), and the timer that asks it. */
+export interface OwedSoon {
+  later: OwedLater;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 /**
  * The newest render's character, play state, HP limits and save to ask: a
  * concentration save is asked, and lands, after the render that dealt its hit.
@@ -60,6 +66,7 @@ export function hpActions({
   usedOf,
   playNow,
   owedAfterSheet,
+  owedSoon,
 }: {
   sheet: DerivedSheet;
   play: PlayState;
@@ -73,6 +80,8 @@ export function hpActions({
   playNow: RefObject<PlayNow | null>;
   /** The save the HP sheet's hit owes, asked once the sheet has gone (`askAfterHpSheet`). */
   owedAfterSheet: RefObject<OwedLater | null>;
+  /** The save a hit owes, asked a tick after it (`askSoon`) unless another hit lands first. */
+  owedSoon: RefObject<OwedSoon | null>;
 } & Pick<InForce, 'hpNow' | 'maxHp' | 'concentrationAsk' | 'rollConcentrationSave'> &
   Pick<Payments, 'usedOf'>) {
   /** Say where HP ended up, once the taps stop; see {@link HP_SETTLE_MS}. */
@@ -137,17 +146,37 @@ export function hpActions({
     );
 
   /**
+   * The save asked a tick from now, once the page has caught up. Kept in
+   * `owedSoon` so a hit landing before then rolls it first, as it would one
+   * already in the prompt.
+   */
+  const askSoon = (later: OwedLater, from: HTMLElement | null) => {
+    const timer = setTimeout(() => {
+      if (owedSoon.current?.timer !== timer) return;
+      owedSoon.current = null;
+      askSave(later, from);
+    }, 0);
+    owedSoon.current = { later, timer };
+  };
+
+  /**
    * Each hit owes its own save, in order: one an earlier hit still owes (in
-   * the prompt, or not yet asked while the HP sheet goes) is rolled as it
-   * stands before the next hit lands. Says whether there was one.
+   * the prompt, about to be asked, or not yet asked while the HP sheet goes)
+   * is rolled as it stands before the next hit lands. Says whether there was one.
    */
   const settleEarlierSave = (): boolean => {
     const waiting = heldConcentrationSave();
     if (waiting) rollHeld();
+    const soon = owedSoon.current;
+    owedSoon.current = null;
+    if (soon !== null) {
+      clearTimeout(soon.timer);
+      rollSaveNow(soon.later);
+    }
     const later = owedAfterSheet.current;
     owedAfterSheet.current = null;
     if (later !== null) rollSaveNow(later);
-    return waiting || later !== null;
+    return waiting || soon !== null || later !== null;
   };
 
   /**
@@ -224,7 +253,7 @@ export function hpActions({
     // as its answer resolves this, so focus lands on Roll rather than going
     // back behind it; and a save settled just now may have spent a die (a
     // Bardic Inspiration added) the next one must not offer again.
-    else if (asksRelentless || settledEarlier) setTimeout(() => askSave(later, from), 0);
+    else if (asksRelentless || settledEarlier) askSoon(later, from);
     else askSave(later, from);
   };
   /** The card's ways into the HP sheet: each opens it on its own mode. */

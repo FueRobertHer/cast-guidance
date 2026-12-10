@@ -456,7 +456,11 @@ function InnateSpellRow({
             }
             wear={ctx.wear}
             castWear={ctx.castWear}
-            castTitle={limited === undefined ? 'Cast (no slot)' : 'Cast: choose how to cast it'}
+            castTitle={
+              cast.block === undefined && limited === undefined
+                ? 'Cast (no slot)'
+                : 'Cast: choose how to cast it'
+            }
           />
           {concentrating && (
             <EndButton

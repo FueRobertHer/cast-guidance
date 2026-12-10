@@ -205,7 +205,9 @@ describe('an added spell cast with your slots (an owner decision, 2026-12-10)', 
     expect(screen.getByText('Outside your class')).toBeTruthy();
 
     // Through the prompt, from the slots at its level and up, as a prepared spell.
-    fireEvent.click(screen.getByRole('button', { name: 'Cast Aid' }));
+    const cast = screen.getByRole('button', { name: 'Cast Aid' });
+    expect(cast.getAttribute('title')).toBe('Cast: choose how to cast it');
+    fireEvent.click(cast);
     expect(castTiles().slice(0, 2)).toEqual(['2nd level slot, 3 left', '3rd level slot, 2 left']);
     expect(castNote()).toBe('Spends a 2nd-level slot.');
     castHeld('3rd level slot');
