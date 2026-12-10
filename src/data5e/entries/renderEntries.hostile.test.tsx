@@ -70,6 +70,15 @@ describe('hostile rules text', () => {
     expect(shown(text)).toContain('1d6');
   });
 
+  it('reads a sentence of heal words and dice with no full stop in linear time', () => {
+    // Every "restore" tries the 120 characters after it for hit points, in
+    // the clause each side of every chip. healRolls.test.ts holds the tight
+    // budget; this is the whole renderer.
+    const tag = 'restore{@dice 1}';
+    const { container } = render(<InlineText text={tag.repeat(Math.floor(MAX / tag.length))} />);
+    expect(container.querySelectorAll('button').length).toBe(Math.floor(MAX / tag.length));
+  });
+
   it('keeps the end of the sentence a scaling chip reads its levels from', () => {
     // No full stop before it, so the sentence is every tag before it too; the
     // words the chip needs are at its end.
