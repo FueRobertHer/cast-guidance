@@ -1721,7 +1721,7 @@
     },
     {
       "part": "spend",
-      "keys": ["totems|shaman|wow"],
+      "keys": ["totems|barbarian|wow"],
       "links": [
         {
           "buyBack": {

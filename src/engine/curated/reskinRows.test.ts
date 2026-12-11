@@ -2,7 +2,7 @@
  * Classes that reskin another (the World of Warcraft Warrior is a Fighter, its
  * Shaman a Barbarian) and the rows for what those classes add, end to end through
  * `deriveSheet`. The world has the names, levels, ref strings and `reskinOf` of the
- * pinned release (v2.41.0, after its copies resolve), and placeholder prose.
+ * pinned release (v2.42.0, after its copies resolve), and placeholder prose.
  */
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_RULE_SETS } from '../../../tests-fixtures/testWorld';
@@ -61,6 +61,16 @@ const FIGHTER_FEATURES = [
   gain('Fighter Subclass|Fighter|XPHB|3'),
 ];
 
+// The Shaman is a plain copy of the 2024 Barbarian, so it lists Totems where the
+// Barbarian does: as World of Warcraft's optional class feature beside Primal Knowledge.
+const BARBARIAN_FEATURES = [
+  'Rage|Barbarian|XPHB|1',
+  'Unarmored Defense|Barbarian|XPHB|1',
+  gain('Barbarian Subclass|Barbarian|XPHB|3'),
+  'Primal Knowledge|Barbarian|XPHB|3',
+  'Totems|Barbarian|XPHB|3|WoW',
+];
+
 const SORCERER_FEATURES = [
   'Innate Sorcery|Sorcerer|XPHB|1',
   'Font of Magic|Sorcerer|XPHB|2',
@@ -112,19 +122,14 @@ const WORLD: Record<string, DataEntity[]> = {
       name: 'Barbarian',
       source: 'XPHB',
       hd: { number: 1, faces: 12 },
-      classFeatures: ['Rage|Barbarian|XPHB|1', 'Unarmored Defense|Barbarian|XPHB|1'],
+      classFeatures: BARBARIAN_FEATURES,
     },
     {
       name: 'Shaman',
       source: 'WoW',
       reskinOf: ['Barbarian|XPHB'],
       hd: { number: 1, faces: 12 },
-      classFeatures: [
-        'Rage|Barbarian|XPHB|1',
-        'Unarmored Defense|Barbarian|XPHB|1',
-        gain('Shaman Subclass|Shaman|WoW|3'),
-        'Totems|Shaman|WoW|3',
-      ],
+      classFeatures: BARBARIAN_FEATURES,
     },
     {
       name: 'Death Knight',
@@ -191,15 +196,23 @@ const WORLD: Record<string, DataEntity[]> = {
     classFeature('Tactical Mind', 'Fighter', 'XPHB', 2),
     classFeature('Rage', 'Barbarian', 'XPHB', 1),
     classFeature('Unarmored Defense', 'Barbarian', 'XPHB', 1),
-    classFeature('Shaman Subclass', 'Shaman', 'WoW', 3),
-    // The four totems, as in the release, with the one limit that is only the
-    // Primal Knowledge Totem's in a sentence the scanner reads as the feature's.
-    classFeature('Totems', 'Shaman', 'WoW', 3, [
-      ...['Earthbind Totem', 'Primal Knowledge Totem', 'Tremor Totem', 'Wind Rush Totem'].map(
-        (name) => ({ type: 'entries', name, entries: PROSE }),
-      ),
-      'Once you use this feature, you can’t use it again until you finish a Long Rest.',
-    ]),
+    classFeature('Barbarian Subclass', 'Barbarian', 'XPHB', 3),
+    classFeature('Primal Knowledge', 'Barbarian', 'XPHB', 3),
+    // Totems, printed in World of Warcraft as an optional feature of the 2024
+    // Barbarian. Its opening line names what it replaces as the release words it;
+    // then the four totems, with the one limit that is only the Primal Knowledge
+    // Totem's in a sentence the scanner reads as the feature's.
+    {
+      ...classFeature('Totems', 'Barbarian', 'XPHB', 3, [
+        "This feature replaces the Barbarian's {@classFeature Primal Knowledge|Barbarian|XPHB|3|XPHB} feature.",
+        ...['Earthbind Totem', 'Primal Knowledge Totem', 'Tremor Totem', 'Wind Rush Totem'].map(
+          (name) => ({ type: 'entries', name, entries: PROSE }),
+        ),
+        'Once you use this feature, you can’t use it again until you finish a Long Rest.',
+      ]),
+      source: 'WoW',
+      isClassFeatureVariant: true,
+    },
     classFeature('Death Coil', 'Death Knight', 'WoW', 1),
     classFeature('Channel Divinity', 'Paladin', 'XPHB', 3),
     classFeature('Death Knight Subclass', 'Death Knight', 'WoW', 3),
@@ -333,6 +346,8 @@ function build(
     scores?: Partial<CharacterDoc['abilities']['base']>;
     /** A class taken first, at these levels, before `cls`. */
     after?: { cls: EntityRef; levels: number };
+    /** The table's optional class features rule. */
+    optional?: boolean;
   } = {},
 ): CharacterDoc {
   const doc = newCharacterDoc('r', 'Reskin', 't');
@@ -349,6 +364,7 @@ function build(
     { ref: cls, subclass: opts.subclass, levels, hp: Array<'avg'>(levels).fill('avg') },
   ];
   if (opts.background !== undefined) doc.background = { name: opts.background, source: 'TEST' };
+  if (opts.optional === true) doc.optionalClassFeatures = true;
   doc.choices = { ...opts.choices };
   return doc;
 }
@@ -356,6 +372,8 @@ function build(
 const derive = (doc: CharacterDoc) => deriveSheet(doc, ctx);
 const pool = (sheet: DerivedSheet, key: string) => sheet.resources.find((r) => r.key === key);
 const action = (sheet: DerivedSheet, label: string) => sheet.actions.find((a) => a.label === label);
+const names = (sheet: DerivedSheet) => sheet.features.map((f) => f.name);
+const prompt = (sheet: DerivedSheet, id: string) => sheet.pending.find((p) => p.id === id);
 /** What the class rows gave, without the card that names the class. */
 const rows = (sheet: DerivedSheet) => ({
   resources: sheet.resources,
@@ -481,9 +499,89 @@ describe('Death Knight', () => {
   });
 });
 
-describe('Shaman Totems', () => {
-  it('is a bonus action at will, and only the Primal Knowledge Totem waits for a rest', () => {
-    const sheet = derive(build(SHAMAN, 3));
+describe('Totems', () => {
+  // An optional class feature of the 2024 Barbarian, so of the Shaman that copies it.
+  const HOLDERS = [
+    { cls: SHAMAN, uid: 'shaman|wow' },
+    { cls: BARBARIAN, uid: 'barbarian|xphb' },
+  ];
+  const totemsPick = (uid: string) => `class:${uid}:variant:totems:3`;
+  const knowledgePick = (uid: string) => `class:${uid}:skill:primal knowledge`;
+
+  it('is not on the sheet without the optional class features: Primal Knowledge is', () => {
+    for (const { cls, uid } of HOLDERS) {
+      const sheet = derive(build(cls, 3));
+      expect(names(sheet), uid).toContain('Primal Knowledge');
+      expect(names(sheet), uid).not.toContain('Totems');
+      expect(prompt(sheet, knowledgePick(uid)), uid).toBeDefined();
+      expect(prompt(sheet, totemsPick(uid)), uid).toBeUndefined();
+      expect(action(sheet, 'Totems'), uid).toBeUndefined();
+      expect(pool(sheet, 'primal-knowledge-totem'), uid).toBeUndefined();
+      expect(sheet.classVariantCount, uid).toBe(1);
+    }
+  });
+
+  it('is offered in place of Primal Knowledge with them on', () => {
+    for (const { cls, uid } of HOLDERS) {
+      const sheet = derive(build(cls, 3, { optional: true }));
+      const pick = prompt(sheet, totemsPick(uid));
+      expect(pick, uid).toMatchObject({
+        kind: 'feature',
+        label: 'Level 3: Primal Knowledge or Totems',
+      });
+      expect(
+        pick?.options.map((o) => o.id),
+        uid,
+      ).toEqual(['primal knowledge', 'totems']);
+      // Unanswered, the class stays as printed.
+      expect(names(sheet), uid).toContain('Primal Knowledge');
+      expect(names(sheet), uid).not.toContain('Totems');
+    }
+  });
+
+  it('taken, is a bonus action at will, and only the Primal Knowledge Totem waits for a rest', () => {
+    const taken = HOLDERS.map(({ cls, uid }) => {
+      const sheet = derive(
+        build(cls, 3, { optional: true, choices: { [totemsPick(uid)]: ['totems'] } }),
+      );
+      expect(names(sheet), uid).toContain('Totems');
+      expect(names(sheet), uid).not.toContain('Primal Knowledge');
+      expect(prompt(sheet, knowledgePick(uid)), uid).toBeUndefined();
+      expect(pool(sheet, 'totems'), uid).toBeUndefined();
+      expect(action(sheet, 'Totems'), uid).toMatchObject({ economy: 'bonus' });
+      expect(pool(sheet, 'primal-knowledge-totem'), uid).toMatchObject({
+        max: 1,
+        resetOn: 'long',
+      });
+      expect(action(sheet, 'Primal Knowledge Totem'), uid).toMatchObject({
+        economy: 'bonus',
+        buyBack: { resource: 'rage', amount: 1 },
+      });
+      return rows(sheet);
+    });
+    // The Shaman reads it as the Barbarian it is.
+    expect(taken[0]).toEqual(taken[1]);
+  });
+
+  it('still reads the Shaman of v2.41.0, whose Totems was its own and always on', () => {
+    // Its rows are the Barbarian's, which the Shaman reaches as the class it reskins.
+    const own: DataEntity = {
+      ...ctx.get('classFeature', 'Totems', 'WoW'),
+      className: 'Shaman',
+      classSource: 'WoW',
+      isClassFeatureVariant: false,
+    };
+    const shaman: DataEntity = {
+      ...ctx.get('class', 'Shaman', 'WoW'),
+      classFeatures: ['Rage|Barbarian|XPHB|1', 'Totems|Shaman|WoW|3'],
+    };
+    const before: EngineContext = {
+      get: (type, name, source) =>
+        type === 'class' && name === 'Shaman' ? shaman : ctx.get(type, name, source),
+      byType: (type) => (type === 'classFeature' ? [own, ...ctx.byType(type)] : ctx.byType(type)),
+    };
+    const sheet = deriveSheet(build(SHAMAN, 3), before);
+    expect(names(sheet)).toEqual(['Rage', 'Totems']);
     expect(pool(sheet, 'totems')).toBeUndefined();
     expect(action(sheet, 'Totems')).toMatchObject({ economy: 'bonus' });
     expect(pool(sheet, 'primal-knowledge-totem')).toMatchObject({ max: 1, resetOn: 'long' });

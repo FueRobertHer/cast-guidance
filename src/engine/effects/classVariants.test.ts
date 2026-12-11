@@ -381,6 +381,27 @@ describe('replacedFeatureName', () => {
     ).toBe('Roving');
   });
 
+  it('reads the feature a tag names past the class’s possessive, and keeps one in plain words', () => {
+    // v2.42.0's Totems, now a variant of the 2024 Barbarian.
+    expect(
+      replacedFeatureName({
+        name: 'Totems',
+        entries: [
+          "This feature replaces the Barbarian's {@classFeature Primal Knowledge|Barbarian|XPHB|3|XPHB} feature.",
+        ],
+      }),
+    ).toBe('Primal Knowledge');
+    // Tasha's Primal Companion: the possessive is the feature's own name.
+    expect(
+      replacedFeatureName({
+        name: 'Primal Companion',
+        entries: [
+          "{@i 3rd-level Beast Master variant feature, which replaces the Ranger's Companion feature}",
+        ],
+      }),
+    ).toBe("Ranger's Companion");
+  });
+
   it('reads only the opening line, and nothing when it names no feature', () => {
     expect(
       replacedFeatureName({
