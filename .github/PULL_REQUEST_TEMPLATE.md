@@ -22,7 +22,7 @@ Closes #
 
 ## Docs touched
 
-<!-- The FUTURE_WORK row this ships (remove it), the E2E README spec row for a new spec, `docs/rule-sets.md` for a new rule-set part, `docs/export-format.md` for an export or backup change, `docs/security-headers.md` for a header change. Otherwise write "none". -->
+<!-- The `FUTURE_WORK.md` or `docs/rules-gaps.md` entry this ships (remove it), the E2E README spec row for a new spec, `docs/rule-sets.md` for a new rule-set part, `docs/export-format.md` for an export or backup change, `docs/security-headers.md` for a header change. Otherwise write "none". -->
 
 ## Notes for the reviewer
 

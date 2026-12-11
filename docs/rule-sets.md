@@ -150,7 +150,7 @@ player picks (Focused Aim) or a bonus the app cannot count (Saving Face); what
 lasts the turn or adds damage (Fighting Spirit, Feinting Attack) and Grappling
 Strike, which needs a hit; dice paid with Hit Point Dice or Heroic Inspiration
 (Symbiotic Being, Zhentarim Ruffian); and other creatures' rolls and tool
-checks, which no roll on the sheet names (`FUTURE_WORK.md` lists the rest).
+checks, which no roll on the sheet names (`docs/rules-gaps.md` lists the rest).
 
 Fifteen spend links have moved, as 11 rows (`src/rules/cast-guidance/spend.json`,
 rule pack port 3b), one for each way a link prices an action: a cost on the

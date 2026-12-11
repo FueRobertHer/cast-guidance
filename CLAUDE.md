@@ -1,8 +1,9 @@
 # Cast Guidance: notes for coding agents
 
 A local-first PWA character sheet for fifth edition. [README.md](README.md) has the stack,
-every script and the architecture; [FUTURE_WORK.md](FUTURE_WORK.md) has the open work.
-This file holds the house rules those do not spell out. `AGENTS.md` is a symlink to it.
+every script and the architecture; [FUTURE_WORK.md](FUTURE_WORK.md) has the open work, and
+[docs/rules-gaps.md](docs/rules-gaps.md) the known rules gaps. This file holds the house
+rules those do not spell out. `AGENTS.md` is a symlink to it.
 
 ## Commands
 

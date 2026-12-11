@@ -11,7 +11,7 @@
  *     ask, and no check in the audit rests on it.
  *
  * Three one-off scoping sets answer "what is there to do?" for a piece of
- * FUTURE_WORK.md instead. No check reads them, and they are only asked when
+ * docs/rules-gaps.md instead. No check reads them, and they are only asked when
  * named, never as part of `all`:
  *
  *   - `bonus`: check and initiative bonuses in prose, by type;

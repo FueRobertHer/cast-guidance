@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Conditions change the rolls they reach, with a cue where each roll starts
-// and an "Ignore once" that makes the next roll without them (FUTURE_WORK
-// "Condition effects"). The rules are the engine's; this is what a player sees.
+// and an "Ignore once" that makes the next roll without them (what they do not
+// reach yet: docs/rules-gaps.md, "Condition effects"). The rules are the
+// engine's; this is what a player sees.
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';

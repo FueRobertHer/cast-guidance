@@ -1,6 +1,6 @@
 /**
- * Scoping for "Check and initiative bonuses in prose" (FUTURE_WORK.md). A regex
- * finds the word "initiative" but cannot tell a bonus from Advantage, or a half
+ * Scoping for "Check and initiative bonuses in prose" (docs/rules-gaps.md). A
+ * regex finds the word "initiative" but cannot tell a bonus from Advantage, or a half
  * proficiency bonus added to a check from one that sets a spell slot's level.
  * So the net is wide and Jev sorts it: the report lists the uncurated hits by
  * type, each with the sentence that put it in the net, which makes it the source
@@ -57,7 +57,7 @@ export const BONUS_SET: JudgeSet = {
         'Does this feature leave the initiative rolls, ability checks and passive scores of the character who has it unchanged, adding nothing to them and giving no Advantage on them?',
     },
     {
-      // The FUTURE_WORK row keeps these out until rolls can take a toggled
+      // The rules-gaps section keeps these out until rolls can take a toggled
       // bonus, so the report has to tell them from what can be taught now. "Any"
       // because a feature can have a standing benefit and a gated one.
       id: 'triggered',
@@ -89,7 +89,7 @@ const closest = (answers: Answers) =>
 const NET: ReadonlyArray<readonly RegExp[]> = [
   [/\binitiative\b/i],
   [/\bbonus\b/i, /\bchecks?\b/i],
-  // A passive score is not a check, and the FUTURE_WORK row names one.
+  // A passive score is not a check, and the rules-gaps section names one.
   [/\bbonus\b/i, /\bpassive\b/i],
   [/\bhalf\b/i, /\bproficiency\b/i],
   // "Add your Wisdom modifier to the check" never says "bonus".

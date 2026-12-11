@@ -1,6 +1,6 @@
 /**
  * The prose scanner checked against saved judgments ("Prose automation" in
- * FUTURE_WORK.md). For every scanned trait and feature, Jev answers the same
+ * docs/rules-gaps.md). For every scanned trait and feature, Jev answers the same
  * yes/no questions the scanner's output implies an answer to; a confident
  * answer the scanner contradicts is a disagreement:
  *
