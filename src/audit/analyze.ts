@@ -10,7 +10,7 @@
 
 import type { Entity } from '../data5e/copyMod';
 import { isRenderedTag } from '../data5e/entries/inlineTags';
-import { normalizeDataset } from '../data5e/normalize';
+import { type EntityRegistry, normalizeDataset } from '../data5e/normalize';
 import { parseDice } from '../dice/parse';
 import { spellRollActions } from '../play/spellRolls';
 import { BRANCH_SET, type BranchBlock, branchSubjects, findBranchBlocks } from './branches';
@@ -31,6 +31,16 @@ export interface AuditReport {
   fileCount: number;
   /** Entities per registry type after `_copy` and `_versions`. */
   entities: Record<string, number>;
+  /**
+   * The same, of the registry the free rules show (`scope: 'srd'`, the
+   * default): the entries either SRD flag marks, and the core books' vocabulary.
+   */
+  srdEntities: Record<string, number>;
+  /**
+   * Classes the free rules show with no subclass they show, as `name|source`:
+   * the creator would have nothing to offer at the subclass step.
+   */
+  srdClassesWithoutSubclass: string[];
   /** Normalization warnings, grouped by {@link groupWarningKey}. */
   warningGroups: Record<string, number>;
   /** A few entity uids per warning group, for the printed report. */
@@ -117,6 +127,26 @@ function walk(value: unknown, visit: (key: string | undefined, value: unknown) =
   }
 }
 
+/**
+ * Classes of `reg` with no subclass of their own in it, as `name|source`. A
+ * subclass names its class by the book's name, which a class the free rules
+ * rename still keeps as `bookName`.
+ */
+export function classesWithoutSubclass(reg: EntityRegistry): string[] {
+  const owners = new Set(
+    reg
+      .byType('subclass')
+      .map((s) => `${String(s.className).toLowerCase()}|${String(s.classSource).toLowerCase()}`),
+  );
+  return reg
+    .byType('class')
+    .filter((c) => {
+      const name = String(c.bookName ?? c.name).toLowerCase();
+      return !owners.has(`${name}|${String(c.source).toLowerCase()}`);
+    })
+    .map((c) => `${String(c.name)}|${String(c.source)}`);
+}
+
 /** Sort a count map by count, largest first, then by name. */
 export function sortedCounts(map: Record<string, number>): Array<[string, number]> {
   return Object.entries(map).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
@@ -148,6 +178,8 @@ export function analyzeDataset(input: AnalyzeInput): AuditReport {
 
   const reg = normalizeDataset(files);
   reg.setRuleSets(ruleSets);
+  // What a device shows by default: the same files, the free rules only.
+  const srd = normalizeDataset(files, { scope: 'srd' });
 
   const warningGroups: Record<string, number> = {};
   const warningExamples: Record<string, string[]> = {};
@@ -199,6 +231,8 @@ export function analyzeDataset(input: AnalyzeInput): AuditReport {
     tag,
     fileCount: files.size,
     entities: reg.counts(),
+    srdEntities: srd.counts(),
+    srdClassesWithoutSubclass: classesWithoutSubclass(srd),
     warningGroups,
     warningExamples,
     unresolvedCopies,

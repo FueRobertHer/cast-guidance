@@ -22,8 +22,12 @@ export interface ContentScopeSetting {
   chosenAt?: string;
 }
 
-/** What a device that never chose reads: all game data, until the free rules are the default. */
-export const DEFAULT_CONTENT_SCOPE: ContentScopeSetting = { scope: 'full' };
+/**
+ * What a device that never chose reads: the free rules. A device that held the
+ * game data before they were the default kept all of it until its player
+ * answers (the version 7 upgrade in `db/db.ts`).
+ */
+export const DEFAULT_CONTENT_SCOPE: ContentScopeSetting = { scope: 'srd' };
 
 /** The stored value read as a setting; missing or malformed reads as `DEFAULT_CONTENT_SCOPE`. */
 export function parseContentScope(value: unknown): ContentScopeSetting {

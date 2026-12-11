@@ -58,18 +58,19 @@ async function showing(name: 'Free rules' | 'All game data') {
 }
 
 describe('the Game content setting', () => {
-  it('offers the two choices, says what they mean, and shows all game data until one is made', async () => {
+  it('offers the two choices, says what they mean, and shows the free rules until one is made', async () => {
     renderSetting();
     const group = screen.getByRole('group', { name: 'Game content' });
     expect(group.getAttribute('aria-describedby')).not.toBeNull();
     expect(document.getElementById(group.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
       GAME_CONTENT_TEXT,
     );
-    await showing('All game data');
-    expect(pressed('Free rules')).toBe('false');
+    await showing('Free rules');
+    expect(pressed('All game data')).toBe('false');
   });
 
   it('goes to the free rules without asking, and has the registry read again', async () => {
+    await db.settings.put({ key: CONTENT_SCOPE_KEY, value: { scope: 'full' } });
     renderSetting();
     await showing('All game data');
     fireEvent.click(segment('Free rules'));
@@ -109,14 +110,15 @@ describe('the Game content setting', () => {
 
   it('does nothing for the choice already made', async () => {
     renderSetting();
-    await showing('All game data');
-    fireEvent.click(segment('All game data'));
+    await showing('Free rules');
+    fireEvent.click(segment('Free rules'));
     await act(() => Promise.resolve());
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await db.settings.get(CONTENT_SCOPE_KEY)).toBe(undefined);
   });
 
   it('says so when the choice cannot be stored, and keeps the one before', async () => {
+    await db.settings.put({ key: CONTENT_SCOPE_KEY, value: { scope: 'full' } });
     renderSetting();
     await showing('All game data');
     vi.spyOn(db.settings, 'put').mockRejectedValueOnce(new Error('disk said no'));

@@ -270,6 +270,27 @@ db.version(6)
     });
   });
 
+/**
+ * The free rules are the default (`DEFAULT_CONTENT_SCOPE` in
+ * `data5e/contentScopeSetting.ts`), and a device that already held the game
+ * data keeps all of it until its player says otherwise: the next launch asks
+ * once, and nothing changes until they answer. A device holds the game data
+ * once a release was chosen for it (the `dataTag` setting). Dexie runs no
+ * upgrade on a database it creates, so a fresh install reads the default. A
+ * choice already stored stands. The key and value are spelled out here rather
+ * than read through the setting's module: this is the value this version
+ * wrote, whatever the setting becomes.
+ */
+db.version(7)
+  .stores({})
+  .upgrade(async (tx) => {
+    const settings = tx.table<SettingRow>('settings');
+    if ((await settings.get('dataTag')) === undefined) return;
+    const stored = (await settings.get('contentScope'))?.value;
+    if (isObject(stored) && (stored.scope === 'srd' || stored.scope === 'full')) return;
+    await settings.put({ key: 'contentScope', value: { scope: 'full', pending: true } });
+  });
+
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 

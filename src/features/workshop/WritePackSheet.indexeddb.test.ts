@@ -27,6 +27,7 @@ import {
 import { packReplaces, packReview } from '@/features/homebrew/importPreview';
 import { savePackLocal } from '@/features/homebrew/PackReviewSheet';
 import { findSpell } from '@/features/sheet/spellData';
+import { showAllGameData } from '../../../tests-fixtures/allGameData';
 import { writeChange } from './copyWriter';
 import {
   changesIn,
@@ -149,6 +150,9 @@ async function freshDevice(): Promise<void> {
 beforeEach(async () => {
   downloads.length = 0;
   await Promise.all(db.tables.map((t) => t.clear()));
+  // These entries carry no SRD flag, and the tests are about rule packs, not the
+  // content scope: the device shows all game data.
+  await showAllGameData();
   await db.settings.put({ key: 'dataTag', value: DATA_TAG });
   await seedRelease();
 });

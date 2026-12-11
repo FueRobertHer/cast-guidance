@@ -31,9 +31,14 @@ import { invalidateRegistry } from '@/data5e/registry';
 import { db } from '@/db/db';
 import { Component as LibraryPage } from './LibraryPage';
 
-/** What the mirror serves once the section is healthy. */
+/**
+ * What the mirror serves once the section is healthy: a species the free rules
+ * hold, as the 2014 SRD has it, so a fresh device shows it.
+ */
 const healthy = (_tag: string, path: string): Promise<unknown> =>
-  Promise.resolve(path === 'races.json' ? { race: [{ name: 'Elf', source: 'PHB' }] } : {});
+  Promise.resolve(
+    path === 'races.json' ? { race: [{ name: 'Elf', source: 'PHB', srd: true }] } : {},
+  );
 
 function renderAt(path: string) {
   return render(

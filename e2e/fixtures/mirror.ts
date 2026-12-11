@@ -15,14 +15,16 @@ export const NEXT_ONLY_RACE = 'Newfolk';
 
 /**
  * {@link NEXT_TAG}'s files: the shared valid release with one more species,
- * so the same paths install and the library tells the two apart.
+ * so the same paths install and the library tells the two apart. Marked as
+ * part of the free rules, as the rest of the release is, so a fresh install
+ * shows it.
  */
 export const NEXT_BODIES: Readonly<Record<string, unknown>> = {
   ...VALID_BODIES,
   'races.json': {
     race: [
       ...(VALID_BODIES['races.json'] as { race: readonly unknown[] }).race,
-      { name: NEXT_ONLY_RACE, source: 'PHB' },
+      { name: NEXT_ONLY_RACE, source: 'PHB', srd: true },
     ],
   },
 };

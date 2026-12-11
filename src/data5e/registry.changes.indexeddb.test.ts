@@ -12,6 +12,7 @@ import { deriveSheet } from '@/engine/derive';
 import { type CharacterDoc, newCharacterDoc } from '@/engine/types';
 import { findSpell } from '@/features/sheet/spellData';
 import { writeChange } from '@/features/workshop/copyWriter';
+import { showAllGameData } from '../../tests-fixtures/allGameData';
 import { DATA_TAG } from './config';
 import type { Entity } from './copyMod';
 import { engineContextFor } from './engineAdapter';
@@ -111,6 +112,9 @@ const rageWith = (effects: unknown[], text?: string) => {
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()));
+  // These entries carry no SRD flag, and the tests are about Changes to the books, not the
+  // content scope: the device shows all game data.
+  await showAllGameData();
   await db.settings.put({ key: 'dataTag', value: DATA_TAG });
   await seedRelease();
 });

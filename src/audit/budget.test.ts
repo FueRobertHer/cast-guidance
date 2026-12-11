@@ -22,6 +22,8 @@ function makeReport(overrides: Partial<AuditReport> = {}): AuditReport {
     tag: TAG,
     fileCount: 48,
     entities: { spell: 936, race: 222 },
+    srdEntities: { spell: 319, race: 9 },
+    srdClassesWithoutSubclass: [],
     warningGroups: { 'versions: replaceArr target not found on "…": "…"': 40 },
     warningExamples: {},
     unresolvedCopies: 0,
@@ -89,6 +91,13 @@ describe('parseAuditBudget', () => {
     expect(parseAuditBudget(valid)).toEqual(valid);
   });
 
+  it('keeps an entry recorded before the free rules counts, without them', () => {
+    const { srdEntities: _, ...older } = baseEntry();
+    const parsed = parseAuditBudget({ tags: { [TAG]: older } });
+    expect(parsed.tags[TAG]).toEqual(older);
+    expect(parsed.tags[TAG]).not.toHaveProperty('srdEntities');
+  });
+
   it.each([
     ['a non-object', null, 'the file must be an object'],
     ['no tags', {}, 'tags must be an object'],
@@ -97,6 +106,11 @@ describe('parseAuditBudget', () => {
       'a fractional entity count',
       { tags: { [TAG]: { ...baseEntry(), entities: { spell: 1.5 } } } },
       `tags.${TAG}.entities.spell`,
+    ],
+    [
+      'a fractional free rules count',
+      { tags: { [TAG]: { ...baseEntry(), srdEntities: { spell: 1.5 } } } },
+      `tags.${TAG}.srdEntities.spell`,
     ],
     [
       'a non-string underscore key',
@@ -155,6 +169,42 @@ describe('evaluateAudit', () => {
     expect(judge({ entities: { spell: 936, race: 222, feat: 1 } }).failures).toEqual([
       'entities.feat: expected 0, got 1',
     ]);
+  });
+
+  it('fails any change in what the free rules show, and only notes it in a drift run', () => {
+    const moved = judge({ srdEntities: { spell: 318, race: 9 } });
+    expect(moved.failures).toEqual(['srdEntities.spell: expected 319, got 318']);
+    expect(moved.rows.find((r) => r.check === 'free rules entities')).toMatchObject({
+      budget: '328',
+      actual: '327',
+      status: 'fail',
+    });
+    const drift = evaluateAudit(
+      makeReport({ tag: 'v9.9.9', srdEntities: { spell: 330, race: 9 } }),
+      budgetWith(),
+      { baselineTag: TAG },
+    );
+    expect(drift.failures).toEqual([]);
+    expect(drift.notes).toContain('srdEntities.spell: expected 319, got 330');
+  });
+
+  it('only notes free rules counts a budget recorded before them does not have', () => {
+    const { srdEntities: _, ...older } = baseEntry();
+    const evaluation = evaluateAudit(makeReport(), { tags: { [TAG]: older } });
+    expect(evaluation.failures).toEqual([]);
+    expect(evaluation.notes).toContain(
+      'free rules entities: no counts in the budget yet; run `bun run data:audit -- --write-budget` to record them',
+    );
+  });
+
+  it('fails a class the free rules show with no subclass they show', () => {
+    const evaluation = judge({ srdClassesWithoutSubclass: ['Monk|PHB'] });
+    expect(evaluation.failures).toEqual([
+      'the free rules show the class Monk|PHB with no subclass of its own; the creator would have nothing to offer at its subclass step',
+    ]);
+    expect(
+      evaluation.rows.find((r) => r.check === 'free rules classes without a subclass'),
+    ).toMatchObject({ budget: '0', actual: '1', status: 'fail' });
   });
 
   it('fails fewer spells with dice and only notes more', () => {

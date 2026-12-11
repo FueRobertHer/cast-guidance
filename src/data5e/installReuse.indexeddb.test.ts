@@ -23,9 +23,14 @@ import { DATA_TAG } from './config';
 
 const NEXT = 'v2.33.0';
 
-/** Races named after the release, so a body says which release it came from. */
+/**
+ * Races named after the release, so a body says which release it came from.
+ * Marked as part of the free rules, as the rest of the release is, so the
+ * registry a fresh device builds shows them.
+ */
+const racesOf = (tag: string) => ({ race: [{ name: `Elf ${tag}`, srd: true }] });
 const releases = (tag: string, path: string): Promise<unknown> =>
-  validMirror({ 'races.json': { race: [{ name: `Elf ${tag}` }] } })(tag, path);
+  validMirror({ 'races.json': racesOf(tag) })(tag, path);
 
 const fetchesFor = (tag: string) => fetchFile.mock.calls.filter(([t]) => t === tag);
 
@@ -84,9 +89,7 @@ describe('an update whose changes GitHub can list', () => {
     const onDisk = await dataCacheRepo.cachedPaths(NEXT);
     expect([...onDisk].sort()).toEqual([...VALID_PATHS].sort());
     // The changed file is the new release's, a copied one the same as before.
-    expect((await dataCacheRepo.getFile(NEXT, 'races.json'))?.json).toEqual({
-      race: [{ name: `Elf ${NEXT}` }],
-    });
+    expect((await dataCacheRepo.getFile(NEXT, 'races.json'))?.json).toEqual(racesOf(NEXT));
     const copied = await dataCacheRepo.getFile(NEXT, 'feats.json');
     expect(copied?.tag).toBe(NEXT);
     expect(copied?.key).toBe(dataCacheRepo.key(NEXT, 'feats.json'));
@@ -114,9 +117,7 @@ describe('an update whose changes GitHub can list', () => {
     await loader.updateToTag(NEXT);
 
     expect((await dataCacheRepo.cachedPaths(DATA_TAG)).size).toBe(VALID_PATHS.length);
-    expect((await dataCacheRepo.getFile(DATA_TAG, 'races.json'))?.json).toEqual({
-      race: [{ name: `Elf ${DATA_TAG}` }],
-    });
+    expect((await dataCacheRepo.getFile(DATA_TAG, 'races.json'))?.json).toEqual(racesOf(DATA_TAG));
   });
 
   it('downloads nothing when no file the app reads changed', async () => {
@@ -158,7 +159,7 @@ describe('an update whose changes GitHub can list', () => {
 
     expect(fetchesFor(NEXT).map(([, path]) => path)).toContain('feats.json');
     expect((await dataCacheRepo.getFile(NEXT, 'feats.json'))?.json).toEqual({
-      feat: [{ name: 'Alert', source: 'PHB' }],
+      feat: [{ name: 'Alert', source: 'PHB', srd: true }],
     });
     expect(loader.getActiveTag()).toBe(NEXT);
   });
@@ -195,8 +196,6 @@ describe('an update whose changes cannot be known', () => {
 
     expect(fetchesFor(NEXT).length).toBe(VALID_PATHS.length);
     expect(loader.getActiveTag()).toBe(NEXT);
-    expect((await dataCacheRepo.getFile(NEXT, 'races.json'))?.json).toEqual({
-      race: [{ name: `Elf ${NEXT}` }],
-    });
+    expect((await dataCacheRepo.getFile(NEXT, 'races.json'))?.json).toEqual(racesOf(NEXT));
   });
 });

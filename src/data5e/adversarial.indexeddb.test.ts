@@ -39,7 +39,9 @@ async function boot() {
   return { db, loader, registry };
 }
 
-const races = JSON.stringify({ race: [{ name: 'Elf', source: 'PHB' }] });
+// Marked as part of the free rules, as the 2014 SRD has it, so the registry a
+// fresh device builds shows it.
+const races = JSON.stringify({ race: [{ name: 'Elf', source: 'PHB', srd: true }] });
 
 beforeEach(() => {
   requested.length = 0;
