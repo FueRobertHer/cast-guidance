@@ -7,6 +7,7 @@ import {
   tagLevels,
   textUpcastTag,
 } from '../../data5e/entries/upcast';
+import { DAMAGE_TYPE_PATTERN } from '../../engine/vocabulary';
 
 export interface SpellRollAction {
   expr: string;
@@ -409,13 +410,14 @@ function notRolledAtCast(roll: TaggedRoll): boolean {
   return NOT_ROLLED_AT_CAST.test(roll.sentence) && (roll.kind === 'damage' || !heals(roll));
 }
 
+/** A damage type and "damage" right after a roll: "3d6 necrotic damage". */
+const DAMAGE_TYPE_AFTER = new RegExp(`^\\s*(${DAMAGE_TYPE_PATTERN})\\s+damage`, 'i');
+
 function rollLabel(name: string, roll: TaggedRoll, scalingLabel?: string): string {
   if (scalingLabel !== undefined && scalingLabel !== '') return `${name} ${scalingLabel}`;
   // Damage first, as the variant is: Vampiric Touch's dice are its damage.
   if (roll.kind === 'damage') {
-    const damageType = roll.after.match(
-      /^\s*(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\s+damage/i,
-    )?.[1];
+    const damageType = roll.after.match(DAMAGE_TYPE_AFTER)?.[1];
     return `${name}${damageType !== undefined ? ` ${damageType}` : ''} damage`;
   }
   if (heals(roll)) return `${name} healing`;

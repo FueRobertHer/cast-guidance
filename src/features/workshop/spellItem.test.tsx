@@ -222,9 +222,54 @@ describe('spell cards, as fields', () => {
   });
 
   it('adds and takes away the caster modifier on healing', () => {
-    const cure = { entries: ['It regains {@dice 1d8} + your spellcasting ability modifier.'] };
+    const cure = {
+      entries: ['It regains hit points equal to {@dice 1d8} + your spellcasting ability modifier.'],
+    };
     expect(healRolls(cure)).toEqual([{ dice: '1d8', mod: true }]);
-    expect(withHeal(cure, '1d8', '2d8', false).entries).toEqual(['It regains {@dice 2d8}.']);
+    expect(withHeal(cure, '1d8', '2d8', false).entries).toEqual([
+      'It regains hit points equal to {@dice 2d8}.',
+    ]);
+  });
+
+  // Which words make a heal is `healingRolls`, case by case in
+  // data5e/entries/healRolls.test.ts; these check the cards read it.
+  it('reads healing as the rules text colours it, clause by clause', () => {
+    // The 2024 Aura of Vitality: "restore" heals, as on the sheet.
+    const aura = {
+      entries: [
+        'You can restore {@dice 2d6} {@variantrule Hit Points|XPHB} to one creature in it.',
+      ],
+    };
+    expect(healRolls(aura)).toEqual([{ dice: '2d6', mod: false }]);
+    // A heal word elsewhere in the string makes no other die a heal.
+    const mixed = {
+      entries: [
+        'You regain {@dice 1d6} hit points. The wand regains {@dice 1d4} charges.',
+        'Both the damage and the healing increase by {@dice 1d10}.',
+      ],
+    };
+    expect(healRolls(mixed)).toEqual([{ dice: '1d6', mod: false }]);
+    // The modifier is read after the dice whatever the words say of it.
+    const mend = {
+      entries: [
+        'You restore {@dice 1d8} plus your spellcasting ability modifier {@variantrule Hit Points|XPHB} to it.',
+      ],
+    };
+    expect(healRolls(mend)).toEqual([{ dice: '1d8', mod: true }]);
+  });
+
+  it('reads a dice tag inside another in its own words, and each dice once', () => {
+    const nested = {
+      entries: [
+        'You regain {@b {@dice 2d6}} hit points.',
+        '{@b You regain {@dice 1d4} hit points.}',
+      ],
+    };
+    expect(healRolls(nested)).toEqual([{ dice: '1d4', mod: false }]);
+    const twice = {
+      entries: ['You regain {@dice 1d8} hit points.', 'It regains {@dice 1d8} hit points again.'],
+    };
+    expect(healRolls(twice)).toEqual([{ dice: '1d8', mod: false }]);
   });
 });
 

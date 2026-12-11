@@ -2,7 +2,6 @@ import { parseDice } from '@/dice/parse';
 import { countingEffects, readActiveEffects } from '@/engine/activeEffects';
 import type { ActiveCondition, ConditionImmunity, Edition } from '@/engine/conditions';
 import type { HpLimits, newTurn } from '@/engine/effectLife';
-import { DAMAGE_TYPES } from '@/engine/effects/picks';
 import type { MomentReport } from '@/engine/moments';
 import type { Defenses } from '@/engine/playRules';
 import type {
@@ -15,6 +14,7 @@ import type {
   RollFilter,
   SpellcastingBlock,
 } from '@/engine/types';
+import { DAMAGE_TYPES } from '@/engine/vocabulary';
 import type { Notice } from '@/stores/notices';
 
 /**

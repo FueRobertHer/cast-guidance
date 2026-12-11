@@ -14,16 +14,17 @@
  * - `tagFirst`, `swapTag` and `untag` are the edits the cards make to the text.
  */
 import { ATTACK, SAVE, textCantripScaling } from '@/convert/fc5/spell';
-import { DAMAGE_TYPES, type Entry, inlineText, plainText } from '@/convert/fc5/text';
+import { type Entry, inlineText, plainText } from '@/convert/fc5/text';
 import { textUpcastTag } from '@/data5e/entries/upcast';
 import { isRecord } from '@/engine/castGuidance';
+import { DAMAGE_TYPE_PATTERN } from '@/engine/vocabulary';
 
 type Json = Record<string, unknown>;
 
 /** The tags the sheet reads in a spell's text, which editing keeps on their words. */
 const KEPT = /\{@(damage|dice|condition|scaledamage|scaledice) ([^{}]{1,200})\}/g;
 const ANY_TAG = /(\{@[^{}]*\})/;
-const TYPE_AFTER = new RegExp(`^\\s+(${DAMAGE_TYPES.join('|')})\\b`, 'i');
+const TYPE_AFTER = new RegExp(`^\\s+(${DAMAGE_TYPE_PATTERN})\\b`, 'i');
 const HEALS = /\bregains?\b|\bhealing\b/i;
 const CONDITIONS =
   /\b(blinded|charmed|deafened|frightened|grappled|incapacitated|invisible|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)\b/gi;
@@ -32,7 +33,7 @@ const HIGHER_LEAD = /^(at higher levels|using a higher-level spell slot|cantrip 
 /** A paragraph that says it with no lead: the 2014 cantrips' ladder, a slot's step. */
 const HIGHER_WORDS =
   /\bincreases? by \S+ when you reach (?:5th level|levels? 5)\b|\bfor each (?:spell )?slot level above\b/i;
-const DAMAGE_TAG = new RegExp(`\\{@damage [^{}]*\\}\\s+(${DAMAGE_TYPES.join('|')})\\b`, 'gi');
+const DAMAGE_TAG = new RegExp(`\\{@damage [^{}]*\\}\\s+(${DAMAGE_TYPE_PATTERN})\\b`, 'gi');
 
 export interface Tag {
   /** The tag as written: `{@damage 3d8}`. */

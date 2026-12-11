@@ -6,6 +6,7 @@
  */
 import { onlyRoll, textUpcastTag } from '../../data5e/entries/upcast';
 import type { RulesVersion } from '../../data5e/rulesVersion';
+import { DAMAGE_TYPES } from '../../engine/vocabulary';
 import { childElements, childText, childTexts, textContent, type XmlElement } from '../xml';
 import { BASE_CLASSES } from './classOption';
 import {
@@ -19,7 +20,6 @@ import {
   placeMarked,
 } from './context';
 import {
-  DAMAGE_TYPES,
   dropMarkers,
   type Entry,
   entryName,

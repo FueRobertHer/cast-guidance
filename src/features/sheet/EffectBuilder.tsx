@@ -16,7 +16,7 @@ import { fieldClass } from '@/ui/TextField';
 import {
   BLOCKED_CONDITIONS,
   D20_ROLLS,
-  DAMAGE_TYPES,
+  DAMAGE_TYPE_NAMES,
   DIE_ROLLS,
   DIE_SIDES,
   DRAFT_KINDS,
@@ -457,7 +457,7 @@ function PartRows({
           <Many
             id={`${id}-types`}
             label="Damage types"
-            options={DAMAGE_TYPES}
+            options={DAMAGE_TYPE_NAMES}
             on={p.types}
             onTap={(v) => onChange({ ...p, types: flip(p.types, v) })}
           />

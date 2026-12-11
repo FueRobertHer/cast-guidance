@@ -3,6 +3,7 @@
  * it out, the hit point maximum, damage and conditions.
  */
 
+import { DAMAGE_TYPES } from '@/engine/vocabulary';
 import { AbilityTicks } from './kit/abilityTicks';
 import type { Eff, KindSpec, Options } from './kit/types';
 import {
@@ -16,21 +17,7 @@ import {
   word,
 } from './kit/words';
 
-const DAMAGE: Options = [
-  'acid',
-  'bludgeoning',
-  'cold',
-  'fire',
-  'force',
-  'lightning',
-  'necrotic',
-  'piercing',
-  'poison',
-  'psychic',
-  'radiant',
-  'slashing',
-  'thunder',
-].map((t) => [t, t] as const);
+const DAMAGE: Options = DAMAGE_TYPES.map((t) => [t, t] as const);
 const CONDITION: Options = [
   'Blinded',
   'Charmed',

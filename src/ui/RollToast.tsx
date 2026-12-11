@@ -38,6 +38,7 @@ import type {
 } from '@/dice/types';
 import { TABLE_RULE_DEFS } from '@/engine/tableRuleDefs';
 import type { CharacterDoc } from '@/engine/types';
+import { DAMAGE_TYPE_PATTERN, DAMAGE_TYPES } from '@/engine/vocabulary';
 import { signed } from '@/lib/signed';
 import { announce } from '@/stores/announcer';
 import {
@@ -187,7 +188,7 @@ export function damageSum(
 /** "Longsword slashing damage" as the damage it leads: "Longsword damage". */
 export function damageHeadline(lead: RollResult): string {
   const label = lead.label ?? lead.expr;
-  const typed = label.match(new RegExp(`^(.+) (?:${DAMAGE_TYPES.join('|')}) damage$`, 'i'));
+  const typed = label.match(new RegExp(`^(.+) (?:${DAMAGE_TYPE_PATTERN}) damage$`, 'i'));
   return typed?.[1] === undefined ? label : `${typed[1]} damage`;
 }
 
@@ -1739,23 +1740,6 @@ const GO = {
   roll: 'bg-brand text-on-brand hover:bg-brand-hover',
   heal: 'bg-heal text-on-brand hover:brightness-112',
 } as const;
-
-/** The damage types the prompt offers for what the player adds. */
-const DAMAGE_TYPES = [
-  'acid',
-  'bludgeoning',
-  'cold',
-  'fire',
-  'force',
-  'lightning',
-  'necrotic',
-  'piercing',
-  'poison',
-  'psychic',
-  'radiant',
-  'slashing',
-  'thunder',
-] as const;
 
 /** Can this be rolled? Read, never rolled: a die rolled here would be one the toast never shows. */
 function rollable(expr: string): boolean {

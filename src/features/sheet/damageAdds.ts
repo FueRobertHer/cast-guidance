@@ -6,6 +6,7 @@
  */
 import type { RollEffects } from '@/engine/playRules';
 import { type AttackRow, type DerivedSheet, SLOT_COST } from '@/engine/types';
+import { DAMAGE_TYPE_PATTERN } from '@/engine/vocabulary';
 import { signed } from '@/lib/signed';
 import { findFeatureInfo } from '@/ui/FeatureInfoSheet';
 
@@ -157,8 +158,7 @@ export function damageAdds(
 }
 
 /** The damage types a spell's text names after its dice. */
-const DAMAGE_TYPE =
-  /^\s*(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\b/i;
+const DAMAGE_TYPE = new RegExp(`^\\s*(${DAMAGE_TYPE_PATTERN})\\b`, 'i');
 
 /** The sentences of a spell's text, its higher-level text aside. */
 function sentencesOf(entries: unknown): string[] {

@@ -11,12 +11,15 @@
  */
 import { ChevronRight, CircleAlert, Plus, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { DAMAGE_TYPES } from '@/convert/fc5/text';
+import { healingRolls } from '@/data5e/entries/healRolls';
+import { MAX_NESTING } from '@/data5e/entries/plainText';
 import { useTypePacks } from '@/data5e/hooks';
 import { editionOf } from '@/data5e/rulesVersion';
+import { tokenizeEntryText } from '@/data5e/tags';
 import { storedInPlay } from '@/engine/activeEffects';
 import { isRecord } from '@/engine/castGuidance';
 import { SPELL_SCHOOLS } from '@/engine/spellQuery';
+import { DAMAGE_TYPE_PATTERN, DAMAGE_TYPES } from '@/engine/vocabulary';
 import { castingTime, spellComponents, spellDuration, spellRange } from '@/features/library/fmt';
 import { ConcentrationMark } from '@/features/sheet/spellcastingMarks';
 import { spellMeta, spellSaves } from '@/features/sheet/spellMeta';
@@ -58,7 +61,6 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const strings = (v: unknown): string[] => list(v).filter((s): s is string => typeof s === 'string');
 const cap = (s: string) => `${s[0]?.toUpperCase() ?? ''}${s.slice(1)}`;
 const DICE = /^\d{1,2}d\d{1,3}(?:[+-]\d{1,3})?$/;
-const TYPES = DAMAGE_TYPES.join('|');
 const CONDITIONS = [
   'blinded',
   'charmed',
@@ -92,7 +94,7 @@ export interface Roll {
  */
 export function damageRolls(spell: Json): Roll[] {
   const out: Roll[] = [];
-  const re = new RegExp(`\\{@damage ([^{}|]+)[^{}]*\\}(?:\\s+(${TYPES})\\b)?`, 'gi');
+  const re = new RegExp(`\\{@damage ([^{}|]+)[^{}]*\\}(?:\\s+(${DAMAGE_TYPE_PATTERN})\\b)?`, 'gi');
   for (const s of stringsOf(spell.entries)) {
     for (const m of s.matchAll(re)) {
       const dice = (m[1] ?? '').trim();
@@ -115,7 +117,7 @@ export function mapRoll(
   fn: (tag: string, after: string) => string,
 ): unknown {
   const re = new RegExp(
-    `\\{@damage ${escapeRe(roll.dice)}(?:\\|[^{}]*)?\\}((?:\\s+(?:${TYPES})\\b)?)`,
+    `\\{@damage ${escapeRe(roll.dice)}(?:\\|[^{}]*)?\\}((?:\\s+(?:${DAMAGE_TYPE_PATTERN})\\b)?)`,
     'gi',
   );
   return mapStrings(entries, (s) =>
@@ -129,17 +131,31 @@ export function mapRoll(
 
 const MOD = /^\s*(?:\+|plus)\s+your spellcasting ability modifier/i;
 
-/** Each healing roll: a dice tag in words that regain hit points, and whether the caster's modifier adds. */
+/**
+ * Each healing roll: a dice tag its clause calls a heal, as the rules text
+ * colours its chip (`healingRolls`), and whether the caster's modifier adds.
+ * A tag inside another (`{@b {@dice 2d6}}`) is read in its own words, as the
+ * rules text draws it, to the same depth.
+ */
 export function healRolls(spell: Json): Array<{ dice: string; mod: boolean }> {
   const out: Array<{ dice: string; mod: boolean }> = [];
-  for (const s of stringsOf(spell.entries)) {
-    if (!/\bregains?\b|\bhealing\b/i.test(s)) continue;
-    for (const m of s.matchAll(/\{@dice ([^{}|]+)[^{}]*\}/g)) {
-      const dice = (m[1] ?? '').trim();
-      if (out.some((r) => r.dice === dice)) continue;
-      out.push({ dice, mod: MOD.test(s.slice((m.index ?? 0) + m[0].length)) });
-    }
-  }
+  const read = (text: string, depth: number) => {
+    if (depth >= MAX_NESTING) return;
+    const tokens = tokenizeEntryText(text);
+    const heals = healingRolls(tokens);
+    tokens.forEach((t, i) => {
+      if (t.kind !== 'tag') return;
+      if (t.tag !== 'dice') {
+        for (const arg of t.args) read(arg, depth + 1);
+        return;
+      }
+      const dice = (t.args[0] ?? '').trim();
+      if (heals[i] !== true || out.some((r) => r.dice === dice)) return;
+      const after = tokens[i + 1];
+      out.push({ dice, mod: after?.kind === 'text' && MOD.test(after.text) });
+    });
+  };
+  for (const s of stringsOf(spell.entries)) read(s, 0);
   return out;
 }
 

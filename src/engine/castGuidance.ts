@@ -23,6 +23,7 @@ import type {
   EffectInput,
   RollFilter,
 } from './types';
+import { ABILITIES } from './vocabulary';
 
 /** The version this build writes. It reads every version it ever shipped. */
 export const CAST_GUIDANCE_VERSION = 1;
@@ -93,15 +94,14 @@ export type FormulaName =
  */
 export type StoredAmount = number | { f: string } | { byLevel: Record<string, number> };
 
-const ABILITY_NAMES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 const ALL_NAMES: readonly FormulaName[] = [
   'level',
   'classLevel',
   'prof',
   'hp',
   'maxHp',
-  ...ABILITY_NAMES.map((a) => `mod.${a}` as const),
-  ...ABILITY_NAMES.map((a) => `score.${a}` as const),
+  ...ABILITIES.map((a) => `mod.${a}` as const),
+  ...ABILITIES.map((a) => `score.${a}` as const),
 ];
 const NO_HP: readonly FormulaName[] = ALL_NAMES.filter((n) => n !== 'hp' && n !== 'maxHp');
 

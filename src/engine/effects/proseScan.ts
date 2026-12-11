@@ -15,18 +15,11 @@ import {
   type EffectOrigin,
   SKILLS,
 } from '../types';
+import { ABILITY_BY_NAME, DAMAGE_TYPE_PATTERN } from '../vocabulary';
 import type { Collector } from './base';
 
-export const DAMAGE_TYPES =
-  'acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder';
-const ABILITY_WORDS: Record<string, Ability> = {
-  strength: 'str',
-  dexterity: 'dex',
-  constitution: 'con',
-  intelligence: 'int',
-  wisdom: 'wis',
-  charisma: 'cha',
-};
+/** Each ability by its name, looked up with any word the prose holds. */
+const ABILITY_WORDS: Readonly<Record<string, Ability>> = ABILITY_BY_NAME;
 const ABILITY_NAME = Object.keys(ABILITY_WORDS).join('|');
 const USES_BY_ABILITY = new RegExp(
   `number of times equal to (1 \\+ )?your (${ABILITY_NAME}) modifier`,
@@ -42,7 +35,7 @@ const USES_BY_ABILITY = new RegExp(
  * cold, or fire damage", "1d6 + your Strength modifier piercing damage".
  */
 const DAMAGE_AFTER_DICE = new RegExp(
-  `^ *(?:(?:\\+|plus) your [a-z]+ modifier )?(?:extra |additional )?(?:(?:${DAMAGE_TYPES})(?:, or |, | or | ))*damage\\b`,
+  `^ *(?:(?:\\+|plus) your [a-z]+ modifier )?(?:extra |additional )?(?:(?:${DAMAGE_TYPE_PATTERN})(?:, or |, | or | ))*damage\\b`,
 );
 /** Before the dice: "cold damage equal to 1d8", "this damage increases by 1d10". */
 const DAMAGE_BEFORE_DICE = /damage (?:equal to|increases (?:to|by)) $/;
@@ -849,7 +842,7 @@ export function proseScanFeature(
   // nothing shows no type from another benefit's die.
   const dmgType = text
     .slice(uses === undefined ? 0 : (dice?.index ?? text.length))
-    .match(new RegExp(`\\d+d\\d+(?: ?[+-] ?\\d+)? (${DAMAGE_TYPES}) damage`))?.[1];
+    .match(new RegExp(`\\d+d\\d+(?: ?[+-] ?\\d+)? (${DAMAGE_TYPE_PATTERN}) damage`))?.[1];
   const area = text.match(
     /in a (\d+-foot-wide, \d+-foot-long line|\d+-foot(?:-radius)? (?:cone|line|sphere|cube|radius))/,
   )?.[1];
@@ -904,11 +897,11 @@ export function proseScanFeature(
     // names CON, and Dragon Hide states a DEX-based AC beside a STR bite.
     const typeFirst = ownText.match(
       new RegExp(
-        `deal(?:s|ing)? (${DAMAGE_TYPES}) damage equal to (\\d+d\\d+)(?: (?:\\+|plus) your ${ability} modifier)?`,
+        `deal(?:s|ing)? (${DAMAGE_TYPE_PATTERN}) damage equal to (\\d+d\\d+)(?: (?:\\+|plus) your ${ability} modifier)?`,
       ),
     );
     const diceFirst = ownText.match(
-      new RegExp(`deals? (\\d+d\\d+) \\+ your ${ability} modifier (${DAMAGE_TYPES}) damage`),
+      new RegExp(`deals? (\\d+d\\d+) \\+ your ${ability} modifier (${DAMAGE_TYPE_PATTERN}) damage`),
     );
     const dmgDice = typeFirst?.[2] ?? diceFirst?.[1];
     const weaponType = typeFirst?.[1] ?? diceFirst?.[3];

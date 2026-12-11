@@ -5,12 +5,12 @@
  * `<modifier>`; resistances and immunities from sentences that grant them
  * while you wear or hold the item ({@link itemDefenses}).
  */
+import { DAMAGE_TYPES } from '../../engine/vocabulary';
 import { childElements, childText, childTexts, textContent, type XmlElement } from '../xml';
 import { citationEntry, type Fc5Context, type Fc5Result, placeEntity } from './context';
 import {
   abilityKey,
   addDefenses,
-  DAMAGE_TYPES,
   type Defenses,
   defenseSentence,
   entryName,

@@ -209,6 +209,12 @@ describe('engine architecture boundary', () => {
     expect([...KNOWN_DATA5E].filter((c) => !now.has(c))).toEqual([]);
   });
 
+  it('keeps vocabulary.ts free of imports, so every layer can read it', () => {
+    const source = rawSources['./vocabulary.ts'];
+    expect(source).toBeDefined();
+    expect(importSpecifiers(source ?? '', './vocabulary.ts')).toEqual([]);
+  });
+
   it('stays pure through what it imports from data5e, lib and dice', () => {
     const { files, leaks } = runtimeReach();
     // The walk leaves the engine (data5e's plain text and normalize today), so

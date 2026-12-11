@@ -14,10 +14,11 @@ import {
   newCharacterDoc,
   SKILLS,
 } from '../types';
+import { DAMAGE_TYPES } from '../vocabulary';
 import { Collector } from './base';
 import { collectFeatEntity } from './feat';
 import { emitRuleRows, inPlayRefusal, readRuleSet, readStoredEffects } from './mechanics';
-import { DAMAGE_TYPES, type PickFill, spellFill } from './picks';
+import { type PickFill, spellFill } from './picks';
 import { toolOptions } from './readers';
 
 // Invented picks: what the reader and the asker do with them is the point.
