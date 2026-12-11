@@ -170,6 +170,7 @@ license is outside the allowlist in `scripts/thirdPartyNotices.ts`.
 
 ## Architecture (short version)
 
+- [`docs/architecture.md`](docs/architecture.md): the layers and who may import whom, checked by `src/architecture.test.ts`.
 - `src/engine/`: pure derivation, `(CharacterDoc, EngineContext) -> DerivedSheet`. No React.
 - `src/data5e/`: data download/cache, `_copy`/`_mod` resolution, entity registry,
   rules-version (2014/2024) filtering, `{@tag}` entry rendering.
