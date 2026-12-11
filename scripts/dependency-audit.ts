@@ -1,7 +1,8 @@
 /**
  * Fails on a high or critical advisory against a package the build ships,
  * unless `scripts/dependency-audit-ignore.json` records why it does not
- * apply. Reports every other advisory. The rules are in `dependencyAudit.ts`.
+ * apply, and on an entry in that file that matches no advisory any more.
+ * Reports every other advisory. The rules are in `dependencyAudit.ts`.
  *
  *   bun scripts/dependency-audit.ts
  *
@@ -12,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import {
   type AuditReport,
+  fails,
   judge,
   parseIgnores,
   shippedPackages,
@@ -46,4 +48,9 @@ for (const f of verdict.failing) {
     `::error file=package.json::${f.package}: ${f.advisory.severity} ${f.advisory.title} (${f.advisory.url}). Update it, or record in scripts/dependency-audit-ignore.json why it does not apply to what ships.`,
   );
 }
-process.exit(verdict.failing.length > 0 ? 1 : 0);
+for (const i of verdict.stale) {
+  console.log(
+    `::error file=scripts/dependency-audit-ignore.json::${i.package} ${i.advisory} matches no advisory now. Remove the entry.`,
+  );
+}
+process.exit(fails(verdict) ? 1 : 0);

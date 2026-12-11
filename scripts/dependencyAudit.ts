@@ -7,8 +7,10 @@
  * helpers), which never reaches a player. The gate is narrower: a high or
  * critical advisory against a package the build ships fails, unless it has
  * been read and recorded as not applying, with the reason, in
- * `dependency-audit-ignore.json`. Everything else is reported, not gated:
- * Dependabot's version updates (`.github/dependabot.yml`) bring the fixes.
+ * `dependency-audit-ignore.json`. An ignore entry that matches no advisory
+ * any more also fails, so the file only ever holds live reasons. Everything
+ * else is reported, not gated: Dependabot's version updates
+ * (`.github/dependabot.yml`) bring the fixes.
  *
  * What ships is the package list in `THIRD_PARTY_NOTICES.md`, which CI's
  * `notices:check` keeps equal to what the build emits.
@@ -81,8 +83,13 @@ export interface AuditVerdict {
   ignored: Finding[];
   /** Everything else, for the report. */
   reported: Finding[];
-  /** Ignore entries that no longer match an advisory, to clean up. */
+  /** Ignore entries that no longer match an advisory: each fails the gate. */
   stale: IgnoredAdvisory[];
+}
+
+/** Whether the audit fails: a gated advisory, or an ignore entry left behind. */
+export function fails(v: AuditVerdict): boolean {
+  return v.failing.length > 0 || v.stale.length > 0;
 }
 
 export function judge(
@@ -136,7 +143,7 @@ export function toMarkdown(v: AuditVerdict): string {
   }
   if (v.stale.length > 0) {
     out.push(
-      `Ignore entries that match no advisory now, to remove: ${v.stale.map((i) => `${i.package} ${i.advisory}`).join(', ')}`,
+      `**Ignore entries that match no advisory now, to remove:** ${v.stale.map((i) => `${i.package} ${i.advisory}`).join(', ')}`,
       '',
     );
   }
