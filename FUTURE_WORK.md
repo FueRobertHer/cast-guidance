@@ -41,12 +41,11 @@ without preventing house rules or intentional overrides.
 - [#111](https://github.com/FueRobertHer/cast-guidance/issues/111): the owner's content, licensing and attribution decisions
 - [#114](https://github.com/FueRobertHer/cast-guidance/issues/114): manual assistive-technology passes
 - [#600](https://github.com/FueRobertHer/cast-guidance/issues/600): touch targets on the screens not measured yet
-- [#598](https://github.com/FueRobertHer/cast-guidance/issues/598): production serves the security headers
 
 ## What is next
 
 1. **Owner hands-on:** #107, #114, #111, a phone frame test of the condition
-   effects (pause off-screen loops if frames drop), #598, branch protection,
+   effects (pause off-screen loops if frames drop), branch protection,
    and one save of the design system page, which regenerates its manifest,
    component cards and icon list.
 

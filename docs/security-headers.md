@@ -22,7 +22,13 @@ defense in depth on top of the app-level `{@link}` protocol allow-list
 | `X-Frame-Options` | `DENY` | No framing (legacy backstop for `frame-ancestors`). |
 | `Referrer-Policy` | `no-referrer` | Never leak the URL to third parties. |
 | `Permissions-Policy` | disables camera/mic/geolocation/payment/usb/sensors | The app uses none of them. |
+| `Cross-Origin-Opener-Policy` | `same-origin` | A cross-origin window the app opens, or that opens it, gets no handle on it. The app opens no popups, and its outside links already use `noopener`. |
 | `Content-Security-Policy` | see below | Constrain what can load, run, and connect. |
+
+`Strict-Transport-Security` is not set here: Vercel sends
+`max-age=63072000; includeSubDomains; preload` on its own domains, and the
+whole `.app` top-level domain is on the browsers' preload list. A custom domain would need its
+own decision (and so would the hosts that read `public/_headers`).
 
 ## The enforced CSP
 
@@ -157,6 +163,21 @@ toolbar off in the project settings or ignore those errors on previews.
 - In production: `curl -sI https://<prod-domain>/ | grep -i '^content-security-policy:'`
   should print the policy above, and the browser console should stay free of
   CSP errors through the same session.
+
+### Production checks
+
+- **2026-12-11, `cast-guidance.vercel.app`** (deployment of `001f659`): the
+  root, `/manifest.webmanifest` and a hashed file under `/assets/` all served
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, the `Permissions-Policy` above, the CSP
+  exactly as `vercel.json` gives it, and `Strict-Transport-Security:
+  max-age=63072000; includeSubDomains; preload` (from Vercel). No
+  `Cross-Origin-Opener-Policy`: the change that recorded this adds it. A cold
+  Chromium session (service worker install, the whole data download, a search,
+  a homebrew file import in the Workshop, a reload under the service worker)
+  saw no `securitypolicyviolation` event, no console error and no failed
+  request. It contacted `cdn.jsdelivr.net` and `api.github.com` besides the
+  app's own origin.
 
 ## Applying on other hosts
 

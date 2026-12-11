@@ -111,6 +111,7 @@ describe('vercel.json security headers', () => {
     expect(headerValue('X-Frame-Options')).toBe('DENY');
     expect(headerValue('Referrer-Policy')).toBe('no-referrer');
     expect(headerValue('Permissions-Policy')).toContain('camera=()');
+    expect(headerValue('Cross-Origin-Opener-Policy')).toBe('same-origin');
   });
 
   it('allows scripts and workers from this origin only', () => {
