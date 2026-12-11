@@ -9,7 +9,7 @@
  * permutation holds by construction.
  *
  * Roll: six 4d6-drop-lowest rolls whose totals form a multiset pool (which may
- * contain duplicate totals) that swaps cleanly among STR–CHA.
+ * contain duplicate totals) that swaps cleanly among STR to CHA.
  *
  * Point buy: any spread can be entered, so a deviation is always possible; the
  * status says in words what is off, and Manual is where the player says they
@@ -107,7 +107,7 @@ export function rollAbilitySet(rng: () => number = Math.random): AbilityRoll[] {
 
 /**
  * Assign `totals` (highest first) onto `order` (class priority order).
- * Any abilities omitted from `order` follow in standard STR–CHA order.
+ * Any abilities omitted from `order` follow in standard STR to CHA order.
  */
 export function assignRolledForClass(totals: readonly number[], order: readonly Ability[]): Scores {
   const sorted = [...totals].sort((a, b) => b - a);

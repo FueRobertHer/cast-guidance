@@ -1,5 +1,5 @@
 export interface SearchDoc {
-  /** `${type}:${uid}` — unique across types. */
+  /** `${type}:${uid}`: unique across types. */
   id: string;
   type: string;
   uid: string;
@@ -136,7 +136,7 @@ function sourceTier(source: string): number {
 /**
  * Re-rank MiniSearch hits so exact name matches always beat prefix matches,
  * prefix matches beat substring matches, and substring matches beat fuzzy
- * matches — breaking ties within the same tier by core-book priority and then
+ * matches, breaking ties within the same tier by core-book priority and then
  * preserving the worker's original BM25 score order.
  *
  * MiniSearch's BM25 can score a longer name that repeats the term (such as

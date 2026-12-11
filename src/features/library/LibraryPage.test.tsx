@@ -267,7 +267,7 @@ describe('the detail view when this section will not download', () => {
 
 describe('the detail view when the entity is not there', () => {
   it('waits for the download before calling anything missing', () => {
-    // The old view said "Not found — it may live in a pack that hasn't
+    // The old view said "Not found: it may live in a pack that hasn't
     // downloaded yet" while the pack was in fact still downloading.
     packs.current = { ...packs.current, status: 'loading' };
     renderAt('/library/spell/nonesuch%7Cphb');

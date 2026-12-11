@@ -51,7 +51,7 @@ export function tokenizeEntryText(s: string): EntryToken[] {
           if (depth === 0) break;
         }
       }
-      if (j >= s.length) break; // unbalanced — treat the rest as text
+      if (j >= s.length) break; // unbalanced: treat the rest as text
       if (textStart < i) out.push({ kind: 'text', text: s.slice(textStart, i) });
       const inner = s.slice(i + 2, j);
       const sp = inner.indexOf(' ');

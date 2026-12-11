@@ -78,7 +78,7 @@ export type DocUpdater = (
 
 export interface CharacterSessionState {
   doc: CharacterDoc | null;
-  /** Bumps on every mutation — memo key for derivation. */
+  /** Bumps on every mutation: memo key for derivation. */
   rev: number;
   requestedId: string | null;
   loadStatus: CharacterLoadStatus;

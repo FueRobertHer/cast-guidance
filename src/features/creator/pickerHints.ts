@@ -110,7 +110,7 @@ export function makeSubclassBlurb(registry: RegistryLike): (sub: Entity) => stri
   return (sub) => subclassBlurbText(subclassIdentityFeature(registry, sub)?.entries);
 }
 
-/** Full entries of a subclass's identity feature — for the info drawer. */
+/** Full entries of a subclass's identity feature, used in the info drawer. */
 export function makeSubclassEntries(registry: RegistryLike): (sub: Entity) => unknown {
   return (sub) => subclassIdentityFeature(registry, sub)?.entries;
 }
@@ -162,7 +162,7 @@ export function classBlurb(e: Entity): string | undefined {
   return hdText;
 }
 
-/** "STR, then CON" — what to put your best scores in for this class. */
+/** "STR, then CON": what to put your best scores in for this class. */
 export function classAbilityHint(className: string): string | undefined {
   const prio = CLASS_ABILITY_PRIORITY[className.toLowerCase()];
   if (prio === undefined) return undefined;
@@ -185,7 +185,7 @@ export function standardArrayFor(className: string): Record<Ability, number> | u
 
 /**
  * Point-buy preset that spends all 27 points on the class's top three
- * abilities (15/15/15, rest 8) — the classic focused optimizer spread.
+ * abilities (15/15/15, rest 8): the classic focused optimizer spread.
  * Costs 3×9 = 27, so it's always legal.
  */
 export function pointBuyFocusFor(className: string): Record<Ability, number> | undefined {

@@ -132,7 +132,7 @@ export function inForce({
     built.conditionImmunities,
   );
   // After a build change lowers a limit, stored play state can hold values above
-  // the new maxima — surface them and offer a non-destructive clamp (GAME-007).
+  // the new maxima: surface them and offer a non-destructive clamp (GAME-007).
   // Exhaustion's halved maximum (2014) is one more such limit. A class whose
   // data has not landed yet derives no slots or pools at all, so there is
   // nothing to compare with: the warning would call every spent slot over a
@@ -148,7 +148,7 @@ export function inForce({
           idleChargePools(doc, sheet.resources, entities),
           maxHp.value,
         );
-  // What the active conditions stop you doing — shown as warnings, never blocks.
+  // What the active conditions stop you doing: shown as warnings, never blocks.
   const limits = conditionLimits(conditions, doc.rulesVersion);
   /** The conditions on the attack chips, as the cue over them says them. */
   const attackChipWear = rollWear(

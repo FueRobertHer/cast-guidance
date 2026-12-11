@@ -10,7 +10,7 @@ import { PackProblem } from '@/ui/PackProblem';
 import { Sheet, SheetStandIn, useSheetOpenOnMount } from '@/ui/sheet';
 
 /**
- * Tap-to-explain bottom sheet for a spell — the same in-place rules popup that
+ * Tap-to-explain bottom sheet for a spell: the same in-place rules popup that
  * weapons and actions use, instead of a link to the library. The lookup is
  * deliberately tolerant: granted/innate spells often carry a blank or wrong
  * source (e.g. "dancing lights" with no source, which broke the old link), so
@@ -19,7 +19,7 @@ import { Sheet, SheetStandIn, useSheetOpenOnMount } from '@/ui/sheet';
 export interface SpellInfoSheetProps {
   name: string;
   source?: string;
-  /** Character's rules version — picks the right printing when source misses. */
+  /** Character's rules version; picks the right printing when source misses. */
   version?: RulesVersion;
   subtitle?: string;
   trigger: ReactNode;
@@ -89,7 +89,7 @@ function SpellInfoSheetContent({
     const bySource =
       source !== undefined && source !== '' ? registry.get('spell', name, source) : undefined;
     if (bySource !== undefined) return bySource;
-    // Blank/wrong source — pick the printing for the character's rules version.
+    // Blank/wrong source: pick the printing for the character's rules version.
     const cands = registry
       .byType('spell')
       .filter((e) => String(e.name).toLowerCase() === name.toLowerCase());

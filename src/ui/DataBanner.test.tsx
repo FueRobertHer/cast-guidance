@@ -17,7 +17,6 @@ vi.mock('@/data5e/loader', () => ({
   retryDataLayer,
   updateToTag,
 }));
-vi.mock('@/data5e/registry', () => ({ invalidateRegistry: () => undefined }));
 
 import { getAnnouncerState, resetAnnouncer } from '@/stores/announcer';
 import { dataStatusStore } from '@/stores/dataStatus';

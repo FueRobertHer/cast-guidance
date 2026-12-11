@@ -329,10 +329,10 @@ export function EntityCardList({
    * "show more" toggle. Filtering always searches everything.
    */
   curated?: boolean;
-  /** One-line summary rendered under the name — decision support. */
+  /** One-line summary rendered under the name: decision support. */
   describe?: (e: Entity) => string | undefined;
   /**
-   * Entity type (e.g. 'race', 'feat') — when set, each card gets an ⓘ button
+   * Entity type (e.g. 'race', 'feat'): when set, each card gets an ⓘ button
    * opening the full description in a drawer, like attacks/spells on the sheet.
    */
   infoType?: string;

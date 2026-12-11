@@ -136,7 +136,7 @@ export function editionOf(e: Entity): RulesVersion {
 
 /**
  * From several printings of the same thing (looked up by name across editions),
- * pick the one matching the character's rules version — so a 2024 character sees
+ * pick the one matching the character's rules version so a 2024 character sees
  * the 2024 Exhaustion / spell / condition text, not whichever printing loaded
  * first. Falls back to any printing when the exact edition isn't present.
  */

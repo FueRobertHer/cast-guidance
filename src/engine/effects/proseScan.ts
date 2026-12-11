@@ -1,5 +1,5 @@
 /**
- * Generic prose scanner — broad automation for the long tail of traits and
+ * Generic prose scanner: broad automation for the long tail of traits and
  * features whose mechanics exist only in text. Detects limited-use wording
  * ("once per long rest", "a number of times equal to your proficiency bonus"),
  * action economy ("as a bonus action"), per-level HP riders, and standing bonuses
@@ -749,7 +749,7 @@ export function castsWithASlot(entries: unknown): boolean {
 
 /**
  * Scan one named trait/feature and emit resource / action / HP / bonus effects.
- * Safe to call on anything — no-ops when no usage wording is found.
+ * Safe to call on anything; no-ops when no usage wording is found.
  *
  * @param owner the label of the class or subclass whose many features share the
  *   origin's uid. A spell counts as this feature's when the feature or that list
@@ -816,7 +816,7 @@ export function proseScanFeature(
   // Anything left is neither: a bonus die, temporary hit points, damage reduced.
   const plainDice = dice !== null && !dealsDamage && !heals;
 
-  // Level-scaled dice — use the biggest step the character's total level has
+  // Level-scaled dice: use the biggest step the character's total level has
   // reached. Two phrasings: 2014 "3d6 at 6th level" and 2024 "levels 5 (2d10),
   // 11 (3d10)". Both give absolute dice for a level threshold.
   if (roll !== undefined) {

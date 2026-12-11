@@ -6,7 +6,7 @@ const MAX_LOG = 100;
 
 export interface RollLogState {
   rolls: RollResult[];
-  /** Monotonic counter — toast trigger even when totals repeat. */
+  /** Monotonic counter: toast trigger even when totals repeat. */
   seq: number;
   append(result: RollResult): void;
   /** Remove one entry (accidental clicks) by its assigned `id`. */

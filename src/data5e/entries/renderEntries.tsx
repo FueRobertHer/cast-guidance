@@ -151,7 +151,7 @@ function TagView({
     case 'tip':
       return <span title={args[1]}>{body}</span>;
     case 'color': {
-      // {@color text|hexOrName} — apply only safe hex colors.
+      // {@color text|hexOrName}: apply only safe hex colors.
       const c = args[1] ?? '';
       const safe = /^[0-9a-fA-F]{3,8}$/.test(c) ? `#${c}` : undefined;
       return (
@@ -161,7 +161,7 @@ function TagView({
       );
     }
     case 'link': {
-      // Content-driven URL — allow only plain http(s); render inert text otherwise.
+      // Content-driven URL: allow only plain http(s); render inert text otherwise.
       const href = safeExternalHref(args[1] ?? body);
       if (href === undefined) return <InlineText text={body} depth={depth + 1} />;
       return (

@@ -1,6 +1,6 @@
 /**
  * The derivation pipeline: CharacterDoc + EngineContext -> DerivedSheet.
- * Pure — no React, no persistence. Collect effects (resolving stored
+ * Pure: no React, no persistence. Collect effects (resolving stored
  * choices, surfacing pending ones), fold them into derived values in a
  * fixed order, then apply overrides last.
  */

@@ -163,7 +163,7 @@ export function stagedApply(
 }
 
 /**
- * Generic renderer for engine ChoicePrompts — the wizard AND level-up flow
+ * Generic renderer for engine ChoicePrompts: the wizard AND level-up flow
  * are both just lists of these. Never hardcodes rules content.
  *
  * Taps build a local draft; nothing reaches the character until Confirm. That

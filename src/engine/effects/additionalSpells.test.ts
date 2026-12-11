@@ -373,7 +373,7 @@ describe('collectAdditionalSpells — mutually-exclusive branches (FIX-001)', ()
   ];
 
   it('surfaces a pick-one choice and grants nothing until a branch is chosen', () => {
-    // Strixhaven Initiate style: five colleges, pick one — do not grant all.
+    // Strixhaven Initiate style: five colleges, pick one and do not grant all.
     const col = collect(branchRaw);
     expect(granted(col.effects)).toHaveLength(0);
     const prompt = col.pending.find((p) => p.id === 'spells:race|tiefling:branch');
@@ -401,7 +401,7 @@ describe('collectAdditionalSpells — mutually-exclusive branches (FIX-001)', ()
 
   it('grants a single named block normally without emitting a choice', () => {
     // A lone named group (e.g. one subclass "always prepared" block) is not a
-    // real choice — it must grant its spells and create no branch prompt.
+    // real choice: it must grant its spells and create no branch prompt.
     const col = collect([{ name: 'Domain', prepared: { _: ['bless'] } }]);
     expect(granted(col.effects).map((e) => e.spell.name)).toEqual(['bless']);
     expect(col.pending.some((p) => p.id.endsWith(':branch'))).toBe(false);
@@ -553,10 +553,10 @@ describe('collectAdditionalSpells — choose-ability picker (FIX-001)', () => {
     expect(prompt?.kind).toBe('ability');
     expect(prompt?.count).toBe(1);
     expect(prompt?.options.map((o) => o.id)).toEqual(['int', 'wis', 'cha']);
-    // Like the branch choice, the grant waits on the pick — nothing is granted
+    // Like the branch choice, the grant waits on the pick and nothing is granted
     // with a guessed ability (the old behavior defaulted to the first option).
     expect(granted(col.effects)).toHaveLength(0);
-    // No stale "your choice of…" warning — the picker replaces the note.
+    // No stale "your choice of…" warning: the picker replaces the note.
     expect(col.warnings.some((w) => /your choice/.test(w))).toBe(false);
   });
 
@@ -579,7 +579,7 @@ describe('collectAdditionalSpells — choose-ability picker (FIX-001)', () => {
   });
 
   it('grants immediately (no picker) when only one valid ability is offered', () => {
-    // A single option — or a mixed list that filters to one — is not a real
+    // A single option, or a mixed list that filters to one, is not a real
     // choice, so grant it like a fixed ability instead of prompting.
     for (const choose of [['int'], ['int', '???']]) {
       const col = collect([{ ability: { choose }, known: { '1': ['guidance'] } }]);

@@ -1,7 +1,7 @@
 /**
  * Detect play-state values that exceed the character's newly derived maxima
- * (GAME-007). After a build change lowers a limit — fewer spell slots, a
- * smaller resource pool, less HP — the stored play state can hold spent/current
+ * (GAME-007). After a build change lowers a limit (fewer spell slots, a
+ * smaller resource pool, less HP), the stored play state can hold spent/current
  * values above the new max. So can 2014's exhaustion 4, which halves the HP
  * maximum and is guidance like the rest: nothing is cut until the player says. This surfaces those mismatches and offers a
  * non-destructive clamp (only over-limit values change).

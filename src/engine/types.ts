@@ -389,7 +389,7 @@ export interface CharacterDoc {
    */
   addedSpells?: AddedSpell[];
 
-  /** User "misc modifier" rows — first-class effects. */
+  /** User "misc modifier" rows: first-class effects. */
   customEffects: EffectInput[];
   overrides: Partial<Record<OverridePath, { value: number; note?: string }>>;
 
@@ -1063,7 +1063,7 @@ export interface ChoiceOption {
   disabled?: { reason: string };
   /**
    * Non-blocking, accessible cue that the option looks inadvisable (e.g. an
-   * unmet feat prerequisite). Unlike `disabled`, the option stays selectable —
+   * unmet feat prerequisite). Unlike `disabled`, the option stays selectable;
    * "guidance, not gatekeeping".
    */
   advisory?: string;
@@ -1318,7 +1318,7 @@ export interface FeatureCard {
  * - `prepared`: prepares a changeable subset of the whole class list (cleric,
  *   druid, paladin, artificer);
  * - `spellbook`: learns spells into a book, then prepares a subset (wizard);
- * - `pact`: Pact Magic — known spells cast with pact slots (warlock);
+ * - `pact`: Pact Magic: known spells cast with pact slots (warlock);
  * - `none`: not a spellcaster.
  */
 export type SpellcastingMode = 'known' | 'prepared' | 'spellbook' | 'pact' | 'none';
@@ -1367,7 +1367,7 @@ export interface SpellcastingBlock {
   /**
    * Leveled spells known at this level from the class's spells-known progression,
    * when it has one (undefined otherwise). Only meaningful as a cap for known/pact
-   * casters — the UI surfaces the over-limit cue for those modes only.
+   * casters; the UI surfaces the over-limit cue for those modes only.
    */
   spellsKnownMax?: number;
   /**
@@ -1605,11 +1605,11 @@ export interface DerivedSheet {
    */
   classVariantCount: number;
   pending: ChoicePrompt[];
-  /** Choices already made — powers "change this pick" in the build editor. */
+  /** Choices already made; powers "change this pick" in the build editor. */
   resolvedChoices: Array<{ prompt: ChoicePrompt; selected: string[] }>;
 }
 
-/** 18 skills and their abilities — game constants. */
+/** 18 skills and their abilities: game constants. */
 export const SKILLS: ReadonlyArray<{ name: string; ability: Ability }> = [
   { name: 'Acrobatics', ability: 'dex' },
   { name: 'Animal Handling', ability: 'wis' },

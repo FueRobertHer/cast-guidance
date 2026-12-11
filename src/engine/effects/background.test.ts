@@ -65,7 +65,7 @@ describe('collectBackground', () => {
       ctxWith({ name: 'Custom', feats: [{ any: true }], entries: ['x'] }),
     );
     collectBackground(col);
-    // Alert is a curated +5 initiative feat in the fixture — it actually applies.
+    // Alert is a curated +5 initiative feat in the fixture, so it actually applies.
     expect(col.effects).toContainEqual(
       expect.objectContaining({ kind: 'initiativeBonus', amount: 5 }),
     );
@@ -139,7 +139,7 @@ describe('collectBackground', () => {
   });
 
   it('resolves an origin feat with a "; option" sub-selector (Acolyte/Sage/Guide)', () => {
-    // "magic initiate; cleric|xphb" style key — the base feat (Alert here, a
+    // "magic initiate; cleric|xphb" style key: the base feat (Alert here, a
     // curated +5 initiative feat in the fixture) must resolve and apply.
     const col = collect({ name: 'Custom', feats: [{ 'alert; cleric|phb': true }], entries: ['x'] });
     expect(col.warnings).not.toContainEqual(expect.stringMatching(/Origin feat not found/i));

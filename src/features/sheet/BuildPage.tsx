@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import type { Entity } from '@/data5e/copyMod';
 import { describeSwitch, editionFitChip } from '@/data5e/editionCompat';
-import { engineContextFor } from '@/data5e/engineAdapter';
+import { engineContextFor, entityLookup } from '@/data5e/engineAdapter';
 import { useRegistry, useTypePacks } from '@/data5e/hooks';
 import { filterByRulesVersion, type RulesVersion } from '@/data5e/rulesVersion';
 import { classHasVariants } from '@/data5e/spellLookup';
@@ -146,7 +146,7 @@ const SCORE_STEPPER =
   'grid grid-cols-2 justify-items-center gap-1 @min-[7.5rem]:flex @min-[7.5rem]:items-center';
 
 // ---------------------------------------------------------------------------
-// "What changed" diff — the build-explorer feedback loop
+// "What changed" diff: the build-explorer feedback loop
 // ---------------------------------------------------------------------------
 
 type Snapshot = Record<string, number>;
@@ -393,7 +393,7 @@ export function Component() {
   // The table rules this character plays by (their own, a pack's, the app's),
   // and what decides each, for the rule rows.
   const rules = sheetRules(sheet, doc.rulesVersion);
-  const ruleFrom = ruleSources(doc, { byType: (type) => registry.byType(type as never) });
+  const ruleFrom = ruleSources(doc, entityLookup(registry));
   const fromWords = (id: TableRuleId) => {
     const f = ruleFrom[id];
     return f.from === 'own' ? 'Your own' : f.from === 'pack' ? f.pack : 'Table rules';
@@ -510,7 +510,7 @@ export function Component() {
   };
 
   const openChoices = () => {
-    // Choices live inline under their origin now — jump to the first unmade one,
+    // Choices live inline under their origin now; jump to the first unmade one,
     // expanding whatever collapsed sections/details contain it.
     const el = document.querySelector('[data-pending-choice]');
     for (
@@ -1048,7 +1048,7 @@ export function Component() {
             <Dices size={16} /> Roll 4d6
           </Button>
           {(() => {
-            // Passive point-buy meter — shows only when all scores are in range.
+            // Passive point-buy meter: shows only when all scores are in range.
             const COST: Record<number, number> = {
               8: 0,
               9: 1,
@@ -1189,7 +1189,7 @@ export function Component() {
 
       {(() => {
         // Choices now render inline under their origin (Classes / Race /
-        // Background above). This catches anything without a visible home —
+        // Background above). This catches anything without a visible home:
         // feat, item, or custom-origin picks, plus orphaned class/subclass ones.
         const classUids = new Set(
           doc.classes.map((c) => `${c.ref.name}|${c.ref.source}`.toLowerCase()),
