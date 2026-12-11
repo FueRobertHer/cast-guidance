@@ -49,9 +49,10 @@ import { badgeClass } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { chipClass } from '@/ui/Chip';
 import { askConfirm } from '@/ui/dialogs';
+import { FreeRulesNote, useFreeRulesOnly } from '@/ui/gameContent';
 import { OutsideSourcesChip } from '@/ui/OutsideSourcesChip';
 import { PackProblem } from '@/ui/PackProblem';
-import { SourceBadge } from '@/ui/SourceBadge';
+import { SourceBadge, srdBadgeOf } from '@/ui/SourceBadge';
 import { fieldClass } from '@/ui/TextField';
 import { expandedListMatcher } from './expandedSpells';
 import { SpellInfoSheet } from './SpellInfoSheet';
@@ -202,6 +203,7 @@ function ClassSpells({
   const [showHiddenSources, setShowHiddenSources] = useState(false);
   const [showLocked, setShowLocked] = useState(false);
   const { policy, scope } = usePickSourcePolicy(doc.allowedSources, doc.sourceSwitches);
+  const freeRulesOnly = useFreeRulesOnly();
 
   const subclassOf = block.fromSubclass?.className;
   const subclassShort = block.fromSubclass?.shortName;
@@ -554,6 +556,7 @@ function ClassSpells({
           </p>
         );
       })()}
+      <FreeRulesNote className="px-1" />
       <div className="relative">
         <Search
           size={20}
@@ -754,7 +757,7 @@ function ClassSpells({
                           {scope !== 'device' && !policyAllows(policy, sourceOf(s)) && (
                             <OutsideSourcesChip />
                           )}
-                          <SourceBadge source={sourceOf(s)} />
+                          <SourceBadge source={sourceOf(s)} srd={srdBadgeOf(s, freeRulesOnly)} />
                         </span>
                         {/* Stable verbs for the names, so aria-pressed alone says the state.
                             Known / 2014 Pact casters only learn; Prepared casters (and 2024

@@ -26,6 +26,16 @@ export function findSpell(
 }
 
 /**
+ * Whether a spell a character holds by `name|source` is one the free rules
+ * leave out (`EntityRegistry.isShelved`): its row keeps the saved name and
+ * says so, rather than reading as missing.
+ */
+export function spellShelved(registry: EntityRegistry | null, name: string, source: string) {
+  // A stand-in registry with no shelf (a test's) hides nothing.
+  return registry !== null && source !== '' && registry.isShelved?.('spell', name, source) === true;
+}
+
+/**
  * Granted spells for a list that only names them. One origin can give a spell a
  * row for its slots and a row for its free uses, which matter to a list of what
  * can be cast but read here as the same spell twice. The slots row comes first,
@@ -67,7 +77,12 @@ export function useSpellData(sheet: DerivedSheet | null, doc: CharacterDoc | nul
         return [...(state?.known ?? []), ...(state?.prepared ?? [])];
       }),
       ...sheet.grantedSpells,
-    ].some((s) => findSpell(registry, s.name, s.source, doc.rulesVersion) === undefined);
+    ].some(
+      (s) =>
+        findSpell(registry, s.name, s.source, doc.rulesVersion) === undefined &&
+        // On the device, and left out by the free rules: no download brings it.
+        !spellShelved(registry, s.name, s.source),
+    );
   const spellPacks = useTypePacks(spellsMissing ? 'spell' : undefined);
   const registryRefreshing = useRegistryRefreshing();
   return {

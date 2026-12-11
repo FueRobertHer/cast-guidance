@@ -6,6 +6,7 @@ import { abilityMod } from '@/engine/types';
 import { signed } from '@/lib/signed';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
+import { FreeRulesNote } from '@/ui/gameContent';
 import { cardClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 
@@ -161,6 +162,13 @@ export function stagedApply(
   const now = pickState(prompt, canonicalize(prompt, value), canonicalize(prompt, held.draft));
   return now.canConfirm && now.dirty ? now.value : undefined;
 }
+
+/** The prompts whose options are the game's entries, which the free rules narrow. */
+const ENTRY_KINDS: ReadonlySet<ChoicePrompt['kind']> = new Set([
+  'feat',
+  'spell',
+  'optionalfeature',
+]);
 
 /**
  * Generic renderer for engine ChoicePrompts: the wizard AND level-up flow
@@ -348,6 +356,8 @@ export function ChoicePromptRenderer({
           In the order you pick them: {weights.map((w) => `+${w}`).join(', then ')}.
         </p>
       )}
+      {/* A pick from the game's entries, which the free rules narrow. */}
+      {ENTRY_KINDS.has(prompt.kind) && <FreeRulesNote />}
       {searchable && (
         <input
           value={filter}

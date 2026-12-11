@@ -15,6 +15,7 @@
  * in its own file, then official data, then every other enabled file, so
  * whether a copy resolves does not depend on import order.
  */
+import { srdNameOf } from '@/data5e/contentScope';
 import { type Entity, textOf, uidOf } from '@/data5e/copyMod';
 import {
   ENTITY_TYPES,
@@ -98,11 +99,15 @@ export const MAX_LISTED_COLLISIONS = 50;
  * may only be in a pack that has not arrived.
  */
 export interface OfficialIndex {
-  /** Lowercased `name|source` per type: what a `_copy` resolves against. */
+  /**
+   * Lowercased `name|source` per type: what a `_copy` resolves against, under
+   * either name an entry goes by, the entries the content scope hides included
+   * (a copy reaches them).
+   */
   uids: Map<EntityType, Set<string>>;
   /** {@link clashKey} per type: what decides which entry a character gets. */
   clashKeys: Map<EntityType, Set<string>>;
-  /** Lowercased source ids. */
+  /** Lowercased source ids, of the hidden entries too: their books are on the device. */
   sources: Set<string>;
   /**
    * {@link identityKey} per type: what a change to the books, or a rule
@@ -185,15 +190,25 @@ export function officialIndexFrom(
     const sources = new Set<string>();
     for (const type of ENTITY_TYPES) {
       const official = reg.byType(type).slice(0, reg.officialCount(type));
-      if (official.length === 0) continue;
+      // What the content scope hides: a copy of one still resolves (the merge
+      // reads the shelf, `copyTarget`) and its book is on this device, so it
+      // counts for copies and dependencies. It never wins a clash or takes a
+      // change while hidden, so it is no clash key and no identity.
+      const shelved = reg.shelvedOf(type);
+      if (official.length === 0 && shelved.length === 0) continue;
       const ids = new Set<string>();
       const keys = new Set<string>();
       const known = new Set<string>();
       for (const e of official) {
-        ids.add(uidOf(e));
         known.add(identityKey(type, e));
         const key = clashKey(type, e);
         if (key !== undefined) keys.add(key);
+      }
+      for (const e of [...official, ...shelved]) {
+        // Under either name it goes by, as a copy finds it (`aliasUids`).
+        for (const name of new Set([e.name, e.bookName, srdNameOf(e)])) {
+          if (typeof name === 'string') ids.add(uidOf({ name, source: e.source }));
+        }
         if (typeof e.source === 'string' && e.source !== '') sources.add(e.source.toLowerCase());
       }
       uids.set(type, ids);

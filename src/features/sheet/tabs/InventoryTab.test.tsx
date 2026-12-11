@@ -403,6 +403,77 @@ describe('InventoryTab with an item whose entry is gone', () => {
   });
 });
 
+describe('InventoryTab with an item the free rules leave out', () => {
+  async function renderFreeRules() {
+    const { normalizeDataset } = await import('@/data5e/normalize');
+    registryRef.current = normalizeDataset(
+      new Map([
+        [
+          'items.json',
+          {
+            item: [
+              { name: 'Bag of Holding', source: 'DMG', srd: true, rarity: 'uncommon' },
+              { name: 'Wand of Orcus', source: 'DMG', rarity: 'artifact', reqAttune: true },
+            ],
+          },
+        ],
+      ]),
+      { scope: 'srd' },
+    ) as unknown as typeof registryRef.current;
+    const doc = newCharacterDoc('i3', 'Hero', 't');
+    doc.equipment = [
+      {
+        id: 'w',
+        ref: { name: 'Wand of Orcus', source: 'DMG' },
+        qty: 1,
+        equipped: true,
+        attuned: true,
+      },
+      {
+        id: 'b',
+        ref: { name: 'Bag of Holding', source: 'DMG' },
+        qty: 1,
+        equipped: false,
+        attuned: false,
+      },
+      {
+        id: 'g',
+        ref: { name: 'Ring of Nowhere', source: 'HB' },
+        qty: 1,
+        equipped: true,
+        attuned: false,
+      },
+    ];
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <Outlet
+            context={
+              {
+                doc,
+                sheet: deriveSheet(doc, makeTestContext()),
+                update: () => undefined,
+              } as unknown as CharacterSheetState
+            }
+          />
+        ),
+        children: [{ index: true, element: <InventoryTab /> }],
+      },
+    ]);
+    render(<RouterProvider router={router} />);
+  }
+
+  it('keeps its saved name, tags it as outside the free rules, and does not call it missing', async () => {
+    await renderFreeRules();
+    expect(screen.getByRole('button', { name: 'Remove Wand of Orcus' })).toBeTruthy();
+    expect(screen.getAllByText('Not in the free rules')).toHaveLength(1);
+    // Only the gear no file holds is missing.
+    expect(screen.getAllByText('Missing')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Remove Ring of Nowhere' })).toBeTruthy();
+  });
+});
+
 // GAME-005: the item search follows the character's own source list.
 describe("InventoryTab item search under a character's own sources", () => {
   it("searches only the character's books, and says whose list hid the rest", () => {

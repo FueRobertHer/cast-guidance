@@ -254,7 +254,10 @@ export class EntityRegistry {
     for (const [type, list] of from.shelf) this.shelve(type, list);
   }
 
-  /** The entries of `type` the content scope hides, for the build's own reads. */
+  /**
+   * The entries of `type` the content scope hides, for the build's own reads
+   * and the import preview's (`officialIndexFrom`), which a copy of one reaches.
+   */
   shelvedOf(type: EntityType): readonly Entity[] {
     return this.shelf.get(type) ?? [];
   }

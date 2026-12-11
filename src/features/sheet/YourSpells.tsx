@@ -53,7 +53,7 @@ import { pricedRollEffects } from './rollPrice';
 import { classifyKnown, OVER } from './SpellManager';
 import { SpellSlots } from './SpellSlots';
 import { EndButton, NoSpellsCue, SaveDcBadge } from './spellcastingMarks';
-import { findSpell, useSpellData } from './spellData';
+import { findSpell, spellShelved, useSpellData } from './spellData';
 import { spellMeta, spellSaves } from './spellMeta';
 import { GrantUsesBadge, SpellRowLine } from './tabs/play/SpellRowLine';
 import { spellRowModel } from './tabs/play/spellRows';
@@ -128,6 +128,8 @@ interface RowContext {
   /** What the conditions in force stop: speech, for the verbal warning. */
   limits: ConditionLimits;
   entityOf: (ref: { name: string; source: string }) => Entity | undefined;
+  /** Whether a spell is one the free rules leave out (`spellShelved`), whose row says so. */
+  outsideFreeRulesOf: (ref: { name: string; source: string }) => boolean;
   /** What raised a class's save DC (Innate Sorcery), for its ring. */
   dcRaisedBy: (block: SpellcastingBlock) => string[];
   /** What lowered it, for its red ring. */
@@ -229,6 +231,7 @@ function SlotSpellRow({
       }
       model={model}
       muted={muted}
+      outsideFreeRules={ctx.outsideFreeRulesOf({ name, source })}
       rulesFooter={
         preparing === 'unprepare' ? (
           <Sheet.Close asChild>
@@ -363,6 +366,7 @@ function InnateSpellRow({
       version={doc.rulesVersion}
       subtitle={grant.origin}
       model={model}
+      outsideFreeRules={ctx.outsideFreeRulesOf({ name, source })}
       rulesFooter={grant.added ? <RemoveAddedSpell name={name} update={update} /> : undefined}
       chips={{
         cast,
@@ -751,6 +755,7 @@ export function YourSpells({
     castWear: conditionWear(conditions, limits.noActions),
     limits,
     entityOf,
+    outsideFreeRulesOf: (ref) => spellShelved(registry, ref.name, ref.source),
     dcRaisedBy: (block) => saveDcRaisedBy(block, built),
     dcLoweredBy: (block) => saveDcLoweredBy(block, built),
     entities,

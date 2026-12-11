@@ -70,11 +70,15 @@ function raceEntity(col: Collector): { race?: DataEntity; subrace?: DataEntity }
   const doc = col.doc;
   const race = doc.race ? col.ctx.get('race', doc.race.name, doc.race.source) : undefined;
   if (doc.race && race === undefined) {
-    col.warn(`Race not found: ${refUid(doc.race)} (data pack missing or renamed)`);
+    col.notFound(
+      'race',
+      doc.race,
+      `Race not found: ${refUid(doc.race)} (data pack missing or renamed)`,
+    );
   }
   const subrace = subraceFor(col.ctx, doc);
   if (doc.subrace && subrace === undefined) {
-    col.warn(`Subrace not found: ${refUid(doc.subrace)}`);
+    col.notFound('subrace', doc.subrace, `Subrace not found: ${refUid(doc.subrace)}`);
   }
   return { race, subrace };
 }

@@ -4,6 +4,8 @@
 import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ENTITY_TYPES, EntityRegistry, normalizeDataset } from '@/data5e/normalize';
+import { setShownNames } from '@/data5e/shownNames';
 import { rollLogStore } from '@/stores/rollLog';
 import {
   DISPLAY_ARG,
@@ -167,6 +169,61 @@ describe('InlineText reference tags link to the Library page that holds them', (
     ],
   ])('links %s to %s', (tag, to) => {
     expect(href(tag)).toBe(to);
+  });
+});
+
+describe('InlineText reference tags name a renamed entry as the registry shows it', () => {
+  afterEach(() => setShownNames(new EntityRegistry(), ENTITY_TYPES));
+  const freeRules = () =>
+    setShownNames(
+      normalizeDataset(
+        new Map([
+          [
+            'spells/spells-phb.json',
+            {
+              spell: [
+                {
+                  name: "Tasha's Hideous Laughter",
+                  source: 'PHB',
+                  level: 1,
+                  srd: 'Hideous Laughter',
+                },
+              ],
+            },
+          ],
+        ]),
+        { scope: 'srd' },
+      ),
+      ENTITY_TYPES,
+    );
+  const link = (s: string) => {
+    const { container, unmount } = render(
+      <MemoryRouter>
+        <InlineText text={s} />
+      </MemoryRouter>,
+    );
+    const a = container.querySelector('a');
+    const out = { text: a?.textContent, href: a?.getAttribute('href') };
+    unmount();
+    return out;
+  };
+
+  it("shows a bare book name under the free rules' name, linking as before", () => {
+    freeRules();
+    expect(link("{@spell tasha's hideous laughter}")).toEqual({
+      text: 'Hideous Laughter',
+      href: "/library/spell/tasha's%20hideous%20laughter",
+    });
+    expect(link("{@spell Tasha's Hideous Laughter|PHB}").text).toBe('Hideous Laughter');
+  });
+
+  it('keeps words of its own, and every name under all game data', () => {
+    freeRules();
+    expect(link("{@spell tasha's hideous laughter|PHB|the laughing spell}").text).toBe(
+      'the laughing spell',
+    );
+    setShownNames(new EntityRegistry(), ENTITY_TYPES);
+    expect(link("{@spell tasha's hideous laughter}").text).toBe("tasha's hideous laughter");
   });
 });
 

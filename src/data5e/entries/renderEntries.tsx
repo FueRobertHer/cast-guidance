@@ -10,9 +10,10 @@ import { d20Expr } from '@/dice/expr';
 import { signed } from '@/lib/signed';
 import { safeExternalHref } from '@/lib/url';
 import { RollChip } from '@/ui/RollChip';
+import { shownNameOf } from '../shownNames';
 import { type EntryToken, parseEntityRef, tokenizeEntryText } from '../tags';
 import { healingRolls } from './healRolls';
-import { DISPLAY_ARG, PLAIN_REF_TAGS } from './inlineTags';
+import { DISPLAY_ARG, LINKED_TYPES, PLAIN_REF_TAGS } from './inlineTags';
 import { libraryPath } from './libraryPath';
 import { MAX_NESTING } from './plainText';
 import { setDiceLevels, setsDice, slotLevelsLabel, tagLevels } from './upcast';
@@ -174,9 +175,16 @@ function TagView({
       const path = libraryPath(tag, args);
       if (path !== undefined) {
         const ref = parseEntityRef(args, DISPLAY_ARG.get(tag));
+        // Words of its own stay; a bare name shows the target as the registry
+        // shows it, the free rules' name for a book's (`shownNameOf`).
+        const type = LINKED_TYPES[tag];
+        const shown =
+          ref.display === ref.name && type !== undefined
+            ? (shownNameOf(type, ref.name, ref.source) ?? ref.display)
+            : ref.display;
         return (
           <Link to={path} className={LINK}>
-            <InlineText text={ref.display} depth={depth + 1} />
+            <InlineText text={shown} depth={depth + 1} />
           </Link>
         );
       }

@@ -21,11 +21,17 @@ import {
   noteRegistryBuilt,
   whenTagReady,
 } from './loader';
-import { type EntityRegistry, mergeHomebrew, normalizeDatasetYielding } from './normalize';
+import {
+  ENTITY_TYPES,
+  type EntityRegistry,
+  mergeHomebrew,
+  normalizeDatasetYielding,
+} from './normalize';
 import type { PackId } from './packs';
 import { setDeviceOffFiles } from './registryView';
 import type { PackLocal } from './rulePack';
 import { setRulesBooks } from './rulesVersion';
+import { setShownNames } from './shownNames';
 import { setHomebrewSourceNames } from './sourceNames';
 
 export { EntityRegistry } from './normalize';
@@ -353,8 +359,10 @@ async function rebuild({
     current = reg;
     currentSignature = signature;
     // With the publish, so the first render holding this registry already labels
-    // its books, and a stale build finishing last cannot relabel them.
+    // its books, and a stale build finishing last cannot relabel them. So with
+    // the names rules text shows a renamed entry's tags under.
     setRulesBooks(reg.rulesBooks);
+    setShownNames(reg, ENTITY_TYPES);
   }
   return reg;
 }

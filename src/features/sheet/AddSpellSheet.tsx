@@ -9,7 +9,6 @@ import {
   hiddenSourcesLabel,
   policyAllows,
 } from '@/data5e/sourceFilter';
-import { sourceAbbreviation } from '@/data5e/sourceNames';
 import { addedSpellPoolKey, addedSpellsOf } from '@/engine/effects/addedSpells';
 import type { Ability, AddedSpell, CharacterDoc, DerivedSheet } from '@/engine/types';
 import { signed } from '@/lib/signed';
@@ -17,9 +16,11 @@ import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';
 import type { DocUpdater } from '@/stores/characterSession';
 import { Badge } from '@/ui/Badge';
 import { Button, buttonClass } from '@/ui/Button';
+import { FreeRulesNote, useFreeRulesOnly } from '@/ui/gameContent';
 import { OutsideSourcesChip } from '@/ui/OutsideSourcesChip';
 import { PackProblem } from '@/ui/PackProblem';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { printingName, srdBadgeOf } from '@/ui/SourceBadge';
 import { focusSheetOnTouch, Sheet } from '@/ui/sheet';
 import { fieldClass } from '@/ui/TextField';
 import { ordinal } from './castResources';
@@ -196,6 +197,7 @@ function AddSpellPanel({
   const registry = useRegistry();
   const packs = useTypePacks('spell');
   const { policy, scope } = usePickSourcePolicy(doc.allowedSources, doc.sourceSwitches);
+  const freeRulesOnly = useFreeRulesOnly();
   const [q, setQ] = useState('');
   const [showHiddenSources, setShowHiddenSources] = useState(false);
   const [picked, setPicked] = useState<Entity | null>(null);
@@ -250,6 +252,7 @@ function AddSpellPanel({
   return (
     <>
       <Sheet.Heading>Add a spell</Sheet.Heading>
+      <FreeRulesNote className="mb-2" />
       <PackProblem packs={packs} what="the spell list" />
       <div className="relative mb-2">
         <Search
@@ -301,9 +304,10 @@ function AddSpellPanel({
             </span>
             <span className="flex shrink-0 items-center gap-1.5">
               {scope !== 'device' && !policyAllows(policy, sourceOf(e)) && <OutsideSourcesChip />}
-              {/* A homebrew book's short name, as on its badges; a long code is cut short. */}
+              {/* A homebrew book's short name, as on its badges, or under the
+                  free rules its SRD's; a long code is cut short. */}
               <span className="max-w-24 truncate text-caption text-ink-muted">
-                {sourceAbbreviation(sourceOf(e))}
+                {printingName(sourceOf(e), srdBadgeOf(e, freeRulesOnly)).short}
               </span>
               <ChevronRight size={16} aria-hidden="true" className="text-ink-muted" />
             </span>

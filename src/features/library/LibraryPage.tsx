@@ -1,5 +1,15 @@
 import { ArrowLeft, ChevronRight, GitFork, Hammer, Pencil, Plus, Search, X } from 'lucide-react';
-import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  Fragment,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { bookShelf, entityShelf, MORE_BOOKS, MORE_BOOKS_DETAIL } from '@/data5e/bookShelf';
 import { classProficiencies } from '@/data5e/classProficiencies';
@@ -43,8 +53,9 @@ import { Button, buttonClass } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { ChangedBadge, ChangedVersions, changeIn, sameWords } from '@/ui/EntityInfoSheet';
 import { useFailureAlert } from '@/ui/failureAlert';
+import { FreeRulesNote, useFreeRulesOnly } from '@/ui/gameContent';
 import { Select } from '@/ui/Select';
-import { sourceBadgeLabel, sourceChipLabel } from '@/ui/SourceBadge';
+import { printingName, srdBadgeOf } from '@/ui/SourceBadge';
 import { cardClass, listClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 import { VirtualList } from '@/ui/VirtualList';
@@ -243,18 +254,30 @@ const ROWS = `${listClass} [&_li:first-child>a]:border-t-transparent`;
 const ROW_BADGES = 3;
 
 /**
+ * Whether only the free rules show, read once for the page (`Component`), so
+ * each badge names the SRD that puts its entry on the screen (`srdBadgeOf`)
+ * without a read of its own.
+ */
+const FreeRulesOnly = createContext(false);
+
+/** How the page names a printing: its book, or under the free rules its SRD (`printingName`). */
+function usePrintingName(printing: Entity) {
+  return printingName(sourceOf(printing), srdBadgeOf(printing, useContext(FreeRulesOnly)));
+}
+
+/**
  * A book's code as a badge, as `SourceBadge` draws one, cut short with an
  * ellipsis past 6rem: a converted file's source id can run to forty letters
  * (`FCLASERLLAMASALTERNATEBLOODHUNTER...`), which crushed the title beside it
  * even at 1440px. The full title is still its hover text and what a screen
  * reader hears, unless `quiet` because the page shows it in words nearby.
  */
-function BookBadge({ source, quiet = false }: { source: string; quiet?: boolean }) {
-  const label = sourceBadgeLabel(source);
+function BookBadge({ printing, quiet = false }: { printing: Entity; quiet?: boolean }) {
+  const { short, title: label } = usePrintingName(printing);
   const className = `${badgeClass()} max-w-24 uppercase`;
   const code = (
     <span aria-hidden="true" className="min-w-0 truncate">
-      {sourceAbbreviation(source)}
+      {short}
     </span>
   );
   if (quiet) return <span className={className}>{code}</span>;
@@ -271,13 +294,13 @@ function BookBadge({ source, quiet = false }: { source: string; quiet?: boolean 
  * three beside its facts at 320px, so a title in more than that names two and
  * counts the others, which its page lists in full.
  */
-function SourceBadges({ sources }: { sources: readonly string[] }) {
-  const shown = sources.length > ROW_BADGES ? sources.slice(0, ROW_BADGES - 1) : sources;
-  const more = sources.length - shown.length;
+function SourceBadges({ printings }: { printings: readonly Entity[] }) {
+  const shown = printings.length > ROW_BADGES ? printings.slice(0, ROW_BADGES - 1) : printings;
+  const more = printings.length - shown.length;
   return (
     <span className="flex shrink-0 items-center gap-1">
-      {shown.map((s) => (
-        <BookBadge key={s} source={s} />
+      {shown.map((p) => (
+        <BookBadge key={sourceOf(p)} printing={p} />
       ))}
       {more > 0 && (
         <span className={badgeClass()}>
@@ -300,6 +323,7 @@ const keyOfTitle = (t: Title) => t.key;
  */
 function TitleRow({ type, title }: { type: EntityType; title: Title }) {
   const facts = rowFacts(type, title.preferred).join(' · ');
+  const book = usePrintingName(title.preferred).name;
   return (
     <Link
       to={`/library/${type}/${encodeURIComponent(uidOf(title.preferred))}`}
@@ -311,10 +335,10 @@ function TitleRow({ type, title }: { type: EntityType; title: Title }) {
           {facts}
           <span aria-hidden="true">
             {facts === '' ? '' : ' · '}
-            {sourceName(sourceOf(title.preferred))}
+            {book}
           </span>
         </span>
-        <SourceBadges sources={title.printings.map(sourceOf)} />
+        <SourceBadges printings={title.printings} />
       </span>
     </Link>
   );
@@ -408,6 +432,12 @@ function GlobalSearch() {
   // The hits as the page lists them: one row per title, a spell in two books
   // being one spell.
   const rows = useMemo(() => groupHits(result.hits, hitResolver(registry)), [result, registry]);
+  // A row's printing in one book, for its badge: the entry where the registry
+  // has it (whose flags say its SRD), else the book alone.
+  const printingOf = (h: { type: string; name: string }, source: string): Entity =>
+    (registry !== null && isEntityType(h.type)
+      ? registry.get(h.type, h.name, source)
+      : undefined) ?? { source };
 
   // The index rebuilds behind a `ready` status as a download lands files, so
   // `indexVersion` asks the query again whenever one of those finishes:
@@ -534,7 +564,7 @@ function GlobalSearch() {
               <span className="min-w-0 flex-1 basis-24 truncate">{h.name}</span>
               <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5 text-caption text-ink-muted">
                 {typeLabelOf(h.type)}
-                <SourceBadges sources={h.sources} />
+                <SourceBadges printings={h.sources.map((source) => printingOf(h, source))} />
               </span>
             </Link>
           ))}
@@ -570,6 +600,7 @@ function LibraryHome({ registry }: { registry: EntityRegistry | null }) {
           Workshop
         </Link>
       </header>
+      <FreeRulesNote />
       <GlobalSearch />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {BROWSE_TYPES.map(({ type, label }) => (
@@ -932,6 +963,7 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
           .
         </p>
       )}
+      <FreeRulesNote />
       {/* An empty list and a failed download used to look identical here. */}
       {failed && <SectionProblem reg={reg} packs={packs} />}
       <SearchField
@@ -1216,7 +1248,7 @@ function ChipLinks({ titles }: { titles: readonly Title[] }) {
           // one-word name and two books do not at 200% text (A11Y-003).
           className="inline-flex min-h-tap flex-wrap items-center gap-x-2 gap-y-1 rounded-control bg-surface px-3 py-1 text-label shadow-card ring ring-line ring-inset transition-colors duration-120 hover:bg-surface-raised"
         >
-          {t.name} <SourceBadges sources={t.printings.map(sourceOf)} />
+          {t.name} <SourceBadges printings={t.printings} />
         </Link>
       ))}
     </div>
@@ -1517,6 +1549,7 @@ function PrintingSwitch({
 }) {
   const navigate = useNavigate();
   const labelId = useId();
+  const freeRulesOnly = useContext(FreeRulesOnly);
   if (printings.length < 2) return null;
   const currentUid = uidOf(current);
   return (
@@ -1529,7 +1562,7 @@ function PrintingSwitch({
           pulls in by that border to line up with the text. */}
       <div className="-mx-1.5 flex flex-wrap">
         {printings.map((p) => {
-          const source = sourceOf(p);
+          const shown = printingName(sourceOf(p), srdBadgeOf(p, freeRulesOnly));
           const uid = uidOf(p);
           return (
             <Chip
@@ -1538,13 +1571,13 @@ function PrintingSwitch({
               className="uppercase"
               pressed={uid === currentUid}
               // The book's short name is what shows; the title is what it means.
-              aria-label={sourceChipLabel(source)}
-              title={sourceBadgeLabel(source)}
+              aria-label={shown.spoken}
+              title={shown.title}
               onClick={() =>
                 navigate(`/library/${type}/${encodeURIComponent(uid)}`, { replace: true })
               }
             >
-              {sourceAbbreviation(source)}
+              {shown.short}
             </Chip>
           );
         })}
@@ -1714,6 +1747,7 @@ function EntityDetail({ type, uid, reg }: { type: EntityType; uid: string; reg: 
   // Which classes' lists hold a spell. Read once, beside the spell files; a
   // failed read leaves the lists out rather than the page.
   const { lookup } = useClassLookup(type === 'spell', packs.status);
+  const freeRulesOnly = useContext(FreeRulesOnly);
 
   const typeLabel = typeLabelOf(type);
   const failed = reg.error !== null || packs.status === 'error';
@@ -1798,6 +1832,9 @@ function EntityDetail({ type, uid, reg }: { type: EntityType; uid: string; reg: 
     type === 'spell' && lookup !== null ? spellListFacts(lookup, shown, policy) : [];
   const higher = shown.entriesHigherLevel;
   const offered = (hasEditor(type) || canChange(type)) && registry !== null;
+  // Under the free rules the badge names the SRD the entry is in, not its book.
+  const namesSrd = srdBadgeOf(entity, freeRulesOnly) !== undefined;
+  const printed = printingName(sourceOf(entity), srdBadgeOf(entity, freeRulesOnly));
   return (
     <main className="flex flex-1 flex-col gap-4 px-4 pt-3 pb-4">
       <BackLink onClick={back} />
@@ -1811,12 +1848,13 @@ function EntityDetail({ type, uid, reg }: { type: EntityType; uid: string; reg: 
             {record !== undefined && <ChangedBadge />}
           </div>
           <span className="flex shrink-0 items-center gap-1.5 pt-1.5 text-caption text-ink-muted">
-            <BookBadge source={sourceOf(entity)} quiet />
-            {typeof entity.page === 'number' && <span>p. {entity.page}</span>}
+            <BookBadge printing={entity} quiet />
+            {/* A book's page, which an SRD's badge does not name. */}
+            {typeof entity.page === 'number' && !namesSrd && <span>p. {entity.page}</span>}
           </span>
         </div>
         {/* Spelled out here because a tooltip is a desktop-only affordance. */}
-        <p className="text-caption text-ink-muted">{sourceName(sourceOf(entity))}</p>
+        <p className="text-caption text-ink-muted">{printed.name}</p>
         {feature && (
           <p className="text-caption text-ink-muted">
             {[entity.className, entity.subclassShortName].filter((v) => v !== undefined).join(', ')}
@@ -1999,7 +2037,23 @@ function NoSuchSection({ type }: { type: string }) {
 export function Component() {
   const { type, uid } = useParams();
   const reg = useRegistryState();
+  const freeRulesOnly = useFreeRulesOnly();
+  return (
+    <FreeRulesOnly.Provider value={freeRulesOnly}>
+      <LibraryRoute type={type} uid={uid} reg={reg} />
+    </FreeRulesOnly.Provider>
+  );
+}
 
+function LibraryRoute({
+  type,
+  uid,
+  reg,
+}: {
+  type: string | undefined;
+  uid: string | undefined;
+  reg: RegistryState;
+}) {
   // The `:type` segment came out of a URL, so it is a string until checked.
   // Casting it used to produce a section with a plausible heading and nothing
   // in it, which reads as "the app lost my data" rather than "no such page".

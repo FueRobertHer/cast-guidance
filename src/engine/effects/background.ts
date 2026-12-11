@@ -18,7 +18,7 @@ export function collectBackground(col: Collector): void {
   if (ref === undefined) return;
   const e = col.ctx.get('background', ref.name, ref.source);
   if (e === undefined) {
-    col.warn(`Background not found: ${refUid(ref)}`);
+    col.notFound('background', ref, `Background not found: ${refUid(ref)}`);
     return;
   }
   const origin: EffectOrigin = {

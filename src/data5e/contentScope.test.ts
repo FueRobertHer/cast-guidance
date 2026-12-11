@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOpenContent, srdNameOf } from './contentScope';
+import { isOpenContent, srdNameOf, srdVersionOf } from './contentScope';
 
 describe('isOpenContent', () => {
   it.each([
@@ -96,5 +96,34 @@ describe('srdNameOf', () => {
     expect(srdNameOf({ name: 'Fireball', source: 'PHB', srd: true })).toBe(undefined);
     expect(srdNameOf({ name: 'Toll the Dead', source: 'XGE' })).toBe(undefined);
     expect(srdNameOf({ name: 'Odd', source: 'PHB', srd: '' })).toBe(undefined);
+  });
+});
+
+describe('srdVersionOf', () => {
+  it('is 5.1 for the 2014 flag and 5.2 for the 2024 one, whether a name or true', () => {
+    expect(srdVersionOf({ name: 'Fireball', source: 'PHB', srd: true })).toBe('5.1');
+    expect(
+      srdVersionOf({ name: "Tasha's Hideous Laughter", source: 'PHB', srd: 'Hideous Laughter' }),
+    ).toBe('5.1');
+    expect(srdVersionOf({ name: 'Fireball', source: 'XPHB', srd52: true })).toBe('5.2');
+    expect(srdVersionOf({ name: 'Orb of Dragonkind', source: 'XDMG', srd52: 'Dragon Orb' })).toBe(
+      '5.2',
+    );
+  });
+
+  it("reads a magic variant's flags in what it gives its items", () => {
+    expect(srdVersionOf({ name: '+1 Weapon', inherits: { source: 'DMG', srd: true } })).toBe('5.1');
+    expect(srdVersionOf({ name: '+1 Weapon', inherits: { source: 'XDMG', srd52: true } })).toBe(
+      '5.2',
+    );
+    expect(srdVersionOf({ name: 'Adamantine Weapon', inherits: { source: 'DMG' } })).toBe(
+      undefined,
+    );
+  });
+
+  it('is undefined for an entry neither flag marks, or an empty name', () => {
+    expect(srdVersionOf({ name: 'Toll the Dead', source: 'XGE' })).toBe(undefined);
+    expect(srdVersionOf({ name: 'Odd', source: 'PHB', srd: '' })).toBe(undefined);
+    expect(srdVersionOf({ name: 'Odd', source: 'PHB', srd: false })).toBe(undefined);
   });
 });

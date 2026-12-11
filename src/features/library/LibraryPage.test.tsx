@@ -74,6 +74,11 @@ vi.mock('@/data5e/sourceFilter', () => ({
   policyForSearch: () => undefined,
 }));
 vi.mock('@/data5e/search/client', () => ({ searchAll }));
+/** The game content this device shows; all game data unless a test says otherwise. */
+const contentScope = vi.hoisted(() => ({ current: 'full' as 'srd' | 'full' }));
+vi.mock('@/stores/contentScope', () => ({
+  useContentScope: () => ({ scope: contentScope.current }),
+}));
 /** Which classes' lists hold each spell, as the generated lookup has it; settable per test. */
 const classLookup = vi.hoisted(() => ({
   current: {} as Record<string, Record<string, unknown>>,
@@ -116,6 +121,7 @@ import { setHomebrewSourceNames } from '@/data5e/sourceNames';
 import { getAnnouncerState, resetAnnouncer } from '@/stores/announcer';
 import { dataStatusStore } from '@/stores/dataStatus';
 import { dbLifecycleStore } from '@/stores/dbLifecycle';
+import { FREE_RULES_NOTE } from '@/ui/gameContent';
 import {
   entityRowHeight,
   Component as LibraryPage,
@@ -175,6 +181,7 @@ beforeEach(() => {
     retry: vi.fn(),
   };
   refreshing.current = false;
+  contentScope.current = 'full';
   search.current = { status: 'ready', error: null, retry: () => undefined, indexVersion: 1 };
   searchAll.mockReset().mockResolvedValue({ hits: [], hiddenCount: 0 });
   policy.current = { mode: 'all', except: [] };
@@ -360,6 +367,40 @@ describe('the detail view when it works', () => {
     renderAt('/library/spell/fireball%7Cphb');
 
     expect(screen.getByRole('heading', { name: 'Fireball' })).toBeTruthy();
+  });
+});
+
+describe('the library under the free rules', () => {
+  const fireball = { name: 'Fireball', source: 'PHB', srd: true, page: 241, entries: [] };
+
+  it('names the SRD an entry is in, not its book or page', () => {
+    contentScope.current = 'srd';
+    reg.current = { ...reg.current, registry: registryWith([fireball]) };
+    renderAt('/library/spell/fireball%7Cphb');
+    expect(screen.getByRole('heading', { name: 'Fireball' })).toBeTruthy();
+    expect(screen.getByText('System Reference Document 5.1')).toBeTruthy();
+    expect(screen.getByText('SRD 5.1')).toBeTruthy();
+    expect(screen.queryByText('p. 241')).toBeNull();
+  });
+
+  it('names the book and page under all game data', () => {
+    reg.current = { ...reg.current, registry: registryWith([fireball]) };
+    renderAt('/library/spell/fireball%7Cphb');
+    expect(screen.getByText('p. 241')).toBeTruthy();
+    expect(screen.queryByText('SRD 5.1')).toBeNull();
+  });
+
+  it('says the free rules are showing, on the home page and a section', () => {
+    contentScope.current = 'srd';
+    renderAt('/library');
+    expect(screen.getByText(FREE_RULES_NOTE)).toBeTruthy();
+    cleanup();
+    renderAt('/library/spell');
+    expect(screen.getByText(FREE_RULES_NOTE)).toBeTruthy();
+    cleanup();
+    contentScope.current = 'full';
+    renderAt('/library');
+    expect(screen.queryByText(FREE_RULES_NOTE)).toBeNull();
   });
 });
 

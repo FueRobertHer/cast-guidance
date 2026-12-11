@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AppTableRules } from '@/stores/tableRules';
 import { engineContextFor, entityLookup } from './engineAdapter';
-import { EntityRegistry } from './normalize';
+import { EntityRegistry, normalizeDataset } from './normalize';
 
 describe('engineContextFor', () => {
   it('delegates get/byType to the registry', () => {
@@ -60,5 +60,29 @@ describe('entityLookup', () => {
     reg.addAll('item', [{ name: 'Rod of Sparks', source: 'HB' }]);
     expect(lookup.get('item', 'Rod of Sparks', 'HB')).toMatchObject({ name: 'Rod of Sparks' });
     expect(lookup.byType('item')).toHaveLength(1);
+  });
+
+  it('tells an entry the free rules hide from a missing one, for entry types alone', () => {
+    const reg = normalizeDataset(
+      new Map([
+        [
+          'feats.json',
+          {
+            feat: [
+              { name: 'Grappler', source: 'PHB', srd: true },
+              { name: 'Alert', source: 'PHB' },
+            ],
+          },
+        ],
+      ]),
+      { scope: 'srd' },
+    );
+    const lookup = entityLookup(reg);
+    expect(lookup.get('feat', 'Alert', 'PHB')).toBeUndefined();
+    expect(lookup.isShelved?.('feat', 'Alert', 'PHB')).toBe(true);
+    expect(lookup.isShelved?.('feat', 'Grappler', 'PHB')).toBe(false);
+    expect(lookup.isShelved?.('feat', 'Lucky', 'PHB')).toBe(false);
+    expect(lookup.isShelved?.('not-a-type', 'Alert', 'PHB')).toBe(false);
+    expect(engineContextFor(reg, {}).isShelved?.('feat', 'Alert', 'PHB')).toBe(true);
   });
 });

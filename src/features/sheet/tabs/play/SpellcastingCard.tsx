@@ -366,6 +366,7 @@ function PlaySpellLine({ r }: { r: PlaySpellRow }) {
     force: { limits, attackChipWear, castWear, hpNow },
     rolls: { rollAttack },
     cast: { classSpellCast },
+    lookups: { spellOutsideFreeRules },
   } = usePlay();
   const { ref, entity, block, ritual } = r;
   const ritualOnly = ritual === 'only';
@@ -393,6 +394,7 @@ function PlaySpellLine({ r }: { r: PlaySpellRow }) {
       subtitle={subtitle}
       model={model}
       muted={ritualOnly}
+      outsideFreeRules={spellOutsideFreeRules(ref.name, ref.source)}
       chips={{
         cast,
         rollAttack: (a) =>

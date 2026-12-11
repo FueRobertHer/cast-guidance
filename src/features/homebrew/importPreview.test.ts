@@ -534,6 +534,66 @@ describe('officialIndexFrom', () => {
   });
 });
 
+describe('officialIndexFrom under the free rules', () => {
+  const freeRules = () =>
+    normalizeDataset(
+      new Map<string, unknown>([
+        [
+          'spells/spells-phb.json',
+          {
+            spell: [
+              spell('Fireball', 'PHB', { srd: true }),
+              spell("Tasha's Hideous Laughter", 'PHB', { srd: 'Hideous Laughter' }),
+            ],
+          },
+        ],
+        ['spells/spells-xge.json', { spell: [spell('Toll the Dead', 'XGE')] }],
+      ]),
+      { scope: 'srd' },
+    );
+
+  it('lets a copy reach a hidden entry, and an entry under either of its names', () => {
+    const index = officialIndexFrom(freeRules());
+    expect([...(index.uids.get('spell') ?? [])].sort()).toEqual([
+      'fireball|phb',
+      'hideous laughter|phb',
+      "tasha's hideous laughter|phb",
+      'toll the dead|xge',
+    ]);
+    // The hidden entry's book is on this device.
+    expect([...index.sources].sort()).toEqual(['phb', 'xge']);
+  });
+
+  it('counts only what is shown for a clash or a change', () => {
+    const index = officialIndexFrom(freeRules());
+    expect([...(index.clashKeys.get('spell') ?? [])].sort()).toEqual([
+      'fireball|phb',
+      'hideous laughter|phb',
+    ]);
+    expect(index.entry?.('spell', identityKey('spell', spell('Toll the Dead', 'XGE')))).toBe(
+      undefined,
+    );
+  });
+
+  it('says a copy of a hidden entry depends on its book, with no issue', () => {
+    const p = preview(
+      {
+        _meta: meta(['HB']),
+        spell: [
+          spell('Toll the Bell', 'HB', { _copy: { name: 'Toll the Dead', source: 'XGE' } }),
+          spell('Giggles', 'HB', { _copy: { name: "Tasha's Hideous Laughter", source: 'PHB' } }),
+        ],
+      },
+      { official: officialIndexFrom(freeRules()) },
+    );
+    expect(p.copyIssues).toEqual([]);
+    expect(p.dependencies).toEqual([
+      { sourceId: 'XGE', status: 'official', via: 'copy' },
+      { sourceId: 'PHB', status: 'official', via: 'copy' },
+    ]);
+  });
+});
+
 describe('class and subclass feature clashes', () => {
   const feature = (extra: Json) => ({ name: 'Rage', source: 'HB', level: 1, ...extra });
   const sub = (extra: Json) => ({

@@ -119,7 +119,11 @@ export function readOptionalFeatures(
           const of =
             ofName !== undefined ? col.ctx.get('optionalfeature', ofName, ofSource) : undefined;
           if (of === undefined) {
-            col.warn(`Optional feature not found: ${uid}`);
+            col.notFound(
+              'optionalfeature',
+              { name: ofName ?? uid, source: ofSource },
+              `Optional feature not found: ${uid}`,
+            );
             continue;
           }
           const ofOrigin: EffectOrigin = {

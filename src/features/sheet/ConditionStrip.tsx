@@ -58,6 +58,7 @@ import { type Notice, notify } from '@/stores/notices';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { DecodeBoundary } from '@/ui/DecodeBoundary';
+import { FreeRulesNote } from '@/ui/gameContent';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { focusSheetOnTouch, Sheet, touchScreen } from '@/ui/sheet';
 import { fieldClass } from '@/ui/TextField';
@@ -965,6 +966,7 @@ export function ConditionStrip({
                   />
                 </div>
               )}
+              {picked === null && describing === null && <FreeRulesNote className="-mt-2 mb-3" />}
               {finding ? (
                 <>
                   {/* The conditions the words name come first: a tap puts one

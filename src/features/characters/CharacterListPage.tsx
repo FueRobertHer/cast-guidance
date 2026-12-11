@@ -7,7 +7,7 @@ import { useRegistryState } from '@/data5e/hooks';
 import { characterRepo, type PreparedCharacterImport } from '@/db/characterRepo';
 import { useCharacterList } from '@/db/hooks';
 import { conditionMaxHp } from '@/engine/conditions';
-import { hasMissingData, missingCharacterData } from '@/engine/dataNeeds';
+import { hasMissingData, missingCharacterData, outsideFreeRules } from '@/engine/dataNeeds';
 import { deriveSheet } from '@/engine/derive';
 import { type CharacterDoc, newCharacterDoc } from '@/engine/types';
 import {
@@ -30,6 +30,7 @@ import { useUndoOffer } from '@/lib/useUndoOffer';
 import { announce, cancelAnnouncement } from '@/stores/announcer';
 import { useDataStatus } from '@/stores/dataStatus';
 import { errorText, notify, notifyFailure } from '@/stores/notices';
+import { Badge } from '@/ui/Badge';
 import { Button, buttonClass } from '@/ui/Button';
 import { askChoice, askText } from '@/ui/dialogs';
 import { FilterChips } from '@/ui/FilterChips';
@@ -44,6 +45,9 @@ import {
   exportCharacter,
 } from './characterActions';
 import type { CharacterPreview } from './importPreview';
+
+/** A roster card's tag for a character whose sheet opens locked under the free rules. */
+export const NEEDS_ALL_GAME_DATA = 'Needs all game data';
 
 /**
  * The import preview, its gathering and its commit, loaded only once an import
@@ -193,12 +197,18 @@ function CharacterCard({
   c,
   vitals,
   vitalsDue,
+  needsAllData = false,
   onActions,
 }: {
   c: CharacterDoc;
   vitals?: Vitals;
   /** The numbers are on their way, so the line holds their place. */
   vitalsDue: boolean;
+  /**
+   * Built on content the free rules leave out (`outsideFreeRules`), so its
+   * sheet opens locked: the card says so where its numbers would be.
+   */
+  needsAllData?: boolean;
   onActions: () => void;
 }) {
   const actions = useRef<HTMLButtonElement>(null);
@@ -248,7 +258,11 @@ function CharacterCard({
             {campaignOf(c) !== '' ? ` · ${campaignOf(c)}` : ''}
             {changed !== undefined ? ` · ${changed}` : ''}
           </div>
-          {(vitals !== undefined || vitalsDue) && <VitalsLine v={vitals} />}
+          {needsAllData ? (
+            <Badge className="mt-1.5">{NEEDS_ALL_GAME_DATA}</Badge>
+          ) : (
+            (vitals !== undefined || vitalsDue) && <VitalsLine v={vitals} />
+          )}
         </div>
         <span aria-hidden="true" className="w-tap shrink-0 self-stretch" />
         <ChevronRight size={20} aria-hidden className="shrink-0 text-ink-faint" />
@@ -379,12 +393,27 @@ export function Component() {
   };
   const unfinished = stored.draft;
 
+  // The characters built on content the free rules leave out, whose sheets
+  // open locked (`outsideFreeRules`): no numbers for them, and a tag instead.
+  const locked = useMemo(() => {
+    const ids = new Set<string>();
+    if (registry === null) return ids;
+    for (const c of characters) {
+      try {
+        if (outsideFreeRules(c, engineContextFor(registry, undefined, c)).length > 0) ids.add(c.id);
+      } catch {
+        // A character whose view cannot be built is told about by its sheet.
+      }
+    }
+    return ids;
+  }, [characters, registry]);
+
   // At-a-glance vitals per character (few characters → deriving all is cheap).
   const vitals = useMemo(() => {
     const map = new Map<string, Vitals>();
     if (registry === null) return map;
     for (const c of characters) {
-      if (classesOf(c).length === 0) continue;
+      if (classesOf(c).length === 0 || locked.has(c.id)) continue;
       try {
         // Each character's own view of the data: the versions its switches pick.
         const ctx = engineContextFor(registry, undefined, c);
@@ -403,7 +432,7 @@ export function Component() {
       }
     }
     return map;
-  }, [characters, registry, phase]);
+  }, [characters, registry, phase, locked]);
 
   // Guard against creating two blank heroes from a rapid double-tap.
   const creatingBlank = useRef(false);
@@ -727,6 +756,7 @@ export function Component() {
             vitalsDue={
               classesOf(c).length > 0 && (registryStatus === 'loading' || phase === 'working')
             }
+            needsAllData={locked.has(c.id)}
             onActions={() => void rowActions(c)}
           />
         ))}

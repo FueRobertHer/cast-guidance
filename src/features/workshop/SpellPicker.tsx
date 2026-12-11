@@ -8,6 +8,7 @@
  */
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { sourceName } from '@/data5e/sourceNames';
+import { FreeRulesNote } from '@/ui/gameContent';
 import { SourceBadge } from '@/ui/SourceBadge';
 import { fieldClass } from '@/ui/TextField';
 import type { SpellOption } from './cards/kit/types';
@@ -215,6 +216,7 @@ export function SpellPicker({
               name to find {more === 1 ? 'it' : 'them'}.
             </p>
           )}
+          <FreeRulesNote className="border-line border-t px-4 py-2" />
         </div>
       </div>
     </div>

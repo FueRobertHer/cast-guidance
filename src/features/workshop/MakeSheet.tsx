@@ -48,6 +48,7 @@ import { textToEntries } from '@/lib/entriesText';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { errorText } from '@/stores/notices';
 import { buttonClass } from '@/ui/Button';
+import { FreeRulesNote } from '@/ui/gameContent';
 import { listClass, listRowClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 import { EDITORS, type EditorSpec, type Json } from './editorTypes';
@@ -612,6 +613,7 @@ function Like({ heading, step }: { heading: HeadingRef; step: Step }) {
       <p className={NOTE}>
         Pick one to copy. The new one is yours to change; the one you picked stays as it is.
       </p>
+      <FreeRulesNote />
       <div aria-live="polite" className="flex flex-col gap-4">
         {loading && words.length > 0 && <p className={NOTE}>Looking…</p>}
         {!loading && words.length === 0 && (
