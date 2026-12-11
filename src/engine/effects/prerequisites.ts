@@ -21,6 +21,21 @@ function prereqRefName(x: unknown): string | undefined {
   return undefined;
 }
 
+/** The non-empty strings of a prerequisite list field. */
+function stringList(x: unknown): string[] {
+  return Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && s !== '') : [];
+}
+
+/** Text of an `otherSummary` requirement: its short summary, else its entry without tags. */
+function otherSummaryText(x: unknown): string | undefined {
+  if (x === null || typeof x !== 'object') return undefined;
+  const o = x as { entry?: unknown; entrySummary?: unknown };
+  if (typeof o.entrySummary === 'string' && o.entrySummary !== '') return o.entrySummary;
+  if (typeof o.entry !== 'string') return undefined;
+  const text = o.entry.replace(/\{@\w+ ([^|}]*)[^}]*\}/g, '$1').trim();
+  return text !== '' ? text : undefined;
+}
+
 /** AND-joined summary of one requirement set (one element of a prerequisite array). */
 function summarizeReqSet(r: Record<string, unknown>): string {
   const parts: string[] = [];
@@ -70,7 +85,26 @@ function summarizeReqSet(r: Record<string, unknown>): string {
     }
   }
   if (typeof r.other === 'string') parts.push(r.other);
-  if (Array.isArray(r.spellcasting2020) || r.spellcasting === true) parts.push('spellcasting');
+  if (
+    Array.isArray(r.spellcasting2020) ||
+    r.spellcasting === true ||
+    r.spellcastingFeature === true
+  ) {
+    parts.push('spellcasting');
+  }
+  // Class feature gates ("Fighting Style", "Spellcasting or Pact Magic").
+  const features = stringList(r.feature);
+  if (features.length > 0) parts.push(`${features.join(' or ')} feature`);
+  // Optional features (a Pact Boon an invocation builds on) and items (an
+  // Artificer infusion's target).
+  const options = Array.isArray(r.optionalfeature)
+    ? r.optionalfeature.map(prereqRefName).filter((s): s is string => s !== undefined)
+    : [];
+  if (options.length > 0) parts.push(options.join(' or '));
+  const items = stringList(r.item);
+  if (items.length > 0) parts.push(items.join(' or '));
+  const other = otherSummaryText(r.otherSummary);
+  if (other !== undefined) parts.push(other);
   return parts.join(', ');
 }
 
@@ -257,7 +291,22 @@ function meetsReqSet(r: Record<string, unknown>, ctx: PrereqContext): boolean {
         : undefined;
   if (typeof lvl === 'number' && ctx.totalLevel < lvl) return false;
 
-  if ((r.spellcasting === true || Array.isArray(r.spellcasting2020)) && !ctx.hasSpellcasting) {
+  if (
+    (r.spellcasting === true ||
+      r.spellcastingFeature === true ||
+      Array.isArray(r.spellcasting2020)) &&
+    !ctx.hasSpellcasting
+  ) {
+    return false;
+  }
+  // A Spellcasting or Pact Magic feature gate is the character casting; other
+  // class features are not tracked here and stay advisory.
+  const features = stringList(r.feature);
+  if (
+    features.length > 0 &&
+    features.every((f) => /^(spellcasting|pact magic)$/i.test(f)) &&
+    !ctx.hasSpellcasting
+  ) {
     return false;
   }
 
