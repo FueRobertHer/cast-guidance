@@ -136,6 +136,25 @@ export function AppShell() {
     [],
   );
 
+  // Its module loads beside the shell, not in the entry chunk (it is large,
+  // and the roll toast is out of the entry for the same reason).
+  useEffect(() => {
+    let unmounted = false;
+    let release: (() => void) | undefined;
+    import('@/stores/heldRoll')
+      .then(({ installHeldRoll }) => {
+        if (!unmounted) release = installHeldRoll();
+      })
+      .catch(() => {
+        // Offline on a first visit the chunk may not load: then no roll can
+        // be held either, and the toast's own loader copes (LazyRollToast).
+      });
+    return () => {
+      unmounted = true;
+      release?.();
+    };
+  }, []);
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col">
       {/*

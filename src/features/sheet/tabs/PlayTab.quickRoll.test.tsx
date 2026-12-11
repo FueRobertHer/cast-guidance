@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { deriveSheet } from '@/engine/derive';
 import { type CharacterDoc, type DataEntity, newCharacterDoc } from '@/engine/types';
 import { setQuickRoll } from '@/lib/quickRoll';
-import { cancelHeld, heldRollStore } from '@/stores/heldRoll';
+import { cancelHeld, heldRollStore, installHeldRoll, resetHeldRoll } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
 import { makeTestContext } from '../../../../tests-fixtures/testWorld';
 import type { CharacterSheetState } from '../useCharacterSheet';
@@ -85,11 +85,15 @@ beforeAll(() => {
     }) as MediaQueryList;
 });
 
+// The app shell installs the held roll's roll-log subscription; each test installs it the same way.
+let uninstallHeldRoll: () => void = () => undefined;
+
 beforeEach(() => {
   localStorage.clear();
   setQuickRoll(false);
   cancelHeld();
   rollLogStore.getState().clear();
+  uninstallHeldRoll = installHeldRoll();
 });
 
 afterEach(() => {
@@ -98,6 +102,8 @@ afterEach(() => {
   setQuickRoll(false);
   cancelHeld();
   rollLogStore.getState().clear();
+  uninstallHeldRoll();
+  resetHeldRoll();
 });
 
 function renderPlay(mutate?: (doc: CharacterDoc) => void, build?: (doc: CharacterDoc) => void) {

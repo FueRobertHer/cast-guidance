@@ -13,8 +13,10 @@ import {
   declareHeld,
   followUpStore,
   heldRollStore,
+  installHeldRoll,
   namedFirst,
   nameHeldDie,
+  resetHeldRoll,
   rollFrom,
   rollHeld,
   setHeldMode,
@@ -87,8 +89,12 @@ const held = () => heldRollStore.getState().held;
 const spoken = () => getAnnouncerState().messages.map((m) => m.text);
 const button = () => document.body.appendChild(document.createElement('button'));
 
+// The app shell installs the roll-log subscription; each test installs it the same way.
+let uninstall: () => void = () => undefined;
+
 beforeEach(() => {
   resetAnnouncer();
+  uninstall = installHeldRoll();
 });
 
 afterEach(() => {
@@ -97,6 +103,8 @@ afterEach(() => {
   rollLogStore.setState({ rolls: [], seq: 0 });
   rollOffersStore.setState({ spend: null, pay: null, expired: 0, before: false });
   followUpStore.setState({ offer: null });
+  uninstall();
+  resetHeldRoll();
   document.body.replaceChildren();
   resetAnnouncer();
 });
@@ -551,5 +559,21 @@ describe('critDice', () => {
     expect(critDice('1d12+4')).toBe('2d12+4');
     expect(critDice('2d6+1d8+3')).toBe('4d6+2d8+3');
     expect(critDice('d10')).toBe('2d10');
+  });
+});
+
+describe('installHeldRoll', () => {
+  it('lets the waiting roll go when a roll is logged after it is installed', () => {
+    rollFrom(button(), check());
+    expect(held()).not.toBeNull();
+    rollLogStore.getState().append(roll('1d6'));
+    expect(held()).toBeNull();
+  });
+
+  it('stops letting it go once the install is released', () => {
+    uninstall();
+    rollFrom(button(), check());
+    rollLogStore.getState().append(roll('1d6'));
+    expect(held()).not.toBeNull();
   });
 });

@@ -1165,8 +1165,44 @@ function landDamage(
   offerNext(next, withRoll ?? head?.id, from);
 }
 
-// A roll that lands from anywhere else (the dice tray, the Build page) lets
-// the waiting one go: the toast is for the newest roll.
-rollLogStore.subscribe((state, prev) => {
-  if (state.seq !== prev.seq) cancelHeld();
-});
+/** How many installs are live, and the one roll-log subscription they share. */
+let installs = 0;
+let unsubscribeRollLog: (() => void) | null = null;
+
+/**
+ * A roll that lands from anywhere else (the dice tray, the Build page) lets
+ * the waiting one go: the toast is for the newest roll. The app shell calls
+ * this once it mounts, so importing the module subscribes to nothing. Each
+ * call counts one install; the subscription is made once and lasts while any
+ * install is live. The returned function releases that install, once.
+ */
+export function installHeldRoll(): () => void {
+  installs += 1;
+  unsubscribeRollLog ??= rollLogStore.subscribe((state, prev) => {
+    if (state.seq !== prev.seq) cancelHeld();
+  });
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    installs -= 1;
+    if (installs === 0) {
+      unsubscribeRollLog?.();
+      unsubscribeRollLog = null;
+    }
+  };
+}
+
+/**
+ * Clears the module state the store keeps (the held roll, the follow-up
+ * offers, what a roll is putting off, the last attack and the own-damage
+ * counter), for tests. The roll-log subscription belongs to `installHeldRoll`
+ * and its release, so this leaves it alone.
+ */
+export function resetHeldRoll(): void {
+  heldRollStore.setState({ held: null, seq: 0 });
+  followUpStore.setState({ offer: null, next: null, reroll: null });
+  making = null;
+  lastAttack = null;
+  ownSeq = 0;
+}
