@@ -507,8 +507,8 @@ describe('parseOverrides', () => {
   it('parses the committed overrides file', () => {
     const file = path.join(import.meta.dirname, 'third-party-notices.overrides.json');
     const overrides = parseOverrides(JSON.parse(readFileSync(file, 'utf8')));
-    expect(overrides['react-remove-scroll-bar']?.text).toMatch(/^MIT License/);
-    expect(overrides['react-remove-scroll-bar']?.source).toMatch(/^https:\/\/github\.com\//);
+    expect(overrides.vite?.cutBefore).toBe('# Licenses of bundled dependencies');
+    expect(overrides.vite?.reason).toMatch(/do not ship/);
   });
 });
 

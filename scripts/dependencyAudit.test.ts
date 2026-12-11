@@ -87,7 +87,8 @@ describe('judge', () => {
 describe('parseIgnores', () => {
   it('reads the committed file', () => {
     const file = path.join(root, 'scripts/dependency-audit-ignore.json');
-    expect(parseIgnores(JSON.parse(readFileSync(file, 'utf8'))).length).toBeGreaterThan(0);
+    // Empty is the usual state: an entry lives only while its advisory does.
+    expect(() => parseIgnores(JSON.parse(readFileSync(file, 'utf8')))).not.toThrow();
   });
 
   it('refuses an entry with no reason', () => {
