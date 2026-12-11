@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { devicePref } from './devicePref';
 
 /**
  * "Animate condition effects" in Settings: whether the signatures on attack
@@ -12,48 +12,18 @@ import { useSyncExternalStore } from 'react';
  */
 export const CONDITION_MOTION_KEY = 'cast-guidance:condition-motion';
 
-/** A choice this tab made that storage refused (blocked, or full). */
-let unstored: boolean | null = null;
-
-function read(): boolean {
-  if (unstored !== null) return unstored;
-  try {
-    return localStorage.getItem(CONDITION_MOTION_KEY) !== 'off';
-  } catch {
-    return true;
-  }
-}
-
-const listeners = new Set<() => void>();
+export const conditionMotionPref = devicePref<boolean>({
+  key: CONDITION_MOTION_KEY,
+  parse: (raw) => raw !== 'off',
+  serialize: (on) => (on ? null : 'off'),
+  fallback: true,
+});
 
 export function setAnimateConditions(on: boolean): void {
-  try {
-    if (on) localStorage.removeItem(CONDITION_MOTION_KEY);
-    else localStorage.setItem(CONDITION_MOTION_KEY, 'off');
-    unstored = null;
-  } catch {
-    // Unremembered: this tab keeps it until it closes.
-    unstored = on;
-  }
-  for (const listener of listeners) listener();
-}
-
-function subscribe(onChange: () => void): () => void {
-  // A choice another tab made arrives through the `storage` event.
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== CONDITION_MOTION_KEY && event.key !== null) return;
-    unstored = null;
-    onChange();
-  };
-  listeners.add(onChange);
-  window.addEventListener('storage', onStorage);
-  return () => {
-    listeners.delete(onChange);
-    window.removeEventListener('storage', onStorage);
-  };
+  conditionMotionPref.set(on);
 }
 
 /** Whether condition effects animate, re-rendering when it changes here or in another tab. */
 export function useAnimateConditions(): boolean {
-  return useSyncExternalStore(subscribe, read, () => true);
+  return conditionMotionPref.use();
 }

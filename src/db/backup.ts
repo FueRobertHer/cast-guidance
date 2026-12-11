@@ -1,9 +1,6 @@
 import { readPackLocal } from '@/data5e/rulePack';
-import { TABLE_RULES, type TableRuleChoices, type TableRuleId } from '@/engine/castGuidance';
 import { MigrationError, migrateCharacter } from '@/engine/migrate';
-import { TABLE_RULE_DEFS, TABLE_RULE_IDS } from '@/engine/tableRuleDefs';
 import type { CharacterDoc } from '@/engine/types';
-import { CONDITION_MOTION_KEY, setAnimateConditions } from '@/lib/conditionMotion';
 import {
   assertCharacterDoc,
   assertHomebrewFile,
@@ -13,13 +10,8 @@ import {
   sanitizeCharacterAvatar,
   ValidationError,
 } from '@/lib/guards';
-import { SHOW_SAVES_KEY, setShowSaves } from '@/lib/playPrefs';
-import { setQuickRoll } from '@/lib/quickRoll';
-import { QUICK_ROLL_KEY, quickRollStoredOn } from '@/lib/quickRollKey';
 import { randomId } from '@/lib/randomId';
-import { setThemeChoice, THEME_KEY, type ThemeChoice } from '@/lib/theme';
-import { ONBOARDING_KEY, onboardingStore } from '@/stores/onboarding';
-import { setAppTableRule } from '@/stores/tableRules';
+import { BACKED_UP_PREFS } from '@/stores/devicePrefs';
 import { partitionCharacterRows } from './characterRepo';
 import { db, type HomebrewFileRow, type SettingRow } from './db';
 import {
@@ -67,29 +59,10 @@ const TRANSIENT_SETTING_KEYS: ReadonlySet<string> = new Set([
   'dataTagList',
 ]);
 
-/**
- * Each table rule's key, read from the rules' one definition, so a rule added
- * there is carried too.
- */
-const TABLE_RULE_KEY_TO_ID: Readonly<Record<string, TableRuleId>> = Object.fromEntries(
-  TABLE_RULE_IDS.map((id) => [TABLE_RULE_DEFS[id].key, id]),
+/** The `localStorage` keys a backup carries, from the list of preferences. */
+const BACKUP_LOCAL_STORAGE_KEYS: ReadonlySet<string> = new Set(
+  BACKED_UP_PREFS.map((pref) => pref.key),
 );
-
-/**
- * User preferences stored in `localStorage` under `cast-guidance:` keys
- * (excluding transient session/cache keys like the save journal, creator draft,
- * and one-time offline notice).
- */
-const BACKUP_LOCAL_STORAGE_KEYS: ReadonlySet<string> = new Set([
-  THEME_KEY,
-  CONDITION_MOTION_KEY,
-  ONBOARDING_KEY,
-  QUICK_ROLL_KEY,
-  // One setting for every character. Which Play sections a character has
-  // folded stays on its device and is not carried.
-  SHOW_SAVES_KEY,
-  ...Object.keys(TABLE_RULE_KEY_TO_ID),
-]);
 
 const UNSAFE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'prototype', 'constructor']);
 
@@ -150,7 +123,7 @@ function readBackupLocalStorageSettings(): SettingRow[] {
   if (typeof localStorage === 'undefined') return [];
   const rows: SettingRow[] = [];
   try {
-    for (const key of BACKUP_LOCAL_STORAGE_KEYS) {
+    for (const { key } of BACKED_UP_PREFS) {
       const value = localStorage.getItem(key);
       if (value !== null) rows.push({ key, value });
     }
@@ -167,66 +140,17 @@ function applyBackupLocalStorageSettings(
   if (typeof localStorage === 'undefined') return;
   const incoming = new Map<string, string>();
   for (const row of localSettings) {
-    if (BACKUP_LOCAL_STORAGE_KEYS.has(row.key) && typeof row.value === 'string') {
-      incoming.set(row.key, row.value);
-    }
+    if (typeof row.value === 'string') incoming.set(row.key, row.value);
   }
 
   try {
-    if (mode === 'replace') {
-      for (const key of BACKUP_LOCAL_STORAGE_KEYS) {
-        if (incoming.has(key)) continue;
-        if (key === CONDITION_MOTION_KEY) {
-          setAnimateConditions(true);
-        } else if (key === ONBOARDING_KEY) {
-          onboardingStore.getState().reopen();
-        } else if (key === SHOW_SAVES_KEY) {
-          setShowSaves(false);
-        } else if (key === QUICK_ROLL_KEY) {
-          setQuickRoll(false);
-        } else if (Object.hasOwn(TABLE_RULE_KEY_TO_ID, key)) {
-          const id = TABLE_RULE_KEY_TO_ID[key];
-          if (id !== undefined) setAppTableRule(id, undefined);
-        } else {
-          localStorage.removeItem(key);
-        }
-      }
-    }
-
-    for (const [key, value] of incoming) {
-      if (key === THEME_KEY) {
-        if (value === 'system' || value === 'light' || value === 'dark') {
-          if (typeof document !== 'undefined') setThemeChoice(value as ThemeChoice);
-          else localStorage.setItem(key, value);
-        }
-      } else if (key === CONDITION_MOTION_KEY) {
-        setAnimateConditions(value !== 'off');
-      } else if (key === ONBOARDING_KEY) {
-        localStorage.setItem(key, value);
-        try {
-          const parsed: unknown = JSON.parse(value);
-          if (isPlainObject(parsed) && parsed.v === 1) {
-            onboardingStore.setState({ dismissed: true });
-          }
-        } catch {
-          // Leave store as-is for unreadable JSON.
-        }
-      } else if (key === SHOW_SAVES_KEY) {
-        // Through the setter, so an open Play tab shows or hides the strip now
-        // (a restore does not reload the app).
-        setShowSaves(value === '1');
-      } else if (key === QUICK_ROLL_KEY) {
-        // Through the setter too, so the Settings switch and every roll button
-        // follow at once.
-        setQuickRoll(quickRollStoredOn(value));
-      } else if (Object.hasOwn(TABLE_RULE_KEY_TO_ID, key)) {
-        const id = TABLE_RULE_KEY_TO_ID[key];
-        if (id !== undefined && (TABLE_RULES[id] as readonly string[]).includes(value)) {
-          setAppTableRule(id, value as TableRuleChoices[typeof id]);
-        }
-      } else {
-        localStorage.setItem(key, value);
-      }
+    // Replace puts every preference the backup lacks back to its default; merge
+    // leaves it. The restores go through each preference's setter, so open
+    // screens follow now.
+    for (const pref of BACKED_UP_PREFS) {
+      const value = incoming.get(pref.key) ?? null;
+      if (value === null && mode !== 'replace') continue;
+      pref.restore(value);
     }
   } catch {
     // Blocked or full localStorage must not fail an already-committed Dexie restore.
