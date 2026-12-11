@@ -11,12 +11,7 @@ import type { Entity } from '@/data5e/copyMod';
 import { getRegistry } from '@/data5e/registry';
 import { homebrewRepo } from '@/db/homebrewRepo';
 import { isFirstEntry } from '@/lib/useBack';
-import {
-  HARNESS_TIMEOUT,
-  renderApp,
-  resetSheetHarness,
-  seedWorld,
-} from '../../../tests-fixtures/sheetHarness';
+import { renderApp, resetSheetHarness, seedWorld } from '../../../tests-fixtures/sheetHarness';
 import { writeChange } from './copyWriter';
 
 vi.mock('@/data5e/loader', () =>
@@ -25,8 +20,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(resetSheetHarness);
 

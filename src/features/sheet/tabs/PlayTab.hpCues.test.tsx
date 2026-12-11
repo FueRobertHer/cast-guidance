@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rollLogStore } from '@/stores/rollLog';
 import {
   classEntry,
-  HARNESS_TIMEOUT,
   hp,
   renderSheet,
   resetSheetHarness,
@@ -21,8 +20,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 beforeEach(() => {
   localStorage.clear();

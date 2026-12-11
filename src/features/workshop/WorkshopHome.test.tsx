@@ -13,11 +13,7 @@ import { homebrewRepo } from '@/db/homebrewRepo';
 import { getAnnouncerState, resetAnnouncer } from '@/stores/announcer';
 import { setAppTableRule } from '@/stores/tableRules';
 import { namelessControls } from '../../../tests-fixtures/a11y';
-import {
-  HARNESS_TIMEOUT,
-  resetSheetHarness,
-  seedWorld,
-} from '../../../tests-fixtures/sheetHarness';
+import { resetSheetHarness, seedWorld } from '../../../tests-fixtures/sheetHarness';
 
 vi.mock('@/data5e/loader', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.loaderStub),
@@ -52,8 +48,6 @@ vi.mock('@/data5e/search/client', async (importOriginal) => {
     },
   };
 });
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 beforeEach(() => {
   search.ready = true;

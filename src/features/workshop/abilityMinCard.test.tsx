@@ -10,7 +10,6 @@ import { homebrewRepo } from '@/db/homebrewRepo';
 import { readMechanics } from '@/engine/effects/mechanics';
 import {
   classEntry,
-  HARNESS_TIMEOUT,
   notice,
   renderSheet,
   resetSheetHarness,
@@ -23,8 +22,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(resetSheetHarness);
 

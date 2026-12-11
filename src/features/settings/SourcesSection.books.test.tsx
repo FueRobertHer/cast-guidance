@@ -12,11 +12,7 @@ import { updateSourcePolicy, withSource } from '@/data5e/sourceFilter';
 import { dataCacheRepo } from '@/db/dataCacheRepo';
 import { db } from '@/db/db';
 import { homebrewRepo } from '@/db/homebrewRepo';
-import {
-  HARNESS_TIMEOUT,
-  resetSheetHarness,
-  seedWorld,
-} from '../../../tests-fixtures/sheetHarness';
+import { resetSheetHarness, seedWorld } from '../../../tests-fixtures/sheetHarness';
 import { BooksRow } from './SettingsPage';
 import { booksShownWords } from './SourcesSection';
 
@@ -24,7 +20,6 @@ vi.mock('@/data5e/loader', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.loaderStub),
 );
 
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 const WAIT = 30_000;
 
 afterEach(async () => {

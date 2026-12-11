@@ -12,7 +12,6 @@ import { resetAnnouncer } from '@/stores/announcer';
 import { listenForAnnouncements } from '../../../../tests-fixtures/announcements';
 import {
   classEntry,
-  HARNESS_TIMEOUT,
   left,
   renderSheet,
   resetSheetHarness,
@@ -41,8 +40,6 @@ vi.mock('@/data5e/hooks', async (importActual) => {
     },
   };
 });
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(() => {
   packs.spellFails = false;

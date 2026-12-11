@@ -6,7 +6,6 @@ import { screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   classEntry,
-  HARNESS_TIMEOUT,
   renderSheet,
   resetSheetHarness,
   testCharacter,
@@ -18,8 +17,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(async () => {
   await resetSheetHarness();

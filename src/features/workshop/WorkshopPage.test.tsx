@@ -9,12 +9,7 @@ import { characterRepo } from '@/db/characterRepo';
 import type { HomebrewFileRow } from '@/db/db';
 import { homebrewRepo, WORKSHOP_SOURCE } from '@/db/homebrewRepo';
 import { isRecord } from '@/engine/castGuidance';
-import {
-  HARNESS_TIMEOUT,
-  renderSheet,
-  resetSheetHarness,
-  sorcerer,
-} from '../../../tests-fixtures/sheetHarness';
+import { renderSheet, resetSheetHarness, sorcerer } from '../../../tests-fixtures/sheetHarness';
 
 vi.mock('@/data5e/loader', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.loaderStub),
@@ -22,8 +17,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(resetSheetHarness);
 

@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActiveEffect, DataEntity } from '@/engine/types';
 import {
   classEntry,
-  HARNESS_TIMEOUT,
   renderSheet,
   resetSheetHarness,
   testCharacter,
@@ -20,8 +19,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 beforeEach(() => localStorage.clear());
 afterEach(async () => {

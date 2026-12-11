@@ -20,11 +20,7 @@ import { resetAnnouncer } from '@/stores/announcer';
 import { noticeStore } from '@/stores/notices';
 import { setAppTableRule } from '@/stores/tableRules';
 import { namelessControls } from '../../../tests-fixtures/a11y';
-import {
-  HARNESS_TIMEOUT,
-  resetSheetHarness,
-  seedWorld,
-} from '../../../tests-fixtures/sheetHarness';
+import { resetSheetHarness, seedWorld } from '../../../tests-fixtures/sheetHarness';
 import { collectionPath, collectionsOf } from './collections';
 import { writeChange } from './copyWriter';
 import { Component as RulesPage } from './RulesPage';
@@ -40,8 +36,6 @@ vi.mock('@/lib/download', async (actual) => ({
   ...(await actual<typeof import('@/lib/download')>()),
   downloadJson: (name: string, data: unknown) => downloads.push({ name, data }),
 }));
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 const WAIT = 30_000;
 

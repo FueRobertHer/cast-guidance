@@ -9,12 +9,7 @@ import { routes } from '@/app/routes';
 import { ensureSourcesVisible } from '@/data5e/sourceFilter';
 import { homebrewRepo, WORKSHOP_SOURCE } from '@/db/homebrewRepo';
 import { namelessControls } from '../../../tests-fixtures/a11y';
-import {
-  HARNESS_TIMEOUT,
-  renderSheet,
-  resetSheetHarness,
-  sorcerer,
-} from '../../../tests-fixtures/sheetHarness';
+import { renderSheet, resetSheetHarness, sorcerer } from '../../../tests-fixtures/sheetHarness';
 import { EDITORS } from './editorTypes';
 
 vi.mock('@/data5e/loader', () =>
@@ -23,8 +18,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(resetSheetHarness);
 

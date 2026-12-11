@@ -8,12 +8,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { homebrewRepo } from '@/db/homebrewRepo';
 import { isRecord } from '@/engine/castGuidance';
-import {
-  HARNESS_TIMEOUT,
-  renderSheet,
-  resetSheetHarness,
-  sorcerer,
-} from '../../../tests-fixtures/sheetHarness';
+import { renderSheet, resetSheetHarness, sorcerer } from '../../../tests-fixtures/sheetHarness';
 
 vi.mock('@/data5e/loader', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.loaderStub),
@@ -21,8 +16,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(resetSheetHarness);
 

@@ -11,7 +11,6 @@ import { rollLogStore } from '@/stores/rollLog';
 import {
   classEntry,
   dialog,
-  HARNESS_TIMEOUT,
   hp,
   renderSheet,
   resetSheetHarness,
@@ -24,8 +23,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 beforeEach(() => {
   localStorage.clear();

@@ -22,7 +22,6 @@ import { downloadJson } from '@/lib/download';
 import { namelessControls } from '../../../tests-fixtures/a11y';
 import {
   classEntry,
-  HARNESS_TIMEOUT,
   resetSheetHarness,
   seedWorld,
   testCharacter,
@@ -39,8 +38,6 @@ vi.mock('@/lib/download', async (actual) => ({
   ...(await actual<typeof import('@/lib/download')>()),
   downloadJson: vi.fn(),
 }));
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(async () => {
   vi.mocked(downloadJson).mockClear();

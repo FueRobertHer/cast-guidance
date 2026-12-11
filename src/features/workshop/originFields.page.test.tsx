@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { homebrewRepo } from '@/db/homebrewRepo';
 import {
   classEntry,
-  HARNESS_TIMEOUT,
   notice,
   renderSheet,
   resetSheetHarness,
@@ -21,8 +20,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(resetSheetHarness);
 

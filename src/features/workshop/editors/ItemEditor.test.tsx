@@ -7,12 +7,7 @@ import 'fake-indexeddb/auto';
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { namelessControls } from '../../../../tests-fixtures/a11y';
-import {
-  HARNESS_TIMEOUT,
-  renderSheet,
-  resetSheetHarness,
-  sorcerer,
-} from '../../../../tests-fixtures/sheetHarness';
+import { renderSheet, resetSheetHarness, sorcerer } from '../../../../tests-fixtures/sheetHarness';
 
 vi.mock('@/data5e/loader', () =>
   import('../../../../tests-fixtures/sheetHarnessMocks').then((m) => m.loaderStub),
@@ -20,8 +15,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(resetSheetHarness);
 

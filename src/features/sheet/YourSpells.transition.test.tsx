@@ -14,7 +14,6 @@ import {
   castTiles,
   chooseSpells,
   classEntry,
-  HARNESS_TIMEOUT,
   left,
   renderSheet,
   resetSheetHarness,
@@ -28,8 +27,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(resetSheetHarness);
 
