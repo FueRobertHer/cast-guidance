@@ -1,27 +1,17 @@
 import { AlertTriangle } from 'lucide-react';
-import type { conditionMaxHp } from '@/engine/conditions';
 import { idleChargePools } from '@/engine/curated/itemCharges';
-import type { DerivedSheet } from '@/engine/types';
-import type { PlayStateOverage } from '@/features/sheet/playStateLimits';
 import { clampPlayStateToMax } from '@/features/sheet/playStateLimits';
-import type { useSpellData } from '@/features/sheet/spellData';
-import type { DocUpdater } from '@/stores/characterSession';
 import { BannerAction } from '@/ui/Banner';
+import { usePlay } from './usePlay';
 
 /** Tracked values a build change or exhaustion left above their new limits. */
-export function OveragesAlert({
-  sheet,
-  update,
-  overages,
-  entities,
-  maxHp,
-}: {
-  sheet: DerivedSheet;
-  update: DocUpdater;
-  overages: PlayStateOverage[];
-  entities: ReturnType<typeof useSpellData>['entities'];
-  maxHp: ReturnType<typeof conditionMaxHp>;
-}) {
+export function OveragesAlert() {
+  const {
+    sheet,
+    update,
+    entities,
+    force: { overages, maxHp },
+  } = usePlay();
   return (
     <section className="rounded-control bg-guide-soft p-3" role="alert">
       <p className="flex items-center gap-2 text-body-strong">

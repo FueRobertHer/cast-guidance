@@ -1,28 +1,20 @@
 import { Brain, Star } from 'lucide-react';
 import { setConcentration } from '@/engine/effectLife';
-import type { CharacterDoc, PlayState } from '@/engine/types';
 import { RollEffectCue } from '@/features/sheet/RollEffectCue';
-import type { DocUpdater } from '@/stores/characterSession';
-import { effectLines, noteLines, type useIgnoreOnce } from '@/ui/d20Tests';
+import { effectLines, noteLines } from '@/ui/d20Tests';
 import { askText } from '@/ui/dialogs';
-import type { InForce } from './inForce';
 import { TOGGLE, TOGGLE_OFF } from './styles';
+import { usePlay } from './usePlay';
 
 /** The Inspiration and Concentration toggles, and the concentration saves cue. */
-export function InspirationConcentration({
-  doc,
-  play,
-  update,
-  ignore,
-  hpNow,
-  concentrationEffects,
-  concentrationRiders,
-}: {
-  doc: CharacterDoc;
-  play: PlayState;
-  update: DocUpdater;
-  ignore: ReturnType<typeof useIgnoreOnce>;
-} & Pick<InForce, 'hpNow' | 'concentrationEffects' | 'concentrationRiders'>) {
+export function InspirationConcentration() {
+  const {
+    doc,
+    update,
+    ignore,
+    force: { hpNow, concentrationEffects, concentrationRiders },
+  } = usePlay();
+  const play = doc.play;
   return (
     <section className="flex flex-wrap gap-2">
       <button

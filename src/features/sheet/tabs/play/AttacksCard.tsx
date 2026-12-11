@@ -1,45 +1,26 @@
 import { diceMod } from '@/dice/expr';
-import type { CharacterDoc, DerivedSheet } from '@/engine/types';
 import { attackDrop, attackLift, raisedBy } from '@/features/sheet/effectsInPlay';
-import type { useSpellData } from '@/features/sheet/spellData';
 import { attackSubtitle, damageLabel, weaponInfoEntries } from '@/features/sheet/weaponInfo';
 import { plural } from '@/lib/describeRemoval';
 import { signed } from '@/lib/signed';
 import { FeatureInfoSheet } from '@/ui/FeatureInfoSheet';
 import { RollChip } from '@/ui/RollChip';
 import { openListClass } from '@/ui/surfaces';
-import type { AttackRolls } from './attackRolls';
-import type { AttackTurn } from './attackTurn';
-import type { InForce } from './inForce';
 import { PlaySection } from './PlaySection';
 import { NAME, ROW, ROW_ACTIONS, RULES } from './styles';
+import { usePlay } from './usePlay';
 
 /** The attacks: a row per weapon, with its attack roll and damage chips. */
-export function AttacksCard({
-  sheet,
-  doc,
-  registry,
-  built,
-  limits,
-  attackChipWear,
-  limitWarning,
-  rollAttack,
-  attackDamage,
-  weaponTest,
-  extraCritDice,
-  attackCue,
-  powerClaims,
-  markAttack,
-  nextAttack,
-  riderLift,
-  weaponDamage,
-}: {
-  sheet: DerivedSheet;
-  doc: CharacterDoc;
-  registry: ReturnType<typeof useSpellData>['registry'];
-} & Pick<InForce, 'built' | 'limits' | 'attackChipWear' | 'limitWarning'> &
-  Pick<AttackRolls, 'rollAttack' | 'attackDamage' | 'weaponTest' | 'extraCritDice' | 'attackCue'> &
-  Pick<AttackTurn, 'powerClaims' | 'markAttack' | 'nextAttack' | 'riderLift' | 'weaponDamage'>) {
+export function AttacksCard() {
+  const {
+    sheet,
+    doc,
+    registry,
+    built,
+    force: { limits, attackChipWear, limitWarning },
+    rolls: { rollAttack, attackDamage, weaponTest, extraCritDice, attackCue },
+    turn: { powerClaims, markAttack, nextAttack, riderLift, weaponDamage },
+  } = usePlay();
   return (
     <PlaySection
       charId={doc.id}

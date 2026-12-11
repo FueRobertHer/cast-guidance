@@ -1,14 +1,13 @@
 import { AlertTriangle } from 'lucide-react';
 import { type RefObject, useState } from 'react';
 import { applyEffect, endEffect, setConcentration } from '@/engine/effectLife';
-import type { ActionEconomy, CharacterDoc, DerivedSheet, PlayState } from '@/engine/types';
+import type { ActionEconomy } from '@/engine/types';
 import { actionUse } from '@/features/sheet/actionUse';
 import { capabilityKey } from '@/features/sheet/combatCapabilities';
 import { entriesText, oncePerTurn } from '@/features/sheet/damageAdds';
 import { answersTo, namedStart } from '@/features/sheet/namedStarts';
 import { plural } from '@/lib/describeRemoval';
 import { randomId } from '@/lib/randomId';
-import type { DocUpdater } from '@/stores/characterSession';
 import { Button } from '@/ui/Button';
 import { askChoice } from '@/ui/dialogs';
 import { ECONOMY_ORDER, EconomyIcon, EconomyMark } from '@/ui/EconomyIcon';
@@ -16,12 +15,9 @@ import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
 import { FilterToggles } from '@/ui/FilterToggles';
 import { Tip, type useTip } from '@/ui/Hint';
 import { RollChip } from '@/ui/RollChip';
-import type { AttackRolls } from './attackRolls';
-import type { AttackTurn } from './attackTurn';
-import type { InForce } from './inForce';
 import { PlaySection } from './PlaySection';
-import type { Payments } from './payments';
 import { FLUSH, RULES } from './styles';
+import { usePlay } from './usePlay';
 
 /** Past this many actions, the card can narrow to what a turn has left. */
 export const ACTIONS_BEFORE_FILTER = 4;
@@ -36,48 +32,24 @@ const CHIP_WORDS: Record<ActionEconomy, string> = {
 
 /** The actions, each with its Use, its roll, and what it spends. */
 export function ActionsCard({
-  sheet,
-  doc,
-  play,
-  update,
   hpTip,
   rulesTip,
   startedAt,
-  hpNow,
-  inPlay,
-  limits,
-  attackDamage,
-  triggerAction,
-  restoreUse,
-  paying,
-  payWithSlot,
-  payWithHitDie,
-  restoreWithSlot,
-  usedOf,
-  markSurge,
-  opportunityInPlay,
-  markOnce,
 }: {
-  sheet: DerivedSheet;
-  doc: CharacterDoc;
-  play: PlayState;
-  update: DocUpdater;
   hpTip: ReturnType<typeof useTip>;
   rulesTip: ReturnType<typeof useTip>;
   startedAt: RefObject<Map<string, number>>;
-} & Pick<InForce, 'hpNow' | 'inPlay' | 'limits'> &
-  Pick<AttackRolls, 'attackDamage'> &
-  Pick<
-    Payments,
-    | 'triggerAction'
-    | 'restoreUse'
-    | 'paying'
-    | 'payWithSlot'
-    | 'payWithHitDie'
-    | 'restoreWithSlot'
-    | 'usedOf'
-  > &
-  Pick<AttackTurn, 'markSurge' | 'opportunityInPlay' | 'markOnce'>) {
+}) {
+  const {
+    sheet,
+    doc,
+    update,
+    force: { hpNow, inPlay, limits },
+    rolls: { attackDamage },
+    pay: { triggerAction, restoreUse, paying, payWithSlot, payWithHitDie, restoreWithSlot, usedOf },
+    turn: { markSurge, opportunityInPlay, markOnce },
+  } = usePlay();
+  const play = doc.play;
   // Past four actions, chips narrow the card to what the turn has left, one
   // chip for each economy some action takes. Only what is offered counts, so
   // a chip that goes with its last action can never hide the list unseen.

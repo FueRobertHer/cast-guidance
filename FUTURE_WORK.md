@@ -49,9 +49,8 @@ without preventing house rules or intentional overrides.
    tokens, the Workshop name, themes, HP cues, and previews brought in line
    with the code; shipped design artifacts archived.
 2. **Structure,** now that the Play redesign is finished. Benchmark
-   `deriveSheet` first. Then one Play model in place of the props drilled
-   into each card; one spell row for the Spells tab and both Play spell
-   cards, which build it three times today; as measured, cheaper taps,
+   `deriveSheet` first. Then one spell row for the Spells tab and both Play
+   spell cards, which build it three times today; as measured, cheaper taps,
    registry change events, one prefs module, shared creator and Build
    commands and resettable singletons; and last, the React-free play rules
    moved out of `features/sheet`.

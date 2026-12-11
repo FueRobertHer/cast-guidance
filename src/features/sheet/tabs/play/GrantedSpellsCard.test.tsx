@@ -3,22 +3,18 @@
 // (`spellRows.ts`, #568): a spell cast only as a ritual takes 10 minutes
 // longer, so it takes no slice of the turn and its rail stays empty, whatever
 // its own casting time. A grant's row is drawn here on its own, from a sheet
-// derived with the test world and the Play tab's own lookups and casts. No
-// grant casts only as a ritual yet (`grantSpellCast` offers a ritual beside
+// derived with the test world and the Play tab's own model (`renderWithPlay`).
+// No grant casts only as a ritual yet (`grantSpellCast` offers a ritual beside
 // its slots), so the second test makes its cast one that does.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EntityRegistry } from '@/data5e/normalize';
 import { deriveSheet } from '@/engine/derive';
 import { type DataEntity, type EngineContext, newCharacterDoc } from '@/engine/types';
 import type { RitualWay } from '@/features/sheet/castResources';
-import { conditionLimits } from '@/features/sheet/conditionEffects';
-import { hpLimits } from '@/features/sheet/effectsInPlay';
-import { NOT_WORN } from '@/ui/ChipFace';
+import { renderWithPlay } from '../../../../../tests-fixtures/playModel';
 import { makeTestContext } from '../../../../../tests-fixtures/testWorld';
-import { casting } from './casting';
 import { GrantedSpellsCard } from './GrantedSpellsCard';
-import { spellLookups } from './spellLookups';
 
 afterEach(cleanup);
 
@@ -84,43 +80,25 @@ function renderGrant(ritual?: RitualWay): HTMLElement {
   const sheet = deriveSheet(doc, ctx);
   const registry = new EntityRegistry();
   registry.addAll('spell', [senseMagic]);
-  const lookups = spellLookups({ registry, doc });
-  const update = () => {};
-  const usedOf = () => 0;
-  const { grantSpellCast } = casting({
-    sheet,
-    doc,
-    update,
-    entities: ctx,
-    hpNow: hpLimits(sheet, doc.rulesVersion),
-    usedOf,
-    ...lookups,
-  });
-  render(
-    <GrantedSpellsCard
-      sheet={sheet}
-      doc={doc}
-      play={doc.play}
-      update={update}
-      spellsSettling={false}
-      {...lookups}
-      limits={conditionLimits([], doc.rulesVersion)}
-      attackChipWear={NOT_WORN}
-      castWear={NOT_WORN}
-      rollAttack={() => () => {
+  renderWithPlay(<GrantedSpellsCard />, { doc, sheet, registry, entities: ctx }, (model) => ({
+    ...model,
+    rolls: {
+      ...model.rolls,
+      rollAttack: () => () => {
         throw new Error('Sense Magic makes no spell attack');
-      }}
-      attackCue={() => {
+      },
+      attackCue: () => {
         throw new Error('no grant here makes a spell attack');
-      }}
-      grantSpellCast={(g) => {
-        const way = grantSpellCast(g);
+      },
+    },
+    cast: {
+      ...model.cast,
+      grantSpellCast: (g) => {
+        const way = model.cast.grantSpellCast(g);
         return ritual === undefined ? way : { ...way, cast: { ...way.cast, ritual } };
-      }}
-      usedOf={usedOf}
-      setUsed={() => {}}
-    />,
-  );
+      },
+    },
+  }));
   const row = screen
     .getByRole('button', { name: /^sense magic$/i })
     .closest<HTMLElement>('[data-grant-row]');

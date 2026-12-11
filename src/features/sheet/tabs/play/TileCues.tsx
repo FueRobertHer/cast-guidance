@@ -1,19 +1,15 @@
-import type { DerivedSheet } from '@/engine/types';
 import { RollEffectCue } from '@/features/sheet/RollEffectCue';
-import { effectLines, noteLines, type useIgnoreOnce } from '@/ui/d20Tests';
-import type { InForce } from './inForce';
+import { effectLines, noteLines } from '@/ui/d20Tests';
 import { CUE_TONE, HELP } from './styles';
+import { usePlay } from './usePlay';
 
 /** Under the core tiles, what conditions and effects in play say about them. */
-export function TileCues({
-  sheet,
-  ignore,
-  initiativeEffects,
-  against,
-}: {
-  sheet: DerivedSheet;
-  ignore: ReturnType<typeof useIgnoreOnce>;
-} & Pick<InForce, 'initiativeEffects' | 'against'>) {
+export function TileCues() {
+  const {
+    sheet,
+    ignore,
+    force: { initiativeEffects, against },
+  } = usePlay();
   return (
     <section className="-mt-2 flex flex-col gap-1">
       {/* What the effects in play say with nothing to work out: a help, a

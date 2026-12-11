@@ -1,9 +1,8 @@
 import type { MouseEvent } from 'react';
-import type { CharacterDoc, DerivedSheet } from '@/engine/types';
 import { setShowSaves, showSavesSpeech } from '@/lib/playPrefs';
 import { announce } from '@/stores/announcer';
-import type { useIgnoreOnce } from '@/ui/d20Tests';
 import { SaveChips } from '../../SaveChips';
+import { usePlay } from './usePlay';
 
 /** What takes focus: the first control of the card after the strip. */
 const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]';
@@ -15,17 +14,8 @@ const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), [tabind
  * turns it off for every character. Hide leaves with the strip, so focus goes
  * on to the next card's first control rather than falling to the page.
  */
-export function QuickSavesCard({
-  sheet,
-  built,
-  doc,
-  ignore,
-}: {
-  sheet: DerivedSheet;
-  built: DerivedSheet;
-  doc: CharacterDoc;
-  ignore: ReturnType<typeof useIgnoreOnce>;
-}) {
+export function QuickSavesCard() {
+  const { sheet, built, doc, ignore } = usePlay();
   const hide = (event: MouseEvent<HTMLButtonElement>) => {
     const next = event.currentTarget
       .closest('section')

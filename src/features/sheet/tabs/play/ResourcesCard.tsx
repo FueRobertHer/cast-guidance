@@ -1,15 +1,16 @@
 import { roll } from '@/dice/roll';
-import type { DerivedResource, DerivedSheet, PlayState } from '@/engine/types';
+import type { DerivedResource } from '@/engine/types';
 import { ForetoldNumbers } from '@/features/sheet/ForetoldNumbers';
 import { backCaption } from '@/features/sheet/rest';
 import { payOffer } from '@/features/sheet/rollPrice';
-import type { DocUpdater } from '@/stores/characterSession';
 import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
 import { Pips } from '@/ui/Pips';
 import { listClass } from '@/ui/surfaces';
+import { resourcePools } from './grantPools';
 import { PlaySection } from './PlaySection';
 import { PoolAmountSheet } from './PoolAmountSheet';
 import { POOL_STEP, RULES } from './styles';
+import { usePlay } from './usePlay';
 
 /**
  * Folded, what is left: one pool says how much of it ("2 of 2 Channel
@@ -29,30 +30,22 @@ export function resourcesSummary(
 }
 
 /**
- * The resources with pips: a row per pool, and a point pool's stepper. `pools`
- * is what it lists (`resourcePools`): a spell's own pool is on its row in
- * Granted spells instead.
+ * The resources with pips: a row per pool, and a point pool's stepper. It
+ * lists `resourcePools`: a spell's own pool is on its row in Granted spells
+ * instead.
  */
-export function ResourcesCard({
-  charId,
-  sheet,
-  pools,
-  play,
-  update,
-  usedOf,
-  setUsed,
-}: {
-  charId: string;
-  sheet: DerivedSheet;
-  pools: readonly DerivedResource[];
-  play: PlayState;
-  update: DocUpdater;
-  usedOf: (key: string) => number;
-  setUsed: (key: string, used: number) => void;
-}) {
+export function ResourcesCard() {
+  const {
+    doc,
+    sheet,
+    update,
+    pay: { usedOf, setUsed },
+  } = usePlay();
+  const play = doc.play;
+  const pools = resourcePools(sheet);
   return (
     <PlaySection
-      charId={charId}
+      charId={doc.id}
       id="resources"
       title="Resources"
       summary={resourcesSummary(pools, usedOf)}

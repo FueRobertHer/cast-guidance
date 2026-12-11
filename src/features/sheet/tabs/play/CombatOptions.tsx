@@ -1,4 +1,3 @@
-import type { DerivedSheet } from '@/engine/types';
 import { capabilityKey } from '@/features/sheet/combatCapabilities';
 import { plural } from '@/lib/describeRemoval';
 import { FeatureInfoSheet } from '@/ui/FeatureInfoSheet';
@@ -6,6 +5,7 @@ import { listClass } from '@/ui/surfaces';
 import { combatOptionCards } from './combatOptionCards';
 import { PlaySection } from './PlaySection';
 import { HELP, RULES } from './styles';
+import { usePlay } from './usePlay';
 
 /**
  * Play's "Keep in mind" card: the features with no use count or action chip
@@ -18,13 +18,14 @@ import { HELP, RULES } from './styles';
  * fold keeps the stored key `combat-options` from when it was named Combat
  * options.
  */
-export function CombatOptions({ charId, sheet }: { charId: string; sheet: DerivedSheet }) {
+export function CombatOptions() {
+  const { doc, sheet } = usePlay();
   const actionNames = new Set(sheet.actions.map((a) => capabilityKey(a.label)));
   const caps = combatOptionCards(sheet.features, actionNames);
   if (caps.length === 0) return null;
   return (
     <PlaySection
-      charId={charId}
+      charId={doc.id}
       id="combat-options"
       title="Keep in mind"
       summary={plural(caps.length, 'feature')}
