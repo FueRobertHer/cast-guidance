@@ -1,15 +1,9 @@
-import {
-  type MouseEvent as ReactMouseEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { type MouseEvent as ReactMouseEvent, useEffect, useId, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
+import { runWhenIdle } from '@/lib/idle';
+import { notify } from '@/stores/notices';
 import { Button } from './Button';
-import { focusSheetOnTouch, Sheet } from './sheet';
 import { fieldClass } from './TextField';
 
 /**
@@ -79,6 +73,13 @@ const open = (req: DialogRequest) => {
   dialogStore.setState({ req });
 };
 const close = () => dialogStore.setState({ req: null });
+
+/** Answer a request as its sheet's dismissal does: no for a confirm, no answer otherwise. */
+const dismissRequest = (req: DialogRequest) => {
+  if (req.kind === 'confirm') req.resolve(false);
+  else req.resolve(null);
+  close();
+};
 
 export function askText(opts: {
   title: string;
@@ -335,9 +336,43 @@ function InputForm({ req }: { req: Extract<DialogRequest, { kind: 'text' }> }) {
   );
 }
 
+type FrameCode = typeof import('./DialogFrame');
+
+/**
+ * The frame's code (`DialogFrame.tsx`), out of the entry chunk (ARCH-16): the
+ * drawer library under it is most of what the shell would otherwise load for
+ * a host that draws nothing until something is asked. Held in a store once it
+ * is here, so the host draws with it from then on. A load that failed is not
+ * kept, so the next one tries again.
+ */
+const frameStore = createStore<{ frame: FrameCode['DialogFrame'] | null }>(() => ({
+  frame: null,
+}));
+let frameCode: Promise<FrameCode> | undefined;
+
+/**
+ * Start loading the frame's code, if nothing has, and resolve once it is
+ * here. DialogHost calls it once the page is up and the browser is idle, so
+ * the first ask finds it there; from then on an ask is drawn at once.
+ */
+export function loadDialogFrame(): Promise<FrameCode> {
+  frameCode ??= import('./DialogFrame').then(
+    (code) => {
+      frameStore.setState({ frame: code.DialogFrame });
+      return code;
+    },
+    (error: unknown) => {
+      frameCode = undefined;
+      throw error;
+    },
+  );
+  return frameCode;
+}
+
 /** Mount once (AppShell). Renders the active ask* request as a bottom sheet. */
 export function DialogHost() {
   const req = useStore(dialogStore, (s) => s.req);
+  const Frame = useStore(frameStore, (s) => s.frame);
   useEffect(() => {
     if (req !== null) return;
     const target = returnFocus;
@@ -345,16 +380,35 @@ export function DialogHost() {
     // vaul restores the page's scroll position itself; don't scroll first.
     if (target?.isConnected === true) target.focus({ preventScroll: true });
   }, [req]);
-  if (req === null) return null;
+  // After the first paint, so the frame's code never holds up the page's own.
+  useEffect(() => {
+    runWhenIdle(() => {
+      void loadDialogFrame().catch(() => undefined);
+    });
+  }, []);
+  // Asked before the frame's code is here: it is drawn once the code lands.
+  // Where the code cannot load (offline on a first visit, before the service
+  // worker has it), the ask is answered as dismissed, so nothing waits on it
+  // and nothing destructive goes ahead, and a notice says why nothing opened.
+  useEffect(() => {
+    if (req === null || Frame !== null) return;
+    loadDialogFrame().catch(() => {
+      // Answered or replaced meanwhile: that one is not this ask's to dismiss.
+      if (dialogStore.getState().req !== req) return;
+      notify({
+        title: 'That did not open',
+        detail: 'Part of the app did not load. Check the connection, then try again.',
+        tone: 'warn',
+      });
+      dismissRequest(req);
+    });
+  }, [req, Frame]);
+  if (req === null || Frame === null) return null;
 
-  const dismiss = () => {
-    if (req.kind === 'confirm') req.resolve(false);
-    else req.resolve(null);
-    close();
-  };
+  const dismiss = () => dismissRequest(req);
 
   return (
-    <DialogFrame
+    <Frame
       title={req.title}
       onDismiss={dismiss}
       searches={req.kind === 'choice' && req.search !== undefined}
@@ -394,79 +448,6 @@ export function DialogHost() {
       ) : (
         <InputForm key={req.title} req={req} />
       )}
-    </DialogFrame>
-  );
-}
-
-/**
- * The frame every dialog here is drawn in: a modal bottom sheet named by its
- * title, with focus moved to its first control when it opens. Exported so a
- * dialog with content of its own (the import previews) is the same dialog as
- * the ask* ones, not a lookalike. Focus return stays with the caller:
- * DialogHost keeps the first opener across a chain of dialogs, which a
- * one-off dialog does not need.
- *
- * The sheet keeps to the screen however much it holds: under the title, what
- * is in it scrolls (`Sheet.Body`), so a long list, or text at 200% on a small
- * phone, never pushes the top of it off the screen.
- */
-export function DialogFrame({
-  title,
-  onDismiss,
-  searches = false,
-  scrollsItself = false,
-  closeButton = false,
-  children,
-}: {
-  title: ReactNode;
-  onDismiss: () => void;
-  /**
-   * Its first control is a search box over a long list, which scrolls under
-   * it (so the content scrolls itself, as below), and on a touch screen the
-   * sheet takes focus itself rather than pop the keyboard (A11Y-003).
-   */
-  searches?: boolean;
-  /**
-   * What is in it brings its own scrolling part, between parts that stay in
-   * view (the import previews' actions): it is laid out in the sheet as it
-   * is, rather than scrolling as a whole.
-   */
-  scrollsItself?: boolean;
-  /**
-   * A visible Close at the top right (review item 6: a desktop showed a sheet
-   * with no way out but Escape). The ask* sheets have it, but a confirm,
-   * whose Cancel is that.
-   */
-  closeButton?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <Sheet.Root
-      open
-      // Sheet.Root moves focus to the first control as it opens: Cancel, the
-      // first option, or the input.
-      onOpenChange={(o) => {
-        if (!o) onDismiss();
-      }}
-    >
-      <Sheet.Portal>
-        <Sheet.Scrim />
-        <Sheet.Panel
-          className="flex max-h-[85dvh] flex-col overflow-hidden"
-          {...(searches ? { onOpenAutoFocus: focusSheetOnTouch } : {})}
-        >
-          <Sheet.Heading close={closeButton}>{title}</Sheet.Heading>
-          {searches || scrollsItself ? (
-            children
-          ) : (
-            // One body per title: a sheet that turns into the next one (Move
-            // into Moved, one ask into another) starts it from the top, not
-            // scrolled as far down as the last one was.
-            <Sheet.Body key={typeof title === 'string' ? title : undefined}>{children}</Sheet.Body>
-          )}
-          {closeButton && <Sheet.CloseButton />}
-        </Sheet.Panel>
-      </Sheet.Portal>
-    </Sheet.Root>
+    </Frame>
   );
 }

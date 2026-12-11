@@ -5,7 +5,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { DialogHost } from '@/ui/dialogs';
+import { DialogHost, loadDialogFrame } from '@/ui/dialogs';
 import { EffectCards, moreKinds } from '../EffectCards';
 import { cards as abilities, group as abilitiesGroup } from './abilities';
 import { cards as actions, group as actionsGroup } from './actions';
@@ -30,6 +30,12 @@ beforeAll(() => {
       onchange: null,
       dispatchEvent: () => false,
     }) as MediaQueryList;
+});
+
+// The sheet's code loads apart from the entry chunk (ARCH-16), as the app
+// loads it once the page is up: from then on an ask is drawn at once.
+beforeAll(async () => {
+  await loadDialogFrame();
 });
 
 // The sheet's request outlives a render: one left open is dismissed, as Escape does.

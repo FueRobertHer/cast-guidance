@@ -14,7 +14,7 @@ import { Check, ChevronRight, Plus, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { kindCount } from '@/lib/kindLabels';
 import { Button } from './Button';
-import { DialogFrame } from './dialogs';
+import { DialogFrame } from './DialogFrame';
 import { Sheet } from './sheet';
 
 /**

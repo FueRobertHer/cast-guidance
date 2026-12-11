@@ -3,8 +3,9 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { characterRepo, type SaveExpect, type SaveResult } from '@/db/characterRepo';
 import { historyRepo } from '@/db/historyRepo';
 import type { CharacterDoc } from '@/engine/types';
-import { burstKey, diffDocs, sameContent } from '@/lib/docDiff';
-import { historyLabel } from '@/lib/historyLabel';
+import { sameContent } from '@/lib/contentKey';
+import type { burstKey, diffDocs } from '@/lib/docDiff';
+import type { historyLabel } from '@/lib/historyLabel';
 import { storageErrorText } from '@/lib/storageErrors';
 import {
   contentHash,
@@ -232,6 +233,50 @@ interface SaveSlot {
   inFlight?: Promise<void>;
 }
 
+/**
+ * What history needs to name an unnamed edit and fold rapid ones into one
+ * entry: the document diff and its labels. Only a landed save asks for them,
+ * so they load then, not with the app's entry chunk (ARCH-16).
+ */
+interface HistoryWords {
+  diffDocs: typeof diffDocs;
+  burstKey: typeof burstKey;
+  historyLabel: typeof historyLabel;
+}
+
+/**
+ * Stands in when their code could not load (offline on a first visit, before
+ * the service worker has it). The save has landed all the same, so it is
+ * still recorded: under the label `historyLabel` gives an edit it cannot
+ * name, in a row of its own, since no change can be told apart to fold.
+ */
+const PLAIN_WORDS: HistoryWords = {
+  diffDocs: () => [],
+  burstKey: () => undefined,
+  historyLabel: (prev) => (prev === undefined ? 'Snapshot' : 'Edited'),
+};
+
+let historyCode: Promise<HistoryWords> | undefined;
+
+/**
+ * The history words, or the plain ones when their code did not load. A load
+ * that failed is not kept, so the next save tries again.
+ */
+function historyWords(): Promise<HistoryWords> {
+  historyCode ??= Promise.all([import('@/lib/docDiff'), import('@/lib/historyLabel')]).then(
+    ([diff, label]) => ({
+      diffDocs: diff.diffDocs,
+      burstKey: diff.burstKey,
+      historyLabel: label.historyLabel,
+    }),
+    (error: unknown) => {
+      historyCode = undefined;
+      throw error;
+    },
+  );
+  return historyCode.catch(() => PLAIN_WORDS);
+}
+
 /** No snapshot, or one made only of automatic edits. */
 function allAutomatic(save: PendingSave | undefined): boolean {
   return save === undefined || save.automatic === true;
@@ -388,16 +433,21 @@ export function createCharacterSessionStore({
     const prev = slot.baseline;
     const epoch = slot.epoch;
     const t = now();
-    const changes = pending.label === undefined && prev !== null ? diffDocs(prev, pending.doc) : [];
     const burst = slot.burst;
+    // A named action brings its own label: only an unnamed edit needs the diff.
+    const words = pending.label === undefined ? await historyWords() : PLAIN_WORDS;
+    const changes =
+      pending.label === undefined && prev !== null ? words.diffDocs(prev, pending.doc) : [];
     if (pending.label === undefined && prev !== null && changes.length === 0) {
       // An edit that changed nothing (a clamped stepper, re-ticking a used
       // pip) neither starts nor ends a run. History skips it as a duplicate.
-      const rowId = await history.record(pending.doc, historyLabel(prev, pending.doc));
+      // Without the diff's code every edit comes here, and one that changed
+      // something is kept, in a row of its own that ends the run.
+      const rowId = await history.record(pending.doc, words.historyLabel(prev, pending.doc));
       if (rowId !== undefined && slot.epoch === epoch) slot.burst = undefined;
       return;
     }
-    const key = burstKey(changes);
+    const key = words.burstKey(changes);
     const merging =
       key !== undefined &&
       burst !== undefined &&
@@ -405,7 +455,7 @@ export function createCharacterSessionStore({
       t - burst.lastAt <= coalesce.idleMs &&
       t - burst.startedAt <= coalesce.maxSpanMs;
     const label =
-      pending.label ?? historyLabel((merging ? burst.base : prev) ?? undefined, pending.doc);
+      pending.label ?? words.historyLabel((merging ? burst.base : prev) ?? undefined, pending.doc);
     const rowId = await history.record(
       pending.doc,
       label,

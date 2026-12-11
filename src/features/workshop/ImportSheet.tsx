@@ -45,7 +45,7 @@ import { safeExternalHref } from '@/lib/url';
 import { announce, cancelAnnouncement } from '@/stores/announcer';
 import { errorText, notifyFailure } from '@/stores/notices';
 import { Button } from '@/ui/Button';
-import { DialogFrame } from '@/ui/dialogs';
+import { DialogFrame } from '@/ui/DialogFrame';
 import { formatBytes } from '@/ui/ImportPreview';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { Select } from '@/ui/Select';

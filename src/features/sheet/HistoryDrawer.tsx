@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { type RefObject, useMemo, useRef, useState } from 'react';
 import { historyRepo } from '@/db/historyRepo';
-import { contentKey, diffDocs, summarizeChanges } from '@/lib/docDiff';
+import { contentKey } from '@/lib/contentKey';
+import { diffDocs, summarizeChanges } from '@/lib/docDiff';
 import { characterSessionStore, useCharacterSession } from '@/stores/characterSession';
 import { Button } from '@/ui/Button';
 import { Sheet } from '@/ui/sheet';

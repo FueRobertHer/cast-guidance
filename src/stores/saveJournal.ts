@@ -1,6 +1,6 @@
 import { migrateCharacter } from '@/engine/migrate';
 import { CHARACTER_SCHEMA_VERSION, type CharacterDoc } from '@/engine/types';
-import { contentKey } from '@/lib/docDiff';
+import { contentKey } from '@/lib/contentKey';
 import { assertCharacterDoc, assertJsonWithinLimits } from '@/lib/guards';
 
 /**

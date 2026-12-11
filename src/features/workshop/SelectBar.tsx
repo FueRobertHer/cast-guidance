@@ -23,7 +23,7 @@ import type { CharacterDoc, EntityRef } from '@/engine/types';
 import { downloadJson } from '@/lib/download';
 import { errorText } from '@/stores/notices';
 import { Button } from '@/ui/Button';
-import { DialogFrame } from '@/ui/dialogs';
+import { DialogFrame } from '@/ui/DialogFrame';
 import { fieldClass } from '@/ui/TextField';
 import { entriesOf, kindOf, type Mine, mineKey, newSource, pickOf, selectionFile } from './yours';
 

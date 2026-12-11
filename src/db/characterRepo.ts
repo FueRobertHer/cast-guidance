@@ -3,7 +3,7 @@ import { invalidateRegistry } from '@/data5e/registry';
 import { packGuidance } from '@/data5e/rulePack';
 import { migrateCharacter } from '@/engine/migrate';
 import type { CharacterDoc } from '@/engine/types';
-import { sameContent } from '@/lib/docDiff';
+import { sameContent } from '@/lib/contentKey';
 import {
   assertCharacterExport,
   type CharacterExport,

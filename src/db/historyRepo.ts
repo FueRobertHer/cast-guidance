@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { migrateCharacter } from '@/engine/migrate';
 import type { CharacterDoc } from '@/engine/types';
-import { sameContent } from '@/lib/docDiff';
+import { sameContent } from '@/lib/contentKey';
 import { type CharacterHistoryRow, db } from './db';
 
 const KEEP_PER_CHARACTER = 50;
