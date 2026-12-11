@@ -107,6 +107,10 @@ decision even though the compendium does not ship:
   - `roll-extras.json`, 68 rows: dice, bonuses and rerolls added to d20 tests,
     and 17 conditions on them (at most 14 words).
   - `spell-rests.json`, 3 rows: the spells a rest gives back, by name.
+  - Review (2026-12-11): all 488 notes, conditions, labels and short names were
+    compared with the text of the entries they describe. The 20 that shared a
+    run of six or more words with it were reworded in the app's own words; none
+    shares such a run now.
 - **Descriptions.** The web app manifest and the README describe the app as a
   "character creator and play sheet, compatible with fifth edition", the usual
   wording for products that are not official. The trademarks are named only in

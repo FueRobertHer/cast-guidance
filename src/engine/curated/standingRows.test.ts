@@ -178,7 +178,7 @@ describe('standing rows', () => {
     // Charmed or frightened by elementals or fey alone: said, not held off.
     expect(of(phb, 'conditionImmune').map((e) => e.condition)).toEqual(['poisoned', 'disease']);
     expect(of(phb, 'cue').map((e) => e.text)).toEqual([
-      "Can't be charmed or frightened by elementals or fey.",
+      'No Charmed or Frightened from fey or elementals.',
     ]);
     const xphb = emit("nature's ward|circle of the land", sub('circle of the land|xphb'));
     expect(of(xphb, 'immune')).toEqual([]);

@@ -1165,7 +1165,7 @@
         {
           "kind": "cue",
           "tone": "ward",
-          "text": "Can't be charmed or frightened by elementals or fey."
+          "text": "No Charmed or Frightened from fey or elementals."
         }
       ]
     },
