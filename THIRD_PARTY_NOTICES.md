@@ -52,14 +52,14 @@ The production build ships code and fonts from the open source packages below: t
 | react-remove-scroll-bar | 2.3.9 | MIT | app |
 | react-router | 8.5.4 | MIT | app |
 | react-style-singleton | 2.2.3 | MIT | app |
-| rolldown | 1.2.19 | MIT | app |
+| rolldown | 1.4.0 | MIT | app |
 | scheduler | 0.28.0 | MIT | app |
 | tailwindcss | 4.3.5 | MIT | stylesheet |
 | tslib | 2.8.1 | 0BSD | app |
 | use-callback-ref | 1.3.3 | MIT | app |
 | use-sidecar | 1.1.3 | MIT | app |
 | vaul | 1.1.2 | MIT | app |
-| vite | 8.3.8 | MIT | app |
+| vite | 8.4.2 | MIT | app |
 | vite-plugin-pwa | 2.0.0 | MIT | app |
 | workbox-build | 7.4.1 | MIT | service worker |
 | workbox-core | 7.4.1 | MIT | service worker |
@@ -2609,7 +2609,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## rolldown 1.2.19
+## rolldown 1.4.0
 
 License: MIT
 
@@ -2788,7 +2788,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## vite 8.3.8
+## vite 8.4.2
 
 License: MIT
 

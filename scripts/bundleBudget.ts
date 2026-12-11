@@ -63,6 +63,14 @@ export const BUDGET_KEYS = [
 export type BudgetKey = (typeof BUDGET_KEYS)[number];
 export type Budget = Record<BudgetKey, number>;
 
+/**
+ * Metrics the report shows but that never fail the gate. Total JS counts
+ * every lazy chunk, most of which a visit never loads; what a player pays
+ * for is the entry, the initial JS and the precache, and those stay gated
+ * (the owner's call, 2026-12-11).
+ */
+export const REPORT_ONLY_KEYS: ReadonlySet<BudgetKey> = new Set<BudgetKey>(['totalJsBytes']);
+
 const LABELS: Record<BudgetKey, string> = {
   entryBytes: 'Entry chunk (raw)',
   entryGzipBytes: 'Entry chunk (gzip)',
@@ -84,6 +92,8 @@ export interface BudgetRow {
   actual: number;
   budget: number;
   ok: boolean;
+  /** False for a report-only metric, whose overrun is shown but never fails. */
+  gated: boolean;
 }
 
 export interface Evaluation {
@@ -295,9 +305,10 @@ export function evaluate(measurement: Measurement, budget: Budget): Evaluation {
       actual,
       budget: budget[key],
       ok: actual <= budget[key],
+      gated: !REPORT_ONLY_KEYS.has(key),
     };
   });
-  return { rows, violations: rows.filter((row) => !row.ok) };
+  return { rows, violations: rows.filter((row) => row.gated && !row.ok) };
 }
 
 const formatBytes = (bytes: number): string =>
@@ -310,7 +321,13 @@ export function toMarkdown(rows: BudgetRow[]): string {
     ...rows.map((row) => {
       const label = row.detail === undefined ? row.label : `${row.label}<br>\`${row.detail}\``;
       const used = `${((row.actual / row.budget) * 100).toFixed(1)}%`;
-      const status = row.ok ? 'ok' : '**over budget**';
+      const status = row.gated
+        ? row.ok
+          ? 'ok'
+          : '**over budget**'
+        : row.ok
+          ? 'ok, not gated'
+          : 'over, not gated';
       return `| ${label} | ${formatBytes(row.actual)} | ${formatBytes(row.budget)} | ${used} | ${status} |`;
     }),
   ];
