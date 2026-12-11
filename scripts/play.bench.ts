@@ -12,27 +12,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { afterAll, describe, test } from 'vitest';
 import { withBuiltInRules } from '../src/data5e/builtInRules';
 import { DATA_TAG } from '../src/data5e/config';
-import type { Entity } from '../src/data5e/copyMod';
 import { engineContextFor } from '../src/data5e/engineAdapter';
 import { type EntityRegistry, normalizeDataset } from '../src/data5e/normalize';
-import { hasHomebrewCondition } from '../src/engine/conditions';
 import { deriveSheet } from '../src/engine/derive';
-import { spellFitsQuery } from '../src/engine/spellQuery';
-import {
-  type ActiveEffect,
-  type CharacterDoc,
-  type ChoicePrompt,
-  type EngineContext,
-  type EntityRef,
-  newCharacterDoc,
-} from '../src/engine/types';
-import { PLAY_NOT_DERIVED } from '../src/features/sheet/useCharacterSheet';
+import type { CharacterDoc, EngineContext } from '../src/engine/types';
+import { deriveInputKey, deriveSheets } from '../src/features/sheet/useCharacterSheet';
 import { createCharacterSessionStore } from '../src/stores/characterSession';
+import { benchCharacters } from '../tests-fixtures/benchCharacters';
 import { fetchRelease } from './data-release';
-
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const refOf = (e: Entity): EntityRef => ({ name: str(e.name), source: str(e.source) });
-const uidOf = (r: EntityRef) => `${r.name}|${r.source}`;
 
 /** The pinned release's files, or why there are none. */
 async function releaseFiles(): Promise<{ files: Map<string, unknown> } | { why: string }> {
@@ -49,28 +36,6 @@ async function releaseFiles(): Promise<{ files: Map<string, unknown> } | { why: 
       why: `the pinned release ${DATA_TAG} could not be fetched (${String(err)}); set BENCH_RELEASE to a release file`,
     };
   }
-}
-
-/** A build with every open prompt answered by its first usable options. */
-function settle(doc: CharacterDoc, ctx: EngineContext, spellsFor: (p: ChoicePrompt) => string[]) {
-  let sheet = deriveSheet(doc, ctx);
-  for (let round = 0; round < 6; round++) {
-    let changed = false;
-    for (const p of sheet.pending) {
-      if (doc.choices[p.id] !== undefined) continue;
-      const usable = p.options.filter((o) => o.disabled === undefined);
-      const pool =
-        p.options.length > 0
-          ? (usable.length > 0 ? usable : p.options).map((o) => o.id)
-          : spellsFor(p);
-      if (pool.length === 0) continue;
-      doc.choices[p.id] = pool.slice(0, Math.max(1, Math.min(p.count, pool.length)));
-      changed = true;
-    }
-    if (!changed) break;
-    sheet = deriveSheet(doc, ctx);
-  }
-  return sheet;
 }
 
 /** What `bench().run()` resolves to, as far as the summary line reads it. */
@@ -99,42 +64,6 @@ interface World {
   martial: CharacterDoc;
 }
 
-/** A level 11 character of one class, answered, with abilities and gear for the role. */
-function build(
-  registry: EntityRegistry,
-  context: EngineContext,
-  spellsFor: (p: ChoicePrompt) => string[],
-  className: string,
-  abilities: CharacterDoc['abilities']['base'],
-  gear: string[],
-): CharacterDoc {
-  const classes = registry.byType('class');
-  const cls =
-    classes.find((c) => str(c.name) === className && str(c.source) === 'XPHB') ??
-    classes.find((c) => str(c.name) === className);
-  if (cls === undefined) throw new Error(`no ${className} class in the release`);
-  const ref = refOf(cls);
-  const subclass = registry
-    .byType('subclass')
-    .find((s) => str(s.className) === ref.name && str(s.classSource) === ref.source);
-  const doc = newCharacterDoc(`bench-${className}`, `Bench ${className}`, DATA_TAG);
-  doc.rulesVersion = ref.source === 'XPHB' ? '2024' : '2014';
-  doc.abilities = { method: 'manual', base: abilities };
-  doc.classes = [
-    { ref, ...(subclass === undefined ? {} : { subclass: refOf(subclass) }), levels: 11, hp: [] },
-  ];
-  settle(doc, context, spellsFor);
-  doc.equipment = gear.flatMap((name, i) => {
-    const item = registry
-      .byType('baseitem')
-      .find((e) => str(e.name) === name && str(e.source) === 'XPHB');
-    if (item === undefined) throw new Error(`no ${name} in the release`);
-    return [{ id: `g${i}`, ref: refOf(item), qty: 1, equipped: true, attuned: false }];
-  });
-  doc.play.hpInitialized = true;
-  return doc;
-}
-
 async function makeWorld(): Promise<World | { why: string }> {
   const got = await releaseFiles();
   if ('why' in got) return got;
@@ -144,68 +73,7 @@ async function makeWorld(): Promise<World | { why: string }> {
   console.info(`bench first normalizeDataset: ${(performance.now() - started).toFixed(1)} ms`);
   await withBuiltInRules(registry);
   const context = engineContextFor(registry, {});
-  const spells = registry.byType('spell');
-  const spellsFor = (p: ChoicePrompt): string[] =>
-    p.spellQuery === undefined
-      ? []
-      : spells
-          .filter((s) => spellFitsQuery(s, p.spellQuery as never))
-          .map((s) => uidOf(refOf(s)))
-          .sort();
-
-  const caster = build(
-    registry,
-    context,
-    spellsFor,
-    'Wizard',
-    { str: 8, dex: 14, con: 14, int: 18, wis: 12, cha: 10 },
-    ['Quarterstaff', 'Dagger'],
-  );
-  // Fill the spell list the way a played caster has it: every class spell up to
-  // the slots the sheet offers, prepared as far as the sheet allows.
-  const block = deriveSheet(caster, context).spellcasting[0];
-  if (block === undefined) throw new Error('the bench caster has no spellcasting');
-  const byName = spells
-    .filter((s) => str(s.source) === 'XPHB' && typeof s.level === 'number' && s.level <= 6)
-    .sort((x, y) => str(x.name).localeCompare(str(y.name)));
-  const cantrips = byName.filter((s) => s.level === 0).slice(0, block.cantripsKnown ?? 4);
-  const leveled = byName.filter((s) => s.level !== 0).slice(0, block.preparedMax ?? 14);
-  caster.spellcasting[block.classUid] = {
-    known: [...cantrips, ...leveled].map(refOf),
-    prepared: leveled.map(refOf),
-  };
-  // Concentration on a spell, a buff in play, and a condition.
-  const effects: ActiveEffect[] = [
-    {
-      id: 'bench-bless',
-      name: 'Bless',
-      parts: [{ kind: 'rollDie', dice: '1d4', on: { rolls: ['attack', 'save'] } }],
-      lasts: { minutes: 1, concentration: true },
-      mine: true,
-    },
-    {
-      id: 'bench-shield-of-faith',
-      name: 'Shield of Faith',
-      parts: [{ kind: 'acBonus', amount: 2 }],
-      lasts: { minutes: 10, concentration: true },
-    },
-  ];
-  caster.play.activeEffects = effects;
-  caster.play.concentratingOn = { label: 'Bless' };
-  caster.play.conditions = [{ id: 'Frightened' }];
-  caster.play.slotsSpent = [1, 1, 0];
-
-  const martial = build(
-    registry,
-    context,
-    spellsFor,
-    'Fighter',
-    { str: 18, dex: 12, con: 16, int: 8, wis: 12, cha: 10 },
-    ['Chain Mail', 'Shield', 'Longsword', 'Longbow'],
-  );
-  martial.play.activeEffects = [effects[0] as ActiveEffect];
-  martial.play.conditions = [{ id: 'Poisoned' }];
-  martial.play.resources = [{ key: 'second-wind', used: 1 }];
+  const { caster, martial } = benchCharacters(registry, context, DATA_TAG);
   return { files: got.files, registry, context, caster, martial };
 }
 
@@ -224,25 +92,8 @@ if (skipped !== undefined) console.warn(`bench skipped: ${skipped}`);
 /** About 64 KB, the cap on an inline portrait (`lib/avatar.ts`). */
 const AVATAR = `data:image/jpeg;base64,${'A'.repeat(63_900)}`;
 
-/** `buildKey` in `useCharacterSheet.ts`: what the build alone is keyed on. */
-function buildKey(doc: CharacterDoc): string {
-  const { activeEffects: _inPlay, ...play } = doc.play;
-  for (const field of PLAY_NOT_DERIVED) delete play[field];
-  return JSON.stringify({ ...doc, updatedAt: undefined, play });
-}
-
-/**
- * The derive `useCharacterSheet` runs after a tap: the main sheet, and with an
- * effect or a homebrew condition in play, the build key (a `JSON.stringify` of
- * the whole doc). The build alone is not derived again, since a tap that only
- * spends a counter leaves its key as it was.
- */
-function derivePerTap(doc: CharacterDoc, context: EngineContext) {
-  const sheet = deriveSheet(doc, context);
-  const inPlay =
-    (doc.play.activeEffects ?? []).length > 0 || hasHomebrewCondition(doc.play.conditions);
-  return inPlay ? { sheet, key: buildKey(doc) } : { sheet, key: '' };
-}
+/** The app's table rules, one object for the run, as Settings keeps one until a choice changes. */
+const RULES = {};
 
 /** A session store over fakes, loaded with `doc`; its saves never fire in a run. */
 async function sessionWith(doc: CharacterDoc) {
@@ -284,20 +135,26 @@ describe.skipIf(skipped !== undefined)('one Play tap, without React', () => {
     for (const s of stores) await s.getState().close();
   });
 
+  /**
+   * The session's `update`, then what `useCharacterSheet` works out after it
+   * (`deriveSheets`), given what it kept from the tap before: for a tap that
+   * only spends a counter, the derive key alone.
+   */
   const tap = async (
     bench: (name: string, fn: () => unknown) => { run: () => Promise<unknown> },
     name: string,
     doc: CharacterDoc,
-    spend: (d: CharacterDoc) => void,
+    change: (d: CharacterDoc) => void,
   ) => {
     const store = await sessionWith(doc);
     stores.push(store);
     const { update } = store.getState();
+    let kept = deriveSheets(doc, w.registry, RULES, null);
     summarize(
       await bench(name, () => {
-        update(spend);
-        const state = store.getState();
-        return derivePerTap(state.doc as CharacterDoc, w.context);
+        update(change);
+        kept = deriveSheets(store.getState().doc as CharacterDoc, w.registry, RULES, kept);
+        return kept;
       }).run(),
     );
   };
@@ -307,6 +164,10 @@ describe.skipIf(skipped !== undefined)('one Play tap, without React', () => {
   const spendPip = (d: CharacterDoc) => {
     d.play.resources = [{ key: 'second-wind', used: ((d.play.resources[0]?.used ?? 0) + 1) % 2 }];
   };
+  // A change the sheet reads, so both sheets are derived again.
+  const takeDamage = (d: CharacterDoc) => {
+    d.play.currentHp = d.play.currentHp % 2 === 0 ? d.play.currentHp - 1 : d.play.currentHp + 1;
+  };
 
   test('caster spends a spell slot', ({ bench }) =>
     tap(bench, 'tap caster, slot', w.caster, spendSlot));
@@ -315,6 +176,14 @@ describe.skipIf(skipped !== undefined)('one Play tap, without React', () => {
     tap(bench, 'tap caster, slot, avatar', { ...w.caster, avatar: AVATAR }, spendSlot));
   test('martial spends a pip, 64 KB avatar on the doc', ({ bench }) =>
     tap(bench, 'tap martial, pip, avatar', { ...w.martial, avatar: AVATAR }, spendPip));
+  test('caster takes a point of damage, which the sheet reads', ({ bench }) =>
+    tap(bench, 'tap caster, damage', w.caster, takeDamage));
+  test('the derive key alone, caster', async ({ bench }) => {
+    summarize(await bench('derive key caster', () => deriveInputKey(w.caster)).run());
+  });
+  test('the derive key alone, martial', async ({ bench }) => {
+    summarize(await bench('derive key martial', () => deriveInputKey(w.martial)).run());
+  });
   test('the update alone (the clones), caster with avatar', async ({ bench }) => {
     const store = await sessionWith({ ...w.caster, avatar: AVATAR });
     stores.push(store);
