@@ -42,13 +42,16 @@ function flagOf(o: Record<string, unknown>, flag: string): unknown {
   return Object.hasOwn(o, flag) ? o[flag] : undefined;
 }
 
-/** Whether `o` carries a free-rules flag: `true`, or a name to print it under. */
+/** Whether `o` carries `flag`: `true`, or a name to print it under. */
+function marks(o: Record<string, unknown>, flag: string): boolean {
+  const v = flagOf(o, flag);
+  return v === true || (typeof v === 'string' && v.trim() !== '');
+}
+
+/** Whether `o` carries a free-rules flag. */
 function flagged(o: unknown): boolean {
   if (typeof o !== 'object' || o === null) return false;
-  return SRD_FLAGS.some((flag) => {
-    const v = flagOf(o as Record<string, unknown>, flag);
-    return v === true || (typeof v === 'string' && v.trim() !== '');
-  });
+  return SRD_FLAGS.some((flag) => marks(o as Record<string, unknown>, flag));
 }
 
 /**
@@ -77,6 +80,28 @@ export function srdNameOf(entity: Entity): string | undefined {
   for (const flag of SRD_FLAGS) {
     const v = flagOf(entity, flag);
     if (typeof v === 'string' && v.trim() !== '') return v;
+  }
+  return undefined;
+}
+
+/** Which SRD an entry of the free rules is in, by its flag: 5.1 (`srd`) or 5.2 (`srd52`). */
+export type SrdVersion = '5.1' | '5.2';
+
+/**
+ * The SRD whose flag marks `entity` (`srd` for 5.1, `srd52` for 5.2), or
+ * undefined for an entry neither marks; a magic variant's flags are in what
+ * it gives its items (`inherits`). What a source badge names under the free
+ * rules, where the book is not what puts an entry on the screen.
+ */
+export function srdVersionOf(entity: Entity): SrdVersion | undefined {
+  const inherits = flagOf(entity, 'inherits');
+  const holders = [entity];
+  if (typeof inherits === 'object' && inherits !== null && !Array.isArray(inherits)) {
+    holders.push(inherits as Entity);
+  }
+  for (const o of holders) {
+    if (marks(o, 'srd')) return '5.1';
+    if (marks(o, 'srd52')) return '5.2';
   }
   return undefined;
 }

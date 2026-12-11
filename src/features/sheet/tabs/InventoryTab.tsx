@@ -12,6 +12,7 @@ import {
 import { useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import type { Entity } from '@/data5e/copyMod';
+import { entityLookup } from '@/data5e/engineAdapter';
 import { useRegistry } from '@/data5e/hooks';
 import { ensureTypePacks } from '@/data5e/loader';
 import { registryViewFor } from '@/data5e/registryView';
@@ -23,7 +24,14 @@ import {
 } from '@/data5e/sourceFilter';
 import { sourceName } from '@/data5e/sourceNames';
 import type { ArmorCategory } from '@/engine/calc/ac';
-import { isArmor, isShield, isWeapon, itemTypeCode, needsAttunement } from '@/engine/effects/item';
+import {
+  isArmor,
+  isShelvedItem,
+  isShield,
+  isWeapon,
+  itemTypeCode,
+  needsAttunement,
+} from '@/engine/effects/item';
 import { sheetRules } from '@/engine/rules';
 import type { CharacterDoc, EquipmentEntry, InventoryContainer } from '@/engine/types';
 import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';
@@ -34,6 +42,7 @@ import { Chip, chipClass } from '@/ui/Chip';
 import { askChoice, askText } from '@/ui/dialogs';
 import { EntityInfoSheet } from '@/ui/EntityInfoSheet';
 import { FilterChips } from '@/ui/FilterChips';
+import { FreeRulesNote, NotInFreeRulesTag } from '@/ui/gameContent';
 import { OutsideSourcesChip } from '@/ui/OutsideSourcesChip';
 import { focusSheetOnTouch, Sheet } from '@/ui/sheet';
 import { listClass } from '@/ui/surfaces';
@@ -290,6 +299,7 @@ export function AddItemDrawer({
         <Sheet.Scrim />
         <Sheet.Panel onOpenAutoFocus={focusSheetOnTouch} className="flex max-h-[80dvh] flex-col">
           <Sheet.Heading>Add item</Sheet.Heading>
+          <FreeRulesNote className="mb-2" />
           <div className="relative mb-2">
             <Search
               size={20}
@@ -494,6 +504,18 @@ export function Component() {
   };
 
   /**
+   * A carried item whose entry the free rules leave out: on the device, so
+   * not missing, but it gives nothing until all game data is on. Its row keeps
+   * the name it was saved under, with a tag saying why.
+   */
+  const outsideFreeRules = (entry: EquipmentEntry): boolean =>
+    entry.custom === undefined &&
+    entry.ref !== undefined &&
+    view !== null &&
+    resolve(entry) === undefined &&
+    isShelvedItem(entityLookup(view), entry.ref.name, entry.ref.source);
+
+  /**
    * Equipped gear whose entry is gone (its homebrew file or book was removed):
    * it gives nothing, so it holds no attunement and says so. The sheet derives
    * only once equipped gear's packs are in, so an equipped ref that still does
@@ -506,7 +528,8 @@ export function Component() {
     entry.ref !== undefined &&
     view !== null &&
     data?.equipment === undefined &&
-    resolve(entry) === undefined;
+    resolve(entry) === undefined &&
+    !outsideFreeRules(entry);
 
   const attunedCount = doc.equipment.filter((e) => e.attuned && !missing(e)).length;
   const armorApplied = sheetRules(sheet, doc.rulesVersion).armorTraining === 'applied';
@@ -764,6 +787,11 @@ export function Component() {
             <div className="flex flex-wrap items-center gap-x-1.5 text-caption text-ink-muted">
               <Badge tone="danger">Missing</Badge>
               Not in your books or homebrew any more, so it gives nothing.
+            </div>
+          )}
+          {outsideFreeRules(entry) && (
+            <div className="flex flex-wrap items-center gap-x-1.5">
+              <NotInFreeRulesTag />
             </div>
           )}
         </div>

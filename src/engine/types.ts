@@ -28,6 +28,13 @@ export interface EngineContext {
   get(type: string, name: string, source?: string): DataEntity | undefined;
   byType(type: string): readonly DataEntity[];
   /**
+   * Whether `name|source` is an official entry the device's content scope
+   * hides (the free rules leave it out), rather than a missing one: the
+   * engine then warns of nothing, since the entry is on the device and comes
+   * back with all game data. Absent hides nothing.
+   */
+  isShelved?(type: string, name: string, source: string): boolean;
+  /**
    * The app's own table rules, chosen in Settings. Absent, or a rule absent,
    * means as written for the character's edition. A character's own choice and
    * a pack applied to it come first (`rulesFor`, Phase 4).

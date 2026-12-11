@@ -70,6 +70,7 @@ import {
 } from '../characters/characterActions';
 import { ConditionStrip } from './ConditionStrip';
 import { HistoryDrawer } from './HistoryDrawer';
+import { LockedSheet } from './LockedSheet';
 import { useRollOfferSpending } from './rollOfferSpending';
 import { SheetMenu } from './SheetMenu';
 import { type CharacterSheetState, useCharacterSheet } from './useCharacterSheet';
@@ -409,6 +410,21 @@ function Sheet({ id }: { id: string | undefined }) {
           Back to characters
         </Link>
       </main>
+    );
+  }
+
+  // Built on content the free rules leave out: the notice alone, with nothing
+  // that could change the character (see `LockedSheet`).
+  const lockedDoc = state.doc;
+  if (lockedDoc !== null && state.locked !== undefined && state.locked.length > 0) {
+    return (
+      <LockedSheet
+        name={lockedDoc.name}
+        names={state.locked}
+        onExport={() => {
+          exportCharacter(lockedDoc).catch((err) => notifyFailure('Export', err));
+        }}
+      />
     );
   }
 

@@ -8,14 +8,15 @@ import {
   hiddenSourcesLabel,
   policyAllows,
 } from '@/data5e/sourceFilter';
-import { sourceAbbreviation, sourceName } from '@/data5e/sourceNames';
+import { sourceName } from '@/data5e/sourceNames';
 import type { CharacterDoc } from '@/engine/types';
 import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';
 import { Button, buttonClass } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { EntityInfoSheet } from '@/ui/EntityInfoSheet';
+import { FreeRulesNote, useFreeRulesOnly } from '@/ui/gameContent';
 import { OutsideSourcesChip } from '@/ui/OutsideSourcesChip';
-import { SourceBadge, sourceBadgeLabel, sourceChipLabel } from '@/ui/SourceBadge';
+import { printingName, SourceBadge, srdBadgeOf } from '@/ui/SourceBadge';
 import { fieldClass } from '@/ui/TextField';
 
 const nameOf = (e: Entity) => String(e.name ?? '?');
@@ -34,6 +35,7 @@ function CardSide({
   entity,
   label = nameOf(entity),
   badge = true,
+  freeRulesOnly,
   selected,
   infoType,
   infoEntries,
@@ -43,10 +45,13 @@ function CardSide({
   label?: string;
   /** False where the card's printing switch already shows the book. */
   badge?: boolean;
+  /** Only the free rules show, so the badge names the SRD (`srdBadgeOf`). */
+  freeRulesOnly: boolean;
   selected: boolean;
   infoType?: string;
   infoEntries?: (e: Entity) => unknown;
 }) {
+  const srd = srdBadgeOf(entity, freeRulesOnly);
   return (
     <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2.5 py-3.5 pr-3">
       {selected && (
@@ -54,13 +59,13 @@ function CardSide({
           <Check size={14} strokeWidth={3} aria-hidden="true" />
         </span>
       )}
-      {badge && <SourceBadge source={sourceOf(entity)} />}
+      {badge && <SourceBadge source={sourceOf(entity)} srd={srd} />}
       {infoType !== undefined && (
         <EntityInfoSheet
           type={infoType}
           entity={entity}
           entriesOverride={infoEntries?.(entity)}
-          subtitle={`${nameOf(entity)} · ${sourceName(sourceOf(entity))}`}
+          subtitle={`${nameOf(entity)} · ${printingName(sourceOf(entity), srd).name}`}
           trigger={
             <button
               type="button"
@@ -126,6 +131,7 @@ export function PickedEntityCard({
     switches ?? inherited?.switches,
   );
   const outside = scope !== 'device' && !policyAllows(policy, sourceOf(entity));
+  const freeRulesOnly = useFreeRulesOnly();
   return (
     <div className={cardShell(true)}>
       <div className="flex min-w-0 flex-1 basis-full flex-col gap-0.5 pt-3.5 pr-2 pl-4 @min-[12rem]:min-w-40 @min-[12rem]:basis-40">
@@ -140,7 +146,13 @@ export function PickedEntityCard({
         {blurb !== undefined && <p className="text-caption text-ink-muted">{blurb}</p>}
         {outside && <OutsideSourcesChip />}
       </div>
-      <CardSide entity={entity} selected infoType={infoType} infoEntries={infoEntries} />
+      <CardSide
+        entity={entity}
+        freeRulesOnly={freeRulesOnly}
+        selected
+        infoType={infoType}
+        infoEntries={infoEntries}
+      />
       {/* The small button's own 4px border is the rest of the card's 16px inset. */}
       <div className="basis-full px-3 pt-1 pb-2.5">
         <Button variant="outline" size="sm" onClick={onChange}>
@@ -226,11 +238,14 @@ function PrintingSwitch({
   name,
   printings,
   shownUid,
+  freeRulesOnly,
   onShow,
 }: {
   name: string;
   printings: readonly Entity[];
   shownUid: string;
+  /** Only the free rules show, so each chip names its SRD (`srdBadgeOf`). */
+  freeRulesOnly: boolean;
   onShow: (e: Entity) => void;
 }) {
   return (
@@ -247,7 +262,7 @@ function PrintingSwitch({
           pulls in by that border to line up with the text. */}
       <div className="-mx-1.5 flex flex-wrap">
         {printings.map((p) => {
-          const source = sourceOf(p);
+          const shown = printingName(sourceOf(p), srdBadgeOf(p, freeRulesOnly));
           return (
             <Chip
               key={uidOf(p)}
@@ -255,11 +270,11 @@ function PrintingSwitch({
               className="uppercase"
               pressed={uidOf(p) === shownUid}
               // The book's short name is what shows; the title is what it means.
-              aria-label={sourceChipLabel(source)}
-              title={sourceBadgeLabel(source)}
+              aria-label={shown.spoken}
+              title={shown.title}
               onClick={() => onShow(p)}
             >
-              {sourceAbbreviation(source)}
+              {shown.short}
             </Chip>
           );
         })}
@@ -377,6 +392,7 @@ export function EntityCardList({
   }
   const moreId = useId();
   const { policy, scope } = usePickSourcePolicy(sources, switches);
+  const freeRulesOnly = useFreeRulesOnly();
   // The printing each switched card shows, by title key. Only what the
   // player switched to is kept: the rest open on the pick or the first book.
   const [shownByTitle, setShownByTitle] = useState<Readonly<Record<string, string>>>({});
@@ -456,7 +472,9 @@ export function EntityCardList({
     const switched = printings.length > 1;
     // Several cards' names would otherwise be the same "Goblin", and
     // what a tap picks is this one book's.
-    const label = switched ? `${nameOf(e)}, ${sourceBadgeLabel(sourceOf(e))}` : nameOf(e);
+    const label = switched
+      ? `${nameOf(e)}, ${printingName(sourceOf(e), srdBadgeOf(e, freeRulesOnly)).title}`
+      : nameOf(e);
     const blurb = describe?.(e);
     const selected = selectedUid === uidOf(e);
     const outside = scope !== 'device' && !policyAllows(policy, sourceOf(e));
@@ -512,6 +530,7 @@ export function EntityCardList({
           entity={e}
           label={label}
           badge={!switched}
+          freeRulesOnly={freeRulesOnly}
           selected={selected}
           infoType={infoType}
           infoEntries={infoEntries}
@@ -521,6 +540,7 @@ export function EntityCardList({
             name={nameOf(e)}
             printings={printings}
             shownUid={uidOf(e)}
+            freeRulesOnly={freeRulesOnly}
             onShow={(p) => setShownByTitle((shown) => ({ ...shown, [key]: uidOf(p) }))}
           />
         )}
@@ -530,6 +550,7 @@ export function EntityCardList({
 
   return (
     <div className="flex flex-col gap-2">
+      <FreeRulesNote className="px-1" />
       {entities.length > 10 && (
         <div className="relative">
           <Search

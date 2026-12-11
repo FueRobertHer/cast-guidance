@@ -4,20 +4,27 @@ import { type AppTableRules, appTableRules } from '@/stores/tableRules';
 import { type EntityRegistry, type EntityType, isEntityType } from './normalize';
 import { registryViewFor, type ViewCharacter } from './registryView';
 
-const LOOKUPS = new WeakMap<EntityRegistry, Pick<EngineContext, 'get' | 'byType'>>();
+type Lookup = Pick<EngineContext, 'get' | 'byType' | 'isShelved'>;
+
+const LOOKUPS = new WeakMap<EntityRegistry, Lookup>();
 /** Each registry's engine contexts, by the table rules they carry. */
 const CONTEXTS = new WeakMap<EntityRegistry, WeakMap<AppTableRules, EngineContext>>();
 
 /**
  * The registry as the engine's lookups alone, one object per registry, for
- * what reads it outside a derive (an item's charges, `itemChargesOf`).
+ * what reads it outside a derive (an item's charges, `itemChargesOf`). What
+ * the content scope hides comes along (`isShelved`), so the engine can tell
+ * an entry outside the free rules from a missing one.
  */
-export function entityLookup(registry: EntityRegistry): Pick<EngineContext, 'get' | 'byType'> {
+export function entityLookup(registry: EntityRegistry): Lookup {
   const known = LOOKUPS.get(registry);
   if (known !== undefined) return known;
-  const lookup: Pick<EngineContext, 'get' | 'byType'> = {
+  const lookup: Lookup = {
     get: (type, name, source) => registry.get(type as EntityType, name, source),
     byType: (type) => registry.byType(type as EntityType),
+    // A stand-in registry with no shelf (a test's) hides nothing.
+    isShelved: (type, name, source) =>
+      isEntityType(type) && registry.isShelved?.(type, name, source) === true,
   };
   LOOKUPS.set(registry, lookup);
   return lookup;

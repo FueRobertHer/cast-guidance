@@ -391,6 +391,50 @@ describe('useCharacterSheet: a tap that changes only counters', () => {
   });
 });
 
+describe('useCharacterSheet: a character built outside the free rules', () => {
+  afterEach(() => {
+    session.registry = undefined;
+  });
+
+  /** The test world, with the warrior's class on the free rules' shelf. */
+  const freeRules = (): EngineContext => {
+    const world = makeTestContext();
+    return {
+      ...world,
+      get: (type, name, source) =>
+        type === 'class' && name === 'Warrior' ? undefined : world.get(type, name, source),
+      isShelved: (type, name) => type === 'class' && name === 'Warrior',
+    };
+  };
+
+  it('is locked: it derives nothing and saves nothing, not even the HP that follows the maximum', () => {
+    const doc = warrior();
+    doc.play.hpInitialized = false;
+    doc.play.currentHp = 1;
+    session.registry = freeRules();
+    show(doc, 1);
+
+    const { result } = renderHook(() => useCharacterSheet('c1'));
+
+    expect(result.current.locked).toEqual(['Warrior']);
+    expect(result.current.sheet).toBeNull();
+    expect(derived).not.toHaveBeenCalled();
+    expect(session.update).not.toHaveBeenCalled();
+  });
+
+  it('opens as before once the class is shown', () => {
+    const doc = warrior();
+    doc.play.hpInitialized = true;
+    session.registry = makeTestContext();
+    show(doc, 1);
+
+    const { result } = renderHook(() => useCharacterSheet('c1'));
+
+    expect(result.current.locked).toEqual([]);
+    expect(result.current.sheet).not.toBeNull();
+  });
+});
+
 // The pinned game data is never in the repo: set BENCH_RELEASE as
 // `bun run bench` does, or this skips.
 const release = benchReleaseFiles();

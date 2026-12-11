@@ -333,7 +333,7 @@ function pickGrantedFeat(col: Collector, pick: FeatGrantPick): void {
         const [name, source] = uid.split('|');
         const feat = name !== undefined ? col.ctx.get('feat', name, source) : undefined;
         if (feat === undefined) {
-          col.warn(`Chosen feat not found: ${uid}`);
+          col.notFound('feat', { name: name ?? uid, source }, `Chosen feat not found: ${uid}`);
           continue;
         }
         collectFeatEntity(col, feat, uid, pick.instance);
@@ -399,7 +399,7 @@ function collectNamedFeat(
   if (named === undefined) return;
   const e = col.ctx.get('feat', named.name, named.source);
   if (e === undefined) {
-    col.warn(`Origin feat not found: ${named.name}|${named.source}`);
+    col.notFound('feat', named, `Origin feat not found: ${named.name}|${named.source}`);
     return;
   }
   const { applied, matchedBranch } = collectFeat(
@@ -484,7 +484,7 @@ export function collectFeats(col: Collector): void {
   for (const { ref, instanceId } of col.doc.feats) {
     const e = col.ctx.get('feat', ref.name, ref.source);
     if (e === undefined) {
-      col.warn(`Feat not found: ${refUid(ref)}`);
+      col.notFound('feat', ref, `Feat not found: ${refUid(ref)}`);
       continue;
     }
     collectFeatEntity(col, e, refUid(ref), instanceId);

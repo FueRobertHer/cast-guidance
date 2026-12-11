@@ -10,6 +10,7 @@ import { badgeClass } from '@/ui/Badge';
 import type { ChipWear } from '@/ui/ChipFace';
 import type { D20Ask } from '@/ui/d20Tests';
 import { EconomyMark } from '@/ui/EconomyIcon';
+import { NotInFreeRulesTag } from '@/ui/gameContent';
 import { RitualMark } from '@/ui/RitualIcon';
 import type { SpellRowAttack, SpellRowModel } from './spellRows';
 import { NAME, ROW, ROW_ACTIONS, ROW_NAME, RULES } from './styles';
@@ -75,7 +76,9 @@ interface SpellRowSlots {
  * is in the line of facts under the name, and a spell cast only as a ritual
  * there carries a Ritual badge (its `marks`).
  *
- * With no model (its file has not arrived) the row is its name alone.
+ * With no model (its file has not arrived) the row is its name alone. A spell
+ * the free rules leave out keeps the name it was saved under, with a tag
+ * saying so (`outsideFreeRules`).
  */
 export function SpellRowLine({
   surface,
@@ -87,6 +90,7 @@ export function SpellRowLine({
   rulesFooter,
   model,
   muted = false,
+  outsideFreeRules = false,
   chips,
   slots = {},
 }: {
@@ -103,6 +107,8 @@ export function SpellRowLine({
   model?: SpellRowModel;
   /** The name quieter: cast only as a ritual on Play, not prepared on Spells. */
   muted?: boolean;
+  /** Its entry is one the free rules leave out (`spellShelved`): the row says so. */
+  outsideFreeRules?: boolean;
   chips?: SpellRowChips | undefined;
   slots?: SpellRowSlots;
 }) {
@@ -134,6 +140,7 @@ export function SpellRowLine({
       {/* Only where its Cast offers a ritual. */}
       {play && model?.ritual !== undefined && <RitualMark only={model.ritual === 'only'} />}
       {marks}
+      {outsideFreeRules && <NotInFreeRulesTag />}
       {model?.verbalBlock !== undefined && (
         <span className="shrink-0 text-guide" title={model.verbalBlock}>
           <AlertTriangle size={14} />

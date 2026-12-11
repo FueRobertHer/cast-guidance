@@ -18,6 +18,7 @@ import type {
   DataEntity,
   EffectInput,
   EffectOrigin,
+  EngineContext,
   EntityRef,
   SpeedBonusUnless,
 } from '../types';
@@ -102,6 +103,21 @@ export function lookupItem(
     col.ctx.get('baseitem', name, source) ??
     col.ctx.get('itemGroup', name, source);
   return found === undefined ? undefined : upgradeOlderCharges(found);
+}
+
+/** The types an item reference is found under, as `lookupItem` looks. */
+const ITEM_TYPES = ['item', 'baseitem', 'itemGroup'] as const;
+
+/**
+ * Whether an item reference names an entry the content scope hides
+ * (`EngineContext.isShelved`) under any type `lookupItem` reads.
+ */
+export function isShelvedItem(
+  ctx: Pick<EngineContext, 'isShelved'>,
+  name: string,
+  source: string,
+): boolean {
+  return source !== '' && ITEM_TYPES.some((type) => ctx.isShelved?.(type, name, source) === true);
 }
 
 /**
@@ -359,7 +375,7 @@ export function collectItems(col: Collector): void {
     if (entry.ref === undefined) continue;
     const e = lookupItem(col, entry.ref.name, entry.ref.source);
     if (e === undefined) {
-      col.warn(`Item not found: ${refUid(entry.ref)}`);
+      col.notFound(ITEM_TYPES, entry.ref, `Item not found: ${refUid(entry.ref)}`);
       continue;
     }
     const origin: EffectOrigin = {

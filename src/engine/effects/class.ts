@@ -599,7 +599,7 @@ function featPick(
       const [name, source] = uid.split('|');
       const feat = name !== undefined ? col.ctx.get('feat', name, source) : undefined;
       if (feat === undefined) {
-        col.warn(`Chosen feat not found: ${uid}`);
+        col.notFound('feat', { name: name ?? uid, source }, `Chosen feat not found: ${uid}`);
         return;
       }
       collectFeatEntity(col, feat, uid, asiFeatInstance(col.doc, classUid, level, uid));
@@ -620,7 +620,7 @@ export function collectClasses(col: Collector): void {
   doc.classes.forEach((entry, classIndex) => {
     const cls = col.ctx.get('class', entry.ref.name, entry.ref.source);
     if (cls === undefined) {
-      col.warn(`Class not found: ${refUid(entry.ref)}`);
+      col.notFound('class', entry.ref, `Class not found: ${refUid(entry.ref)}`);
       return;
     }
     const classUid = refUid(entry.ref);
@@ -745,7 +745,11 @@ export function collectClasses(col: Collector): void {
       }
 
       if (sibling === undefined) {
-        col.warn(`Class feature not found: ${refStr}`);
+        col.notFound(
+          'classFeature',
+          { name: ref.name, source: ref.featureSource ?? ref.classSource },
+          `Class feature not found: ${refStr}`,
+        );
         continue;
       }
       if (!classGate.allows(sibling)) continue;
@@ -807,7 +811,7 @@ export function collectClasses(col: Collector): void {
     if (entry.subclass !== undefined) {
       const sub = subclassOf(col.ctx, entry);
       if (sub === undefined) {
-        col.warn(`Subclass not found: ${refUid(entry.subclass)}`);
+        col.notFound('subclass', entry.subclass, `Subclass not found: ${refUid(entry.subclass)}`);
       } else {
         const subOrigin: EffectOrigin = {
           label: str(sub.name) ?? entry.subclass.name,
@@ -870,7 +874,11 @@ export function collectClasses(col: Collector): void {
         );
         for (const { rawRef, ref, sibling } of subRows) {
           if (sibling === undefined) {
-            col.warn(`Subclass feature not found: ${rawRef}`);
+            col.notFound(
+              'subclassFeature',
+              { name: ref.name, source: ref.featureSource ?? ref.shortSource },
+              `Subclass feature not found: ${rawRef}`,
+            );
             continue;
           }
           if (!subGate.allows(sibling)) continue;

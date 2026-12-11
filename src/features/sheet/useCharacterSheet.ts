@@ -3,6 +3,7 @@ import { engineContextFor } from '@/data5e/engineAdapter';
 import { type AsyncStatus, useRegistryState } from '@/data5e/hooks';
 import type { EntityRegistry } from '@/data5e/normalize';
 import { hasHomebrewCondition } from '@/engine/conditions';
+import { outsideFreeRules } from '@/engine/dataNeeds';
 import { deriveSheet } from '@/engine/derive';
 import type { CharacterDoc, DerivedSheet, PlayState } from '@/engine/types';
 import {
@@ -34,6 +35,13 @@ export interface CharacterSheetState {
   built?: DerivedSheet | null;
   loadStatus: CharacterLoadStatus;
   missing: boolean;
+  /**
+   * What the character is built on that the free rules leave out, by name
+   * (`outsideFreeRules`): while there is any, `sheet` stays null and the
+   * layout shows a locked card in place of the tabs. Absent where a test
+   * leaves it out, which reads as none.
+   */
+  locked?: readonly string[];
   error: string | null;
   saveStatus: CharacterSaveStatus;
   update: DocUpdater;
@@ -193,6 +201,18 @@ export function useCharacterSheet(id: string | undefined): CharacterSheetState {
   // The app's table rules: choosing one in Settings re-derives every sheet.
   const appRules = useAppTableRules();
 
+  // Built on content the free rules leave out: no sheet at all, so no wrong
+  // number is shown, and none a rest or a heal could save.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rev tracks doc mutations
+  const locked = useMemo(
+    () =>
+      doc === null || registry === null || !dataReady
+        ? []
+        : outsideFreeRules(doc, engineContextFor(registry, undefined, doc)),
+    [doc, registry, rev, dataReady],
+  );
+  const isLocked = locked.length > 0;
+
   // The sheets last derived: a change no derive reads (a slot spent) derives
   // nothing, and one the build alone leaves out (an effect started) derives
   // the sheet alone.
@@ -200,13 +220,13 @@ export function useCharacterSheet(id: string | undefined): CharacterSheetState {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: rev tracks doc mutations
   const sheets = useMemo(() => {
-    if (doc === null || registry === null || !dataReady) {
+    if (doc === null || registry === null || !dataReady || isLocked) {
       kept.current = null;
       return null;
     }
     kept.current = deriveSheets(doc, registry, appRules, kept.current);
     return kept.current;
-  }, [doc, registry, rev, dataReady, appRules]);
+  }, [doc, registry, rev, dataReady, appRules, isLocked]);
   const sheet = sheets?.sheet ?? null;
 
   // While a character is still being built (HP never manually touched),
@@ -235,6 +255,7 @@ export function useCharacterSheet(id: string | undefined): CharacterSheetState {
     built: sheets?.built ?? null,
     loadStatus: routeLoadStatus,
     missing: routeLoadStatus === 'missing',
+    locked,
     error: requestedId === id ? error : null,
     saveStatus: saveCharacterId === id ? saveStatus : 'idle',
     update: characterSessionStore.getState().update,

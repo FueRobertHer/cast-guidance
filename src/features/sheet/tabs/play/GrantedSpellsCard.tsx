@@ -33,7 +33,7 @@ export function GrantedSpellsCard() {
     doc,
     update,
     spellsSettling,
-    lookups: { spellEntity },
+    lookups: { spellEntity, spellOutsideFreeRules },
     force: { limits, attackChipWear, castWear },
     rolls: { rollAttack, attackCue },
     cast: { grantSpellCast },
@@ -117,6 +117,7 @@ export function GrantedSpellsCard() {
               subtitle={subtitle}
               rulesFooter={g.added ? <RemoveAddedSpell name={g.name} update={update} /> : undefined}
               model={model}
+              outsideFreeRules={spellOutsideFreeRules(g.name, g.source)}
               chips={{
                 cast,
                 rollAttack: (a) =>

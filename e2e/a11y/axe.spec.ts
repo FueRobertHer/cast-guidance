@@ -190,6 +190,38 @@ test.describe('axe: pages and overlays', () => {
     }
   });
 
+  test('character sheet: locked, built on content the free rules leave out', async ({ page }) => {
+    await gotoRosterSettled(page);
+    // A fighter of the release's own Fighter (the caster's classes are
+    // homebrew, which the free rules never hide). The test data marks nothing
+    // as free to share, so under the free rules the class is hidden: the
+    // sheet opens to the locked card, and the roster card says so. A load
+    // reads the stored scope.
+    const id = await createBlankCharacter(page);
+    // Off its sheet first, so nothing open there saves over the row.
+    await gotoRoster(page);
+    const blank = await getCharacter(page, id);
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    await putCharacterRow(page, {
+      ...blank,
+      name: 'Tamsin Vale',
+      classes: [{ ref: { name: 'Fighter', source: 'PHB' }, levels: 1, hp: ['avg'] }],
+    });
+    await putSetting(page, 'contentScope', { scope: 'srd' });
+    await page.goto(`/c/${id}`);
+    await expect(
+      page.getByText(/^This character uses content outside the free rules: .+ Nothing is lost\./),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Turn on all game data' })).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'sheet-locked');
+
+    await gotoRoster(page);
+    await expect(page.getByText('Needs all game data')).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'roster-locked');
+  });
+
   test('character sheet: the header, with choices to make and its menu open', async ({ page }) => {
     await gotoRosterSettled(page);
     // The filled caster still has its class skills to pick.
