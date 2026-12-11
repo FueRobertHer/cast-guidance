@@ -371,7 +371,7 @@ describe('the Import sheet', () => {
       // No game data is downloaded here, so an entry nothing has may be in what is not.
       [
         'Moonbeam (spell, XPHB)',
-        "Not found yet: not all game data is on this device, so it may replace the book's once the rest is",
+        "Not found yet: some game data has not downloaded, so it may replace the book's once the rest is",
       ],
       ['Ice Knife (spell, XPHB)', 'Not in this pack, so it replaces nothing'],
     ]);

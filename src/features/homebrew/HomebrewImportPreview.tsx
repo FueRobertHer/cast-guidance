@@ -280,7 +280,7 @@ function dependencyLine(status: Dependency['status'], coverage: OfficialCoverage
     text:
       coverage === 'unavailable'
         ? 'could not be checked against official content, because game data could not be read.'
-        : 'is not found yet. Not all game data is on this device yet, so it may arrive with the rest.',
+        : 'is not found yet. Some game data has not downloaded yet, so it may arrive with the rest.',
   };
 }
 

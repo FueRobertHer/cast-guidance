@@ -865,7 +865,7 @@ export function previewHomebrewImport(input: HomebrewPreviewInput): HomebrewPrev
     notes.push('Game data could not be read, so clashes with official content were not checked.');
   } else if (coverage === 'partial') {
     notes.push(
-      'Not all game data is on this device yet, so clashes with official content may be incomplete.',
+      'Some game data has not downloaded yet, so clashes with official content may be incomplete.',
     );
   }
   // A book here is named by the file it came from, so a compendium that
@@ -1172,7 +1172,7 @@ export function replacedRow(r: PackReplacement, below?: ReplacedBelow): PackRevi
   else if (below.complete) value = 'Nothing here has it, so it replaces nothing until it is here';
   else
     value =
-      "Not found yet: not all game data is on this device, so it may replace the book's once the rest is";
+      "Not found yet: some game data has not downloaded, so it may replace the book's once the rest is";
   return { key: r.words, value };
 }
 

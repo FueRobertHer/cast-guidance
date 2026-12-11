@@ -1,10 +1,27 @@
 # Content and attribution notice
 
-> **DRAFT, not legal advice.** This page describes what the app does with game
-> content, as far as the code shows, sets out the options, and records the
-> owner's decisions so far (the checklist at the end). It stays a draft until
-> the SRD default ships and one question has been to counsel. Tracked in
+> **In effect, not legal advice.** This page is the content policy the app
+> follows and the record of the owner's decisions (the checklist at the end),
+> described as far as the code shows. One question is still with counsel:
+> whether offering all game data as an explicit choice is acceptable. Tracked in
 > [#111](https://github.com/FueRobertHer/cast-guidance/issues/111) (LEGAL-001).
+
+## The policy in short
+
+- **What ships.** The app's own code, under the MIT License, plus the book
+  titles behind the source badges and the curated mechanics (see "What does
+  ship with the app"). No compendium: the game data is downloaded to the
+  user's device and stays there.
+- **What it shows.** The free rules: the entries the game data marks as part of
+  SRD 5.1 or SRD 5.2, which Wizards of the Coast released under CC BY 4.0. A
+  fresh install shows nothing else from the download.
+- **All game data, only by choice.** The rest of the download, from many
+  published books, shows only once the user turns it on in Settings and
+  confirms. The choice belongs to the device: no backup or character file
+  carries it. A device that held the game data before the free rules were the
+  default is asked once, and nothing changes there until its player answers.
+- **Attribution.** Both SRD statements, word for word, in Settings' About, the
+  README and this page.
 
 ## Scope of the code license
 
@@ -48,10 +65,103 @@ downloaded at runtime, on the user's device:
 **What the mirror contains.** The mirror republishes the text of published
 books, including content that is not part of any System Reference Document
 (SRD). The app fetches the whole installed release, and by default shows only
-the SRD content in it (see below). Whether an app that fetches this material, as
-opposed to hosting it, falls within the Wizards of the Coast Fan Content Policy,
-or any other permission, is not settled by this draft and should be reviewed by
-counsel.
+the SRD content in it (see "What the app shows: the free rules"). Whether an
+app that fetches this material, as opposed to hosting it, may offer the rest
+as a choice under the Wizards of the Coast Fan Content Policy, or any other
+permission, is not settled by this page: it is the question with counsel.
+
+## What the app shows: the free rules
+
+An official entry is part of the free rules when the game data marks it `srd`
+(SRD 5.1, on the 2014 books' rows) or `srd52` (SRD 5.2, on the 2024 books');
+the 2014 and 2024 filter decides which of the two shows. The Basic Rules flags
+(`basicRules`, `basicRules2024`) do not count: those documents are free to
+read, not licensed for reuse. `isOpenContent` in `src/data5e/contentScope.ts`
+holds the rule, and the registry applies it once, when it is built
+(`normalizeDataset`), so the pickers, the library, search and the rules engine
+all see the same entries.
+
+- The words the free rules' items and languages are described with, which the
+  data does not flag (item properties, item types, extra item text and
+  language scripts), are kept for the four core books (PHB, XPHB, DMG, XDMG).
+  Book entries are always hidden.
+- Where the SRD prints an entry under another name, the free rules show that
+  name (Tasha's Hideous Laughter is Hideous Laughter), and source badges read
+  "SRD 5.1" or "SRD 5.2" rather than a book.
+- The user's own homebrew is never hidden, except an entry that changes an
+  official entry the free rules hide.
+- The free rules hide; they delete nothing. The whole release is still
+  downloaded and stored, and a character keeps every reference it holds. A
+  character built on a class, subclass, species, background or feat outside
+  the free rules opens to a locked card ("This character uses content outside
+  the free rules: {names}. Nothing is lost. Turn on all game data to open it.")
+  with Turn on all game data and Export, and the character list tags it "Needs
+  all game data". A spell or an item outside them keeps its row, tagged "Not in
+  the free rules". Pickers and the library say "Showing the free rules. More in
+  Settings, Game content."
+- The data audit budgets what the free rules hold, kind by kind
+  (`docs/data-audit.md`), so a data release that changes it shows in review.
+
+## How all game data is offered
+
+- **An explicit choice.** Settings, Game data, "Game content" offers "Free
+  rules" or "All game data", over the line "The free rules are the parts of
+  the game its publisher lets anyone share. All game data adds everything else
+  in the download, from many published books."
+- **With a confirmation.** Turning all game data on, there or from a locked
+  sheet, first asks "Turn on all game data?": "This shows content from
+  published books that is not free to share. Only turn it on for books you
+  own. You can switch back any time; your characters keep everything." The
+  buttons are "Turn on" and "Not now", and Not now changes nothing. Going back
+  to the free rules asks nothing.
+- **Device-local.** The choice is the device's `contentScope` setting
+  (`src/data5e/contentScopeSetting.ts`). A full-device backup leaves it out and
+  a restore never writes it (`TRANSIENT_SETTING_KEYS` in `src/db/backup.ts`, and
+  `docs/export-format.md`), so restoring a backup never turns all game data on.
+  A character file carries no settings at all. There is no account or server
+  that could hold it.
+- **Existing installs asked once.** A device that held the game data before
+  the free rules were the default keeps all game data: the database's version
+  7 upgrade (`src/db/db.ts`) records the choice as still to be made. Until its
+  player answers, each launch shows a banner: "Cast Guidance now starts with
+  the free rules. This device already has all game data. Keep it, or switch?",
+  with "Keep all game data" and "Use the free rules". Nothing changes on screen
+  before the answer, so no sheet breaks. A fresh install is never asked.
+- **Nothing to download.** A switch either way rebuilds the registry for the
+  scope (its signature includes it) and the search index follows; the
+  download stays as it is.
+
+## Attribution
+
+Each SRD's legal page asks a work that reuses it to include a statement in its
+words. Cast Guidance uses these, word for word
+(`src/features/settings/attribution.ts`):
+
+> This work includes material taken from the System Reference Document 5.1
+> (“SRD 5.1”) by Wizards of the Coast LLC and available at
+> https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is
+> licensed under the Creative Commons Attribution 4.0 International License
+> available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+> This work includes material from the System Reference Document 5.2.1
+> (“SRD 5.2.1”) by Wizards of the Coast LLC, available at
+> https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative
+> Commons Attribution 4.0 International License, available at
+> https://creativecommons.org/licenses/by/4.0/legalcode.
+
+The 2024 rules are credited to SRD 5.2.1, the current release of SRD 5.2 (the
+data's flag says `srd52`). Settings' About shows both statements always, since
+a device can hold sheets built on either set of rules, and the README carries
+them too. While all game data is on, About adds:
+
+> With all game data on, this device also shows content from other published
+> books. That content is not under this license and belongs to its publishers.
+
+SRD 5.1's legal page also asks a work to carry no other attribution to Wizards
+of the Coast, and allows it to say it is "compatible with fifth edition" or "5E
+compatible". The trademark disclaimer below names Wizards of the Coast as the
+owner of the trademarks, not as a source; whether that sits well with the
+request is part of the legal review still open.
 
 ## What does ship with the app
 
@@ -133,8 +243,7 @@ could be added near the import controls.
 > Cast Guidance is unofficial fan software. It is not affiliated with, endorsed,
 > sponsored or approved by Wizards of the Coast LLC. Dungeons & Dragons and D&D
 > are trademarks of Wizards of the Coast LLC. Game data is downloaded at runtime
-> from a third-party community mirror and is not part of this software or its
-> license.
+> to the user's device and is not part of this software or its license.
 
 Where it could appear: the README, this page, and the About section in Settings.
 If the owner adopts the Fan Content Policy, that policy prescribes its own notice
@@ -158,24 +267,28 @@ text, which would replace or extend this one.
 These can be combined, for example an SRD-only default with the full mirror as
 an explicit user choice; that is a product decision as much as a legal one.
 
-**Chosen 2026-12-11:** that combination. SRD content is the default, and the
-full data is a choice each user makes in Settings. The free rules are now the
-default: a fresh install shows only SRD content, and a device that already held
-the game data keeps it until its player answers a one-time question. This page
-will describe it in full, with the SRD attribution, once that ships.
+**Chosen 2026-12-11:** that combination, and it has shipped: the free rules are
+the default, and all game data is a choice each user makes in Settings (see
+"The policy in short").
 
 ## Owner checklist
 
 Open on #111 until the owner signs off:
 
 - [ ] Legal review of this notice and of the trademark disclaimer wording. Narrowed
-      2026-12-11 to one question for counsel: whether offering the full data as
-      a choice the user makes is acceptable.
+      2026-12-11 to one question for counsel: whether offering all game data as
+      a choice the user makes is acceptable. Still with counsel.
+- [ ] Confirm the two statements under "Attribution" against the legal pages of
+      the SRD 5.1 and SRD 5.2.1 PDFs. They were added from the published wording
+      as best known; the official pages could not be reached at the time.
 - [x] Approve the short trademark line in the README ("Game data & copyright").
       Approved 2026-12-11; the README no longer marks it as draft.
 - [x] Choose the content approach: Fan Content Policy, SRD only, or the mirror as
       it is (or a combination). Chosen 2026-12-11: SRD by default, the full
-      data as an explicit choice (see "Options for the owner").
+      data as an explicit choice (see "Options for the owner"). Shipped
+      2026-12-11: the free rules are the default, all game data is a choice the
+      user confirms, and the SRD attribution is in Settings' About, the README
+      and this page.
 - [x] Decide whether the shipped book titles (`sourceNames.ts`) and curated
       mechanics (`curatedEffects.ts`, now `src/rules/cast-guidance/`) are acceptable. Both kept for now
       (2026-11-08); see "What does ship with the app". Decided again on
@@ -211,4 +324,6 @@ Open on #111 until the owner signs off:
       and its LICENSE points there. Yes (2026-12-11): Rolldown's entry now
       reproduces the opening of that file, Rollup's and esbuild's licenses
       (`thirdPartyCutBefore` in `scripts/third-party-notices.overrides.json`).
-- [ ] Approve the final wording of this page, then drop the DRAFT banner.
+- [ ] Approve the final wording of this page. The DRAFT banner gave way on
+      2026-12-11, when the SRD default shipped, to a note that the policy is in
+      effect; the note's line about counsel goes once counsel answers.

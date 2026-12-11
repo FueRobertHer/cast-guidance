@@ -248,7 +248,7 @@ export default function CharacterImportPreview({
         p.officialCoverage === 'unavailable'
           ? 'could not be checked against official content, because game data could not be ' +
             'read. If it is homebrew, import the file that provides it.'
-          : 'is not found yet. Not all game data is on this device yet, so it may arrive with ' +
+          : 'is not found yet. Some game data has not downloaded yet, so it may arrive with ' +
             'the rest. If it is homebrew, import the file that provides it.',
     })),
     ...p.disabledSources.map((id) => ({

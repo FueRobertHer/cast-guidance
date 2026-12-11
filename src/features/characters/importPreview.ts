@@ -243,7 +243,7 @@ export function previewCharacterImport(input: CharacterPreviewInput): CharacterP
     notes.push('Game data could not be read, so official sources were not checked.');
   } else if (coverage === 'partial') {
     notes.push(
-      'Not all game data is on this device yet, so some sources may only be missing for now.',
+      'Some game data has not downloaded yet, so some sources may only be missing for now.',
     );
   }
 

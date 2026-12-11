@@ -41,6 +41,7 @@ import { BOOKS_PATH } from '../workshop/collections';
 import { analyticsEnabled } from './analytics';
 import { BackupSection } from './BackupSection';
 import { ConditionMotionSwitch } from './ConditionMotionSwitch';
+import { ContentAttribution } from './ContentAttribution';
 import { GameContentSetting } from './GameContentSetting';
 import { houseRulesWords, useAppRules } from './HouseRulesSection';
 import { QuickRollSwitch } from './QuickRollSwitch';
@@ -869,6 +870,9 @@ export function Component() {
                   </a>
                 ))}
               </div>
+            </div>
+            <div className="-mx-4 border-line border-t px-4 pt-4">
+              <ContentAttribution />
             </div>
           </div>
         </section>
