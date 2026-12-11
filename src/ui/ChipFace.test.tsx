@@ -799,3 +799,86 @@ describe('RollChip, wearing conditions', () => {
     expect(heal.container.querySelector('.cx')?.className).toBe('cx cx-tone-heal');
   });
 });
+
+/** An IntersectionObserver that records what it watches and lets a test call it back. */
+class FakeObserver {
+  static made: FakeObserver[] = [];
+  watching = new Set<Element>();
+  disconnected = false;
+  readonly options: IntersectionObserverInit;
+  private readonly callback: IntersectionObserverCallback;
+  constructor(callback: IntersectionObserverCallback, options: IntersectionObserverInit = {}) {
+    this.callback = callback;
+    this.options = options;
+    FakeObserver.made.push(this);
+  }
+  observe(el: Element) {
+    this.watching.add(el);
+  }
+  unobserve(el: Element) {
+    this.watching.delete(el);
+  }
+  disconnect() {
+    this.disconnected = true;
+  }
+  /** Says whether `el`, with the margin, is in view, as the browser would. */
+  report(el: Element, inView: boolean) {
+    this.callback(
+      [{ target: el, isIntersecting: inView } as unknown as IntersectionObserverEntry],
+      this as unknown as IntersectionObserver,
+    );
+  }
+}
+
+describe('ChipFace, well off the screen', () => {
+  beforeEach(() => {
+    FakeObserver.made = [];
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const observer = () => FakeObserver.made.at(-1) as FakeObserver;
+  const faceOf = (c: ReturnType<typeof chip>) => c.root().querySelector('.cx-face') as Element;
+
+  it('holds its loops still while its face is away, and starts them as it nears', () => {
+    const c = chip(POISONED);
+    chip(worn('Prone'));
+    // One observer for every face.
+    expect(FakeObserver.made).toHaveLength(1);
+    expect(observer().watching.size).toBe(2);
+    expect(observer().options.rootMargin).toBe('25% 0px');
+    expect(observer().watching.has(faceOf(c))).toBe(true);
+
+    observer().report(faceOf(c), false);
+    expect(c.root().hasAttribute('data-cx-away')).toBe(true);
+    expect(c.has('cx-on')).toBe(true);
+
+    observer().report(faceOf(c), true);
+    expect(c.root().hasAttribute('data-cx-away')).toBe(false);
+  });
+
+  it('watches no face with nothing to wear, or with effects switched off', () => {
+    chip(PLAIN);
+    cleanup();
+    act(() => setAnimateConditions(false));
+    chip(POISONED);
+    expect(FakeObserver.made).toHaveLength(0);
+  });
+
+  it('lets go once the condition has left, or the chip is gone, and moves again', () => {
+    const c = chip(POISONED);
+    const el = faceOf(c);
+    observer().report(el, false);
+    c.wearing(PLAIN);
+    advance(1000);
+    expect(observer().watching.has(el)).toBe(false);
+    expect(c.root().hasAttribute('data-cx-away')).toBe(false);
+
+    const gone = chip(POISONED);
+    const goneFace = faceOf(gone);
+    cleanup();
+    expect(observer().watching.has(goneFace)).toBe(false);
+    // With no face left to watch, the observer goes too.
+    expect(observer().watching.size).toBe(0);
+    expect(observer().disconnected).toBe(true);
+  });
+});

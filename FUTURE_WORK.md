@@ -45,7 +45,8 @@ without preventing house rules or intentional overrides.
 ## What is next
 
 1. **Owner hands-on:** #107, #114, #111, a phone frame test of the condition
-   effects (pause off-screen loops if frames drop), branch protection,
+   effects (off-screen loops now hold still; on a real phone, check that a
+   sheet wearing several conditions scrolls smoothly), branch protection,
    and one save of the design system page, which regenerates its manifest,
    component cards and icon list.
 

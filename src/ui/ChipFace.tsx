@@ -3,6 +3,7 @@ import { useAnimateConditions } from '@/lib/conditionMotion';
 import { useConditionSheetOpen } from '@/stores/conditionSheet';
 import './chipFace.css';
 import { LiftMark, useLiftArrival } from './Lift';
+import { useStillOffScreen } from './stillOffScreen';
 
 export type ChipLook =
   | 'Poisoned'
@@ -263,6 +264,7 @@ export function ChipFace({
   const animate = useAnimateConditions();
   const held = useConditionSheetOpen();
   const liftArriving = useLiftArrival(lift === true);
+  const faceRef = useRef<HTMLSpanElement>(null);
   const [state, setState] = useState(() => restingMoments(wear, rolls));
   // Worked out in render, as the control draws: from an effect, the new look
   // would paint for a frame before its arrival started.
@@ -288,6 +290,7 @@ export function ChipFace({
   // The two newest show; the rest are a count at the corner.
   const looks = worn.looks.slice(0, 2);
   const lead = looks[0];
+  useStillOffScreen(faceRef, animate && lead !== undefined);
   const ignored = lead !== undefined && leaving === null && (m.shown.ignored || m.spent);
   // The newest condition that moves the control moves it.
   const body = ignored ? undefined : looks.map((look) => LOOKS[look].body).find(Boolean);
@@ -336,7 +339,7 @@ export function ChipFace({
 
   return (
     <span className={root}>
-      <span className={card ? 'cx-face' : moved('cx-face')}>
+      <span ref={faceRef} className={card ? 'cx-face' : moved('cx-face')}>
         {lead !== undefined && (
           <span className="cx-mat" aria-hidden="true">
             {card

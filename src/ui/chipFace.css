@@ -11,8 +11,9 @@
  * the rules below to this file. The sizes are a chip's, and each surface that is
  * not a chip sets its own near the end of this file.
  *
- * - Base CSS is the still pose. Reduced motion (app.css) and the Settings
- *   switch (`.cx-still`) stop the animations, and what is left is this pose.
+ * - Base CSS is the still pose. Reduced motion (app.css), the Settings switch
+ *   (`.cx-still`) and a face well off the screen (`[data-cx-away]`, from
+ *   stillOffScreen.ts) stop the animations, and what is left is this pose.
  * - Loops take no `forwards` or `both` fill, or they would freeze on their last
  *   keyframe rather than the still pose.
  * - Only transform, opacity, translate and scale animate. Clip-paths and
@@ -1365,12 +1366,19 @@ button:hover > .cx-muted:not([class*="cx-at-"], .cx-on, .cx-ig) > .cx-face {
   padding-block: 0.25rem;
 }
 
-/* "Animate condition effects" off (Settings): the still poses, nothing moving. */
+/* "Animate condition effects" off (Settings), and a face well off the screen
+   (stillOffScreen.ts): the still poses, nothing moving. */
 .cx-still .cx-strip,
 .cx-still .cx-body-cower .cx-move,
 .cx-still .cx-p,
 .cx-still .cx-liquid::before,
 .cx-still .cx-face,
-.cx-still .cx-lift {
+.cx-still .cx-lift,
+.cx[data-cx-away] .cx-strip,
+.cx[data-cx-away] .cx-body-cower .cx-move,
+.cx[data-cx-away] .cx-p,
+.cx[data-cx-away] .cx-liquid::before,
+.cx[data-cx-away] .cx-face,
+.cx[data-cx-away] .cx-lift {
   animation: none;
 }

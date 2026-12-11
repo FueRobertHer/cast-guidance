@@ -375,25 +375,37 @@ describe('the HP sheet', () => {
 // PR 20: the HP button the header shows while the card is out of view. jsdom
 // lays nothing out, so a stand-in IntersectionObserver says where the card is.
 describe('the HP button, while the card is out of view', () => {
-  const watches: Array<{ report: (inView: boolean) => void; stopped: boolean }> = [];
+  const watches: Array<{
+    report: (inView: boolean) => void;
+    stopped: boolean;
+    observed: Element[];
+  }> = [];
   beforeEach(() => {
     watches.length = 0;
     vi.stubGlobal(
       'IntersectionObserver',
       class {
         stopped = false;
+        observed: Element[] = [];
         readonly callback: IntersectionObserverCallback;
         constructor(callback: IntersectionObserverCallback) {
           this.callback = callback;
           watches.push(this);
         }
-        observe() {}
+        observe(el: Element) {
+          this.observed.push(el);
+        }
+        unobserve(el: Element) {
+          this.observed = this.observed.filter((o) => o !== el);
+        }
         disconnect() {
           this.stopped = true;
         }
         report(inView: boolean) {
           this.callback(
-            [{ isIntersecting: inView } as IntersectionObserverEntry],
+            this.observed.map(
+              (target) => ({ target, isIntersecting: inView }) as IntersectionObserverEntry,
+            ),
             this as unknown as IntersectionObserver,
           );
         }
@@ -402,11 +414,15 @@ describe('the HP button, while the card is out of view', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  /** Says whether any of the HP card is in view now. */
+  /**
+   * Says whether any of the HP card is in view now, to the card's own watch:
+   * not the one that holds condition loops still off the screen
+   * (`ui/stillOffScreen.ts`), which watches faces.
+   */
   const cardInView = (inView: boolean) =>
     act(() =>
       watches
-        .filter((w) => !w.stopped)
+        .filter((w) => !w.stopped && !w.observed.some((el) => el.classList.contains('cx-face')))
         .at(-1)
         ?.report(inView),
     );

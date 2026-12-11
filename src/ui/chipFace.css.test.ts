@@ -207,7 +207,10 @@ describe('chipFace.css', () => {
     expect(CSS).toMatch(
       /\.cx-rm \.cx-face\.cx-body-fallen,\s*\.cx-rm \.cx-lift\.cx-body-fallen \{/,
     );
-    expect(CSS).toMatch(/\.cx-still \.cx-face,\s*\.cx-still \.cx-lift \{\s*animation: none;/);
+    expect(CSS).toMatch(/\.cx-still \.cx-face,\s*\.cx-still \.cx-lift,[^{]*\{\s*animation: none;/);
+    expect(CSS).toMatch(
+      /\.cx\[data-cx-away\] \.cx-face,\s*\.cx\[data-cx-away\] \.cx-lift \{\s*animation: none;/,
+    );
   });
 
   it('draws every mark above every ring, as a cell’s mark reaches over the next cell', () => {
@@ -296,10 +299,23 @@ describe('chipFace.css', () => {
     expect(CSS).not.toMatch(/^\.cx-arrive \.cx-body-fallen \{/m);
   });
 
-  it('stops every piece and whatever moves when switched off in Settings', () => {
-    expect(CSS).toMatch(
-      /\.cx-still \.cx-strip,\s*\.cx-still \.cx-body-cower \.cx-move,\s*\.cx-still \.cx-p,\s*\.cx-still \.cx-liquid::before,\s*\.cx-still \.cx-face,\s*\.cx-still \.cx-lift \{\s*animation: none;/,
+  it('stops every piece and whatever moves when switched off in Settings, or well off the screen', () => {
+    const STILL = [
+      '.cx-strip',
+      '.cx-body-cower .cx-move',
+      '.cx-p',
+      '.cx-liquid::before',
+      '.cx-face',
+      '.cx-lift',
+    ];
+    const selectors = [
+      ...STILL.map((s) => `.cx-still ${s}`),
+      ...STILL.map((s) => `.cx[data-cx-away] ${s}`),
+    ];
+    const rule = new RegExp(
+      `${selectors.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(',\\s*')}\\s*\\{\\s*animation: none;`,
     );
+    expect(CSS).toMatch(rule);
   });
 
   it('keeps Poisoned’s own box inside its control, with the wider wave a pseudo-element', () => {
