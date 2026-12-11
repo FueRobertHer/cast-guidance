@@ -134,7 +134,8 @@ them in order and says who may import whom; `src/architecture.test.ts` checks it
 - `src/ui/`: the shared controls (Button, Chip, Badge, TextField, SegmentedControl, ToggleChip,
   Banner, Snackbar, sheet).
 - `src/features/`: the screens, one folder each: characters, creator, dice, homebrew (import
-  and share), library, onboarding, settings, sheet, workshop.
+  and share), library, onboarding, settings, sheet, workshop. `character` holds no screen: it is
+  the character-building commands the creator and the sheet's Build page share.
 - `src/app/`: the shell and the routes, with `src/main.tsx`.
 
 Characters store **choices + play state, never derived results**; every derived number is
