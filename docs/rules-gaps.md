@@ -206,6 +206,10 @@ correctly.
 - Tactical Master's swap and the features that ride on a mastery in use
   (Battering Roots, Spiritual Protectors, Rot and Violence, Shalamayne) are
   not modeled.
+- An item's defense picked when attuning, at dawn or at a long rest gives
+  none, where its data tags every option (its `wornTags` row takes them
+  away): Nightbringer's immunity, and the resistance of Wyrmreaver Gauntlets
+  and the Staff of Light and Shadow. A pick would give the one chosen.
 
 Done when: edition-specific golden characters cover each automated rule.
 

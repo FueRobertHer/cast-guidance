@@ -97,7 +97,7 @@ decision even though the compendium does not ship:
   - `spend.json`, 115 rows: which pool, spell slot or Hit Point Die a feature
     spends, how much, and the action it takes; 9 short notes (at most 11
     words), 7 labels, and 5 other names or phrases (at most 3 words).
-  - `items.json`, 101 rows (42 `wornTags`, 24 `charges`, 22 `itemDc`, 13
+  - `items.json`, 106 rows (47 `wornTags`, 24 `charges`, 22 `itemDc`, 13
     `itemSpells`): numbers (charges and their costs, regain dice, bonuses,
     attack bonuses, save DCs), spell and class names, and the kinds of data tag
     a row overrides. No notes or labels.

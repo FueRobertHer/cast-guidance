@@ -4,7 +4,7 @@ A built-in rule set is data the app ships in place of code: rows of effects
 that hold what were the engine's hard-coded mechanics tables, and the tables
 these parts replaced are gone (the rule pack port, below). It holds ten parts, the
 names in `RULE_SET_PARTS` (`src/engine/castGuidance.ts`), in seven files under
-`src/rules/cast-guidance/` holding 788 rows between them (the data audit
+`src/rules/cast-guidance/` holding 793 rows between them (the data audit
 reports the same total; the counts below are as of 2026-12):
 
 | Part | File | Rows | What it holds |
@@ -14,7 +14,7 @@ reports the same total; the counts below are as of 2026-12):
 | `rollAdvantage` | `roll-advantages.json` | 181 | what was the advantage table, `ROLL_ADVANTAGES` |
 | `rollExtra` | `roll-extras.json` | 68 | what was `ROLL_EXTRAS` |
 | `spend` | `spend.json` | 115 | what were the spend links, `SPEND_LINKS` and `SLOT_LINKS` (`linkSpend` in `src/engine/curated/spendLinks.ts` reads it) |
-| `wornTags` | `items.json` | 42 | what was `ITEM_TAG_FIXES` (read in `src/engine/effects/item.ts`) |
+| `wornTags` | `items.json` | 47 | what was `ITEM_TAG_FIXES` (read in `src/engine/effects/item.ts`) |
 | `charges` | `items.json` | 24 | what was `ITEM_CHARGES` (read in `item.ts`, the cast prompt and the long rest through `src/engine/curated/itemCharges.ts`) |
 | `itemDc` | `items.json` | 22 | the save DC and attack bonus an item's spells cast with |
 | `itemSpells` | `items.json` | 13 | what an item casts without its charges |
@@ -181,6 +181,12 @@ row, since a 2024 wand spends at most 3 charges a cast. The table is gone.
 Since then (O2b) the item's own charge fields count, and the file holds rows
 read from each granting item's text where its data misstates it: 17 more
 `charges` rows, 13 `itemSpells` rows and 22 `itemDc` rows; `wornTags` has grown to 42 rows.
+Game data v2.42.0 changed the defense tags of 47 items, some to a defense that
+holds only for a while after an action, by a pick, or by a roll on a table.
+Fourteen keys were added for those, and five rows, which brought `wornTags` to
+47 rows: Armor of Invulnerability's daily immunity joins Shield of the Blazing
+Dreadnought's row, for one. The drugs it tagged need no row: a consumable's
+tags give no defense while it is carried ("Worn tag rows", below).
 
 The 3 `SHORT_REST_SPELLS` keys have moved, as 3 `spellRest` rows
 (`src/rules/cast-guidance/spell-rests.json`, rule pack port 5c): spell pools
@@ -431,7 +437,7 @@ one. A `wornTags` row says what the item gives instead.
   name, as Bracers of Archery's bows), to one class's spells (`className`, as
   the Rod of the Pact Keeper's Warlock), to spells cast with one ability
   (`ability`, as the Jester's Mask's Charisma), or to a moment the sheet cannot
-  see, which gives nothing (Niko's Mace's summon). 25 rows do so.
+  see, which gives nothing (Niko's Mace's summon). 27 rows do so.
 - A copy of the item (`basedOn`) or a converted printing of it (`printingOf`)
   takes the official item's correction too: for each bonus kind no row under
   its own `name|source` replaces, the official item's row stands in, so a copy
@@ -448,6 +454,15 @@ one. A `wornTags` row says what the item gives instead.
   does for the bonus kinds: it has no field of its own that says it.
 - A potion's tags count once it is drunk, so a potion reads neither tags nor
   row while carried. `bonusAc` is not a tag: a row never touches it.
+- So do the defenses of any other item the data files as used up (`miscTags`
+  holds `CNS`): a drug's, food's, a poison's, which last a while after a dose
+  (Black Sap's, Blight Ichor's, Dreamlily's). Such an item reads no tag of the
+  five defense kinds while carried; a row still stands in for the kinds it
+  replaces, and its bonus fields count, since a charm that crumbles once its
+  charges are spent is filed so too (a talisman's spell attacks). Up to game
+  data v2.42.0 every such item tagged with a defense is a potion or a drug.
+  Gear the data does not file so is not caught: Muroosa Balm and Glowrune
+  Pigment have a "nothing worn" row.
 - The row is part of what the item inherits, read while its magic works
   (attuned, where it asks) with the item's own origin, as the tags are: a
   pack's patch that replaces the item's mechanics leaves it out, and the item's

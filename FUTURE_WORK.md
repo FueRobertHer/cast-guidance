@@ -76,9 +76,7 @@ without preventing house rules or intentional overrides.
 - Branch protection on `main` is off, waiting on the owner: require `checks`,
   `unit coverage` and the four Chromium `e2e` jobs, with admin bypass and no
   reviews; add `e2e (webkit)` once it has stayed green.
-- Game data v2.42.0: Armor of Invulnerability (2024) needs a `wornTags` row;
-  four consumables now give a defense while equipped; Spellfire Adept's
-  prerequisite shows only "or level 4".
+- Game data v2.42.0: Spellfire Adept's prerequisite shows only "or level 4".
 - On or after 2027-06-01, remove the `/homebrew/*` redirect
   (`src/app/OldAddress.tsx` lists what goes).
 

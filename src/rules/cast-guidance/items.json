@@ -9,6 +9,7 @@
       "keys": [
         "deck of many more things|bmt",
         "deck of wonder|bmt",
+        "glowrune pigment|bgg",
         "moon card|bmt",
         "muroosa balm|egw"
       ],
@@ -17,7 +18,25 @@
     },
     {
       "part": "wornTags",
-      "keys": ["ghost step tattoo|tce", "ring of red fury|crcotn"],
+      "keys": ["the infernal machine of lum the mad|imr"],
+      "replaces": ["resist", "immune", "vulnerable", "conditionImmune", "saveBonus", "attackBonus"],
+      "effects": []
+    },
+    {
+      "part": "wornTags",
+      "keys": ["banner of the krig rune|skt"],
+      "replaces": ["conditionImmune", "attackBonus"],
+      "effects": []
+    },
+    {
+      "part": "wornTags",
+      "keys": ["ghost step tattoo|tce"],
+      "replaces": ["resist", "conditionImmune"],
+      "effects": []
+    },
+    {
+      "part": "wornTags",
+      "keys": ["gauntlets of rage|coa", "ring of red fury|crcotn"],
       "replaces": ["conditionImmune"],
       "effects": []
     },
@@ -34,8 +53,23 @@
     },
     {
       "part": "wornTags",
-      "keys": ["nightbringer|mcv2dc", "shield of the blazing dreadnought|bgg"],
+      "keys": [
+        "armor of invulnerability|xdmg",
+        "maddgoth's helm|wdmm",
+        "nightbringer|mcv2dc",
+        "platinum scarf|ftd",
+        "shield of the blazing dreadnought|bgg",
+        "stormgirdle (dormant)|egw",
+        "stormgirdle (awakened)|egw",
+        "stormgirdle (exalted)|egw"
+      ],
       "replaces": ["immune"],
+      "effects": []
+    },
+    {
+      "part": "wornTags",
+      "keys": ["teeth of dahlver-nar|tce"],
+      "replaces": ["immune", "vulnerable"],
       "effects": []
     },
     {
@@ -51,9 +85,26 @@
     },
     {
       "part": "wornTags",
-      "keys": ["mace of the black crown (dormant)|egw"],
+      "keys": [
+        "elemental essence shard (earth)|tce",
+        "mace of the black crown (dormant)|egw",
+        "nimbus coronet|bgg",
+        "staff of light and shadow|wow",
+        "wyrmreaver gauntlets|bgg"
+      ],
       "replaces": ["resist"],
       "effects": []
+    },
+    {
+      "part": "wornTags",
+      "keys": ["staff of the spirit aegis|aud"],
+      "replaces": ["resist"],
+      "effects": [
+        {
+          "kind": "resist",
+          "damageType": "necrotic"
+        }
+      ]
     },
     {
       "part": "wornTags",
@@ -162,11 +213,7 @@
     },
     {
       "part": "wornTags",
-      "keys": [
-        "banner of the krig rune|skt",
-        "niko's mace|uthftlh",
-        "the infernal machine of lum the mad|imr"
-      ],
+      "keys": ["niko's mace|uthftlh"],
       "replaces": ["attackBonus"],
       "effects": []
     },
