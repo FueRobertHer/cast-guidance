@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
+import { diceMod } from '@/dice/expr';
 import type { CharacterDoc, DerivedSheet, PlayState } from '@/engine/types';
 import { RemoveAddedSpell } from '@/features/sheet/AddSpellSheet';
 import {
@@ -23,7 +24,6 @@ import { RitualMark } from '@/ui/RitualIcon';
 import { cardClass } from '@/ui/surfaces';
 import type { AttackRolls } from './attackRolls';
 import type { Casting } from './casting';
-import { fmt } from './fmt';
 import { rowPoolKeys } from './grantPools';
 import type { InForce } from './inForce';
 import { PendingSpellRow } from './PendingSpellRow';
@@ -251,7 +251,7 @@ export function GrantedSpellsCard({
                   attack={
                     hasAttack
                       ? {
-                          expr: `1d20${fmt(attackModifier)}`,
+                          expr: `1d20${diceMod(attackModifier)}`,
                           display: `Atk ${signed(attackModifier)}`,
                           roller: rollAttack(
                             attackModifier,

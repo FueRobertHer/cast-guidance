@@ -1,5 +1,6 @@
 import { ChevronsUp } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { diceMod } from '@/dice/expr';
 import { type D20Effects, type D20Test, d20Effects } from '@/engine/conditions';
 import { type RollEffects, rollEffects } from '@/engine/playRules';
 import { ABILITIES, type Ability, type CharacterDoc, type DerivedSheet } from '@/engine/types';
@@ -25,9 +26,6 @@ import { pricedRollEffects } from './rollPrice';
  * conditions do to them, and how a tap rolls are all worked out here, so a
  * save rolled from either place is the same roll.
  */
-
-/** A modifier for a dice expression, whose parser reads a hyphen; on screen, see `signed`. */
-const fmt = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 
 /** A tile on `bg` (DS-001): `surface`, a `line` hairline, `shadow-card` in light. */
 export const TILE = 'bg-surface shadow-card ring ring-line ring-inset';
@@ -89,7 +87,7 @@ export function testRoller({
       (promptOnly ? rollFrom : quickRollFrom)(
         from,
         () =>
-          d20Ask(`1d20${fmt(modifier)}`, {
+          d20Ask(`1d20${diceMod(modifier)}`, {
             label,
             effects,
             ignored: ignore.take(group, effects),

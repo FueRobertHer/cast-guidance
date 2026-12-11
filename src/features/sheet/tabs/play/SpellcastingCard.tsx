@@ -1,6 +1,7 @@
 import { AlertTriangle, Brain, ChevronDown, Search } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { diceMod } from '@/dice/expr';
 import type { CharacterDoc, DerivedSheet, PlayState, SpellcastingBlock } from '@/engine/types';
 import { isConcentratingOn } from '@/features/sheet/castResources';
 import { saveDcLoweredBy, saveDcRaisedBy } from '@/features/sheet/effectsInPlay';
@@ -26,7 +27,6 @@ import { cardClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 import type { AttackRolls } from './attackRolls';
 import type { Casting } from './casting';
-import { fmt } from './fmt';
 import type { InForce } from './inForce';
 import { PendingSpellRow } from './PendingSpellRow';
 import { PlaySection } from './PlaySection';
@@ -558,7 +558,7 @@ function PlaySpellLine({
           attack={
             hasAttack
               ? {
-                  expr: `1d20${fmt(block.attackMod.value)}`,
+                  expr: `1d20${diceMod(block.attackMod.value)}`,
                   display: `Atk ${signed(block.attackMod.value)}`,
                   roller: rollAttack(
                     block.attackMod.value,

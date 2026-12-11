@@ -1,3 +1,4 @@
+import { diceMod } from '@/dice/expr';
 import type { CharacterDoc, DerivedSheet } from '@/engine/types';
 import { attackDrop, attackLift, raisedBy } from '@/features/sheet/effectsInPlay';
 import type { useSpellData } from '@/features/sheet/spellData';
@@ -9,7 +10,6 @@ import { RollChip } from '@/ui/RollChip';
 import { openListClass } from '@/ui/surfaces';
 import type { AttackRolls } from './attackRolls';
 import type { AttackTurn } from './attackTurn';
-import { fmt } from './fmt';
 import type { InForce } from './inForce';
 import { PlaySection } from './PlaySection';
 import { NAME, ROW, ROW_ACTIONS, RULES } from './styles';
@@ -89,7 +89,7 @@ export function AttacksCard({
                     more than a narrow phone fits on a line. */}
               <div className={`${ROW_ACTIONS} gap-1.5`}>
                 <RollChip
-                  expr={`1d20${fmt(a.toHit.value)}`}
+                  expr={`1d20${diceMod(a.toHit.value)}`}
                   display={signed(a.toHit.value)}
                   label={`${a.label} attack`}
                   variant="d20"

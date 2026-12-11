@@ -6,6 +6,7 @@
 /** biome-ignore-all lint/suspicious/noArrayIndexKey: entries are static data, index keys are stable */
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { diceMod } from '@/dice/expr';
 import { signed } from '@/lib/signed';
 import { safeExternalHref } from '@/lib/url';
 import { RollChip } from '@/ui/RollChip';
@@ -88,7 +89,7 @@ function TagView({
       return (
         <RollChip
           inline={inline}
-          expr={`1d20${n >= 0 ? '+' : ''}${n}`}
+          expr={`1d20${diceMod(n)}`}
           display={signed(n)}
           variant="d20"
           label={`Attack roll ${signed(n)}`}
@@ -100,7 +101,7 @@ function TagView({
       return (
         <RollChip
           inline={inline}
-          expr={`1d20${n >= 0 ? '+' : ''}${n}`}
+          expr={`1d20${diceMod(n)}`}
           display={`d20${n !== 0 ? signed(n) : ''}`}
           variant="d20"
           label={`d20${n !== 0 ? signed(n) : ''} roll`}

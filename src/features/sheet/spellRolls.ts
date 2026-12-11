@@ -7,6 +7,7 @@ import {
   tagLevels,
   textUpcastTag,
 } from '../../data5e/entries/upcast';
+import { singleDie } from '../../dice/expr';
 import { DAMAGE_TYPE_PATTERN } from '../../engine/vocabulary';
 
 export interface SpellRollAction {
@@ -253,16 +254,10 @@ function describesScaling(roll: TaggedRoll): boolean {
   return /when you reach/i.test(roll.after);
 }
 
-function sameDie(expr: string): { count: number; sides: number } | undefined {
-  const match = expr.match(/^(\d*)d(\d+)$/i);
-  if (match === null) return undefined;
-  return { count: Number(match[1] || 1), sides: Number(match[2]) };
-}
-
 function addRepeated(base: string, increment: string, times: number): string {
   if (times <= 0) return base;
-  const a = sameDie(base);
-  const b = sameDie(increment);
+  const a = singleDie(base);
+  const b = singleDie(increment);
   if (a !== undefined && b !== undefined && a.sides === b.sides) {
     return `${a.count + b.count * times}d${a.sides}`;
   }
