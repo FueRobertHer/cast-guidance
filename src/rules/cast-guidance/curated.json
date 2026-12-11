@@ -2030,7 +2030,7 @@
           "kind": "action",
           "economy": "reaction",
           "label": "Soul Fragments",
-          "note": "regain one when an enemy you can see within 30 feet dies",
+          "note": "regain one when a visible enemy within 30 feet dies",
           "regains": {
             "resource": "soul-fragments",
             "amount": 1

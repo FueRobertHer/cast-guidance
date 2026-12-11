@@ -139,7 +139,7 @@
           },
           "ifFailed": true,
           "free": true,
-          "when": "Once until the start of your next turn"
+          "when": "Once, then not until your next turn"
         }
       ]
     },
@@ -260,7 +260,7 @@
           "ifFailed": true,
           "free": true,
           "reaction": true,
-          "when": "Once it turns a failure into a success, not again until a long rest"
+          "when": "Once a failure becomes a success, not again before a long rest"
         }
       ]
     },
@@ -936,7 +936,7 @@
           },
           "dice": "1d6",
           "ifFailed": true,
-          "when": "Only against a spell or magical effect"
+          "when": "Only against spells and magic effects"
         }
       ]
     },
@@ -1053,7 +1053,7 @@
           },
           "ifFailed": true,
           "free": true,
-          "when": "Only with a monk weapon, on your turn, once a turn"
+          "when": "Once a turn, on your turn, using a monk weapon"
         }
       ]
     },
