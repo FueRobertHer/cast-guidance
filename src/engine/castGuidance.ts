@@ -388,8 +388,8 @@ export interface StoredReplacedEntry {
  * formula is read by the app's own small grammar (`formula.ts`). A cue at a moment
  * shows when that moment happens, as a moment's `cue` outcome does. `replaces`
  * names the entries of its content that take a book entry's place for the
- * characters the pack applies to (the import preview does not name them yet;
- * see FUTURE_WORK.md); an entry of its content it does not name merges as any
+ * characters the pack applies to (the import preview names each one, with what
+ * it lands over); an entry of its content it does not name merges as any
  * homebrew file's does, and never takes a book entry's place.
  */
 export interface StoredPackGuidance {

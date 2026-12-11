@@ -1,6 +1,6 @@
 /**
- * Scoping for "Feat sub-choices" (FUTURE_WORK.md). The word "choose" cannot tell
- * a pick made when a feat is taken from a decision made during play, and a
+ * Scoping for "Feat sub-choices" (docs/rules-gaps.md). The word "choose" cannot
+ * tell a pick made when a feat is taken from a decision made during play, and a
  * structured field does not mean the player gets a picker: the engine reads
  * some fields and only warns about others. So each subject tells Jev what the
  * app really prompts for, taken from the feat collector itself, and asks what
@@ -238,8 +238,8 @@ function maybes(row: Row): string[] {
  * `beyondOffered` cannot decide this alone: on the first real run Jev said yes to
  * it for feats whose only pick the offered line already names, as if it read the
  * choice wording in the prose and not that line. Its answers about kinds put the
- * feats FUTURE_WORK.md names on the right side, so they decide when it is sure of
- * any, and `beyondOffered` only speaks for a feat with no confident kind. An unsure
+ * feats the feat-picker work named on the right side, so they decide when it is
+ * sure of any, and `beyondOffered` only speaks for a feat with no confident kind. An unsure
  * kind cannot decide either (it was as high on feats with no such pick), so it is
  * shown on the row for a reader to judge. A chosen spell the data names needs no
  * answer at all: past `needed`, a prompt covers it.

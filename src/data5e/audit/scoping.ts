@@ -1,8 +1,8 @@
 /**
  * One-off scoping question sets. Each asks Jev about a wide net of prose once,
  * then prints a ranked list that becomes the backlog for a piece of work in
- * FUTURE_WORK.md. Unlike `prose` and `branch`, the data audit never reads these
- * answers and no check depends on them, and `data:judge` only asks when a set is
+ * docs/rules-gaps.md. Unlike `prose` and `branch`, the data audit never reads
+ * these answers and no check depends on them, and `data:judge` only asks when a set is
  * named with `--set`.
  *
  * A report joins today's subjects with the saved answers rather than reading the

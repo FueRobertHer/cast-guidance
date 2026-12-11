@@ -1,5 +1,5 @@
 {
-  "$comment": "Bytes; gzip is level 9. A gated line that goes over is raised to its measured size plus 10% (owner, 2026-11-21), in the PR that needs it, with the reason in its body; ratchet down after a size win. Entry and largest chunk are part of initial JS, so they never get more than the initial JS lines. Total JS is report-only: shown, never failing. Baseline in FUTURE_WORK.md.",
+  "$comment": "Bytes; gzip is level 9. A gated line that goes over is raised to its measured size plus 10% (owner, 2026-11-21), in the PR that needs it, with the reason in its body; ratchet down after a size win. Entry and largest chunk are part of initial JS, so they never get more than the initial JS lines. Total JS is report-only: shown, never failing. The measured sizes are in the checks job's summary on every CI run.",
   "entryBytes": 691300,
   "entryGzipBytes": 221200,
   "initialJsBytes": 691300,
