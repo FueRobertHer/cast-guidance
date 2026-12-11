@@ -12,7 +12,7 @@
  */
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { type ConversionReport, convertedTotal, type EntryNote, notesWith } from '@/convert/types';
-import { packGuidance, packName, packRefusals } from '@/data5e/rulePack';
+import { appliesToAnyone, packGuidance, packName, packRefusals } from '@/data5e/rulePack';
 import { ensureSourcesVisible } from '@/data5e/sourceFilter';
 import { characterRepo } from '@/db/characterRepo';
 import type { HomebrewFileRow } from '@/db/db';
@@ -49,13 +49,7 @@ import {
   whereIn,
 } from './importPreview';
 import { loadOfficialIndex } from './loadOfficialIndex';
-import {
-  ApplyTo,
-  appliesToAnyone,
-  clashLines,
-  PACK_SAFE_LINE,
-  PackDetails,
-} from './PackReviewSheet';
+import { ApplyTo, clashLines, PACK_SAFE_LINE, PackDetails } from './PackReviewSheet';
 
 /**
  * Everything a preview reads, for a prepared file: the files here, the

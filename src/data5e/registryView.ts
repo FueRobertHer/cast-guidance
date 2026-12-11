@@ -27,7 +27,7 @@ import {
   mergeHomebrew,
   stackChanges,
 } from './normalize';
-import type { PackLocal } from './rulePack';
+import { appliesToCharacter, type PackLocal } from './rulePack';
 import { characterSourceSwitches } from './sourceNames';
 
 /** What a view is picked by: the character, for a pack's Apply to, and its switches. */
@@ -67,11 +67,7 @@ function declared(json: Record<string, unknown>): string[] {
 /** Whether a change reaches this character. */
 function reaches(layer: ChangeLayer, id: string, off: ReadonlySet<string>): boolean {
   if (layer.from.kind === 'changes') return !off.has(lower(layer.from.source));
-  const to = layer.from.reach;
-  return (
-    to !== undefined &&
-    (to.appDefault === true || (Array.isArray(to.characters) && to.characters.includes(id)))
-  );
+  return appliesToCharacter(layer.from.reach, id);
 }
 
 /** Whether these are the layers the shared registry placed. */

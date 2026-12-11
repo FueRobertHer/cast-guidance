@@ -1,4 +1,3 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronRight, Ellipsis, FileUp, Pin, Search, UserPlus, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -6,6 +5,7 @@ import { DATA_TAG } from '@/data5e/config';
 import { engineContextFor } from '@/data5e/engineAdapter';
 import { useRegistryState } from '@/data5e/hooks';
 import { characterRepo, type PreparedCharacterImport } from '@/db/characterRepo';
+import { useCharacterList } from '@/db/hooks';
 import { conditionMaxHp } from '@/engine/conditions';
 import { hasMissingData, missingCharacterData } from '@/engine/dataNeeds';
 import { deriveSheet } from '@/engine/derive';
@@ -276,7 +276,7 @@ export function Component() {
   const navigate = useNavigate();
   const { registry, status: registryStatus } = useRegistryState(['essentials']);
   const phase = useDataStatus((s) => s.phase);
-  const result = useLiveQuery(() => characterRepo.listSafe(), []);
+  const result = useCharacterList();
   const characters = result?.characters ?? [];
   const readErrors = result?.errors ?? [];
   const importInput = useRef<HTMLInputElement>(null);

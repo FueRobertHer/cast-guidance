@@ -53,7 +53,8 @@ const LAYERS: readonly Layer[] = [
   { name: 'theme', ui: false },
   { name: 'styles', ui: false },
   { name: 'rules', ui: false },
-  { name: 'db', ui: false },
+  // React only in the live-query hooks: the repositories stay plain promises.
+  { name: 'db', ui: (f) => f === 'db/hooks.ts' },
   // React only at the data layer's edge: its hooks and the entries renderer
   // (the React boundary, also in biome.json).
   { name: 'data5e', ui: (f) => f === 'data5e/hooks.ts' || f.startsWith('data5e/entries/') },

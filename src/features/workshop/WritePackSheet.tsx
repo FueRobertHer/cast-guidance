@@ -20,6 +20,7 @@ import { isRulePack, packName, packRefusals, sharedFile } from '@/data5e/rulePac
 import type { HomebrewFileRow } from '@/db/db';
 import { CHANGES_SOURCE, COLLECTION_ID_KEY, WORKSHOP_SOURCE } from '@/db/homebrewOrder';
 import { type HomebrewFileMeta, homebrewRepo } from '@/db/homebrewRepo';
+import { useHomebrewMeta } from '@/db/hooks';
 import {
   CAST_GUIDANCE_VERSION,
   ENTRY_PARENT_KEYS,
@@ -275,7 +276,7 @@ export default function WritePackSheet({
 }) {
   const ids = useId();
   const { rules, chosen, packs, ready } = useAppRules();
-  const metaRead = useLiveQuery(() => homebrewRepo.listMetaSafe(), []);
+  const metaRead = useHomebrewMeta();
   const existingPacks = usePacksHere(metaRead?.files);
   const changesFile = useLiveQuery(
     async () => (await homebrewRepo.ownedSafe()).files.find((f) => f.role === 'changes') ?? null,

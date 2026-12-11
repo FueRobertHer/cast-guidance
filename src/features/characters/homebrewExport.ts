@@ -20,7 +20,7 @@
  * not in it): the device that imports it applies it to nobody until its
  * player chooses (`data5e/rulePack.ts`).
  */
-import { packGuidance, packRefusals, sharedFile } from '@/data5e/rulePack';
+import { appliesToCharacter, packGuidance, packRefusals, sharedFile } from '@/data5e/rulePack';
 import { bookParts } from '@/db/homebrewBooks';
 import type { HomebrewFile } from '@/db/homebrewRepo';
 import type { CharacterDoc, EntityRef } from '@/engine/types';
@@ -118,8 +118,7 @@ export function toHomebrewExportDTO(row: HomebrewFile): HomebrewExportDTO {
 function packReaches(row: HomebrewFile, characterId: string): boolean {
   const guidance = packGuidance(row.json);
   if (guidance === undefined || packRefusals(guidance).length > 0) return false;
-  const to = row.pack?.appliesTo;
-  return to !== undefined && (to.appDefault === true || to.characters.includes(characterId));
+  return appliesToCharacter(row.pack?.appliesTo, characterId);
 }
 
 /**

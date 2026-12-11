@@ -286,6 +286,14 @@ export function packsInOrder(files: Iterable<PackFile>): StoredPack[] {
 export const packReach = (pack: StoredPack): PackAppliesTo | undefined =>
   pack.refusals.length === 0 ? pack.local?.appliesTo : undefined;
 
+/** True when a pack applied this way reaches someone: every character, or one named. */
+export const appliesToAnyone = (to: PackAppliesTo): boolean =>
+  to.appDefault === true || (Array.isArray(to.characters) && to.characters.length > 0);
+
+/** True when a pack applied this way reaches the character `id`: every character, or it is named. */
+export const appliesToCharacter = (to: PackAppliesTo | undefined, id: string): boolean =>
+  to?.appDefault === true || (Array.isArray(to?.characters) && to.characters.includes(id));
+
 /**
  * The packs as the registry lists them (`RULE_PACK_TYPE`), in the player's
  * order. A pack reaches only who this device applied it to.

@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { useId, useState } from 'react';
+import { ruleSourcesOf } from '@/data5e/engineAdapter';
 import type { TableRuleChoices, TableRuleId } from '@/engine/castGuidance';
 import { appRulesFor, asWritten } from '@/engine/rules';
 import { type AppTableRules, useAppTableRules } from '@/stores/tableRules';
@@ -72,13 +73,7 @@ export interface AppRules {
 export function useAppRules(): AppRules {
   const { registry, ready } = useRegistryRead();
   const chosen = useAppTableRules();
-  const app = appRulesFor(
-    {
-      byType: registry === null ? () => [] : (type) => registry.byType(type as never),
-      rules: chosen,
-    },
-    '2024',
-  );
+  const app = appRulesFor(ruleSourcesOf(registry, chosen), '2024');
   return { rules: app.rules, chosen, packs: app.packs, ready };
 }
 

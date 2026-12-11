@@ -9,11 +9,10 @@
  * exports it, updates it from its link and deletes it, and its review links
  * there. This page does what makes it a pack.
  */
-import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, ChevronRight, FileUp, ListOrdered, PenLine } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
-import { homebrewRepo } from '@/db/homebrewRepo';
+import { useHomebrewMeta } from '@/db/hooks';
 import {
   type PackHere,
   PackOrderSheet,
@@ -56,7 +55,7 @@ type Open =
 export function Component() {
   usePageTitle('Rules', 'Workshop');
   const back = useBack('/workshop?shelf=rules');
-  const read = useLiveQuery(() => homebrewRepo.listMetaSafe(), []);
+  const read = useHomebrewMeta();
   const rows = read?.files;
   const packs = usePacksHere(rows);
   const roster = useRoster();

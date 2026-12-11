@@ -20,12 +20,11 @@
  * frame around them (board 3): the problems Save would meet, Saves to, Save
  * with Undo, the file view and Try it on.
  */
-import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, Info } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useRegistryState, useTypePacks } from '@/data5e/hooks';
-import { type EntityRegistry, isEntityType } from '@/data5e/normalize';
+import { type EntityRegistry, type EntityType, isEntityType } from '@/data5e/normalize';
 import { ensureSourcesVisible } from '@/data5e/sourceFilter';
 import {
   EntryClash,
@@ -34,6 +33,7 @@ import {
   homebrewRepo,
   WORKSHOP_SOURCE,
 } from '@/db/homebrewRepo';
+import { useOwnedEntries } from '@/db/hooks';
 import { isRecord } from '@/engine/castGuidance';
 import { readMechanics } from '@/engine/effects/mechanics';
 import { findEntity } from '@/features/library/findEntity';
@@ -56,7 +56,7 @@ import {
   writeEntry,
 } from './copyWriter';
 import { EditorShell, type Problem } from './EditorShell';
-import { EDITORS, type EditorSpec, type Json } from './editorTypes';
+import { changePath, EDITORS, type EditorSpec, type Json } from './editorTypes';
 import { EditionField, everyPrinting, Field } from './fields';
 import { EntryPicks } from './pickIds';
 import { SpellChoices } from './spellChoices';
@@ -162,7 +162,7 @@ const seedOf = (state: unknown): Json | undefined =>
 
 function resolve(
   action: string,
-  type: string,
+  type: EntityType,
   uid: string,
   spec: EditorSpec,
   registry: EntityRegistry,
@@ -186,7 +186,7 @@ function resolve(
   }
   if (action === 'copy') {
     // The table's version, which the Library shows and the copy starts from.
-    const found = findEntity(registry, type as never, uid) as Json | undefined;
+    const found = findEntity(registry, type, uid) as Json | undefined;
     if (found === undefined)
       return {
         state: 'gone',
@@ -218,7 +218,7 @@ function resolve(
     // By the change's own identity: two features of one name and book are two entries.
     return {
       state: 'moved',
-      to: `/workshop/change/${type}/${encodeURIComponent(changeKey(type, found.entry))}`,
+      to: changePath(type, changeKey(type, found.entry)),
     };
   }
   const stored = found.entry;
@@ -232,7 +232,7 @@ function resolve(
       state: 'ready',
       subject: { draft: structuredClone(stored), mode: 'changes', stale: false, ...at },
     };
-  const placed = registry.get(type as never, from.name, from.source) as Json | undefined;
+  const placed = registry.get(type, from.name, from.source) as Json | undefined;
   // As a new copy is written: against the entry below the table's change.
   const original = placed !== undefined ? copiedBase(registry, placed) : undefined;
   const stale = original !== undefined && originalChanged(stored, original);
@@ -924,7 +924,7 @@ function Frame({ back, children }: { back: () => void; children: ReactNode }) {
   );
 }
 
-function EditorRoute({ action, type, uid }: { action: string; type: string; uid: string }) {
+function EditorRoute({ action, type, uid }: { action: string; type: EntityType; uid: string }) {
   const reg = useRegistryState();
   const location = useLocation();
   const navigate = useNavigate();
@@ -932,7 +932,7 @@ function EditorRoute({ action, type, uid }: { action: string; type: string; uid:
   const packs = useTypePacks(type, reg.retry);
   // A background's origin feat is picked from the feats.
   const feats = useTypePacks(type === 'background' ? 'feat' : undefined, reg.retry);
-  const owned = useLiveQuery(() => homebrewRepo.ownedSafe(), []);
+  const owned = useOwnedEntries();
   const [spec, setSpec] = useState<EditorSpec>();
   const [specError, setSpecError] = useState<string>();
   const [specTry, setSpecTry] = useState(0);

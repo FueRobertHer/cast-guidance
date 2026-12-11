@@ -18,7 +18,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import type { Entity } from '@/data5e/copyMod';
 import { engineContextFor } from '@/data5e/engineAdapter';
 import { useTypePacks } from '@/data5e/hooks';
-import { type EntityRegistry, identityKey } from '@/data5e/normalize';
+import { type EntityRegistry, identityKey, isEntityType } from '@/data5e/normalize';
 import { characterRepo } from '@/db/characterRepo';
 import { isRecord } from '@/engine/castGuidance';
 import { builtInConditionId } from '@/engine/conditionNames';
@@ -135,11 +135,12 @@ function asRead(registry: CopyLookup, type: string, e: Json, original?: Json): J
   const copy = e._copy;
   if (!isRecord(copy)) return e;
   const keys = Object.keys(copy).filter((k) => !k.startsWith('_'));
+  // A type that is no entity type holds no entries, as the registry reads it.
   const found =
     original ??
-    (registry
-      .byType(type as never)
-      .find((x) => keys.every((k) => lower(x[k]) === lower(copy[k]))) as Json | undefined);
+    ((isEntityType(type)
+      ? registry.byType(type).find((x) => keys.every((k) => lower(x[k]) === lower(copy[k])))
+      : undefined) as Json | undefined);
   if (found === undefined) {
     const { _copy: _, ...rest } = e;
     return rest;

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { ruleSourcesOf } from '@/data5e/engineAdapter';
 import { useRegistry } from '@/data5e/hooks';
 import { TABLE_RULES, type TableRuleChoices, type TableRuleId } from '@/engine/castGuidance';
 import { appRulesFor, ownRule, ruleSources, rulesFor, setOwnRule } from '@/engine/rules';
@@ -93,7 +94,7 @@ export interface RuleCharacter {
 function useRuleContext(): Pick<EngineContext, 'byType' | 'rules'> {
   const registry = useRegistry();
   const rules = useAppTableRules();
-  return { byType: registry === null ? () => [] : (type) => registry.byType(type as never), rules };
+  return ruleSourcesOf(registry, rules);
 }
 
 /**
