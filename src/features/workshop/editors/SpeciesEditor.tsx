@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { subraceBelongsTo } from '@/data5e/subraceOptions';
 import { isRecord } from '@/engine/castGuidance';
+import { DAMAGE_TYPES } from '@/engine/vocabulary';
 import { listClass } from '@/ui/surfaces';
 import type { EditorProps, EditorSpec, Json } from '../editorTypes';
 import { ABILITY_WORDS, ChipPicks, Kept, NumberField, Section, TextBlocks } from '../fields';
@@ -39,21 +40,7 @@ const OFFERED = new Set(SIZES.map(([k]) => k));
 const words = (list: readonly string[]): ReadonlyArray<readonly [string, string]> =>
   list.map((t) => [t, t[0]?.toUpperCase() + t.slice(1)] as const);
 
-const DAMAGE = words([
-  'acid',
-  'bludgeoning',
-  'cold',
-  'fire',
-  'force',
-  'lightning',
-  'necrotic',
-  'piercing',
-  'poison',
-  'psychic',
-  'radiant',
-  'slashing',
-  'thunder',
-]);
+const DAMAGE = words(DAMAGE_TYPES);
 const CONDITIONS = words([
   'blinded',
   'charmed',

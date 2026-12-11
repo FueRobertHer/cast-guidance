@@ -15,6 +15,7 @@
  */
 import { type FormulaName, isRecord, CAST_GUIDANCE_LIMITS as LIMITS, own } from './castGuidance';
 import type { Ability, FormulaLike, FormulaScope } from './types';
+import { ABILITIES } from './vocabulary';
 
 type BinaryOp =
   | '+'
@@ -63,7 +64,8 @@ export class Formula implements FormulaLike {
   }
 }
 
-const ABILITIES: readonly string[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+/** The ability names a formula may read, as `mod.str` and `score.str`. */
+const ABILITY_NAMES: readonly string[] = ABILITIES;
 const FUNCTIONS = new Set(['min', 'max', 'floor', 'ceil']);
 const PLAIN_NAMES = new Set(['level', 'classLevel', 'prof', 'hp', 'maxHp']);
 
@@ -235,7 +237,7 @@ class Parser {
     const known =
       ability === undefined
         ? PLAIN_NAMES.has(raw)
-        : (head === 'mod' || head === 'score') && ABILITIES.includes(ability);
+        : (head === 'mod' || head === 'score') && ABILITY_NAMES.includes(ability);
     if (!known) throw new FormulaError(`"${raw}" is not a name a formula can read`);
     const name = raw as FormulaName;
     if (!this.allowed.has(name)) {

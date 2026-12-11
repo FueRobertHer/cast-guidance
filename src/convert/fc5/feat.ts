@@ -7,10 +7,10 @@
  * the resistances and immunities it states for good ({@link standingDefenses}).
  */
 import type { RulesVersion } from '../../data5e/rulesVersion';
+import { ABILITY_BY_NAME } from '../../engine/vocabulary';
 import { childElements, childText, childTexts, textContent, type XmlElement } from '../xml';
 import { citationEntry, type Fc5Context, type Fc5Result, placeEntity } from './context';
 import {
-  ABILITIES,
   type AbilityKey,
   abilityKey,
   addGrant,
@@ -106,7 +106,7 @@ export function abilityFromProse(prose: string): Record<string, unknown>[] | und
       prose,
     )
   ) {
-    const from = Object.values(ABILITIES);
+    const from = Object.values(ABILITY_BY_NAME);
     return [{ choose: { from, amount: 2 } }, { choose: { from, count: 2 } }];
   }
   const anyChoice = /Increase one ability score of your choice by (\d)(?!,? or increase two)/i.exec(
@@ -114,7 +114,7 @@ export function abilityFromProse(prose: string): Record<string, unknown>[] | und
   );
   if (anyChoice !== null && !/increase two ability scores/i.test(prose)) {
     const amount = Number(anyChoice[1]);
-    const choose: Record<string, unknown> = { from: Object.values(ABILITIES) };
+    const choose: Record<string, unknown> = { from: Object.values(ABILITY_BY_NAME) };
     if (amount !== 1) choose.amount = amount;
     return [{ choose }];
   }

@@ -18,7 +18,8 @@
  *
  * The text is untrusted: every pattern here is linear, with bounded runs.
  */
-import { ABILITIES, type AbilityKey, countWord, own } from './text';
+import { ABILITY_BY_NAME } from '../../engine/vocabulary';
+import { type AbilityKey, countWord, own } from './text';
 
 /** The spells a file defines or the installed data has, by lowercased name. */
 export interface SpellIndex {
@@ -320,7 +321,7 @@ function abilityIn(sentence: string): SpellAbility | undefined {
   const found: AbilityKey[] = [];
   const words = /\b(strength|dexterity|constitution|intelligence|wisdom|charisma)\b/g;
   for (let m = words.exec(sentence); m !== null; m = words.exec(sentence)) {
-    const key = own(ABILITIES, m[1] ?? '');
+    const key = own(ABILITY_BY_NAME, m[1] ?? '');
     if (key !== undefined && !found.includes(key)) found.push(key);
   }
   if (found.length === 0) return undefined;

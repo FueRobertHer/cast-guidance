@@ -15,14 +15,9 @@ import { X } from 'lucide-react';
 import { type ReactNode, useContext, useState } from 'react';
 import { isRecord, type StoredEffect } from '@/engine/castGuidance';
 import { pickSamples } from '@/engine/effects/mechanics';
-import {
-  DAMAGE_TYPES,
-  defaultLabel,
-  PICK_ASKS,
-  type PickAsk,
-  type PickFill,
-} from '@/engine/effects/picks';
+import { defaultLabel, PICK_ASKS, type PickAsk, type PickFill } from '@/engine/effects/picks';
 import { SKILLS } from '@/engine/types';
+import { DAMAGE_TYPES } from '@/engine/vocabulary';
 import { orList, weaponKinds } from '@/features/homebrew/pickWords';
 import { Chip } from '@/ui/Chip';
 import { Select } from '@/ui/Select';

@@ -62,12 +62,12 @@ import {
   SLOT_COST,
   type WhileState,
 } from '../types';
+import { ABILITIES, DAMAGE_TYPES, DICE_RE } from '../vocabulary';
 import { countedSpells } from './additionalSpells';
 import type { Collector } from './base';
 import {
   askPick,
   CODE_PICK_IDS,
-  DAMAGE_TYPES,
   IN_PLACE_ASKS,
   PICK_ASKS,
   type PickAsk,
@@ -230,7 +230,7 @@ function ownClassOf(
   const ability = String(cls?.spellcastingAbility);
   return {
     name: className,
-    ...((ABILITY_LIST as readonly string[]).includes(ability) ? { ability } : {}),
+    ...((ABILITIES as readonly string[]).includes(ability) ? { ability } : {}),
     counted: countedSpells(cls?.additionalSpells),
   };
 }
@@ -469,8 +469,7 @@ const oneOf =
     return v;
   };
 
-const ABILITY_LIST = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
-const ability = oneOf(...ABILITY_LIST);
+const ability = oneOf(...ABILITIES);
 /** True, or left out: a false flag is the same as none. */
 const flag: Field = (v) => {
   if (typeof v !== 'boolean') throw new Bad('is true or false');
@@ -499,10 +498,9 @@ const list =
     return [...new Set(v.map((x) => read(x, r, key)))];
   };
 
-const DICE = /^\d{0,3}d\d{1,3}(\s*[+-]\s*(\d{0,3}d\d{1,3}|\d{1,4}))*$/;
 const dice: Field = (v) => {
   const s = typeof v === 'string' ? v.trim() : '';
-  if (s.length > 40 || !DICE.test(s)) throw new Bad('is dice, like 1d6 or 2d8 + 2');
+  if (s.length > 40 || !DICE_RE.test(s)) throw new Bad('is dice, like 1d6 or 2d8 + 2');
   return s;
 };
 
@@ -982,7 +980,7 @@ const action: Build = (o, r) => ({
     // `strOrDex`: the higher of Strength and Dexterity, a maneuver's DC.
     record({
       targetAbility: [ability, true],
-      dcAbility: [oneOf(...ABILITY_LIST, 'strOrDex', 'spell')],
+      dcAbility: [oneOf(...ABILITIES, 'strOrDex', 'spell')],
     }),
   ),
   ...opt(o, r, 'cost', actionCost),
@@ -2825,9 +2823,9 @@ function readCharges(
   }
   // A row with an `ability` is left out before this reads it (`ROW_FIELDS`).
   const named = own(row, 'ability');
-  const ability = isOneOf(ABILITY_LIST, named) ? named : undefined;
+  const ability = isOneOf(ABILITIES, named) ? named : undefined;
   if (named !== undefined && ability === undefined) {
-    problems.push(`"ability" is the ability its spells cast with: ${ABILITY_LIST.join(', ')}`);
+    problems.push(`"ability" is the ability its spells cast with: ${ABILITIES.join(', ')}`);
   }
   // A row with a `dc` or `attack` is left out before this reads it (`ROW_FIELDS`):
   // an item's DC is an `itemDc` row's.

@@ -12,11 +12,12 @@ import {
   type EngineContext,
   refUid,
 } from '../types';
+import { DAMAGE_TYPE_PATTERN } from '../vocabulary';
 import { collectAdditionalSpells } from './additionalSpells';
 import { asEntityArray, type Collector, num, str } from './base';
 import { readFeatGrants } from './feat';
 import { basedOn, emitBuiltInRows, mechanicsOf } from './mechanics';
-import { DAMAGE_TYPES, proseScanFeature } from './proseScan';
+import { proseScanFeature } from './proseScan';
 import {
   genericOptions,
   languageOptions,
@@ -392,7 +393,7 @@ function resistOfAncestry(
  * so this must never clobber a value it already produced, on a character under
  * either rules version.
  */
-const NAMES_A_TYPE = new RegExp(`\\b(?:${DAMAGE_TYPES})\\b`, 'i');
+const NAMES_A_TYPE = new RegExp(`\\b(?:${DAMAGE_TYPE_PATTERN})\\b`, 'i');
 
 function linkDraconicAncestry(
   col: Collector,

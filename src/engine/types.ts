@@ -5,9 +5,9 @@
  */
 import type { TableRuleChoices } from './castGuidance';
 import type { MomentsInForce } from './moments';
+import type { Ability } from './vocabulary';
 
-export type Ability = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
-export const ABILITIES: readonly Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+export { ABILITIES, type Ability } from './vocabulary';
 
 /** 0 = none, 1 = proficient, 2 = expertise. */
 export type ProfLevel = 0 | 1 | 2;

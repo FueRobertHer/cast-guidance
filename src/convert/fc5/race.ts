@@ -15,17 +15,16 @@
  * increase by 1". A tag says the same thing better, so it wins. Resistances
  * and immunities a trait states for good add to the tags' ({@link standingDefenses}).
  */
+import { ABILITY_BY_NAME, DAMAGE_TYPES } from '../../engine/vocabulary';
 import { childElements, childText, childTexts, type XmlElement } from '../xml';
 import { citationEntry, type Fc5Context, type Fc5Result, placeEntity } from './context';
 import { readSpellGrants, spellsKept } from './spellGrants';
 import {
-  ABILITIES,
   type AbilityKey,
   abilityKey,
   addDefenses,
   addGrant,
   countWord,
-  DAMAGE_TYPES,
   type Defenses,
   dropTagPicks,
   type Entry,
@@ -198,7 +197,7 @@ function firstSentence(text: string): string {
   return (stop === -1 ? flat : flat.slice(0, stop)).toLowerCase();
 }
 
-const ALL_ABILITIES: AbilityKey[] = Object.values(ABILITIES);
+const ALL_ABILITIES: AbilityKey[] = Object.values(ABILITY_BY_NAME);
 
 /**
  * The choices of a race's Ability Score Increase traits (a race and its

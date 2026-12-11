@@ -44,6 +44,7 @@ import {
   type FormulaScope,
   type RollFilter,
 } from './types';
+import { ABILITIES, DICE_RE } from './vocabulary';
 
 // ---------------------------------------------------------------------------
 // Read moments
@@ -87,13 +88,10 @@ export interface ReadMoment {
 /** A value that keeps a moment or an outcome from counting, and why. */
 class Bad extends Error {}
 
-const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 const MOMENT_IDS: ReadonlySet<string> = new Set(MOMENTS);
 const TONES: ReadonlySet<string> = new Set(['help', 'ward', 'warn', 'info']);
 const ROLLS: ReadonlySet<string> = new Set(['attack', 'save', 'check']);
 const PART_KINDS: ReadonlySet<string> = new Set(ACTIVE_PART_KINDS);
-/** As `effects/mechanics.ts` reads dice. */
-const DICE = /^\d{0,3}d\d{1,3}(\s*[+-]\s*(\d{0,3}d\d{1,3}|\d{1,4}))*$/;
 /** Exhaustion has six levels in both rules versions; no other condition has levels. */
 const MOST_LEVELS = 6;
 const AMOUNT_NAMES = formulaNamesFor('resourceRegain');
@@ -229,7 +227,7 @@ function readOutcome(raw: unknown, problems: string[], where: string): ReadOutco
     case 'offer': {
       const label = words(raw, 'label');
       const dice = optWords(raw, 'dice');
-      if (dice !== undefined && (dice.length > 40 || !DICE.test(dice))) {
+      if (dice !== undefined && (dice.length > 40 || !DICE_RE.test(dice))) {
         throw new Bad('"dice" is dice, like 1d6 or 2d8 + 2');
       }
       return { kind, label, ...(dice !== undefined ? { dice } : {}) };

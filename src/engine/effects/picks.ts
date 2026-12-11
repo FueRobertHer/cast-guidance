@@ -14,6 +14,7 @@ import {
   type EntityRef,
   refUid,
 } from '../types';
+import { DAMAGE_TYPES } from '../vocabulary';
 import { parseSpellRef, savedPicks } from './additionalSpells';
 import { asEntityArray, type Collector } from './base';
 import {
@@ -41,23 +42,6 @@ export type PickAsk = (typeof PICK_ASKS)[number];
 
 /** The asks a pick may take "in place of" what is held: those the build can already hold. */
 export const IN_PLACE_ASKS: ReadonlySet<PickAsk> = new Set(['skill', 'tool', 'save']);
-
-/** The 13 damage types, a `damage` pick's options when it names none. */
-export const DAMAGE_TYPES = [
-  'acid',
-  'bludgeoning',
-  'cold',
-  'fire',
-  'force',
-  'lightning',
-  'necrotic',
-  'piercing',
-  'poison',
-  'psychic',
-  'radiant',
-  'slashing',
-  'thunder',
-] as const;
 
 /**
  * The prompt ids the code rows asked, after the origin, which a built-in rule
@@ -366,6 +350,7 @@ function optionsOf<T>(
       return { kind: 'generic', options };
     }
     case 'damage': {
+      // The 13 damage types when the pick names none.
       const among = from.length > 0 ? from : DAMAGE_TYPES;
       return { kind: 'generic', options: among.map((t) => ({ id: t, label: capitalized(t) })) };
     }

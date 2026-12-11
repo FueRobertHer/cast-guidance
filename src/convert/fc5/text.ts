@@ -14,42 +14,17 @@
  * `{@dice 2d6}` otherwise, which is what the sheet's roll parser reads.
  */
 import type { RulesVersion } from '../../data5e/rulesVersion';
+import { ABILITY_BY_NAME, type Ability, DAMAGE_TYPES } from '../../engine/vocabulary';
 import { childElements, textContent, type XmlElement } from '../xml';
 
 export type Entry = string | Record<string, unknown>;
 
-/** The damage types 5etools spells and the roll parser name in prose. */
-export const DAMAGE_TYPES = [
-  'acid',
-  'bludgeoning',
-  'cold',
-  'fire',
-  'force',
-  'lightning',
-  'necrotic',
-  'piercing',
-  'poison',
-  'psychic',
-  'radiant',
-  'slashing',
-  'thunder',
-] as const;
-
-export const ABILITIES = {
-  strength: 'str',
-  dexterity: 'dex',
-  constitution: 'con',
-  intelligence: 'int',
-  wisdom: 'wis',
-  charisma: 'cha',
-} as const;
-
-export type AbilityKey = (typeof ABILITIES)[keyof typeof ABILITIES];
+export type AbilityKey = Ability;
 
 /** `Str`, `strength`, `STR` to `str`; undefined for anything else. */
 export function abilityKey(word: string): AbilityKey | undefined {
   const w = word.trim().toLowerCase();
-  for (const [full, key] of Object.entries(ABILITIES)) {
+  for (const [full, key] of Object.entries(ABILITY_BY_NAME)) {
     if (w === full || w === key) return key;
   }
   return undefined;

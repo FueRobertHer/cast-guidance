@@ -4,6 +4,7 @@
  * natural weapon and a bigger unarmed strike.
  */
 import { useState } from 'react';
+import { DAMAGE_TYPES } from '@/engine/vocabulary';
 import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { Field } from '../fields';
@@ -24,21 +25,7 @@ const EVERY_ATTACK = ':every';
 const everyAttack = (e: Eff) => e.attack === 'any' && (e.scope === 'all' || e.scope === undefined);
 
 /** The damage types a die on a hit or a natural weapon may deal. */
-export const DAMAGE: Options = [
-  'acid',
-  'bludgeoning',
-  'cold',
-  'fire',
-  'force',
-  'lightning',
-  'necrotic',
-  'piercing',
-  'poison',
-  'psychic',
-  'radiant',
-  'slashing',
-  'thunder',
-].map((t) => [t, t] as const);
+export const DAMAGE: Options = DAMAGE_TYPES.map((t) => [t, t] as const);
 
 /**
  * What a box with a choice for none ("Any ability", "As the weapon") holds: ''

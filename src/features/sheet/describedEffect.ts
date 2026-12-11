@@ -16,6 +16,7 @@ import type {
   KeptEffect,
   RollFilter,
 } from '@/engine/types';
+import { DAMAGE_TYPES } from '@/engine/vocabulary';
 import { partLine } from './effectsInPlay';
 
 export const NUMBER_TARGETS = [
@@ -37,21 +38,10 @@ export type D20Roll = (typeof D20_ROLLS)[number];
 
 export const DIE_SIDES = [4, 6, 8, 10, 12] as const;
 
-export const DAMAGE_TYPES = [
-  'Acid',
-  'Bludgeoning',
-  'Cold',
-  'Fire',
-  'Force',
-  'Lightning',
-  'Necrotic',
-  'Piercing',
-  'Poison',
-  'Psychic',
-  'Radiant',
-  'Slashing',
-  'Thunder',
-] as const;
+/** The 13 damage types as the builder shows them ("Acid"); a part stores each lowercase. */
+export const DAMAGE_TYPE_NAMES: readonly string[] = DAMAGE_TYPES.map(
+  (t) => `${t[0]?.toUpperCase() ?? ''}${t.slice(1)}`,
+);
 
 /** The conditions a described effect can keep off: the ones a creature can be immune to. */
 export const BLOCKED_CONDITIONS = [
