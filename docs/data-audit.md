@@ -18,6 +18,17 @@ newer than the pin (a report, never a failure), and the audit fails when a
 built-in rule row (`src/rules/`) has no key that names an entry of the release,
 so a rename in the data is fixed in the rows in the same change that bumps it.
 
+The audit also builds the registry the free rules show (`scope: 'srd'`, what a
+fresh install shows) from the same files, and budgets its counts per type
+exactly, beside `entities` (`srdEntities`; a tag recorded before them gets a
+note), so a change in what the free rules hold, or in how the filter reads the
+SRD flags, shows in the diff. They are the registry's counts, after `_copy` and
+`_versions`, so there are more species, subraces and subclasses than flagged
+rows in the files: a species' versions keep its flag, and so does a 2014
+subclass the data copies onto its 2024 class. The audit fails when a class the
+free rules show has no subclass they show, since the creator would then have
+nothing to offer at that class's subclass step.
+
 The audit also checks the prose scanner, which turns trait and feature text
 into sheet mechanics with regexes, against a second reader. `bun run
 data:judge` asks Jev (TypeSafe AI's judgment-only model, through Vercel AI

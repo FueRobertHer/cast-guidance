@@ -324,11 +324,15 @@ export async function importHomebrewFile(page: Page, file: FilePayload): Promise
 /**
  * Opens the roster and waits for the data install to finish: every file of
  * the release stored and the download banner gone. A page scanned or measured
- * before this can still change under the check.
+ * before this can still change under the check. `paths` are the release's
+ * files, for a spec that serves another release than the suite's.
  */
-export async function gotoRosterSettled(page: Page): Promise<void> {
+export async function gotoRosterSettled(
+  page: Page,
+  paths: readonly string[] = MIRROR_PATHS,
+): Promise<void> {
   await gotoRoster(page);
-  await expect.poll(() => countDataFiles(page, PINNED_TAG)).toBe(MIRROR_PATHS.length);
+  await expect.poll(() => countDataFiles(page, PINNED_TAG)).toBe(paths.length);
   await expect(page.getByRole('progressbar', { name: 'Downloading game data' })).toBeHidden();
 }
 

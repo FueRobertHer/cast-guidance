@@ -36,6 +36,7 @@ import { characterSessionStore } from '@/stores/characterSession';
 import { followUpStore, heldRollStore, pickHeldTile, rollHeld } from '@/stores/heldRoll';
 import { noticeStore } from '@/stores/notices';
 import { rollLogStore } from '@/stores/rollLog';
+import { showAllGameData } from './allGameData';
 import { HARNESS_TAG } from './sheetHarnessMocks';
 // The routes the harness visits, loaded with it rather than on the first
 // navigation. The table loads them lazily, and a cold transform of the sheet
@@ -116,9 +117,12 @@ function spellLookup(lists: SpellLists): Record<string, Record<string, unknown>>
 
 /**
  * Write the world into the data cache as a finished download, and make the
- * registry build from it on its next read.
+ * registry build from it on its next read. The world marks nothing as part of
+ * the free rules, so the device shows all game data, as a player who turned it
+ * on: these tests are about the sheet, and the free rules have their own.
  */
 export async function seedWorld(extra: WorldLayer = {}, lists: SpellLists = {}): Promise<void> {
+  await showAllGameData();
   const files: Array<[string, unknown]> = FILES.map(([path, types]) => [
     path,
     Object.fromEntries(types.map((t) => [t, layered(t, extra)])),

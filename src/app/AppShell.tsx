@@ -18,6 +18,7 @@ import { DataBanner } from '@/ui/DataBanner';
 import { DataUpdateToast } from '@/ui/DataUpdateToast';
 import { DbLifecycleBanner } from '@/ui/DbLifecycleBanner';
 import { DialogHost } from '@/ui/dialogs';
+import { FreeRulesChoiceBanner } from '@/ui/FreeRulesChoiceBanner';
 import { LiveAnnouncer } from '@/ui/LiveAnnouncer';
 import { NoticeToast } from '@/ui/NoticeToast';
 import { PwaUpdateToast } from '@/ui/PwaUpdateToast';
@@ -171,9 +172,11 @@ export function AppShell() {
       {/* The first Tab stop on every page: past the tab bars and the header. */}
       <SkipLink />
       {/* Banners sit in the page above the screen, never over it (DS-001):
-          the app update offer is one, after the storage banners. */}
+          the app update offer is one, after the storage banners, and the
+          one-time game content question after it. */}
       <StorageBanners />
       <PwaUpdateToast />
+      <FreeRulesChoiceBanner />
       <ThemeKeepBanner />
       <Outlet />
       <DialogHost />

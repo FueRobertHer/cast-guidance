@@ -13,8 +13,8 @@ beforeEach(async () => {
 });
 
 describe('the content scope setting', () => {
-  it('reads all game data on a device that never chose', async () => {
-    expect(await readContentScope()).toEqual({ scope: 'full' });
+  it('reads the free rules on a device that never chose', async () => {
+    expect(await readContentScope()).toEqual({ scope: 'srd' });
   });
 
   it('stores the choice with when it was made, and reads it back', async () => {
@@ -39,12 +39,12 @@ describe('the content scope setting', () => {
   it.each([
     ['nothing', undefined],
     ['null', null],
-    ['a bare word', 'srd'],
-    ['a list', ['srd']],
+    ['a bare word', 'full'],
+    ['a list', ['full']],
     ['a scope it does not know', { scope: 'everything' }],
     ['no scope', { pending: true }],
-  ])('reads %s as all game data', (_, value) => {
-    expect(parseContentScope(value)).toEqual({ scope: 'full' });
+  ])('reads %s as the free rules', (_, value) => {
+    expect(parseContentScope(value)).toEqual({ scope: 'srd' });
   });
 
   it('keeps only the fields it knows, as they should be', () => {

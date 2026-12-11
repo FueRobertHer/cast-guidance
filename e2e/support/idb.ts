@@ -174,3 +174,54 @@ export function countHomebrewFiles(page: Page): Promise<number> {
 export function listCharacters(page: Page): Promise<StoredCharacter[]> {
   return query<StoredCharacter[]>(page, { store: 'characters', kind: 'getAll' });
 }
+
+/**
+ * Creates the app's database as version 6 of its schema left it, holding
+ * `settings`, as a device that last ran a build before version 7 would have
+ * it. Run from a page of the app's origin that is not the app (`/favicon.svg`),
+ * before the app has ever opened the database, so the app's next open
+ * upgrades it. The stores and indexes are the ones `src/db/db.ts` declares up
+ * to version 6; Dexie stores its version times ten.
+ */
+export async function seedVersion6Database(
+  page: Page,
+  settings: ReadonlyArray<{ key: string; value: unknown }>,
+): Promise<void> {
+  await page.evaluate(
+    (rows) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('cast-guidance', 60);
+        open.onupgradeneeded = () => {
+          const db = open.result;
+          const store = (name: string, keyPath: string, indexes: Array<string | string[]> = []) => {
+            const s = db.createObjectStore(name, { keyPath });
+            for (const index of indexes) {
+              const indexName = Array.isArray(index) ? `[${index.join('+')}]` : index;
+              s.createIndex(indexName, index);
+            }
+          };
+          store('dataFiles', 'key', ['tag', 'pack', 'bytes']);
+          store('dataMeta', 'id');
+          store('characters', 'id', ['name', 'updatedAt']);
+          store('homebrewFiles', 'id', ['enabled', 'addedAt']);
+          store('homebrewJson', 'id');
+          store('searchIndexes', 'key');
+          store('settings', 'key');
+          store('rollLog', 'id', ['at', 'charId']);
+          store('characterHistory', 'id', ['charId', 'at', ['charId', 'at']]);
+        };
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('settings', 'readwrite');
+          for (const row of rows) tx.objectStore('settings').put(row);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    [...settings],
+  );
+}

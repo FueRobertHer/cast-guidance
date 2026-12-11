@@ -28,9 +28,15 @@ vi.mock('@/data5e/source', () => ({
 const CLASS_FILE = 'class/class-fighter.json';
 const ITEMS_FILE = 'items.json';
 
+// Marked as part of the free rules, as the 2014 SRD has them and the rest of
+// the fixture release is, so a fresh device shows them.
 const serve = validMirror({
-  [CLASS_FILE]: { class: [{ name: 'Fighter', source: 'PHB', hd: { number: 1, faces: 10 } }] },
-  [ITEMS_FILE]: { item: [{ name: 'Ring of Protection', source: 'DMG', bonusAc: '+1' }] },
+  [CLASS_FILE]: {
+    class: [{ name: 'Fighter', source: 'PHB', srd: true, hd: { number: 1, faces: 10 } }],
+  },
+  [ITEMS_FILE]: {
+    item: [{ name: 'Ring of Protection', source: 'DMG', srd: true, bonusAc: '+1' }],
+  },
 });
 
 /** A held request, answered when its release is called. */
@@ -150,8 +156,11 @@ describe('a sheet whose class file has not arrived', () => {
     fetchFile.mockImplementation(
       validMirror({
         'class/index.json': { Sidekick: 'class-sidekick.json' },
+        // Marked as the fixture release's own Fighter is, so the free rules show it.
         'class/class-sidekick.json': {
-          class: [{ name: 'Expert Sidekick', source: 'PHB', hd: { number: 1, faces: 8 } }],
+          class: [
+            { name: 'Expert Sidekick', source: 'PHB', srd: true, hd: { number: 1, faces: 8 } },
+          ],
         },
       }),
     );

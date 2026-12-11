@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VALID_BODIES } from '../../tests-fixtures/dataMirror';
 import { normalizeDataset } from '../data5e/normalize';
-import { analyzeDataset, groupWarningKey, sortedCounts } from './analyze';
+import { analyzeDataset, classesWithoutSubclass, groupWarningKey, sortedCounts } from './analyze';
 import { BRANCH_SET, branchSubjects } from './branches';
 import { type JudgmentFile, judgmentKey, setTag } from './judgments';
 import { PROSE_SET } from './proseChecks';
@@ -260,5 +260,90 @@ describe('analyzeDataset on reprints', () => {
     }).reprints;
     expect(after).toMatchObject({ pairs: 1, toJudge: 1, judged: 1, notJudged: 0 });
     expect(after.labels.wording).toBe(1);
+  });
+});
+
+describe('the free rules', () => {
+  /** A Fighter and a Monk of the free rules, and subclasses on either side of them. */
+  const srdFiles = new Map(
+    Object.entries({
+      ...VALID_BODIES,
+      'class/index.json': {
+        Fighter: 'class-fighter.json',
+        Monk: 'class-monk.json',
+        Seer: 'class-seer.json',
+      },
+      'class/class-fighter.json': {
+        class: [{ name: 'Fighter', source: 'PHB', srd: true }],
+        subclass: [
+          {
+            name: 'Champion',
+            shortName: 'Champion',
+            source: 'PHB',
+            className: 'Fighter',
+            classSource: 'PHB',
+            srd: true,
+          },
+          {
+            name: 'Battle Master',
+            shortName: 'Battle Master',
+            source: 'PHB',
+            className: 'Fighter',
+            classSource: 'PHB',
+          },
+        ],
+      },
+      'class/class-monk.json': {
+        class: [{ name: 'Monk', source: 'PHB', srd: true }],
+        // Only all game data has one.
+        subclass: [
+          {
+            name: 'Way of Shadow',
+            shortName: 'Shadow',
+            source: 'PHB',
+            className: 'Monk',
+            classSource: 'PHB',
+          },
+        ],
+      },
+      'class/class-seer.json': {
+        // The free rules print it under another name; its subclass names the book's.
+        class: [{ name: 'Book Seer', source: 'PHB', srd: 'Seer' }],
+        subclass: [
+          {
+            name: 'Far Sight',
+            shortName: 'Far',
+            source: 'PHB',
+            className: 'Book Seer',
+            classSource: 'PHB',
+            srd: true,
+          },
+        ],
+      },
+    }),
+  );
+  const srdReport = analyzeDataset({
+    tag: 'v9.9.9',
+    files: srdFiles,
+    fileBytes: new Map(),
+    maxFileBytes: 500,
+    ruleSets: [],
+  });
+
+  it('counts what a device shows by default, by the same types', () => {
+    expect(srdReport.entities.class).toBe(3);
+    expect(srdReport.entities.subclass).toBe(4);
+    expect(srdReport.srdEntities.class).toBe(3);
+    expect(srdReport.srdEntities.subclass).toBe(2);
+    // The valid release marks every entry but its book.
+    expect(srdReport.srdEntities.feat).toBe(1);
+    expect(srdReport.srdEntities.book ?? 0).toBe(0);
+    expect(srdReport.entities.book).toBe(1);
+  });
+
+  it('names a class the free rules show with no subclass they show, by the name shown', () => {
+    expect(srdReport.srdClassesWithoutSubclass).toEqual(['Monk|PHB']);
+    // All game data has a subclass for every one.
+    expect(classesWithoutSubclass(normalizeDataset(srdFiles))).toEqual([]);
   });
 });

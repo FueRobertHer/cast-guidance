@@ -32,6 +32,7 @@ vi.mock('./search/client', () => ({
 import { dataCacheRepo } from '@/db/dataCacheRepo';
 import { db } from '@/db/db';
 import { dataStatusStore } from '@/stores/dataStatus';
+import { showAllGameData } from '../../tests-fixtures/allGameData';
 import { useRegistryRefreshing, useRegistryState } from './hooks';
 import { flushLanded, noteFileLanded } from './landing';
 import { getRegistry, invalidateRegistry, isRegistryRefreshing } from './registry';
@@ -76,6 +77,9 @@ function renderLibraryShapedConsumer() {
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()));
+  // These entries carry no SRD flag, and the tests are about when the registry rebuilds, not the
+  // content scope: the device shows all game data.
+  await showAllGameData();
   invalidateRegistry();
 });
 

@@ -7,6 +7,7 @@ import { showsDataBanner, useDataStatus } from '@/stores/dataStatus';
 import { onboardingStore, useOnboarding } from '@/stores/onboarding';
 import type { OfflineReadiness } from '@/stores/swStatus';
 import { Button, buttonClass } from '@/ui/Button';
+import { useFreeRulesOnly } from '@/ui/gameContent';
 import { cardClass } from '@/ui/surfaces';
 import { PERSIST_DENIED_TEXT, STORAGE_DETAILS_ID } from './Status';
 import { type CompendiumState, type ShellStatus, useOfflineReadiness } from './useOfflineReadiness';
@@ -70,11 +71,25 @@ function Item({
   );
 }
 
+/**
+ * What the game data item adds once it is in, while the app shows only the
+ * free rules, as a fresh install does: what it starts with, and where the rest is.
+ */
+export const FREE_RULES_START_TEXT =
+  'The app shows the free rules; all game data is in Settings, Game content.';
+
 /** The game data item: the phase only, since the count and the bar are the banner's job. */
-function downloadLine(compendium: CompendiumState, bannerShowing: boolean): Line {
+function downloadLine(
+  compendium: CompendiumState,
+  bannerShowing: boolean,
+  freeRulesOnly: boolean,
+): Line {
   switch (compendium) {
     case 'complete':
-      return [true, 'Downloaded and kept on this device.'];
+      return [
+        true,
+        `Downloaded and kept on this device.${freeRulesOnly ? ` ${FREE_RULES_START_TEXT}` : ''}`,
+      ];
     case 'downloading':
       return [
         false,
@@ -166,13 +181,14 @@ export function GettingStarted({ onDismiss }: { onDismiss?: () => void }) {
   const { shell, compendium, offline, settled } = useOfflineReadiness();
   const bannerShowing = useDataStatus(showsDataBanner);
   const persist = usePersistentStorage();
+  const freeRulesOnly = useFreeRulesOnly();
 
   // On screen, so the offline notice leaves the news to this card.
   useEffect(() => (dismissed ? undefined : onboardingStore.getState().cardShown()), [dismissed]);
 
   if (dismissed) return null;
 
-  const [downloaded, downloadWhy] = downloadLine(compendium, bannerShowing);
+  const [downloaded, downloadWhy] = downloadLine(compendium, bannerShowing, freeRulesOnly);
   const [offlineDone, offlineWhy, reload] = offlineLine(settled, shell, compendium, offline);
   const [kept, keptWhy] = persistLine(persist.state);
   const states = [downloaded, offlineDone, kept];

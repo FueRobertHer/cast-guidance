@@ -33,10 +33,10 @@ export function conflictText({ kind, name }: SaveConflict, affected: number): st
 }
 
 /**
- * Where focus goes once the banner, and the button that had it, are gone: the
+ * Where focus goes once a banner, and the button that had it, are gone: the
  * sheet's heading, or the page's own focusable heading when no sheet is open.
  */
-function focusHeading(): void {
+export function focusHeading(): void {
   requestAnimationFrame(() => {
     const heading =
       document.getElementById('sheet-title') ?? document.querySelector<HTMLElement>('h1[tabindex]');

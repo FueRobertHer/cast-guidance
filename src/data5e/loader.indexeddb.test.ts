@@ -172,7 +172,7 @@ describe('repairTypePacks', () => {
 
     const after = await dataCacheRepo.getFile(tag, 'races.json');
     expect((after?.json as { race: Array<{ name: string }> } | undefined)?.race).toEqual([
-      { name: 'Elf', source: 'PHB' },
+      { name: 'Elf', source: 'PHB', srd: true },
     ]);
   });
 

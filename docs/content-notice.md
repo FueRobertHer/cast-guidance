@@ -47,8 +47,8 @@ downloaded at runtime, on the user's device:
 
 **What the mirror contains.** The mirror republishes the text of published
 books, including content that is not part of any System Reference Document
-(SRD). The app fetches and displays whatever the installed release contains. It
-does not filter to SRD content. Whether an app that fetches this material, as
+(SRD). The app fetches the whole installed release, and by default shows only
+the SRD content in it (see below). Whether an app that fetches this material, as
 opposed to hosting it, falls within the Wizards of the Coast Fan Content Policy,
 or any other permission, is not settled by this draft and should be reviewed by
 counsel.
@@ -159,8 +159,10 @@ These can be combined, for example an SRD-only default with the full mirror as
 an explicit user choice; that is a product decision as much as a legal one.
 
 **Chosen 2026-12-11:** that combination. SRD content is the default, and the
-full data is a choice each user makes in Settings. It is being built; this page
-will describe it, with the SRD attribution, once it ships.
+full data is a choice each user makes in Settings. The free rules are now the
+default: a fresh install shows only SRD content, and a device that already held
+the game data keeps it until its player answers a one-time question. This page
+will describe it in full, with the SRD attribution, once that ships.
 
 ## Owner checklist
 

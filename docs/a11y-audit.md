@@ -39,13 +39,13 @@ dice tray's Roll button. With the strip hidden, that revert fails `dice-tray`.
 | Workshop | `workshop-empty`, `workshop-make` (Make your own: every kind), `workshop` (Yours with a feat of the player's), `workshop-collections`, `workshop-collection` (an imported file's page), `workshop-rules` (the Rules shelf), `workshop-rules-page`, `workshop-search` (yours, then the books), `workshop-import` (the Import sheet), `workshop-import-preview` (a homebrew file's preview), `workshop-collection-delete-confirm`, `workshop-collection-mine` (a collection of the player's own, its entry and Add to), `text-prompt` (an entry's Rename prompt), `workshop-collection-missing` |
 | Other routes | `settings`, `settings-storage-details` (Settings opened from the checklist's Storage details link, the disclosure open), `creator` (step 1), `not-found` |
 | Confirm | `plain-confirm` (Settings' Install data version: a confirm that is not destructive, so its button is the red fill) |
-| Banners and toasts | `toast-offline-ready`, `banner-data-download`, `banner-data-error`, `settings-update-failed` (a newer release that fails to install: Settings' alert and the "Update to ... failed" banner), `toast-data-update` ("Game data ... available"), `toast-app-update` ("A new version of the app is ready.", from a new build on the variant server), `banner-save-error` (character writes refused, as a full disk would), `banner-save-conflict` (a save refused because another tab saved the character first: its alert, Reload stored version and Keep mine), `banner-db-closed` (the database deleted, as clearing site data from another tab does) |
+| Banners and toasts | `toast-offline-ready`, `banner-data-download`, `banner-data-error`, `settings-update-failed` (a newer release that fails to install: Settings' alert and the "Update to ... failed" banner), `toast-data-update` ("Game data ... available"), `banner-free-rules-choice` (the one-time question on a device that held all game data before the free rules were the default: Keep all game data and Use the free rules), `toast-app-update` ("A new version of the app is ready.", from a new build on the variant server), `banner-save-error` (character writes refused, as a full disk would), `banner-save-conflict` (a save refused because another tab saved the character first: its alert, Reload stored version and Keep mine), `banner-db-closed` (the database deleted, as clearing site data from another tab does) |
 | Desktop layout | `desktop-roster`, `desktop-library`, `desktop-settings`, `desktop-sheet-play` |
 
 The character is a blank sheet, except in the caster states (the Sorcerer 13
 and Cleric 2 of `e2e/fixtures/caster.ts`, who knows Fireball) and the locked
-states (a Fighter of the release's own class, which the free rules hide since
-the fixture marks nothing as free to share), and the game
+states (a character of the class `MIXED_BODIES` adds, which no SRD flag marks,
+so the free rules hide it), and the game
 data is the suite's small fixture release (one class, one spell, one of most
 other things), so a scan sees every control a page draws but not every row a
 full compendium would. Not scanned yet: the creator past step 1, a character

@@ -48,6 +48,11 @@ export interface ProseBudget {
 export interface TagBudget {
   files: number;
   entities: Record<string, number>;
+  /**
+   * Entities per type the free rules show, exact like `entities`. Absent on a
+   * tag recorded before the free rules were the default.
+   */
+  srdEntities?: Record<string, number>;
   /** Ceiling per warning group; a group not listed fails. */
   warningGroups: Record<string, number>;
   unresolvedCopies: number;
@@ -170,6 +175,9 @@ function parseTagBudget(value: unknown, path: string): TagBudget {
   return {
     files: count(value.files, `${path}.files`),
     entities: countMap(value.entities, `${path}.entities`),
+    ...(value.srdEntities === undefined
+      ? {}
+      : { srdEntities: countMap(value.srdEntities, `${path}.srdEntities`) }),
     warningGroups: countMap(value.warningGroups, `${path}.warningGroups`),
     unresolvedCopies: count(value.unresolvedCopies, `${path}.unresolvedCopies`),
     spellsWithDice: count(value.spellsWithDice, `${path}.spellsWithDice`),
@@ -335,14 +343,62 @@ export function evaluateAudit(
 
   judge.row('files', entry.files, report.fileCount, exact('files', entry.files, report.fileCount));
 
-  const entityProblems = none();
-  const types = new Set([...Object.keys(entry.entities), ...Object.keys(report.entities)]);
-  for (const type of [...types].sort()) {
-    const p = exact(`entities.${type}`, entry.entities[type] ?? 0, report.entities[type] ?? 0);
-    entityProblems.failures.push(...p.failures);
-    entityProblems.notes.push(...p.notes);
+  /** Each type's count against the budget's, as `exact` judges one. */
+  const exactMap = (
+    label: string,
+    expected: Record<string, number>,
+    actual: Record<string, number>,
+  ): Problems => {
+    const p = none();
+    const types = new Set([...Object.keys(expected), ...Object.keys(actual)]);
+    for (const type of [...types].sort()) {
+      const one = exact(`${label}.${type}`, expected[type] ?? 0, actual[type] ?? 0);
+      p.failures.push(...one.failures);
+      p.notes.push(...one.notes);
+    }
+    return p;
+  };
+
+  judge.row(
+    'entities',
+    total(entry.entities),
+    total(report.entities),
+    exactMap('entities', entry.entities, report.entities),
+  );
+
+  // The registry a device shows by default: a moved count is a change in what
+  // the free rules hold, or in how the filter reads the flags.
+  if (entry.srdEntities === undefined) {
+    judge.row('free rules entities', 'none', total(report.srdEntities), {
+      failures: [],
+      notes: [
+        'free rules entities: no counts in the budget yet; run `bun run data:audit -- --write-budget` to record them',
+      ],
+    });
+  } else {
+    judge.row(
+      'free rules entities',
+      total(entry.srdEntities),
+      total(report.srdEntities),
+      exactMap('srdEntities', entry.srdEntities, report.srdEntities),
+    );
   }
-  judge.row('entities', total(entry.entities), total(report.entities), entityProblems);
+
+  // Every class the free rules show needs a subclass they show, or the
+  // creator has nothing to offer at its subclass step. Zero when this gate
+  // was added, on every tag, so it stays zero.
+  const subclassless = none();
+  for (const uid of report.srdClassesWithoutSubclass) {
+    subclassless.failures.push(
+      `the free rules show the class ${uid} with no subclass of its own; the creator would have nothing to offer at its subclass step`,
+    );
+  }
+  judge.row(
+    'free rules classes without a subclass',
+    0,
+    report.srdClassesWithoutSubclass.length,
+    subclassless,
+  );
 
   const dice = none();
   if (report.spellsWithDice < entry.spellsWithDice) {
@@ -549,6 +605,7 @@ export function budgetFromReport(
   return {
     files: report.fileCount,
     entities: { ...report.entities },
+    srdEntities: { ...report.srdEntities },
     warningGroups: { ...report.warningGroups },
     unresolvedCopies: report.unresolvedCopies,
     spellsWithDice: report.spellsWithDice,

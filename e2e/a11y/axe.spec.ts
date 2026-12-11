@@ -1,4 +1,5 @@
 import { devices, type Locator, type Page } from '@playwright/test';
+import { HIDDEN_CLASS, MIXED_BODIES } from '../../tests-fixtures/dataMirror.ts';
 import { casterFile } from '../fixtures/caster.ts';
 import { jsonFile } from '../fixtures/characterFile.ts';
 import { MIRROR_PATHS, NEXT_TAG, PINNED_TAG, withNextRelease } from '../fixtures/mirror.ts';
@@ -190,13 +191,16 @@ test.describe('axe: pages and overlays', () => {
     }
   });
 
-  test('character sheet: locked, built on content the free rules leave out', async ({ page }) => {
-    await gotoRosterSettled(page);
-    // A fighter of the release's own Fighter (the caster's classes are
-    // homebrew, which the free rules never hide). The test data marks nothing
-    // as free to share, so under the free rules the class is hidden: the
-    // sheet opens to the locked card, and the roster card says so. A load
-    // reads the stored scope.
+  test('character sheet: locked, built on content the free rules leave out', async ({
+    page,
+    mirror,
+  }) => {
+    // The release with a class no SRD flag marks beside its own (the caster's
+    // classes are homebrew, which the free rules never hide). The free rules
+    // are the default, so they hide that class: a character built on it opens
+    // to the locked card, and the roster card says so.
+    mirror.setBodies(() => MIXED_BODIES);
+    await gotoRosterSettled(page, Object.keys(MIXED_BODIES));
     const id = await createBlankCharacter(page);
     // Off its sheet first, so nothing open there saves over the row.
     await gotoRoster(page);
@@ -205,9 +209,8 @@ test.describe('axe: pages and overlays', () => {
     await putCharacterRow(page, {
       ...blank,
       name: 'Tamsin Vale',
-      classes: [{ ref: { name: 'Fighter', source: 'PHB' }, levels: 1, hp: ['avg'] }],
+      classes: [{ ref: { ...HIDDEN_CLASS }, levels: 1, hp: ['avg'] }],
     });
-    await putSetting(page, 'contentScope', { scope: 'srd' });
     await page.goto(`/c/${id}`);
     await expect(
       page.getByText(/^This character uses content outside the free rules: .+ Nothing is lost\./),
@@ -715,6 +718,18 @@ test.describe('axe: banners and toasts', () => {
     await expect(failed).toBeVisible();
     await animationsSettled(page);
     await scanState(page, 'banner-data-error');
+  });
+
+  test('the one-time question of a device that held all game data', async ({ page }) => {
+    await skipOfflineReadyNotice(page);
+    await gotoRosterSettled(page);
+    // As the version 7 upgrade leaves a device that held the game data before
+    // the free rules were the default; a load reads it.
+    await putSetting(page, 'contentScope', { scope: 'full', pending: true });
+    await gotoRoster(page);
+    await expect(page.getByText(/^Cast Guidance now starts with the free rules\./)).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'banner-free-rules-choice');
   });
 
   test('the "Game data ... available" toast', async ({ page, mirror }) => {
