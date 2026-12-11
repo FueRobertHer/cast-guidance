@@ -27,7 +27,8 @@ CI runs the suite as five jobs at once, one per Playwright project: `flows`
 `offline-routes` (the route matrix, after its `cache-levels` setup) and
 `webkit` (the flows in WebKit, less what needs Chromium; see
 `playwright.config.ts`). `webkit` is not a gate yet: its failures show in the
-job's summary and log, but do not fail the run. It runs with service workers
+job's summary and log, and as a "WebKit E2E" warning on the PR's checks, but
+do not fail the run. It runs with service workers
 blocked: WebKit's routing cannot see what a page the worker controls fetches
 through it, so the mirror could not answer and requests reached the real
 CDN. So it does not cover what iOS most needs checking: offline, the
@@ -112,8 +113,12 @@ the binary outright, as an escape hatch when the two drift.
   with two exceptions. "Failed to load resource" is expected for a mirror
   request the test failed on purpose (`setFail`, or the mirror offline), and,
   only inside an offline window, for origin requests the browser or the down
-  server refused. CSP violations are never allowed, so every spec also checks
-  the policy.
+  server refused. In WebKit, two of its own lines are expected too: the dead
+  proxy refusing the CDN preconnect, and "Fetch API cannot load ... due to
+  access control checks" for a mirror request a reload or navigation cut off,
+  which WebKit logs and Playwright reports as a page error (only from a
+  document since replaced; from a page still open it fails the test). CSP
+  violations are never allowed, so every spec also checks the policy.
 - **Offline** is a harness state, not just a browser flag:
   `network.goOffline()` makes the mirror refuse, takes the server down and
   sets every context offline (`navigator.onLine` is what the app reads).

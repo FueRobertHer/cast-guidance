@@ -129,6 +129,11 @@ export default defineConfig({
         /announces offline readiness/,
         /mirror routes still see requests from a page the service worker controls/,
         /export works offline/,
+        // Themes offline: each waits for the worker (`serviceWorker.ready`
+        // never resolves with it blocked) before going offline.
+        /in its own fonts offline/,
+        /its decor from the first frame, online and off/,
+        /says when a font is not on this device yet/,
       ],
       use: WEBKIT,
     },

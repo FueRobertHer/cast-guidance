@@ -142,6 +142,14 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         guard.allow(
           /^Failed to preconnect to https:\/\/cdn\.jsdelivr\.net\/\. Error: Could not connect to proxy server/,
         );
+        // WebKit logs a cross-origin fetch that a reload or navigation cuts
+        // off as an error, and Playwright reports that line as a page error,
+        // though the fetch's rejection was handled (or never reached a page
+        // that was going away). Chromium cancels such fetches silently. From a
+        // page still open, the same line is a real failed fetch.
+        guard.allowFromLeftDocument(
+          /^Fetch API cannot load https:\/\/(cdn\.jsdelivr\.net|raw\.githubusercontent\.com|api\.github\.com)\/\S* due to access control checks\./,
+        );
       }
       await use(guard);
       guard.assertClean();
