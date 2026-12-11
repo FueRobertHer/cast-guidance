@@ -152,7 +152,7 @@ describe('the HP sheet', () => {
     expect(hp()).toMatchObject({ current: 19, temp: 8 });
     expect((await harness.history())[0]).toBe('+8 temp HP');
 
-    fireEvent.click(cardButton('+8 temporary hit points'));
+    fireEvent.click(cardButton('+8 temp hit points'));
     sheet = await sheetDialog();
     expect(confirm(sheet).getAttribute('aria-disabled')).toBe('true');
     key(sheet, '3');
@@ -160,7 +160,7 @@ describe('the HP sheet', () => {
     await isClosed();
     expect(hp().temp).toBe(3);
 
-    fireEvent.click(cardButton('+3 temporary hit points'));
+    fireEvent.click(cardButton('+3 temp hit points'));
     sheet = await sheetDialog();
     key(sheet, '0');
     expect(confirm(sheet).textContent).toBe('Clear 3 temp HP');

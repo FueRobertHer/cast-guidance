@@ -64,7 +64,7 @@ function renderStats(mutate?: (doc: CharacterDoc) => void) {
 describe('StatsTab Quick Roll', () => {
   it('opens the prompt on 1 tap when Quick Roll is off (default)', () => {
     renderStats();
-    fireEvent.click(screen.getByRole('button', { name: 'Roll STR check (+2)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Roll STR check, +2' }));
     expect(heldRollStore.getState().held?.ask?.label).toBe('STR check');
     expect(rollLogStore.getState().rolls).toHaveLength(0);
   });
@@ -76,7 +76,7 @@ describe('StatsTab Quick Roll', () => {
       d.play.conditions = [{ id: 'Poisoned' }];
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Roll STR check (+2)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Roll STR check, +2' }));
     expect(heldRollStore.getState().held).toBeNull();
     expect(rollLogStore.getState().rolls[0]).toMatchObject({
       label: 'STR check',
@@ -104,7 +104,7 @@ describe('StatsTab Quick Roll', () => {
     setQuickRoll(true);
     renderStats();
 
-    const strCheck = screen.getByRole('button', { name: 'Roll STR check (+2)' });
+    const strCheck = screen.getByRole('button', { name: 'Roll STR check, +2' });
     const checkEvent = createEvent.contextMenu(strCheck);
     fireEvent(strCheck, checkEvent);
     expect(checkEvent.defaultPrevented).toBe(true);

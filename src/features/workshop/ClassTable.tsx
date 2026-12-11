@@ -85,40 +85,46 @@ export function ClassTable({
           const isOpen = open === level;
           const panel = `${id}-${level}`;
           const lines = book?.(level) ?? [];
-          // Read out as one line ("Level 2, proficiency bonus +2, features: ...").
-          const said = [
-            `Level ${level}`,
-            `proficiency bonus +${bonusAt(level)}`,
-            `features: ${names.length > 0 ? names.join(', ') : 'none'}`,
-            ...(subAt(level) ? ['a subclass level'] : []),
-            ...columns.map((c) => `${c.label} ${c.values[level - 1] ?? ''}`),
-          ].join(', ');
+          // Read out as one line ("Level 2, proficiency bonus +2, features: ..."):
+          // the words a screen reader needs sit hidden around the numbers the
+          // row shows, so its name is built from what is on screen and says
+          // that text, in order, for voice control (WCAG 2.5.3).
           const features = (
             <span
               className={`min-w-0 flex-1 break-words ${isOpen ? '' : 'truncate'} ${subAt(level) ? 'text-guide' : ''}`}
             >
-              {names.length > 0 ? names.join(', ') : '-'}
+              <span className="sr-only">, features:</span>{' '}
+              {names.length > 0 ? (
+                names.join(', ')
+              ) : (
+                <>
+                  <span aria-hidden>-</span>
+                  <span className="sr-only">none</span>
+                </>
+              )}
+              {subAt(level) && <span className="sr-only">, a subclass level</span>}
             </span>
           );
           return (
             <li key={level} className="border-line border-b last:border-b-0">
               <button
                 type="button"
-                aria-label={said}
                 aria-expanded={isOpen}
                 aria-controls={panel}
                 onClick={() => setOpen(isOpen ? null : level)}
                 className="flex min-h-12 w-full flex-col justify-center gap-0.5 px-3 py-2 text-left text-body hover:bg-surface-hover"
               >
                 <span className="flex w-full items-center gap-2">
-                  <span className="w-6 shrink-0 text-body-strong tabular-nums">{level}</span>
+                  <span className="w-6 shrink-0 text-body-strong tabular-nums">
+                    <span className="sr-only">Level</span> {level}
+                  </span>
                   <span className="w-8 shrink-0 text-ink-muted tabular-nums">
-                    +{bonusAt(level)}
+                    <span className="sr-only">, proficiency bonus</span> +{bonusAt(level)}
                   </span>
                   {stacked ? <span className="flex-1" /> : features}
                   {columns.map((c) => (
                     <span key={c.key} className={cell}>
-                      {c.values[level - 1] ?? ''}
+                      <span className="sr-only">{`, ${c.label}`}</span> {c.values[level - 1] ?? ''}
                     </span>
                   ))}
                   <ChevronDown

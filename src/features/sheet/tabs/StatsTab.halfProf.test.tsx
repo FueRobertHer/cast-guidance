@@ -82,7 +82,7 @@ describe('half proficiency on the Stats tab', () => {
     // The six ability tiles, and the 16 skills outside Athletics and Intimidation.
     expect(screen.getAllByText('half proficient')).toHaveLength(6 + 16);
     // The prompt opens; the tile tapped again rolls it.
-    const str = screen.getByRole('button', { name: 'Roll STR check (+3)' });
+    const str = screen.getByRole('button', { name: 'Roll STR check, +3' });
     fireEvent.click(str);
     fireEvent.click(str);
     expect(rollLogStore.getState().rolls[0]?.expr).toBe('1d20+3');
@@ -90,7 +90,7 @@ describe('half proficiency on the Stats tab', () => {
 
   it('leaves plain checks alone under the 2024 wording', () => {
     renderStats([jack(true)]);
-    expect(screen.getByRole('button', { name: 'Roll STR check (+2)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Roll STR check, +2' })).toBeTruthy();
     expect(screen.getAllByText('half proficient')).toHaveLength(16);
   });
 

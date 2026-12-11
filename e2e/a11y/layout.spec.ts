@@ -599,7 +599,7 @@ const WORKSHOP: readonly Route[] = [
     },
     primary: (page) => [
       page.getByRole('button', { name: 'Back', exact: true }),
-      page.getByRole('button', { name: `Use ${LONG_BREW_TITLE}`, exact: true }),
+      page.getByRole('switch', { name: `Use ${LONG_BREW_TITLE}`, exact: true }),
       page.getByRole('button', { name: 'Export a file', exact: true }),
       page.getByRole('button', { name: 'Delete this collection', exact: true }),
     ],
@@ -942,7 +942,7 @@ test.describe('the dice tray and the roll toast', () => {
       expect(await pastRightEdge(dice), 'Roll: past the sheet').toEqual([]);
       for (const control of [
         dice.getByRole('button', { name: 'History' }),
-        dice.getByRole('button', { name: 'Advantage', exact: true }),
+        dice.getByRole('button', { name: 'Adv (advantage)', exact: true }),
         dice.getByRole('button', { name: 'd100', exact: true }),
         dice.getByRole('button', { name: 'Custom dice' }),
         dice.getByRole('textbox', { name: 'Dice expression' }),
@@ -1273,7 +1273,7 @@ test.describe("the HP card's defenses chip", () => {
       const chip = page.getByRole('button', { name: 'Resists bludgeoning damage' });
       await expect(chip).toHaveText('Resists bludgeoning');
       const label = page.getByText('Hit points', { exact: true });
-      const temp = page.getByRole('button', { name: '+5 temporary hit points' });
+      const temp = page.getByRole('button', { name: '+5 temp hit points' });
       for (const control of [chip, temp]) {
         await expect(control, `${control}`).toBeInViewport({ ratio: 1 });
         expect(await pastRightEdge(control), `${control}: past its edge`).toEqual([]);

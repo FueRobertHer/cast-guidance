@@ -335,7 +335,7 @@ test.describe('keyboard: dialogs and drawers', () => {
     await confirm.focus();
     await page.keyboard.press('Enter');
     await expect(hpSheet).toBeHidden();
-    await expect(page.getByRole('button', { name: '+12 temporary hit points' })).toBeFocused();
+    await expect(page.getByRole('button', { name: '+12 temp hit points' })).toBeFocused();
   });
 
   test('the Play tab: dice tray, history and long rest', async ({ page }) => {

@@ -387,8 +387,10 @@ export function hp(): { current: number; max: number; temp: number } {
 
 /** Hit dice of one size still to spend, from the hit-die button. */
 export function hitDiceLeft(die: string): number {
-  const button = screen.getByRole('button', { name: new RegExp(`^Spend a ${die} hit die`) });
-  const match = /, (\d+) left$/.exec(button.getAttribute('aria-label') ?? '');
+  const button = screen.getByRole('button', {
+    name: new RegExp(`^Spend a hit die, \\d+ of \\d+ ${die} left$`),
+  });
+  const match = /, (\d+) of \d+ d\d+ left$/.exec(button.getAttribute('aria-label') ?? '');
   return Number(match?.[1] ?? Number.NaN);
 }
 

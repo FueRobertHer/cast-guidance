@@ -155,9 +155,9 @@ describe('the spell list rows', () => {
     const badges = screen.getAllByText('From Testfolk');
     expect(badges).toHaveLength(2);
     expect(badges[0]?.getAttribute('title')).toMatch(/^Already yours from Testfolk\./);
-    expect(screen.queryByRole('button', { name: 'Learn Guidance' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Learn Guidance' })).toBeNull();
     // Granted leveled spell still offers Learn so the player can cast it with class slots.
-    expect(screen.getByRole('button', { name: 'Learn Searing Bolt' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Learn Searing Bolt' })).toBeTruthy();
   });
 
   it('keeps Known enabled on a granted cantrip already in known so it can be unlearned', async () => {
@@ -178,11 +178,11 @@ describe('the spell list rows', () => {
     });
     await chooseSpells();
 
-    const toggle = screen.getByRole('button', { name: 'Learn Guidance' });
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    const toggle = screen.getByRole('switch', { name: 'Learn Guidance' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
     expect(toggle.textContent).toBe('Known');
     fireEvent.click(toggle);
-    expect(screen.queryByRole('button', { name: 'Learn Guidance' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Learn Guidance' })).toBeNull();
     expect(screen.getByText('From Testfolk')).toBeTruthy();
   });
 
@@ -213,10 +213,10 @@ describe('the spell list rows', () => {
     });
     await chooseSpells();
 
-    expect(screen.getByRole('button', { name: 'Learn Searing Bolt' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Prepare Searing Bolt' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Learn Quick Bolt' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Prepare Quick Bolt' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Learn Searing Bolt' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Prepare Searing Bolt' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Learn Quick Bolt' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Prepare Quick Bolt' })).toBeNull();
   });
 
   it('shows only Prepare for prepared casters on leveled spells, keeping Known only to unlearn an unprepared spell', async () => {
@@ -228,24 +228,24 @@ describe('the spell list rows', () => {
     await chooseSpells();
 
     // Cantrip still uses Learn alone.
-    expect(screen.getByRole('button', { name: 'Learn Guidance' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Prepare Guidance' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Learn Guidance' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Prepare Guidance' })).toBeNull();
 
     // Unpicked leveled spell: only Prepare, no redundant Learn.
-    expect(screen.getByRole('button', { name: 'Prepare Searing Bolt' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Learn Searing Bolt' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Prepare Searing Bolt' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Learn Searing Bolt' })).toBeNull();
 
     // Preparing it keeps a single Prepared button.
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare Searing Bolt' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Prepare Searing Bolt' }));
     expect(
-      screen.getByRole('button', { name: 'Prepare Searing Bolt' }).getAttribute('aria-pressed'),
+      screen.getByRole('switch', { name: 'Prepare Searing Bolt' }).getAttribute('aria-checked'),
     ).toBe('true');
-    expect(screen.queryByRole('button', { name: 'Learn Searing Bolt' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Learn Searing Bolt' })).toBeNull();
 
     // Unpreparing leaves it in known, so Known appears so it can be unlearned.
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare Searing Bolt' }));
-    expect(screen.getByRole('button', { name: 'Learn Searing Bolt' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Prepare Searing Bolt' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch', { name: 'Prepare Searing Bolt' }));
+    expect(screen.getByRole('switch', { name: 'Learn Searing Bolt' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Prepare Searing Bolt' })).toBeTruthy();
   });
 
   it('keeps both Learn and Prepare on leveled spells for spellbook casters', async () => {
@@ -257,9 +257,9 @@ describe('the spell list rows', () => {
     });
     await chooseSpells();
 
-    expect(screen.getByRole('button', { name: 'Learn Guidance' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Prepare Guidance' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Learn Searing Bolt' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Prepare Searing Bolt' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Learn Guidance' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Prepare Guidance' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Learn Searing Bolt' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Prepare Searing Bolt' })).toBeTruthy();
   });
 });

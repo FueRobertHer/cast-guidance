@@ -787,11 +787,15 @@ function ClassSpells({
                             (!prepareOnly || (known && !prepared)) && !alreadyGrantedCantrip;
                           return (
                             <>
+                              {/* Switches, not toggle buttons: the face says the
+                                  state (Known, Prepared) while the name stays what
+                                  the switch does, as voice control finds it. */}
                               {showLearn && (
                                 <button
                                   type="button"
+                                  role="switch"
                                   aria-label={`Learn ${nameOf(s)}`}
-                                  aria-pressed={known}
+                                  aria-checked={known}
                                   onClick={() => toggle(s, 'known')}
                                   className={chipClass('outline')}
                                 >
@@ -801,8 +805,9 @@ function ClassSpells({
                               {showPrepare && (
                                 <button
                                   type="button"
+                                  role="switch"
                                   aria-label={`Prepare ${nameOf(s)}`}
-                                  aria-pressed={prepared}
+                                  aria-checked={prepared}
                                   onClick={() => toggle(s, 'prepared')}
                                   className={chipClass('outline')}
                                 >

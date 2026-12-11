@@ -57,7 +57,7 @@ describe('spell levels on the Spells tab', () => {
     await renderSheet(freshSorcerer(1), { path: 'spells', lists: LISTS });
     await chooseSpells();
     expect(levels('Sorcerer')).toEqual({ Cantrips: '1 available', 'Level 1': '1 available' });
-    expect(screen.queryByRole('button', { name: 'Learn Aid' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Learn Aid' })).toBeNull();
 
     const offer = screen.getByRole('button', {
       name: '2 spells at levels 2 to 5, above what Sorcerer 1 can learn yet. Show them anyway',
@@ -95,7 +95,7 @@ describe('spell levels on the Spells tab', () => {
 
     // Only the pick shows at its level, so the caption counts no "available".
     expect(levels('Sorcerer')['Level 2']).toBe('Unlocks at Sorcerer 3 · 1 known');
-    const row = screen.getByRole('button', { name: 'Learn Aid' }).parentElement;
+    const row = screen.getByRole('switch', { name: 'Learn Aid' }).parentElement;
     if (row === null) throw new Error('no row for Aid');
     expect(within(row).getByText('Above your level')).toBeTruthy();
     expect(within(row).queryByText('Above your level')?.closest('button')).toBeNull();
@@ -105,9 +105,9 @@ describe('spell levels on the Spells tab', () => {
         name: '1 spell at level 5, above what Sorcerer 1 can learn yet. Show them anyway',
       }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Learn Flame Strike' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Learn Flame Strike' }));
     expect(
-      screen.getByRole('button', { name: 'Learn Flame Strike' }).getAttribute('aria-pressed'),
+      screen.getByRole('switch', { name: 'Learn Flame Strike' }).getAttribute('aria-checked'),
     ).toBe('true');
     // Learning it is the player's call; nothing about the limits changes.
     expect(spellBlock('Sorcerer').overLimit).toBeUndefined();
@@ -165,9 +165,9 @@ describe('spell levels on the Spells tab', () => {
     await chooseSpells();
     expect(spellBlock('Spell Knight').mode).toBe('Known');
     // Its own list, not the Warrior's or another class's.
-    expect(screen.getByRole('button', { name: 'Learn Searing Bolt' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Learn Quick Bolt' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Learn Guidance' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Learn Searing Bolt' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Learn Quick Bolt' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Learn Guidance' })).toBeNull();
   });
 
   it("adds a homebrew spell on a subclass's own list to that subclass caster's list", async () => {
@@ -205,10 +205,10 @@ describe('spell levels on the Spells tab', () => {
     });
     await chooseSpells();
     for (const name of ['Searing Bolt', 'Rune Spark', 'Knight Word', 'Short Word', 'Alias Word']) {
-      expect(screen.getByRole('button', { name: `Learn ${name}` })).toBeTruthy();
+      expect(screen.getByRole('switch', { name: `Learn ${name}` })).toBeTruthy();
     }
     for (const name of ['Other Order', 'Wrong Class']) {
-      expect(screen.queryByRole('button', { name: `Learn ${name}` })).toBeNull();
+      expect(screen.queryByRole('switch', { name: `Learn ${name}` })).toBeNull();
     }
   });
 
@@ -251,7 +251,7 @@ describe('spell levels on the Spells tab', () => {
     });
     await chooseSpells();
     expect(spellBlock('Spell Knight').mode).toBe('Known');
-    expect(screen.getByRole('button', { name: 'Learn Rune Spark' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Learn Rune Spark' })).toBeTruthy();
   });
 
   it('sends focus to the class heading when the offer goes with nothing left to hide', async () => {
@@ -260,7 +260,7 @@ describe('spell levels on the Spells tab', () => {
     const offer = screen.getByRole('button', { name: /Show them anyway$/ });
     fireEvent.click(offer);
     for (const name of ['Aid', 'Flame Strike']) {
-      fireEvent.click(screen.getByRole('button', { name: `Learn ${name}` }));
+      fireEvent.click(screen.getByRole('switch', { name: `Learn ${name}` }));
     }
     offer.focus();
     fireEvent.click(offer);

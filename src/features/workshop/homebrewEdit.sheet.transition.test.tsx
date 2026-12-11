@@ -131,9 +131,9 @@ describe('a homebrew edit on a character that uses it (TEST-003)', () => {
 
     await sheet.tab('Spells');
     await chooseSpells();
-    expect(screen.getByRole('button', { name: 'Learn Glow Ward' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Learn Glow Ward' })).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Learn Ember Lance' }).getAttribute('aria-pressed'),
+      screen.getByRole('switch', { name: 'Learn Ember Lance' }).getAttribute('aria-checked'),
     ).toBe('true');
 
     // Three saves on the same file, each a new content revision.
