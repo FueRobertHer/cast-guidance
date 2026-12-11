@@ -480,7 +480,7 @@ test.describe('touch target sizes', () => {
     await expect(page.getByRole('link', { name: /^Target Gift\s*,/ })).toBeVisible();
     await animationsSettled(page);
     await expectTargets(button(page, 'Back'), 1);
-    await expectTargets(button(page, 'Use My homebrew'), 1);
+    await expectTargets(page.getByRole('switch', { name: 'Use My homebrew', exact: true }), 1);
     await expectTargets(page.getByRole('link', { name: /^Target Gift\s*,/ }), 1);
     await expectTargets(button(page, 'More for Target Gift'), 1);
     await expectTargets(page.getByRole('link', { name: 'Add to My homebrew', exact: true }), 1);

@@ -247,8 +247,9 @@ function Switch({ on, name, onPress }: { on: boolean; name: string; onPress: () 
   return (
     <Chip
       tone="outline"
+      role="switch"
       aria-label={`Use ${name}`}
-      pressed={on}
+      aria-checked={on}
       onClick={onPress}
       className="-my-1 shrink-0"
     >

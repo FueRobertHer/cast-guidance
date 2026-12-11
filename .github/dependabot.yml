@@ -9,11 +9,10 @@
 # red for a week because axe 4.14 needed app fixes while four easy bumps
 # waited with it):
 # - `pinned-tooling`: the exact pins whose bump needs work in the same PR.
-#   Playwright pins the browser builds (and the CI cache key), axe pins the
-#   rule set the axe baseline was written for, and dom-accessibility-api has
-#   a hand-written type shim in tests-fixtures/.
+#   Playwright pins the browser builds (and the CI cache key), and axe pins
+#   the rule set the axe baseline was written for.
 # - `vitest`: vitest and @vitest/coverage-v8 must be the same version, so
-#   they move together.
+#   they move together, majors included (apart, each PR fails alone).
 # A cooldown holds a brand-new release back a few days, so a bad release is
 # usually yanked or patched before it reaches a PR. It never delays a
 # security update.
@@ -35,20 +34,17 @@ updates:
         patterns:
           - '@playwright/test'
           - '@axe-core/playwright'
-          - dom-accessibility-api
         update-types: [minor, patch]
       vitest:
         patterns:
           - vitest
           - '@vitest/*'
-        update-types: [minor, patch]
       dev-dependencies:
         dependency-type: development
         update-types: [minor, patch]
         exclude-patterns:
           - '@playwright/test'
           - '@axe-core/playwright'
-          - dom-accessibility-api
           - vitest
           - '@vitest/*'
 

@@ -80,7 +80,7 @@ export function HpCard({
           <button
             type="button"
             {...cuePart('chip')}
-            aria-label={play.tempHp > 0 ? `+${play.tempHp} temporary hit points` : undefined}
+            aria-label={play.tempHp > 0 ? `+${play.tempHp} temp hit points` : undefined}
             aria-haspopup="dialog"
             title="Temporary hit points"
             className={`relative -my-2 inline-flex min-h-tap items-center gap-1 whitespace-nowrap rounded-pill-tap border-8 border-transparent bg-clip-padding [--tap-inset:0.5rem] px-2 text-caption tabular-nums transition-colors duration-120 ${
@@ -300,18 +300,18 @@ export function HpCard({
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-ink-muted">
           Hit Dice:
           {Object.entries(sheet.hitDice).map(([die, total]) => {
-            const left = total - (play.hitDiceSpent[die] ?? 0);
+            const left = Math.max(0, total - (play.hitDiceSpent[die] ?? 0));
             return (
               <button
                 key={die}
                 type="button"
-                aria-label={`Spend a ${die} hit die, ${left} left`}
+                aria-label={`Spend a hit die, ${left} of ${total} ${die} left`}
                 title={`Spend a hit die (${die})`}
                 disabled={left <= 0}
                 onClick={() => healWithHitDie(die)}
                 className="min-h-6 whitespace-nowrap rounded-chip bg-surface-raised px-2 text-ink tabular-nums hover:bg-surface-hover unavailable:bg-surface-raised unavailable:text-ink-faint"
               >
-                <b>{Math.max(0, left)}</b> of {total} {die}
+                <b>{left}</b> of {total} {die}
               </button>
             );
           })}

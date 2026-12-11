@@ -86,7 +86,7 @@ function AbilityTile({
             type="button"
             onClick={(event) => onRoll(event.currentTarget, moment.rolled)}
             {...quickHold((el) => onRoll(el, moment.rolled, true))}
-            aria-label={`Roll ${name.toUpperCase()} check (${signed(check.total.value)})${
+            aria-label={`Roll ${name.toUpperCase()} check, ${signed(check.total.value)}${
               lifted.length > 0 ? `, raised by ${lifted.join(', ')}` : ''
             }${lowered.length > 0 ? `, lowered by ${lowered.join(', ')}` : ''}`}
             className={`min-h-tap min-w-tap rounded-control px-2 text-stat tabular-nums ${ROLLS}`}

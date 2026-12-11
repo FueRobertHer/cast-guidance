@@ -119,7 +119,7 @@ describe('Reckless Attack in the roll prompt', () => {
 
     // Declared: advantage, why, and the cost by Roll.
     fireEvent.click(reckless as HTMLElement);
-    expect(pressed('Advantage')).toBe('true');
+    expect(pressed('Adv (advantage)')).toBe('true');
     const group = prompt('Longsword attack');
     expect(group.textContent).toContain('Advantage: Reckless Attack');
     expect(group.textContent).toContain(
@@ -145,7 +145,7 @@ describe('Reckless Attack in the roll prompt', () => {
     // The turn's next attack keeps advantage without asking again.
     fireEvent.click(attack('Longsword'));
     expect(offered()).toBeNull();
-    expect(pressed('Advantage')).toBe('true');
+    expect(pressed('Adv (advantage)')).toBe('true');
     expect(prompt('Longsword attack').textContent).toContain('Advantage: Reckless Attack');
     act(() => cancelHeld());
 

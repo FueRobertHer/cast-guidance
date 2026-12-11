@@ -128,10 +128,10 @@ describe('the roll prompt', () => {
         d20Ask('1d20+3', { label: 'Athletics check', advantageFrom: ['Rage'] }),
       ),
     );
-    expect(screen.getByRole('button', { name: 'Advantage' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Disadvantage' }));
+    expect(
+      screen.getByRole('button', { name: 'Adv (advantage)' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Dis (disadvantage)' }));
     const group = prompt('Athletics check');
     expect(group.textContent).toContain('Disadvantage chosen for this roll, over Rage');
     expect(group.textContent).toContain('d20 +3, disadvantage');
@@ -415,9 +415,9 @@ describe('Reckless Attack in the prompt', () => {
     fireEvent.click(reckless);
     const group = prompt('Greataxe attack');
     expect(reckless.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Advantage' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
+    expect(
+      screen.getByRole('button', { name: 'Adv (advantage)' }).getAttribute('aria-pressed'),
+    ).toBe('true');
     expect(group.textContent).toContain('Advantage: Reckless Attack');
     expect(group.textContent).toContain('d20 +7, advantage');
     expect(group.textContent).toContain(
@@ -453,7 +453,7 @@ describe('a d20 chip in rules text', () => {
     expect(screen.getByRole('button', { name: 'Normal' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Advantage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Adv (advantage)' }));
     expect(group.textContent).toContain('d20 +5, advantage');
     nextFaces(4, 16);
     fireEvent.click(roll());

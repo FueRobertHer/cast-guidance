@@ -520,9 +520,10 @@ function HpSheetBody({
                 onClick={() => setHalf((h) => !h)}
                 className={DEF_CHIP}
               >
-                <span aria-hidden="true" className="font-bold text-[1rem]">
-                  ½
-                </span>
+                {/* The ½ is the chip's icon, as the damage types' chips have
+                    theirs, so it is drawn from CSS: the chip's text is the
+                    "Half" its name starts with (WCAG 2.5.3). */}
+                <span aria-hidden="true" className="font-bold text-[1rem] before:content-['½']" />
                 Half
               </button>
               {types.length > 0 && (

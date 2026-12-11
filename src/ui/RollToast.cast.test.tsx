@@ -133,7 +133,7 @@ describe('the roll prompt casting a spell', () => {
     expect(tile('Level 1 slot, 0 left, cannot pay now').getAttribute('aria-disabled')).toBe('true');
     expect(group.textContent).toContain('Spends slot-2.');
     // A cast with no d20 has no mode to pick, and nothing is rolled yet.
-    expect(screen.queryByRole('button', { name: 'Advantage' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Adv (advantage)' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Heal' })).toBeTruthy();
     expect(rolls()).toEqual([]);
     expect(spoken().at(-1)).toBe('Cast Cure Wounds. Spends slot-2. Choose, then Heal.');
@@ -261,7 +261,7 @@ describe('the roll prompt casting a spell', () => {
     act(() => rollFrom(control('+5'), ask, undefined, { cast: plan }));
     const group = screen.getByRole('group', { name: 'Ray Lance spell attack, choose and roll' });
     expect(group.textContent).toContain('d20 +5, 2nd level, then 2d10');
-    expect(screen.getByRole('button', { name: 'Advantage' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Adv (advantage)' })).toBeTruthy();
 
     nextFaces(20);
     fireEvent.click(screen.getByRole('button', { name: 'Roll' }));

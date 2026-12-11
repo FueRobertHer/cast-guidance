@@ -26,7 +26,9 @@ export function SegmentedControl<T extends string>({
   label: string;
   /**
    * One or two words each. `name`, when the label is a short form ("Dis"),
-   * is the whole word a screen reader says; it must contain the label.
+   * is what a screen reader says. It must start with the label, word for
+   * word, so voice control finds the segment by what it shows (WCAG 2.5.3):
+   * "Dis (disadvantage)", not "Disadvantage".
    */
   options: ReadonlyArray<{ value: T; label: string; name?: string }>;
   value: T;

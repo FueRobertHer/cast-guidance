@@ -69,7 +69,7 @@ describe('sheet tab accessible names', () => {
   it('says what each ability button rolls or opens, not just the number', () => {
     renderTab(<StatsTab />);
     expect(namelessControls()).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Roll CHA check (+3)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Roll CHA check, +3' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'CHA score 16: breakdown' })).toBeTruthy();
   });
 
@@ -88,11 +88,11 @@ describe('sheet tab accessible names', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Choose spells' }));
     expect(
-      await screen.findByRole('button', { name: 'Learn Searing Bolt', pressed: true }),
+      await screen.findByRole('switch', { name: 'Learn Searing Bolt', checked: true }),
     ).toBeTruthy();
     // Known casters only learn spells and have no separate Prepare toggle.
-    expect(screen.queryByRole('button', { name: 'Prepare Searing Bolt' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Learn Quick Bolt', pressed: false })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Prepare Searing Bolt' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Learn Quick Bolt', checked: false })).toBeTruthy();
     // Choosing chooses: casting is the other view's.
     expect(screen.queryByRole('button', { name: 'Cast Searing Bolt' })).toBeNull();
     expect(namelessControls()).toEqual([]);
