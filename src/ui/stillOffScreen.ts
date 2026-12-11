@@ -12,24 +12,36 @@ import { type RefObject, useEffect } from 'react';
  * which is `display: contents`, so it has no box to watch) takes
  * `data-cx-away` while its face is more than a quarter of the screen's height
  * away, and chipFace.css stops it there as it stops `.cx-still`: the still
- * pose. The margin starts its loops again before the face scrolls in.
+ * pose. The margin starts its loops again before the face scrolls in. The
+ * observer goes once no face needs it.
  */
 
 const AWAY = 'data-cx-away';
 
 let shared: IntersectionObserver | undefined;
+let watched = 0;
 
-function observer(): IntersectionObserver | undefined {
-  if (typeof IntersectionObserver === 'undefined') return undefined;
-  shared ??= new IntersectionObserver(
+/** Watches `face` until the returned function is called. */
+function watchFace(face: Element): () => void {
+  const watch = (shared ??= new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         entry.target.parentElement?.toggleAttribute(AWAY, !entry.isIntersecting);
       }
     },
     { rootMargin: '25% 0px' },
-  );
-  return shared;
+  ));
+  watch.observe(face);
+  watched += 1;
+  return () => {
+    watch.unobserve(face);
+    face.parentElement?.removeAttribute(AWAY);
+    watched -= 1;
+    if (watched === 0 && shared === watch) {
+      watch.disconnect();
+      shared = undefined;
+    }
+  };
 }
 
 /**
@@ -40,12 +52,7 @@ function observer(): IntersectionObserver | undefined {
 export function useStillOffScreen(face: RefObject<HTMLElement | null>, moving: boolean): void {
   useEffect(() => {
     const el = face.current;
-    const watch = moving ? observer() : undefined;
-    if (el === null || watch === undefined) return;
-    watch.observe(el);
-    return () => {
-      watch.unobserve(el);
-      el.parentElement?.removeAttribute(AWAY);
-    };
+    if (!moving || el === null || typeof IntersectionObserver === 'undefined') return;
+    return watchFace(el);
   }, [face, moving]);
 }
