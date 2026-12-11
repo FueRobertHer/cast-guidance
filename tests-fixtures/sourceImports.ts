@@ -1,8 +1,8 @@
 /**
- * Import specifiers read from source text, for the architecture tests
- * (`src/engine/architecture.test.ts`, `src/data5e/architecture.test.ts`).
- * Each test loads its sources with `import.meta.glob` (raw), so nothing here
- * needs Node; this only parses (with the TypeScript parser) and resolves.
+ * Import specifiers read from source text, for the architecture test
+ * (`src/architecture.test.ts`). It loads its sources with `import.meta.glob`
+ * (raw), so nothing here needs Node; this only parses (with the TypeScript
+ * parser) and resolves.
  * Paths are relative to `src/`, with forward slashes (`engine/derive.ts`).
  */
 
@@ -17,6 +17,11 @@ export interface Import {
    * source text, and nothing here can say what it loads.
    */
   computed?: boolean;
+  /**
+   * `new URL('x', import.meta.url)`: names a file (a worker or an asset)
+   * without loading its code into this module.
+   */
+  url?: boolean;
 }
 
 const isLiteral = (
@@ -76,7 +81,9 @@ export function importsOf(source: string, fileName = 'source.ts'): Import[] {
       node.expression.text === 'URL'
     ) {
       const [spec, base] = node.arguments ?? [];
-      if (isLiteral(spec) && isImportMetaUrl(base)) out.push({ spec: spec.text, typeOnly: false });
+      if (isLiteral(spec) && isImportMetaUrl(base)) {
+        out.push({ spec: spec.text, typeOnly: false, url: true });
+      }
     }
     ts.forEachChild(node, visit);
   };

@@ -484,12 +484,10 @@ work:
 ### Maintainability and diagnostics
 
 - Add runtime schemas at every owned `unknown` boundary, and a check that
-  features reach persistence only through the repositories. The React-free
-  engine boundary, through everything it imports from data5e, lib and dice, is
-  enforced by `src/engine/architecture.test.ts`. data5e's own boundary (React
-  only in `hooks.ts` and `entries/**`, nothing reaching into `features`, `ui`
-  or `app`) is enforced by `src/data5e/architecture.test.ts`, whose list of
-  older crossings may only shrink: work it down to empty.
+  features reach persistence only through the repositories. The layer
+  order, imports between features and the React-free engine
+  (`docs/architecture.md`) are enforced by `src/architecture.test.ts`, whose
+  lists of older crossings may only shrink: work them down to empty.
 - Split the largest feature modules around domain commands/state machines;
   consolidate repeated form, drawer, download, entity-label, toggle, and status
   primitives without hiding game behavior.

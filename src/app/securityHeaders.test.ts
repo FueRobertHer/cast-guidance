@@ -9,7 +9,7 @@
  * compared exactly against origins built from the app's own constants, and the
  * production source is scanned for URLs the policy does not account for.
  * Files are loaded raw through `import.meta.glob`, as in
- * `src/engine/architecture.test.ts`.
+ * `src/architecture.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
 import { COMPARE_API_URL, DATA_TAG, ENDPOINTS, TAGS_API_URL } from '@/data5e/config';
