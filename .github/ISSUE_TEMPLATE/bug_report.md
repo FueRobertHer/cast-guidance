@@ -19,15 +19,15 @@ assignees: ""
 ## Character / data context
 
 <!-- If it involves a specific character or import, describe the class/level/
-     sources involved. Attach an exported character JSON if you can — see
-     docs/export-format.md. Do not paste anything you consider private. -->
+     sources involved. Attach an exported character JSON if you can (see
+     docs/export-format.md). Do not paste anything you consider private. -->
 
 ## Environment
 
 - Browser + version:
 - Device (desktop / mobile):
 - Online or offline (PWA installed?):
-- App version / commit if known:
+- Dataset version (shown in Settings), if known:
 
 ## Console errors
 

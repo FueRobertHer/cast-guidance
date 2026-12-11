@@ -2,23 +2,33 @@
 
 A built-in rule set is data the app ships in place of code: rows of effects
 that hold what were the engine's hard-coded mechanics tables, and the tables
-these parts replaced are gone (the rule pack port, below). It holds eight parts: `curated`, which holds
-what was `CURATED`; `standing`, which holds what was `STANDING`;
-`rollAdvantage`, which holds what was the advantage table, `ROLL_ADVANTAGES`;
-`rollExtra`, which holds what was `ROLL_EXTRAS`; `spend`, which holds what
-were the spend links, `SPEND_LINKS` and `SLOT_LINKS` (`linkSpend` in
-`src/engine/curated/spendLinks.ts` reads it); `wornTags`, which holds what
-was `ITEM_TAG_FIXES` (`src/rules/cast-guidance/items.json`, read in
-`src/engine/effects/item.ts`); `charges`, which holds what was
-`ITEM_CHARGES` (the same file, read in `item.ts`, the cast prompt and the
-long rest through `src/engine/curated/itemCharges.ts`); and `spellRest`,
-which holds what was `SHORT_REST_SPELLS`
-(`src/rules/cast-guidance/spell-rests.json`, read where
-`src/engine/effects/additionalSpells.ts` grants a spell pool). The files live in
-`src/rules/`, one a part, but for the two item parts, which share one. (Source of truth: `readRuleSet` and `mechanicsOf` in
-`src/engine/effects/mechanics.ts`, `src/data5e/builtInRules.ts`.)
+these parts replaced are gone (the rule pack port, below). It holds ten parts, the
+names in `RULE_SET_PARTS` (`src/engine/castGuidance.ts`), in seven files under
+`src/rules/cast-guidance/` holding 788 rows between them (the data audit
+reports the same total; the counts below are as of 2026-12):
 
-218 rows have moved (`src/rules/cast-guidance/curated.json`), every `CURATED` row. Four came
+| Part | File | Rows | What it holds |
+|---|---|---|---|
+| `curated` | `curated.json` | 240 | what was `CURATED` |
+| `standing` | `standing.json` | 80 | what was `STANDING` |
+| `rollAdvantage` | `roll-advantages.json` | 181 | what was the advantage table, `ROLL_ADVANTAGES` |
+| `rollExtra` | `roll-extras.json` | 68 | what was `ROLL_EXTRAS` |
+| `spend` | `spend.json` | 115 | what were the spend links, `SPEND_LINKS` and `SLOT_LINKS` (`linkSpend` in `src/engine/curated/spendLinks.ts` reads it) |
+| `wornTags` | `items.json` | 42 | what was `ITEM_TAG_FIXES` (read in `src/engine/effects/item.ts`) |
+| `charges` | `items.json` | 24 | what was `ITEM_CHARGES` (read in `item.ts`, the cast prompt and the long rest through `src/engine/curated/itemCharges.ts`) |
+| `itemDc` | `items.json` | 22 | the save DC and attack bonus an item's spells cast with |
+| `itemSpells` | `items.json` | 13 | what an item casts without its charges |
+| `spellRest` | `spell-rests.json` | 3 | what was `SHORT_REST_SPELLS` (read where `src/engine/effects/additionalSpells.ts` grants a spell pool) |
+
+The four item parts share `items.json`; every other part has a file of its own.
+(Source of truth: `readRuleSet` and `mechanicsOf` in
+`src/engine/effects/mechanics.ts`, `src/data5e/builtInRules.ts`. To recount:
+sum the `rows` of each file.)
+
+The rest of this section is the history of the port, with the counts as they
+stood when each step landed.
+
+218 rows moved to `src/rules/cast-guidance/curated.json`, every `CURATED` row (it holds 240 now). Four came
 first, one for each kind of call site, to prove the routes: Stunning Strike (a
 class feature), Lucky (PHB, a feat), Disarming Attack (PHB, an optional
 feature) and Warforged's Integrated Protection (a species trait). The other 111
@@ -96,7 +106,7 @@ action whose note names the type of the dragon the Dragon Ancestor picked
 (`byAnswer`). No row was left in `CURATED`, so the table, its lookups and
 the call sites' code fallback went in the cleanup after 4h.
 
-79 `standing` rows have moved (`src/rules/cast-guidance/standing.json`): every
+79 `standing` rows moved to `src/rules/cast-guidance/standing.json` (80 now): every
 `STANDING` row the format held before phase 4, the defenses, senses and speeds a
 subclass or optional feature adds beside what its prose scan reads, eight of
 them split by printing (Avatar of Battle, Aura of Warding, Aura of Devotion,
@@ -170,7 +180,7 @@ Wands of Magic Missiles, Fireballs and Lightning Bolts, each printing its own
 row, since a 2024 wand spends at most 3 charges a cast. The table is gone.
 Since then (O2b) the item's own charge fields count, and the file holds rows
 read from each granting item's text where its data misstates it: 17 more
-`charges` rows, 13 `itemSpells` rows and 22 `itemDc` rows.
+`charges` rows, 13 `itemSpells` rows and 22 `itemDc` rows; `wornTags` has grown to 42 rows.
 
 The 3 `SHORT_REST_SPELLS` keys have moved, as 3 `spellRest` rows
 (`src/rules/cast-guidance/spell-rests.json`, rule pack port 5c): spell pools

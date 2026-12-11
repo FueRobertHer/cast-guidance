@@ -6,7 +6,7 @@ targets, text sizes and the focus ring stay the app's. Themes live on the
 device that imports them; there is no server and no gallery. They travel as
 `.json` files or as links.
 
-The design and its reasons are in [theming-plan.md](theming-plan.md). The code
+The design and its reasons are in [theming-plan.md](theming-plan.md), a short architecture note. The code
 is `src/theme/` (the vocabulary, the reader, the link) and `src/lib/theme.ts`
 (saving and drawing).
 

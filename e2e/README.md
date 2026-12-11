@@ -3,7 +3,8 @@
 Playwright specs that run the production build in Chromium, as a phone
 (Pixel 7), with the service worker on and no real network. The flows also run
 in WebKit, as an iPhone (the `webkit` project), since iOS is where an
-installed PWA is most likely to break.
+installed PWA is most likely to break. Chromium gates a merge; WebKit does not
+yet (see below).
 
 ```bash
 bun run build          # the suite tests dist/, so build first
@@ -15,7 +16,7 @@ bun run e2e -- -g "offline"                  # by title
 bun run e2e -- --project=flows               # one project: flows, axe, a11y, offline-routes or webkit
 bun run e2e -- --headed --workers=1          # watch it
 bun run e2e -- --debug                       # step through with the inspector
-bun run e2e:a11y                             # the accessibility specs only (axe, keyboard, layout, motion)
+bun run e2e:a11y                             # the accessibility specs only (axe, keyboard, layout, motion, target size)
 bun run e2e:a11y:update                      # rewrite the axe baseline from a run
 ```
 
@@ -208,6 +209,10 @@ manual checklist is [`docs/a11y-audit.md`](../docs/a11y-audit.md).
 | `a11y/layout` | No sideways scrolling on any main route, folds open, at 320 by 640 or with a 200% root font (primary controls whole on screen); the Workshop with content (its shelves, a collection, search results) the same in every built-in theme; in landscape (851 by 393) the sheet header and tab bar leave the name and content in sight, and no focused control is hidden behind them, on the sheet tabs and under the app nav (a 150-spell library list walked down and back). The width checks use DejaVu Sans (and DejaVu Sans Mono), so every machine measures the same text, and fail if either is not installed. |
 | `a11y/reduced-motion` | With `reducedMotion: 'reduce'`, no animation or transition runs longer than 0.01 ms while sheets open and close and a die is rolled; the same flow animates without it. |
 | `a11y/target-size` | Measured boxes on a phone: the inventoried controls (HP, exhaustion and pool steppers, death saves, Build's and the creator's steppers, the back links, a collection page's actions) at least 44 by 44, pips 32 by 44, and every other visible control (button, link, `summary`, `role="button"`) at least 24 by 24, a roll chip in a sentence excepted; on a caster's Play tab (and at 0 HP), a known spell's row on Play and the Spells tab, Build, a collection of the player's own on its page and the creator's abilities step. |
+| `collection-page` | A collection's page and The books at 320 px, with text at 100% and 200%: nothing cut off (no ellipsis, no clipped line) and no sideways scroll, for a homebrew file with a long name, a compendium of two books (its book list and each book's switch), a collection the player made, and The books (ADR-002). |
+| `quick-roll` | A Quick Roll turned on by an earlier build under `cg.quickRoll` is still on after the app moves it to `cast-guidance:quick-roll` at startup. |
+| `rest-sheets` | On a character's Play tab, a rest's sheet opens a table rule's own sheet over it: a tap on the rule's scrim closes the rule alone, and the page takes taps again once both are closed. The keyboard side is in `a11y/keyboard`. |
+| `theme` | Built-in themes: the choice made in Settings is drawn at once, kept, and drawn from the first frame of the next load with the browser bars in the theme's page colour; System follows the device; a reskin draws in its own fonts offline. Themes of one's own: import a file, try it, keep it; the revert when nobody keeps it, and on a reload; a share link opened in another page, taken off the address; `?theme=reset`. The theme editor: make a theme from Parchment, save, reload into it; 320 px without sideways scroll. Decor and the font library: library faces kept out of the precache, a theme in library fonts with spaced titles and its decor, the widest fonts at 320 px, Parchment's card frames and the focus ring, title-only faces. In WebKit the three tests that wait for the worker are skipped (see `playwright.config.ts`). |
 | `library-scale` | The library with 1,000 spells (`fixtures/manySpells.ts`): at most 60 rows rendered, before and after a filter to 100; a row's estimated height equal to its rendered height at 16 px and 200%; Back from a spell 500 rows down returns to that row; a focused row and its neighbours outlast a scroll far away, and Tab and Shift+Tab go on from it. Timings are annotations, not asserted. |
 | `first-load` | Fresh online boot: roster, download banner, full install of the pinned release, one release-list request, worker activated; SPA fallback for a cold deep link; the one-time "Ready to use offline" notice; the getting-started card and its dismissal; the 404 screen; the routing canary for a controlled page. |
 | `offline-reload` | Reload and deep links offline from the precache and IndexedDB, nothing re-downloaded once back online; a browser restart in airplane mode. |
@@ -299,7 +304,7 @@ not found, a link to the nearest page; a corrupted section, "Download this
 section again".
 
 Run it alone with `bun run e2e -- --project=offline-routes` (the levels are
-built first). It is 107 tests, roughly 1.5 minutes on 3 workers.
+built first). It is one test per route and cache level plus the recovery checks (over a hundred tests), roughly 1.5 minutes on 3 workers; `playwright test --list --project=offline-routes` gives the current count.
 
 The offline short circuit in the data source (no backoff retries while the
 device reports offline, one try per endpoint) is covered by unit tests only:
