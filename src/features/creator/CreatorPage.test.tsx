@@ -64,7 +64,7 @@ vi.mock('@/ui/dialogs', () => ({
 import { dataStatusStore } from '@/stores/dataStatus';
 import { noticeStore } from '@/stores/notices';
 import { Component as CreatorPage } from './CreatorPage';
-import { LEGACY_DRAFT_KEY, RESUME_STATE, readDraft, writeDraft } from './draft';
+import { LEGACY_DRAFT_KEY, RESUME_STATE, readDraft, readStaged, writeDraft } from './draft';
 import { STEP_LABELS, wizardState } from './steps';
 
 registry.current = makeTestContext();
@@ -613,6 +613,20 @@ describe('picks tapped but not confirmed', () => {
     expect(Object.keys(saved().choices).filter((k) => k.startsWith('class:warrior'))).toEqual([]);
   });
 
+  it('drops them over a reload too, so they never come back with their class', () => {
+    renderClass();
+    tap(/^Athletics/);
+    tap('Change class');
+    tap('Mage');
+    expect(readStaged('hero-1')).toEqual({});
+    cleanup();
+    // The Warrior's draft again, as an undo would bring it back: no taps held.
+    renderClass();
+    expect(screen.getByRole('button', { name: /^Athletics/ }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+  });
+
   it('applies a full pick on the way back to the roster', async () => {
     const router = renderClass();
     tap(/^Athletics/);
@@ -620,6 +634,8 @@ describe('picks tapped but not confirmed', () => {
     fireEvent.click(screen.getByRole('link', { name: /^Back to characters/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(saved().choices[SKILLS]).toEqual(['Athletics', 'Survival']);
+    // Applied, so no longer held: a Resume does not find them waiting.
+    expect(readStaged('hero-1')).toEqual({});
   });
 
   it('keeps taps over a reload', () => {
