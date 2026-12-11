@@ -44,6 +44,10 @@ nobody has confirmed is a choice. `--tag <tag|latest>` audits another release,
 report, and `--report-only` never exits 1. `.github/workflows/data-audit.yml`
 runs it weekly (pinned tag and newest release) and on PRs that touch the data
 pipeline. A `DATA_TAG` bump needs a budget entry, or `bun run test` fails.
+The job summary also names the newest compatible release and says whether it is
+newer than the pin (a report, never a failure), and the audit fails when a
+built-in rule row (`src/rules/`) has no key that names an entry of the release,
+so a rename in the data is fixed in the rows in the same change that bumps it.
 
 The audit also checks the prose scanner, which turns trait and feature text
 into sheet mechanics with regexes, against a second reader. `bun run

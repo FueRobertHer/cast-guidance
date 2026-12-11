@@ -138,8 +138,9 @@ jobs:
         id: pinned
         env:
           TAG_INPUT: ${{ inputs.tag }}
-          # Read by the tags API lookup, so only handed over for "latest".
-          GITHUB_TOKEN: ${{ inputs.tag == 'latest' && github.token || '' }}
+          # Read by the tags API lookup (for "latest", and for the newest-release
+          # line of the summary), so only handed over where no PR code runs.
+          GITHUB_TOKEN: ${{ (inputs.tag == 'latest' || github.event_name != 'pull_request') && github.token || '' }}
         run: |
           if [ -n "$TAG_INPUT" ]; then
             bun run data:audit -- --tag "$TAG_INPUT" --json audit.json

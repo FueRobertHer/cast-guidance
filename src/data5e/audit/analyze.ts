@@ -17,6 +17,7 @@ import { answersFor, emptyJudgments, type JudgmentFile } from './judgments';
 import { auditProse, type ProseAudit } from './proseChecks';
 import { proseSubjects } from './proseSubjects';
 import { auditReprints, type ReprintAudit, reprintPairs } from './reprints';
+import { type RuleRowCounts, ruleRowCounts } from './ruleRows';
 import { type SpendCounts, spendCounts } from './spendScope';
 
 export interface FileSize {
@@ -60,6 +61,8 @@ export interface AuditReport {
   reprints: ReprintAudit;
   /** Features that spend a pool, against the spend rows. Counts only: nothing here can fail. */
   spend: SpendCounts;
+  /** Built-in rule rows against the release's entries. Counts only: nothing here can fail. */
+  ruleRows: RuleRowCounts;
 }
 
 export interface AnalyzeInput {
@@ -212,6 +215,7 @@ export function analyzeDataset(input: AnalyzeInput): AuditReport {
     prose: auditProse(proseSubjects(reg), judgments),
     reprints: auditReprints(reprintPairs(reg), judgments),
     spend: spendCounts(reg, judgments ?? emptyJudgments()),
+    ruleRows: ruleRowCounts(reg, ruleSets),
   };
 }
 

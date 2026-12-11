@@ -20,7 +20,14 @@ export async function resolveLatestTag(): Promise<string> {
     signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) throw new Error(`GitHub tags API answered HTTP ${res.status}`);
-  const body: unknown = await res.json();
+  return newestCompatibleTag(await res.json());
+}
+
+/**
+ * The newest tag this build could install, from a tags API answer. Throws when
+ * the answer is not a list or holds no compatible tag.
+ */
+export function newestCompatibleTag(body: unknown): string {
   if (!Array.isArray(body)) throw new Error('GitHub tags API did not answer with a list');
   const versions = body
     .map((t: unknown) =>
@@ -33,6 +40,40 @@ export async function resolveLatestTag(): Promise<string> {
   const newest = versions[0];
   if (newest === undefined) throw new Error(`no tag compatible with ${DATA_TAG} on the mirror`);
   return newest.name;
+}
+
+/**
+ * Whether `newest` is a later release than `pinned`. False when either is not a
+ * version, so an odd tag never reads as a pending bump.
+ */
+export function isNewerRelease(newest: string, pinned: string): boolean {
+  const a = parseTagVersion(newest);
+  const b = parseTagVersion(pinned);
+  if (a === null || b === null) return false;
+  if (a.major !== b.major) return a.major > b.major;
+  if (a.minor !== b.minor) return a.minor > b.minor;
+  return a.patch > b.patch;
+}
+
+/**
+ * The job summary's lines on the newest release against the pin. `newest` is
+ * undefined when the lookup failed, which says so rather than reading as "up to
+ * date". Report-only: a newer tag never fails the audit.
+ */
+export function describeNewestRelease(pinned: string, newest: string | undefined): string {
+  const lines = ['### Newest data release', ''];
+  if (newest === undefined) {
+    lines.push(`Pinned \`${pinned}\`. The newest release could not be looked up.`);
+  } else if (isNewerRelease(newest, pinned)) {
+    lines.push(
+      `Pinned \`${pinned}\`. Newest compatible release \`${newest}\`: **newer than the pin**, a data bump is pending.`,
+    );
+  } else {
+    lines.push(
+      `Pinned \`${pinned}\`. Newest compatible release \`${newest}\`: the pin is current.`,
+    );
+  }
+  return `${lines.join('\n')}\n`;
 }
 
 const STATIC_FILES = [

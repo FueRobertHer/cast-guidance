@@ -51,6 +51,7 @@ function makeReport(overrides: Partial<AuditReport> = {}): AuditReport {
       skipped: { notAcrossEditions: 0, targetNotFound: 0 },
     },
     spend: { linked: 0, skipped: 0, unlinked: 0, unasked: 0 },
+    ruleRows: { rows: 0, unmatched: 0, examples: [] },
     ...overrides,
   };
 }
@@ -262,6 +263,18 @@ describe('evaluateAudit', () => {
     expect(judge({ oversizedFiles: ['items.json'] }).failures).toEqual([
       'items.json is over 4194304 bytes; plan the size limit now',
     ]);
+  });
+
+  it('fails a rule row that matches no entry, and lists the first few', () => {
+    const result = judge({
+      ruleRows: { rows: 788, unmatched: 2, examples: ['curated: gone|phb', 'standing: also gone'] },
+    });
+    expect(result.failures).toEqual([
+      'built-in rule rows that match no entry: 2 of 788',
+      '  curated: gone|phb',
+      '  standing: also gone',
+    ]);
+    expect(judge({}).failures).toEqual([]);
   });
 
   describe('drift mode, for a release with no budget yet', () => {
