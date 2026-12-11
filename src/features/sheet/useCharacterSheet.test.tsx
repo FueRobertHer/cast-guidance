@@ -5,9 +5,15 @@
 // two tabs deriving different maxima would trade writes for as long as both
 // stayed open.
 import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deriveSheet } from '@/engine/derive';
-import { type CharacterDoc, newCharacterDoc, type PlayState } from '@/engine/types';
+import {
+  type CharacterDoc,
+  type EngineContext,
+  newCharacterDoc,
+  type PlayState,
+} from '@/engine/types';
+import { benchCharacters, benchReleaseFiles } from '../../../tests-fixtures/benchCharacters';
 import { makeTestContext } from '../../../tests-fixtures/testWorld';
 import { PLAY_NOT_DERIVED, useCharacterSheet } from './useCharacterSheet';
 
@@ -228,4 +234,196 @@ describe('useCharacterSheet', () => {
     const skipped: readonly string[] = PLAY_NOT_DERIVED;
     expect([...read].filter((k) => skipped.includes(k))).toEqual([]);
   });
+});
+
+/** One tap or edit, made on top of the one before. */
+interface Tap {
+  what: string;
+  /**
+   * Whether it changes only what no derive reads (the play fields in
+   * `PLAY_NOT_DERIVED`, the edit time, the portrait), so the sheets stay the
+   * same objects and nothing is derived.
+   */
+  counter: boolean;
+  change: (doc: CharacterDoc) => void;
+}
+
+const spendSlot = (d: CharacterDoc) => {
+  const [first = 0, ...rest] = d.play.slotsSpent;
+  d.play.slotsSpent = [first + 1, ...rest];
+};
+
+/** What a session at the table does, in order: counters first, then what the sheet reads. */
+const TAPS: Tap[] = [
+  { what: 'spend a slot', counter: true, change: spendSlot },
+  {
+    what: 'spend a pip',
+    counter: true,
+    change: (d) => void d.play.resources.push({ key: 'tap-pool', used: 1 }),
+  },
+  {
+    what: 'gain temporary hit points',
+    counter: true,
+    change: (d) => {
+      d.play.tempHp = 6;
+      d.play.tempHpFrom = 'Heroism';
+    },
+  },
+  {
+    what: 'spend a hit die',
+    counter: true,
+    change: (d) => void (d.play.hitDiceSpent = { ...d.play.hitDiceSpent, d8: 1 }),
+  },
+  {
+    what: 'mark a death save',
+    counter: true,
+    change: (d) => void (d.play.deathSaves = { success: 1, fail: 0 }),
+  },
+  { what: 'take inspiration', counter: true, change: (d) => void (d.play.inspiration = true) },
+  { what: 'count coins', counter: true, change: (d) => void (d.play.currency.gp += 15) },
+  {
+    what: 'mark the turn',
+    counter: true,
+    change: (d) => void (d.play.turn = { action: true, bonus: false, reaction: false }),
+  },
+  {
+    what: 'save (the edit time moves)',
+    counter: true,
+    change: (d) => void (d.updatedAt = '2026-12-11T10:00:00.000Z'),
+  },
+  {
+    what: 'set a portrait',
+    counter: true,
+    change: (d) => void (d.avatar = 'data:image/png;base64,AAAA'),
+  },
+  {
+    what: 'start an effect',
+    counter: false,
+    change: (d) =>
+      void (d.play.activeEffects = [
+        ...(d.play.activeEffects ?? []),
+        { id: 'tap-haste', name: 'Haste', parts: [{ kind: 'acBonus', amount: 2 }] },
+      ]),
+  },
+  {
+    what: 'add a condition',
+    counter: false,
+    change: (d) => void (d.play.conditions = [...d.play.conditions, { id: 'Prone' }]),
+  },
+  { what: 'take damage', counter: false, change: (d) => void (d.play.currentHp -= 3) },
+  {
+    what: 'change a build field',
+    counter: false,
+    change: (d) => void (d.abilities.base.str += 2),
+  },
+  { what: 'spend a slot after all that', counter: true, change: spendSlot },
+];
+
+/**
+ * Plays `TAPS` on `start` through the hook, with `ctx` as the game data, and
+ * holds what it gives at every step against fresh derives of that doc.
+ */
+function playTaps(start: CharacterDoc, ctx: EngineContext) {
+  session.registry = ctx;
+  let doc: CharacterDoc = { ...structuredClone(start), id: 'c1' };
+  let rev = 1;
+  show(doc, rev);
+  const { result, rerender } = renderHook(() => useCharacterSheet('c1'));
+  expect(result.current.sheet).toEqual(deriveSheet(doc, ctx));
+  for (const tap of TAPS) {
+    const before = result.current;
+    doc = structuredClone(doc);
+    tap.change(doc);
+    rev += 1;
+    show(doc, rev);
+    derived.mockClear();
+    rerender();
+    const derives = derived.mock.calls.length;
+    const { sheet, built } = result.current;
+
+    expect(sheet, tap.what).toEqual(deriveSheet(doc, ctx));
+    const inPlay = (doc.play.activeEffects ?? []).length > 0;
+    if (inPlay) expect(built, tap.what).toEqual(deriveSheet(doc, ctx, { active: false }));
+    else expect(built, tap.what).toBe(sheet);
+    if (tap.counter) {
+      expect(sheet, tap.what).toBe(before.sheet);
+      expect(built, tap.what).toBe(before.built);
+      expect(derives, tap.what).toBe(0);
+    } else {
+      expect(sheet, tap.what).not.toBe(before.sheet);
+      expect(derives, tap.what).toBeGreaterThan(0);
+    }
+  }
+}
+
+/** The doc fields and play fields one derive and one of the build alone read. */
+function fieldsRead(doc: CharacterDoc, ctx: EngineContext): { doc: string[]; play: string[] } {
+  const read = { doc: new Set<string>(), play: new Set<string>() };
+  const watch = <T extends object>(target: T, into: Set<string>): T =>
+    new Proxy(target, {
+      get(t, key, receiver) {
+        if (typeof key === 'string') into.add(key);
+        return Reflect.get(t, key, receiver);
+      },
+    });
+  const watched = watch({ ...doc, play: watch(doc.play, read.play) }, read.doc);
+  deriveSheet(watched, ctx);
+  deriveSheet(watched, ctx, { active: false });
+  return { doc: [...read.doc], play: [...read.play] };
+}
+
+describe('useCharacterSheet: a tap that changes only counters', () => {
+  afterEach(() => {
+    // The next test makes its own test-world registry again.
+    session.registry = undefined;
+  });
+
+  it('reuses the sheets it derived, and derives what the sheet reads', () => {
+    playTaps(helped(), makeTestContext());
+  });
+
+  it('reads neither the edit time nor the portrait', () => {
+    const doc = helped();
+    doc.avatar = 'data:image/png;base64,AAAA';
+    const read = fieldsRead(doc, makeTestContext());
+    expect(read.doc).toContain('play');
+    expect(read.doc.filter((k) => k === 'updatedAt' || k === 'avatar')).toEqual([]);
+  });
+});
+
+// The pinned game data is never in the repo: set BENCH_RELEASE as
+// `bun run bench` does, or this skips.
+const release = benchReleaseFiles();
+describe.skipIf(release === undefined)('useCharacterSheet on the bench characters', () => {
+  let bench: { context: EngineContext; caster: CharacterDoc; martial: CharacterDoc };
+  beforeAll(async () => {
+    const [{ normalizeDataset }, { withBuiltInRules }, { DATA_TAG }, adapter] = await Promise.all([
+      import('@/data5e/normalize'),
+      import('@/data5e/builtInRules'),
+      import('@/data5e/config'),
+      vi.importActual<typeof import('@/data5e/engineAdapter')>('@/data5e/engineAdapter'),
+    ]);
+    const registry = await withBuiltInRules(normalizeDataset(release as Map<string, unknown>));
+    const context = adapter.engineContextFor(registry, {});
+    bench = { context, ...benchCharacters(registry, context, DATA_TAG) };
+  }, 120_000);
+  afterEach(() => {
+    session.registry = undefined;
+  });
+
+  for (const who of ['caster', 'martial'] as const) {
+    it(`reuses the ${who}'s sheets for counters, and derives what the sheet reads`, () => {
+      playTaps(bench[who], bench.context);
+    });
+
+    it(`reads none of the fields left out of the derive key for the ${who}`, () => {
+      const doc = structuredClone(bench[who]);
+      doc.avatar = 'data:image/png;base64,AAAA';
+      const read = fieldsRead(doc, bench.context);
+      expect(read.play.length).toBeGreaterThan(2);
+      const skipped: readonly string[] = PLAY_NOT_DERIVED;
+      expect(read.play.filter((k) => skipped.includes(k))).toEqual([]);
+      expect(read.doc.filter((k) => k === 'updatedAt' || k === 'avatar')).toEqual([]);
+    });
+  }
 });
