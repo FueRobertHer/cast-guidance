@@ -1,7 +1,7 @@
 name: CI
 
 # Runs the local green baseline on every push and PR: frozen install, lint,
-# typecheck, unit tests with coverage thresholds, a production/PWA build, a
+# typecheck, knip, unit tests with coverage thresholds, a production/PWA build, a
 # bundle budget, and a third-party notices check. Coverage floors live in
 # vite.config.ts and byte budgets in scripts/bundle-budget.json; `bun run ci`
 # runs the same gates locally. The `e2e` jobs run the browser suite, one
@@ -50,6 +50,11 @@ jobs:
 
       - name: Typecheck
         run: bun run typecheck
+
+      - name: Unused files, exports and dependencies
+        # Knip, configured in knip.jsonc. An export kept on purpose carries a
+        # `@public` tag and its reason in its doc comment.
+        run: bun run knip
 
       - name: Production / PWA build
         run: bun run build

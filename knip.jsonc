@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Knip finds unused files, exports, types, dependencies and binaries. It runs in
+  // `bun run check`. The vite, vitest, playwright and biome plugins add their own
+  // entry points (configs, test files, specs); these are the ones they cannot see.
+  "entry": [
+    "src/main.tsx",
+    "src/workers/*.ts",
+    // Run by hand (`bun scripts/<name>.ts`) or by package.json scripts and workflows.
+    "scripts/*.ts",
+    "tests-fixtures/**/*.{ts,tsx}",
+    "pwa.manifest.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "tests-fixtures/**/*.{ts,tsx}", "e2e/**/*.ts", "*.ts", "src/**/*.css"],
+  // Nothing is ignored by glob, so a new finding shows. A kept-on-purpose export carries
+  // a `@public` tag and its reason in its own doc comment.
+  // An export that its own file still uses is not reported; only one nothing uses at all.
+  "ignoreExportsUsedInFile": true
+}
