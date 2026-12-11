@@ -199,7 +199,7 @@ export const IMPORT_LIMITS = {
 
 /**
  * Bounds for an official data file, checked before it is cached, normalized
- * or indexed. Measured against v2.41.0: at most 66,963 values and 13 levels
+ * or indexed. Measured against v2.42.0: at most 67,185 values and 13 levels
  * (items.json) and 1,255 characters in one string (spells-xphb.json). These
  * leave roughly seven times the values and twenty-six times the string, so a release
  * that grows is accepted and a body that is not game data is not.
