@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { CONDITIONS } from '../../src/features/sheet/conditionEffects.ts';
+import { CONDITIONS } from '../../src/play/conditionEffects.ts';
 import { casterFile } from '../fixtures/caster.ts';
 import { jsonFile } from '../fixtures/characterFile.ts';
 import { manySpells } from '../fixtures/manySpells.ts';

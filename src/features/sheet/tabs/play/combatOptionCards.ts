@@ -5,7 +5,7 @@ import {
   capabilityKey,
   collectCapabilityCards,
   weaponCritFrom,
-} from '@/features/sheet/combatCapabilities';
+} from '@/play/combatCapabilities';
 
 const TIMES = ['', 'once', 'twice', 'three times', 'four times'];
 

@@ -13,7 +13,7 @@ import {
 } from '@/engine/conditions';
 import type { RollEffects } from '@/engine/playRules';
 import { ABILITIES, type Ability } from '@/engine/types';
-import { conditionLimits } from '@/features/sheet/conditionEffects';
+import { conditionLimits } from '@/play/conditionEffects';
 import { rollOffersStore } from '@/stores/rollOffers';
 import {
   conditionWear,

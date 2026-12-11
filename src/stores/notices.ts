@@ -1,15 +1,9 @@
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
+import type { Notice, NoticeTone } from '@/play/notice';
 import { announce } from './announcer';
 
-export type NoticeTone = 'info' | 'good' | 'warn';
-
-export interface Notice {
-  title: string;
-  /** Optional secondary line — e.g. a bulleted-into-one-line rest summary. */
-  detail?: string;
-  tone: NoticeTone;
-}
+export type { Notice, NoticeTone };
 
 /** How long the toast shows one notice, so a notice that can wait knows how long. */
 export const NOTICE_MS = 6000;

@@ -4,15 +4,11 @@ import type { D20Test } from '@/engine/conditions';
 import { applyEffect } from '@/engine/effectLife';
 import { rollEffects } from '@/engine/playRules';
 import type { AttackRow, CharacterDoc, DerivedSheet } from '@/engine/types';
-import {
-  capabilityKey,
-  collectCapabilityCards,
-  weaponCritFrom,
-} from '@/features/sheet/combatCapabilities';
 import { recklessStart } from '@/features/sheet/namedStarts';
 import { RollEffectCue } from '@/features/sheet/RollEffectCue';
 import { pricedRollEffects } from '@/features/sheet/rollPrice';
 import { randomId } from '@/lib/randomId';
+import { capabilityKey, collectCapabilityCards, weaponCritFrom } from '@/play/combatCapabilities';
 import type { DocUpdater } from '@/stores/characterSession';
 import { d20Ask, effectLines, noteLines, type TurnExtra, type useIgnoreOnce } from '@/ui/d20Tests';
 import type { InForce } from './inForce';

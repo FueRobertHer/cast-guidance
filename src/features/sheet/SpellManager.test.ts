@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { spellLimits } from '@/play/spellTrim';
 import { classifyKnown } from './SpellManager';
-import { spellLimits } from './spellTrim';
 
 describe('classifyKnown (GAME-007 over-limit counting)', () => {
   const known = [

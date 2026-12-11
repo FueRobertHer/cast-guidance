@@ -10,7 +10,7 @@
  *
  * Relative imports only: `scripts/data-judge.ts` loads this under plain Bun.
  */
-import { COMBAT_CAPABILITIES, capabilityKey } from '../../features/sheet/combatCapabilities';
+import { COMBAT_CAPABILITIES, capabilityKey } from '../play/combatCapabilities';
 import type { JudgeSet, JudgmentFile } from './judgments';
 import { type ByType, type ProseSubject, proseSubjects } from './proseSubjects';
 import {

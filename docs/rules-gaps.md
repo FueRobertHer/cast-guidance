@@ -135,7 +135,7 @@ is selectable, or shows an honest note when unsupported.
 ### Condition effects
 
 Conditions change the character's own rolls and speed (`src/engine/conditions.ts`,
-`src/features/sheet/conditionEffects.ts`).
+`src/play/conditionEffects.ts`).
 
 - Effects that depend on the attacker or the target are information only:
   attacks against the character with advantage, Paralyzed and Unconscious

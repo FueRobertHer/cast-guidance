@@ -2,7 +2,7 @@
 import { isRecord } from '@/engine/castGuidance';
 import { readStoredEffects } from '@/engine/effects/mechanics';
 import { type RollFilter, SKILLS } from '@/engine/types';
-import { rollsWords } from '@/features/sheet/effectsInPlay';
+import { rollsWords } from '@/play/effectsInPlay';
 import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import { Field } from '../fields';

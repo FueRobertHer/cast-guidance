@@ -24,11 +24,11 @@ import type { MomentReport } from '@/engine/moments';
 import { filterReaches } from '@/engine/playRules';
 import type { ActiveEffect, CharacterDoc, DerivedSheet } from '@/engine/types';
 import { randomId } from '@/lib/randomId';
+import { momentNotice } from '@/play/effectsInPlay';
 import type { DocUpdater } from '@/stores/characterSession';
 import { notify } from '@/stores/notices';
 import { askChoice } from '@/ui/dialogs';
 import { castGranted, castSpell, nextCastResource } from './castResources';
-import { momentNotice } from './effectsInPlay';
 
 const lower = (s: string) => s.trim().toLowerCase();
 

@@ -8,8 +8,8 @@
  *
  * Relative imports only: `scripts/data-audit.ts` loads this under plain Bun.
  */
-import type { Entity } from '../copyMod';
-import { ENTITY_TYPES, type EntityType } from '../normalize';
+import type { Entity } from '../data5e/copyMod';
+import { ENTITY_TYPES, type EntityType } from '../data5e/normalize';
 import type { JudgeSet, JudgeSubject } from './judgments';
 import { readableEntries, textHash } from './proseSubjects';
 

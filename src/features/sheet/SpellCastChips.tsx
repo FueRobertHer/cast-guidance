@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { SpellRollAction } from '@/play/spellRolls';
 import { useCastLevel } from '@/stores/castLevels';
 import {
   attackInPlay,
@@ -25,7 +26,6 @@ import {
   usedUpTitle,
 } from './castPlan';
 import { castsLater } from './damageAdds';
-import type { SpellRollAction } from './spellRolls';
 
 /**
  * What a casting chip's label starts with; on a row too narrow for the whole

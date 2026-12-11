@@ -5,7 +5,9 @@ import { idleChargePools } from '@/engine/curated/itemCharges';
 import { defensesInForce, rollEffects } from '@/engine/playRules';
 import { sheetRules } from '@/engine/rules';
 import type { CharacterDoc, DerivedSheet, PlayState } from '@/engine/types';
-import { conditionLimits } from '@/features/sheet/conditionEffects';
+import { pricedRollEffects } from '@/features/sheet/rollPrice';
+import type { useSpellData } from '@/features/sheet/spellData';
+import { conditionLimits } from '@/play/conditionEffects';
 import {
   conditionsInForce,
   defensesRaisedBy,
@@ -14,10 +16,8 @@ import {
   immunityTo,
   loweredBy,
   raisedBy,
-} from '@/features/sheet/effectsInPlay';
-import { detectPlayStateOverages } from '@/features/sheet/playStateLimits';
-import { pricedRollEffects } from '@/features/sheet/rollPrice';
-import type { useSpellData } from '@/features/sheet/spellData';
+} from '@/play/effectsInPlay';
+import { detectPlayStateOverages } from '@/play/playStateLimits';
 import { conditionWear, d20Ask, rollWear, type useIgnoreOnce } from '@/ui/d20Tests';
 
 /**

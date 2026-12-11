@@ -1,14 +1,10 @@
 /**
  * Where the saved Jev judgments live, and reading and writing them. The format
- * and its validation are in `src/data5e/audit/judgments.ts`.
+ * and its validation are in `src/audit/judgments.ts`.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import {
-  type JudgmentFile,
-  parseJudgments,
-  serializeJudgments,
-} from '../src/data5e/audit/judgments';
+import { type JudgmentFile, parseJudgments, serializeJudgments } from '../src/audit/judgments';
 
 export const JUDGMENTS_PATH = path.join(import.meta.dirname, 'data-judgments.json');
 

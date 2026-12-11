@@ -33,6 +33,17 @@ import {
 import { signed } from '@/lib/signed';
 import { useClassLookup } from '@/lib/useClassLookup';
 import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';
+import {
+  applySpellTrim,
+  arcanumOverage,
+  countPrepared,
+  describeTrim,
+  isArcanumLevel,
+  isEmptyTrim,
+  planSpellTrim,
+  type SpellLimits,
+  spellLimits,
+} from '@/play/spellTrim';
 import type { DocUpdater } from '@/stores/characterSession';
 import { badgeClass } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
@@ -45,17 +56,6 @@ import { fieldClass } from '@/ui/TextField';
 import { expandedListMatcher } from './expandedSpells';
 import { SpellInfoSheet } from './SpellInfoSheet';
 import { isRecommendedStarter, recommendedStarters } from './spellHints';
-import {
-  applySpellTrim,
-  arcanumOverage,
-  countPrepared,
-  describeTrim,
-  isArcanumLevel,
-  isEmptyTrim,
-  planSpellTrim,
-  type SpellLimits,
-  spellLimits,
-} from './spellTrim';
 
 const nameOf = (e: Entity) => String(e.name ?? '?');
 const sourceOf = (e: Entity) => String(e.source ?? '?');

@@ -1,6 +1,6 @@
 import { type HpLimits, newTurn } from '@/engine/effectLife';
 import type { CharacterDoc, OverridePath } from '@/engine/types';
-import { momentLines, newTurnLines, withMoments } from '@/features/sheet/effectsInPlay';
+import { momentLines, newTurnLines, withMoments } from '@/play/effectsInPlay';
 import type { Notice } from '@/stores/notices';
 
 /**

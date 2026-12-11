@@ -1,8 +1,8 @@
 import { d20Expr } from '@/dice/expr';
-import { attackDrop, attackLift, raisedBy } from '@/features/sheet/effectsInPlay';
 import { attackSubtitle, damageLabel, weaponInfoEntries } from '@/features/sheet/weaponInfo';
 import { plural } from '@/lib/describeRemoval';
 import { signed } from '@/lib/signed';
+import { attackDrop, attackLift, raisedBy } from '@/play/effectsInPlay';
 import { FeatureInfoSheet } from '@/ui/FeatureInfoSheet';
 import { RollChip } from '@/ui/RollChip';
 import { openListClass } from '@/ui/surfaces';

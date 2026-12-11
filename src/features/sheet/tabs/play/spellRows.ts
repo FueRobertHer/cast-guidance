@@ -10,7 +10,7 @@ import {
   longCastTime,
   type RitualWay,
 } from '@/features/sheet/castResources';
-import type { ConditionLimits } from '@/features/sheet/conditionEffects';
+import type { ConditionLimits } from '@/play/conditionEffects';
 
 /** A spell's slice of the turn on Play's filter: the turn's three, or longer. */
 export type SpellTime = 'action' | 'bonus' | 'reaction' | 'longer';

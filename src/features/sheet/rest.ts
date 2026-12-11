@@ -11,8 +11,8 @@ import type { EffectChange } from '@/engine/effectLife';
 import { type RestDone, takeRest } from '@/engine/rest';
 import { sheetRules } from '@/engine/rules';
 import type { DerivedResource, DerivedSheet, PlayState } from '@/engine/types';
+import { andList, hpLimits } from '@/play/effectsInPlay';
 import { ordinal } from './castResources';
-import { andList, hpLimits } from './effectsInPlay';
 import { rollHitDie } from './hitDieHeal';
 import { slotTables } from './slotCost';
 

@@ -4,7 +4,7 @@
 // weapon attack rolls use.
 import { describe, expect, it } from 'vitest';
 import type { DerivedSheet, FeatureCard } from '@/engine/types';
-import { COMBAT_CAPABILITIES } from '@/features/sheet/combatCapabilities';
+import { COMBAT_CAPABILITIES } from '@/play/combatCapabilities';
 import { combatOptionCards, hasCombatOptions } from './combatOptionCards';
 
 const feature = (name: string, label = 'Fighter'): FeatureCard => ({

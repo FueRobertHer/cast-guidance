@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixExtraActionKinds } from '@/engine/migrate';
 import type { EffectPart } from '@/engine/types';
+import { forget, keepOn } from '../features/sheet/keptList';
 import {
   type Draft,
   type DraftPart,
@@ -11,7 +12,6 @@ import {
   notReady,
   partsOf,
 } from './describedEffect';
-import { forget, keepOn } from './keptList';
 
 const draft = (parts: DraftPart[], more: Partial<Draft> = {}): Draft => ({
   ...newDraft('Ember blessing'),

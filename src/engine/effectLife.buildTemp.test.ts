@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { makeTestContext } from '../../tests-fixtures/testWorld';
-import { hpLimits } from '../features/sheet/effectsInPlay';
+import { hpLimits } from '../play/effectsInPlay';
 import { deriveSheet } from './derive';
 import { type HpLimits, newTurn } from './effectLife';
 import {

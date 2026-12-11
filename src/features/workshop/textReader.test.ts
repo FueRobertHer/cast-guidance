@@ -1,7 +1,7 @@
 // The spell text reader: what it finds in an author's words, the fields each
 // finding fills, and how typed words keep the tags the author accepted.
 import { describe, expect, it } from 'vitest';
-import { spellRollActions } from '@/features/sheet/spellRolls';
+import { spellRollActions } from '@/play/spellRolls';
 import { type Finding, readSpellText, retag, tagFirst, tagsIn, wordsOf } from './textReader';
 
 type Json = Record<string, unknown>;

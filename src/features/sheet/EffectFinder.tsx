@@ -33,15 +33,15 @@ import type {
   KeptEffect,
 } from '@/engine/types';
 import { randomId } from '@/lib/randomId';
+import { keptEffects } from '@/play/describedEffect';
+import { effectsInPlay, partLine, restLasts } from '@/play/effectsInPlay';
 import { announce, cancelAnnouncement } from '@/stores/announcer';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { fieldClass } from '@/ui/TextField';
-import { keptEffects } from './describedEffect';
 import { EffectBuilder } from './EffectBuilder';
 import { Line, toneOf } from './effectLines';
-import { effectsInPlay, partLine, restLasts } from './effectsInPlay';
 import { type NamedStart, namedStart, STARTERS } from './namedStarts';
 
 /** At most this many results show; typing more narrows the rest. */

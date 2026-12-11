@@ -16,7 +16,7 @@ import type {
 } from '@/engine/types';
 import { DAMAGE_TYPES } from '@/engine/vocabulary';
 import { signed } from '@/lib/signed';
-import type { Notice } from '@/stores/notices';
+import type { Notice } from './notice';
 
 /**
  * How the sheet shows what is in play (Bless, Rage, a Periapt's immunity):

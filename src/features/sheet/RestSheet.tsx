@@ -4,11 +4,11 @@ import { endsAtRest } from '@/engine/effectLife';
 import { restTakes } from '@/engine/tableRuleDefs';
 import type { ActiveEffect } from '@/engine/types';
 import { choiceTitle } from '@/features/settings/RuleSheet';
+import { andList, restLasts } from '@/play/effectsInPlay';
 import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Select';
 import { Sheet } from '@/ui/sheet';
 import { ordinal } from './castResources';
-import { andList, restLasts } from './effectsInPlay';
 import type { PickedExtra, RestExtra } from './hitDieHeal';
 import { pickedLevels, type SlotPicks, type SlotRecovery } from './rest';
 

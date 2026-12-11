@@ -60,7 +60,7 @@ without preventing house rules or intentional overrides.
 ### Follow-ups found on the way
 
 - Heals: the Rules sheet and the spell editor read them clause by clause
-  (`healingRolls`), but Play's `healingWords` (`src/features/sheet/spellRolls.ts`)
+  (`healingRolls`), but Play's `healingWords` (`src/play/spellRolls.ts`)
   and the Workshop text reader's `HEALS` (`src/features/workshop/textReader.ts`)
   test the whole string, so some texts heal on Play and roll plain elsewhere.
 - The pack review words five table rule values differently from the Rules

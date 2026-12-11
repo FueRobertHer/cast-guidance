@@ -1,7 +1,7 @@
 import { HeartCrack, Shield } from 'lucide-react';
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { prefersReducedMotion } from '@/lib/motion';
-import { fillShare, type HpChange, type HpPoint, hpChange } from './hpChange';
+import { fillShare, type HpChange, type HpPoint, hpChange } from '@/play/hpChange';
 import './hpCues.css';
 
 /*

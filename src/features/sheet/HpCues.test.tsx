@@ -4,6 +4,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import type { CSSProperties } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fillShare } from '@/play/hpChange';
 import {
   AFTER_SHEET_MS,
   BloomCue,
@@ -16,7 +17,6 @@ import {
   TrailCue,
   useHpCues,
 } from './HpCues';
-import { fillShare } from './hpChange';
 
 interface Call {
   part: string;

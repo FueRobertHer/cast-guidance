@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BUILT_IN_RULE_SETS } from '../../../tests-fixtures/testWorld';
-import { RULE_SET_TYPE } from '../../engine/castGuidance';
-import { HIT_DIE_COST, SLOT_COST } from '../../engine/types';
-import type { Entity } from '../copyMod';
+import { BUILT_IN_RULE_SETS } from '../../tests-fixtures/testWorld';
+import type { Entity } from '../data5e/copyMod';
+import { RULE_SET_TYPE } from '../engine/castGuidance';
+import { HIT_DIE_COST, SLOT_COST } from '../engine/types';
 import {
   emptyJudgments,
   type JudgmentFile,

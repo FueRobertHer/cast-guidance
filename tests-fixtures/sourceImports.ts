@@ -159,7 +159,7 @@ export function resolveIn(target: string, files: ReadonlySet<string>): string | 
   return undefined;
 }
 
-/** The top `src/` folder a path is in: `data5e` for `data5e/audit/x.ts`, `app` for `app`. */
+/** The top `src/` folder a path is in: `play` for `play/hpChange.ts`, `app` for `app`. */
 export const layerOf = (srcPath: string) => srcPath.split('/')[0] ?? '';
 
 /** Glob keys relative to a folder under `src/` (`./x.ts`, `../lib/y.ts`) as `src/` paths. */

@@ -57,7 +57,7 @@ import {
 } from '../src/engine/types';
 import { castingEconomy } from '../src/features/sheet/castResources';
 import { spellMeta, spellSaves } from '../src/features/sheet/spellMeta';
-import { spellRollActions } from '../src/features/sheet/spellRolls';
+import { spellRollActions } from '../src/play/spellRolls';
 import { fetchRelease } from './data-release';
 
 const { values } = parseArgs({

@@ -1,6 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import { idleChargePools } from '@/engine/curated/itemCharges';
-import { clampPlayStateToMax } from '@/features/sheet/playStateLimits';
+import { clampPlayStateToMax } from '@/play/playStateLimits';
 import { BannerAction } from '@/ui/Banner';
 import { usePlay } from './usePlay';
 

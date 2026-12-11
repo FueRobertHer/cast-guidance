@@ -21,6 +21,7 @@ import {
   type SpellcastingBlock,
 } from '@/engine/types';
 import { randomId } from '@/lib/randomId';
+import { type SpellRollAction, spellRollActions } from '@/play/spellRolls';
 import { rememberCastLevel } from '@/stores/castLevels';
 import type { DocUpdater } from '@/stores/characterSession';
 import type { CastDice, HeldCast } from '@/stores/heldRoll';
@@ -42,7 +43,6 @@ import {
 } from './castResources';
 import { castBuff } from './damageAdds';
 import { castGrantedAsking, castSpellAsking } from './namedStarts';
-import { type SpellRollAction, spellRollActions } from './spellRolls';
 
 /** One spell on one row, and what casting it can spend. */
 export interface SpellCast {

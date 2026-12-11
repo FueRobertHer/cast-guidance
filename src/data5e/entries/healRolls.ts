@@ -62,7 +62,7 @@ function withoutMixedWords(lead: string): string {
 
 /**
  * "restore(s)" with "hit point(s)" up to 120 characters on, as the Play tab
- * reads it (`healingWords` in features/sheet/spellRolls.ts): the gap leaves
+ * reads it (`healingWords` in play/spellRolls.ts): the gap leaves
  * room for the dice and a tag ("restore {@dice 2d6} {@variantrule Hit
  * Points|XPHB}"). A clause holds no full stop, so the gap is plain.
  */

@@ -7,7 +7,7 @@
  */
 import type { FeatureCard } from '@/engine/types';
 // Relative: `scripts/data-judge.ts` loads this file under plain Bun.
-import { stripTrailingParenthetical } from '../../lib/trailingParenthetical';
+import { stripTrailingParenthetical } from '../lib/trailingParenthetical';
 
 export const COMBAT_CAPABILITIES: Record<string, string> = {
   'extra attack': 'Attack more than once whenever you take the Attack action.',
