@@ -20,13 +20,33 @@ import {
 import { ruleSources, sheetRules } from '@/engine/rules';
 import {
   ABILITIES,
+  type Ability,
   type CharacterDoc,
   type ClassLevelEntry,
   type DerivedSheet,
   type EffectOrigin,
-  refUid,
   SKILLS,
 } from '@/engine/types';
+import {
+  addClass,
+  dropClass,
+  dropClassNotice,
+  gainLevel,
+  loseLevel,
+  loseLevelNotice,
+  pickBackground,
+  pickBackgroundNotice,
+  pickSpecies,
+  pickSpeciesNotice,
+  pickSubclass,
+  pickSubclassNotice,
+  pickSubrace,
+  pickSubraceNotice,
+  scoresNotice,
+  scoresText,
+  setAbilityScores,
+  setName,
+} from '@/features/character';
 import { listsPick, OriginChoices } from '@/features/creator/OriginChoices';
 import {
   classBlurb,
@@ -39,9 +59,8 @@ import {
 import { RuleRow } from '@/features/settings/HouseRulesSection';
 import { choiceTitle, RULE_ORDER, RuleSheet } from '@/features/settings/RuleSheet';
 import { avatarInitials, isValidAvatarDataUrl, resizeAvatarFile } from '@/lib/avatar';
-import { classRemovalParts, firstClassShift, listJoin, picksCleared } from '@/lib/describeRemoval';
+import { classRemovalParts, firstClassShift, listJoin } from '@/lib/describeRemoval';
 import { scrollBehavior } from '@/lib/motion';
-import { pruneChoicesFor, pruneClass, pruneOrigin } from '@/lib/pruneChoices';
 import { raceDisplayName } from '@/lib/raceDisplayName';
 import { signed } from '@/lib/signed';
 import { useClassLookup } from '@/lib/useClassLookup';
@@ -208,7 +227,9 @@ function ChangeBar({ sheet }: { sheet: DerivedSheet }) {
   );
 }
 
-const scoresText = (d: CharacterDoc) => ABILITIES.map((a) => d.abilities.base[a]).join('/');
+/** Six scores given in ability order, STR first. */
+const inAbilityOrder = (values: readonly number[]) =>
+  Object.fromEntries(ABILITIES.map((a, i) => [a, values[i] ?? 10])) as Record<Ability, number>;
 
 // ---------------------------------------------------------------------------
 
@@ -396,20 +417,18 @@ export function Component() {
   const levelUpClass = (idx: number) => {
     update((d) => {
       const c = d.classes[idx];
-      if (c === undefined || totalLevels >= 20) return;
-      c.levels += 1;
-      if (rollsHp) {
+      let hp: number | 'avg' = 'avg';
+      if (c !== undefined && totalLevels < 20 && rollsHp) {
         const faces = hdFacesOf(c.ref);
         // Hit points gained, so a heal (DS-001), not the damage red.
         const r = roll(`1d${faces}`, {
-          label: `${c.ref.name} level ${c.levels} hit points (d${faces})`,
+          label: `${c.ref.name} level ${c.levels + 1} hit points (d${faces})`,
           kind: 'heal',
         });
         rollLogStore.getState().append(r);
-        c.hp = [...c.hp, r.total];
-      } else {
-        c.hp = [...c.hp, 'avg'];
+        hp = r.total;
       }
+      gainLevel(d, idx, hp);
     });
   };
 
@@ -457,76 +476,36 @@ export function Component() {
       danger: true,
     });
     if (!ok) return;
-    const uid = refUid(entry.ref);
+    const notice = dropClassNotice(name, parts);
     undoable(
-      (d) => {
-        const i = d.classes.findIndex((c) => refUid(c.ref) === uid);
-        const c = d.classes[i];
-        if (c === undefined) return;
-        pruneClass(d, c);
-        d.classes.splice(i, 1);
-      },
-      () => ({
-        title: `Removed ${name}`,
-        detail: parts.length > 0 ? `${listJoin(parts)} cleared` : undefined,
-      }),
-      `Removed ${name}`,
+      (d) => dropClass(d, entry.ref),
+      () => notice,
+      notice.title,
     );
   };
 
   /** One level off a class. Its rolled HP for that level goes, so it can come back. */
   const levelDownClass = (idx: number) => {
     undoable(
-      (d) => {
-        const c = d.classes[idx];
-        if (c === undefined || c.levels <= 1) return;
-        c.levels -= 1;
-        c.hp = c.hp.slice(0, c.levels);
-      },
-      (before) => {
-        // From the snapshot the recipe ran on, not the render that scheduled it.
-        const c = before.classes[idx];
-        const lost = c?.hp[c.levels - 1];
-        return {
-          title: `${c?.ref.name ?? 'Class'} level ${c?.levels ?? 0} → ${(c?.levels ?? 1) - 1}`,
-          detail: typeof lost === 'number' ? `rolled ${lost} HP for that level cleared` : undefined,
-        };
-      },
+      (d) => loseLevel(d, idx),
+      // From the snapshot the recipe ran on, not the render that scheduled it.
+      (before) => loseLevelNotice(before, idx),
     );
   };
 
   /** Swap or clear a class's subclass; the old one's picks go with it. */
   const setSubclass = (idx: number, next: { name: string; source: string } | undefined) => {
-    const removed: string[] = [];
     undoable(
-      (d) => {
-        const c = d.classes[idx];
-        if (c === undefined) return;
-        if (c.subclass !== undefined) removed.push(...pruneChoicesFor(d, 'subclass', c.subclass));
-        c.subclass = next;
-      },
-      (before) => {
-        const c = before.classes[idx];
-        return {
-          title: `${c?.ref.name ?? 'Class'} subclass: ${c?.subclass?.name ?? 'none'} → ${next?.name ?? 'none'}`,
-          detail: picksCleared(before, removed, c?.subclass?.name, activeChoices),
-        };
-      },
+      (d) => pickSubclass(d, idx, next),
+      (before, after) => pickSubclassNotice(before, after, idx, activeChoices, 'build'),
     );
   };
 
   /** Swap or clear the subrace; the old one's picks go with it. */
   const setSubrace = (next: { name: string; source: string } | undefined) => {
-    const removed: string[] = [];
     undoable(
-      (d) => {
-        if (d.subrace !== undefined) removed.push(...pruneOrigin(d, 'subrace', d.subrace));
-        d.subrace = next;
-      },
-      (before) => ({
-        title: `Subrace: ${before.subrace?.name ?? 'none'} → ${next?.name ?? 'none'}`,
-        detail: picksCleared(before, removed, before.subrace?.name, activeChoices),
-      }),
+      (d) => pickSubrace(d, next),
+      (before, after) => pickSubraceNotice(before, after, activeChoices, 'build'),
     );
   };
 
@@ -661,7 +640,7 @@ export function Component() {
         <TextField
           label="Name"
           value={doc.name}
-          onChange={(e) => update((d) => void (d.name = e.target.value))}
+          onChange={(e) => update((d) => setName(d, e.target.value))}
         />
         <TextField
           label="Campaign"
@@ -961,15 +940,7 @@ export function Component() {
                       c.ref.source.toLowerCase() === sourceOf(e).toLowerCase(),
                   ),
               )}
-              onSelect={(e) =>
-                update((d) => {
-                  d.classes.push({
-                    ref: { name: nameOf(e), source: sourceOf(e) },
-                    levels: 1,
-                    hp: ['avg'],
-                  });
-                })
-              }
+              onSelect={(e) => update((d) => addClass(d, { name: nameOf(e), source: sourceOf(e) }))}
             />
           </div>
         </details>
@@ -998,28 +969,12 @@ export function Component() {
                   ? `${doc.race.name}|${doc.race.source}`.toLowerCase()
                   : undefined
               }
-              onSelect={(e) => {
-                const removed: string[] = [];
+              onSelect={(e) =>
                 undoable(
-                  (d) => {
-                    if (d.race !== undefined) removed.push(...pruneOrigin(d, 'race', d.race));
-                    if (d.subrace !== undefined) {
-                      removed.push(...pruneOrigin(d, 'subrace', d.subrace));
-                    }
-                    d.race = { name: nameOf(e), source: sourceOf(e) };
-                    d.subrace = undefined;
-                  },
-                  (before, after) => ({
-                    title: `Species: ${before.race?.name ?? 'none'} → ${after.race?.name ?? 'none'}`,
-                    detail: picksCleared(
-                      before,
-                      removed,
-                      before.subrace === undefined ? before.race?.name : undefined,
-                      activeChoices,
-                    ),
-                  }),
-                );
-              }}
+                  (d) => pickSpecies(d, { name: nameOf(e), source: sourceOf(e) }),
+                  (before, after) => pickSpeciesNotice(before, after, activeChoices),
+                )
+              }
             />
           </div>
         </details>
@@ -1062,16 +1017,8 @@ export function Component() {
             size="sm"
             onClick={() =>
               undoable(
-                (d) => {
-                  const arr = [15, 14, 13, 12, 10, 8];
-                  ABILITIES.forEach((a, i) => {
-                    d.abilities.base[a] = arr[i] ?? 10;
-                  });
-                },
-                (before) => ({
-                  title: 'Applied standard array',
-                  detail: `was ${scoresText(before)}`,
-                }),
+                (d) => setAbilityScores(d, inAbilityOrder([15, 14, 13, 12, 10, 8])),
+                (before) => scoresNotice('Applied standard array', before),
                 'Applied standard array',
               )
             }
@@ -1088,15 +1035,9 @@ export function Component() {
                 return dice.slice(1).reduce((s, v) => s + v, 0);
               });
               undoable(
-                (d) => {
-                  ABILITIES.forEach((a, i) => {
-                    d.abilities.base[a] = scores[i] ?? 10;
-                  });
-                },
-                (before, after) => ({
-                  title: `Rolled ability scores: ${scoresText(after)}`,
-                  detail: `was ${scoresText(before)}`,
-                }),
+                (d) => setAbilityScores(d, inAbilityOrder(scores)),
+                (before, after) =>
+                  scoresNotice(`Rolled ability scores: ${scoresText(after)}`, before),
                 'Rolled ability scores',
               );
             }}
@@ -1228,21 +1169,12 @@ export function Component() {
                   ? `${doc.background.name}|${doc.background.source}`.toLowerCase()
                   : undefined
               }
-              onSelect={(e) => {
-                const removed: string[] = [];
+              onSelect={(e) =>
                 undoable(
-                  (d) => {
-                    if (d.background !== undefined) {
-                      removed.push(...pruneOrigin(d, 'background', d.background));
-                    }
-                    d.background = { name: nameOf(e), source: sourceOf(e) };
-                  },
-                  (before, after) => ({
-                    title: `Background: ${before.background?.name ?? 'none'} → ${after.background?.name ?? 'none'}`,
-                    detail: picksCleared(before, removed, before.background?.name, activeChoices),
-                  }),
-                );
-              }}
+                  (d) => pickBackground(d, { name: nameOf(e), source: sourceOf(e) }),
+                  (before, after) => pickBackgroundNotice(before, after, activeChoices),
+                )
+              }
             />
           </div>
         </details>

@@ -163,7 +163,7 @@ const KNOWN_UPWARD: Readonly<Record<string, readonly string[]>> = {
 
 /**
  * Imports from one feature into another, past its `index.ts`, on main when
- * the rule was added (2026-12-11). No feature has an `index.ts` yet.
+ * the rule was added (2026-12-11), when no feature had an `index.ts`.
  */
 const KNOWN_CROSS_FEATURE: readonly string[] = [
   'features/characters/CharacterImportPreview.tsx -> features/homebrew/importPreview.ts',

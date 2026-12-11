@@ -36,7 +36,8 @@ widget packages (`UI_PACKAGES` in `tests-fixtures/sourceImports.ts`).
   still ties two layers together. It is listed apart, marked `(type)`, so a
   known type-only crossing does not let the same file load the other's code.
 - **Features.** A feature may import another feature only through that
-  feature's `index.ts`. No feature has one yet, so every import between
+  feature's `index.ts`. Only `character` (the building commands the creator
+  and the Build page share) has one yet, so every other import between
   features today is a known crossing. `app` may import any feature module:
   the routes load each page on its own.
 - **Workers.** A worker is an entry point of its own: any layer may name one

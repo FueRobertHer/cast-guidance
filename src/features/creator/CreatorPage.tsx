@@ -21,13 +21,26 @@ import { characterRepo } from '@/db/characterRepo';
 import { deriveSheet } from '@/engine/derive';
 import { basedOn } from '@/engine/effects/mechanics';
 import { subclassUnlockLevel } from '@/engine/multiclass';
+import { type CharacterDoc, type EffectOrigin, type EntityRef, refUid } from '@/engine/types';
 import {
-  ABILITIES,
-  type CharacterDoc,
-  type EffectOrigin,
-  type EntityRef,
-  refUid,
-} from '@/engine/types';
+  gainLevel,
+  loseLevel,
+  loseLevelNotice,
+  pickBackground,
+  pickBackgroundNotice,
+  pickSpecies,
+  pickSpeciesNotice,
+  pickSubclass,
+  pickSubclassNotice,
+  pickSubrace,
+  pickSubraceNotice,
+  replaceClass,
+  replaceClassNotice,
+  scoresNotice,
+  scoresText,
+  setAbilityScores,
+  setName,
+} from '@/features/character';
 import {
   CharacterSourcesBody,
   coreBookExclusion,
@@ -35,15 +48,8 @@ import {
   sourcesSummary,
 } from '@/features/sheet/CharacterSourcesSection';
 import { SpellManager } from '@/features/sheet/SpellManager';
-import {
-  classRemovalParts,
-  listJoin,
-  pickCount,
-  picksCleared,
-  plural,
-} from '@/lib/describeRemoval';
+import { listJoin, pickCount, plural } from '@/lib/describeRemoval';
 import { scrollBehavior } from '@/lib/motion';
-import { pruneChoicesFor, pruneClass, pruneOrigin } from '@/lib/pruneChoices';
 import { raceDisplayName } from '@/lib/raceDisplayName';
 import { signed } from '@/lib/signed';
 import { usePageTitle } from '@/lib/usePageTitle';
@@ -223,7 +229,6 @@ const detailOf = (...parts: Array<string | undefined>) => {
   return kept.length > 0 ? kept.join(' · ') : undefined;
 };
 
-const scoresText = (d: CharacterDoc) => ABILITIES.map((a) => d.abilities.base[a]).join('/');
 /** Ability overwrites offer undo only when a score moved, not for the method alone. */
 const scoresChanged = (before: Draft, after: Draft) =>
   scoresText(before.doc) !== scoresText(after.doc);
@@ -962,20 +967,12 @@ export function Component() {
       (d) => {
         const old = d.doc.classes[0];
         if (old !== undefined && refUid(old.ref) === refUid(next)) return;
-        if (old !== undefined) pruneClass(d.doc, old);
-        d.doc.classes = [{ ref: next, levels: old?.levels ?? 1, hp: old?.hp ?? ['avg'] }];
+        replaceClass(d.doc, next);
         kit = clearKit(d, 'class');
       },
-      (before) => {
-        const old = before.doc.classes[0];
-        const parts = old !== undefined ? classRemovalParts(before.doc, old, activeChoices) : [];
-        return {
-          title: `Class: ${old?.ref.name ?? 'none'} → ${next.name}`,
-          detail: detailOf(
-            parts.length > 0 ? `${listJoin(parts)} cleared` : undefined,
-            kit ? KIT_CLEARED : undefined,
-          ),
-        };
+      (before, after) => {
+        const { title, detail } = replaceClassNotice(before.doc, after.doc, activeChoices);
+        return { title, detail: detailOf(detail, kit ? KIT_CLEARED : undefined) };
       },
       (before, after) => !sameDraft(before, after) && (before.doc.classes[0] !== undefined || kit),
     );
@@ -984,119 +981,50 @@ export function Component() {
   /** One level off. A rolled HP for that level would go with it. */
   const levelDown = () =>
     undoable(
-      (d) => {
-        const c = d.doc.classes[0];
-        if (c === undefined || c.levels <= 1) return;
-        c.levels -= 1;
-        c.hp = c.hp.slice(0, c.levels);
-      },
-      (before) => {
-        const c = before.doc.classes[0];
-        const lost = c?.hp[c.levels - 1];
-        return {
-          title: `${c?.ref.name ?? 'Class'} level ${c?.levels ?? 0} → ${(c?.levels ?? 1) - 1}`,
-          detail: typeof lost === 'number' ? `rolled ${lost} HP for that level cleared` : undefined,
-        };
-      },
+      (d) => loseLevel(d.doc, 0),
+      (before) => loseLevelNotice(before.doc, 0),
       // At average HP the "+" puts back exactly what went.
       (before, after) =>
         !sameDraft(before, after) && typeof before.doc.classes[0]?.hp.at(-1) === 'number',
     );
 
   /** Swap or clear the subclass; the old one's picks go with it. */
-  const setSubclass = (next: EntityRef | undefined) => {
-    const removed: string[] = [];
+  const setSubclass = (next: EntityRef | undefined) =>
     undoable(
-      (d) => {
-        const c = d.doc.classes[0];
-        if (c === undefined) return;
-        if (c.subclass !== undefined)
-          removed.push(...pruneChoicesFor(d.doc, 'subclass', c.subclass));
-        c.subclass = next;
-      },
-      (before) => {
-        const c = before.doc.classes[0];
-        return {
-          title: `Subclass: ${c?.subclass?.name ?? 'none'} → ${next?.name ?? 'none'}`,
-          detail: picksCleared(before.doc, removed, c?.subclass?.name, activeChoices),
-        };
-      },
+      (d) => pickSubclass(d.doc, 0, next),
+      (before, after) => pickSubclassNotice(before.doc, after.doc, 0, activeChoices, 'creator'),
       (before, after) => !sameDraft(before, after) && before.doc.classes[0]?.subclass !== undefined,
     );
-  };
 
-  const selectRace = (next: EntityRef) => {
-    const removed: string[] = [];
+  const selectRace = (next: EntityRef) =>
     undoable(
-      (d) => {
-        if (d.doc.race !== undefined) removed.push(...pruneOrigin(d.doc, 'race', d.doc.race));
-        if (d.doc.subrace !== undefined) {
-          removed.push(...pruneOrigin(d.doc, 'subrace', d.doc.subrace));
-        }
-        d.doc.race = next;
-        d.doc.subrace = undefined;
-      },
-      (before) => ({
-        title: `Species: ${before.doc.race?.name ?? 'none'} → ${next.name}`,
-        // Named for the species that changed; mixed species and subrace picks
-        // are just "picks".
-        detail: picksCleared(
-          before.doc,
-          removed,
-          before.doc.subrace === undefined ? before.doc.race?.name : undefined,
-          activeChoices,
-        ),
-      }),
+      (d) => pickSpecies(d.doc, next),
+      (before, after) => pickSpeciesNotice(before.doc, after.doc, activeChoices),
       (before, after) => !sameDraft(before, after) && before.doc.race !== undefined,
     );
-  };
 
   /** Swap or clear the subrace; the old one's picks go with it. */
-  const setSubrace = (next: EntityRef | undefined) => {
-    const removed: string[] = [];
+  const setSubrace = (next: EntityRef | undefined) =>
     undoable(
-      (d) => {
-        if (d.doc.subrace !== undefined) {
-          removed.push(...pruneOrigin(d.doc, 'subrace', d.doc.subrace));
-        }
-        d.doc.subrace = next;
-      },
-      (before) => ({
-        title: `Subrace: ${
-          before.doc.subrace !== undefined
-            ? raceDisplayName(before.doc.race, before.doc.subrace)
-            : 'none'
-        } → ${next !== undefined ? raceDisplayName(before.doc.race, next) : 'none'}`,
-        detail: picksCleared(
-          before.doc,
-          removed,
-          raceDisplayName(before.doc.race, before.doc.subrace),
-          activeChoices,
-        ),
-      }),
+      (d) => pickSubrace(d.doc, next),
+      (before, after) => pickSubraceNotice(before.doc, after.doc, activeChoices, 'creator'),
       (before, after) => !sameDraft(before, after) && before.doc.subrace !== undefined,
     );
-  };
 
   /** A new background takes the old one's picks, its feats' picks, and its kit. */
   const selectBackground = (next: EntityRef) => {
-    const removed: string[] = [];
     let kit = false;
     undoable(
       (d) => {
         const old = d.doc.background;
         if (old !== undefined && refUid(old) === refUid(next)) return;
-        if (old !== undefined) removed.push(...pruneOrigin(d.doc, 'background', old));
-        d.doc.background = next;
+        pickBackground(d.doc, next);
         kit = clearKit(d, 'bg');
       },
-      (before) => ({
-        title: `Background: ${before.doc.background?.name ?? 'none'} → ${next.name}`,
-        detail: detailOf(
-          picksCleared(before.doc, removed, before.doc.background?.name, activeChoices),
-          kit ? KIT_CLEARED : undefined,
-        ),
-      }),
+      (before, after) => {
+        const { title, detail } = pickBackgroundNotice(before.doc, after.doc, activeChoices);
+        return { title, detail: detailOf(detail, kit ? KIT_CLEARED : undefined) };
+      },
       (before, after) => !sameDraft(before, after) && (before.doc.background !== undefined || kit),
     );
   };
@@ -1118,10 +1046,7 @@ export function Component() {
           d.abilities.base = { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
         }
       },
-      (before) => ({
-        title: 'Point buy: every score back to 8',
-        detail: `was ${scoresText(before.doc)}`,
-      }),
+      (before) => scoresNotice('Point buy: every score back to 8', before.doc),
       (before, after) => scoresChanged(before, after) && !allAt(before.doc.abilities.base, 10),
       'abilities',
     );
@@ -1157,7 +1082,7 @@ export function Component() {
             <TextField
               label="Character name"
               value={doc.name}
-              onChange={(e) => update((d) => void (d.name = e.target.value))}
+              onChange={(e) => update((d) => setName(d, e.target.value))}
               placeholder="For example, Thorin"
             />
             <fieldset className="flex flex-col gap-2">
@@ -1247,14 +1172,7 @@ export function Component() {
                     <button
                       type="button"
                       aria-label="Increase level"
-                      onClick={() =>
-                        update((d) => {
-                          const c = d.classes[0];
-                          if (c === undefined || c.levels >= 20) return;
-                          c.levels += 1;
-                          c.hp = [...c.hp, 'avg'];
-                        })
-                      }
+                      onClick={() => update((d) => gainLevel(d, 0, 'avg'))}
                       className="tap rounded-full text-lg"
                     >
                       <span aria-hidden="true" className={STEP_DOT}>
@@ -1382,11 +1300,11 @@ export function Component() {
             finals={sheet?.abilities}
             className={doc.classes[0]?.ref.name}
             onMethod={setMethod}
-            onScores={(base) => update((d) => void (d.abilities.base = { ...base }))}
+            onScores={(base) => update((d) => setAbilityScores(d, base))}
             onReplace={(base, title) =>
               undoable(
-                (d) => void (d.doc.abilities.base = { ...base }),
-                (before) => ({ title, detail: `was ${scoresText(before.doc)}` }),
+                (d) => setAbilityScores(d.doc, base),
+                (before) => scoresNotice(title, before.doc),
                 scoresChanged,
                 'abilities',
               )
@@ -1759,7 +1677,7 @@ export function Component() {
             <TextField
               label="Name"
               value={doc.name}
-              onChange={(e) => update((d) => void (d.name = e.target.value))}
+              onChange={(e) => update((d) => setName(d, e.target.value))}
               placeholder="For example, Thorin"
               className={doc.name.trim() === '' ? 'ring ring-guide' : undefined}
             />
