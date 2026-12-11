@@ -1,7 +1,7 @@
 /**
  * Progressive download packs. `essentials` is the only pack anything waits on
  * (~350 KB wire); the rest stream in the background or load on demand.
- * Class and spell packs are dynamic — their file lists come from the two
+ * Class and spell packs are dynamic: their file lists come from the two
  * index.json files that ship inside `essentials`.
  */
 export type PackId =

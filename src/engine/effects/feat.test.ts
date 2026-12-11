@@ -516,7 +516,7 @@ describe('locked origin feats (2024 Sage / Acolyte / Guide Magic Initiate)', () 
       const origin = { label: bgLabel, uid: bgUid, type: 'background' as const };
       readFeatGrants(col, [{ [featKey]: true }], origin, `background:${bgUid}`, bgUid);
 
-      // No branch picker — jumps straight to spellcasting ability for the locked branch.
+      // No branch picker: jumps straight to spellcasting ability for the locked branch.
       expect(col.pending.map((p) => p.id)).toEqual([
         `feat:magic initiate|xphb:${bgUid}:ability:b:${expectedBranch.toLowerCase()}:0`,
       ]);

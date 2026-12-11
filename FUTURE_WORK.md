@@ -45,17 +45,10 @@ without preventing house rules or intentional overrides.
 
 ## What is next
 
-1. **The design system artifact** (the owner's, outside this repository):
-   tokens, the Workshop name, themes, HP cues, and previews brought in line
-   with the code; shipped design artifacts archived.
-2. **Structure,** now that the Play redesign is finished. Benchmark
-   `deriveSheet` first. Then, as measured, cheaper taps, registry change
-   events, one prefs module, shared creator and Build commands and
-   resettable singletons; and last, the React-free play rules moved out of
-   `features/sheet`.
-3. **Owner hands-on:** #107, #114, #111, a phone frame test of the condition
-   effects (pause off-screen loops if frames drop),
-   #598, and branch protection.
+1. **Owner hands-on:** #107, #114, #111, a phone frame test of the condition
+   effects (pause off-screen loops if frames drop), #598, branch protection,
+   and one save of the design system page, which regenerates its manifest,
+   component cards and icon list.
 
 ### Follow-ups found on the way
 
@@ -66,9 +59,25 @@ without preventing house rules or intentional overrides.
 - The pack review words five table rule values differently from the Rules
   page (the `inReview` overrides in `src/engine/tableRuleDefs.ts`): the
   owner's wording call.
-- Whether a rule pack reaches anyone, or one character, is worked out in
-  several places, and the Change sheet's address is built inline twice.
-  `reachesAnyone` and `changePath` come back where they get used.
+- Structure left after wave 4, each waiting on a reason to do it:
+  - Every registry hook starts at `null` and reads IndexedDB again on mount,
+    so Play's spell rows can show as pending on a tab revisit. Count the
+    frames `PendingSpellRow` shows in Playwright first; zero or one means
+    leave it.
+  - The Play rules that call `notify`, `askChoice` or the held roll types
+    (`castResources`, `slotCost`, `castPlan`, `namedStarts`, `damageAdds`,
+    `actionUse`, `rollPrice`, `hitDieHeal`) stay in `features/sheet` until
+    those are passed in rather than imported.
+  - Play's per-character view state (filters, folded sections) stays on the
+    device; whether filters should persist is a product call.
+  - Notes, the bio and the campaign log are in the derive key, so typing on
+    those tabs derives the sheet on every keystroke. A list like
+    `PLAY_NOT_DERIVED`, with its own tripwire, would take them out.
+  - A cold registry rebuild still runs item and subclass copy resolution as
+    one stretch of about 110 ms on this container (`bun run bench`).
+- The precache line is at 98% of its budget. The next PR that grows it
+  either finds bytes to drop or raises the line under the rule in
+  `CLAUDE.md`.
 - WebKit E2E is green on `main` but not a gate. Once it has stayed green,
   delete `continue-on-error` on its E2E step in `ci.yml`.
 - Branch protection on `main` is off, waiting on the owner: require `checks`,
@@ -118,14 +127,18 @@ Not scheduled; each becomes an issue when work on it is planned.
 
 - Tests that fail only on a loaded machine: `useCharacterSheet.indexeddb`,
   `installRollback.indexeddb`, `registryRefresh.integration`,
-  `repair.indexeddb`, `CollectionPage`, `editorBack` and
-  `ConditionStrip.homebrew`. None has failed in CI since the shards started
+  `repair.indexeddb`, `CollectionPage`, `editorBack`,
+  `ConditionStrip.homebrew`, and the Workshop's `pickCards` and
+  `paidRollCards` (60 s and 20 s timeouts at a load near 26). None has failed in CI since the shards started
   reporting failures (#410), but a local full run fails one to three of them
   while other work shares the machine: their waits give fake-indexeddb and
   registry builds `waitFor`'s default 1 s, and `registryRefresh` sleeps a
   fixed 50 ms where a settle condition would be sturdier. Near the E2E
   timeout: the target-size test "the Workshop home's Library link, a
-  collection's link and a missing collection" took 30.3 s once.
+  collection's link and a missing collection" took 30.3 s once. In CI once:
+  the data-install test "an update interrupted by closing the app" waited
+  past 10 s for its first install to settle (it passed on the re-run and
+  three of three times locally).
 - Coverage targets per risk area on top of the global floors; property and
   fuzz tests (dice, choices, entry rendering, copy and mod, migrations,
   hostile imports); golden 2014 and 2024 characters; fixtures for the export

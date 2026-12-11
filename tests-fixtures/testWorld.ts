@@ -1,5 +1,5 @@
 /**
- * SYNTHETIC test world — hand-written entities that mimic the 5etools schema.
+ * SYNTHETIC test world: hand-written entities that mimic the 5etools schema.
  * No real game data lives in this repo (curated-table keys reuse real feature
  * NAMES like "Alert", which are rule facts, not book text).
  */
@@ -95,7 +95,7 @@ const race: DataEntity[] = [
   {
     // FTD Chromatic Green: the breath weapon states a 30-foot LINE and a DEX
     // save inline. The curated ancestry table lists "green" as a 15-ft cone with
-    // a CON save — the linkage must NOT clobber the (authoritative) prose.
+    // a CON save: the linkage must NOT clobber the (authoritative) prose.
     name: 'Dragonborn (Chromatic; Green)',
     source: 'FTST',
     ability: [{ str: 2, cha: 1 }],
@@ -112,7 +112,7 @@ const race: DataEntity[] = [
     ],
   },
   {
-    // FTD Gem Emerald: a 15-ft cone dealing psychic — a colour/type absent from
+    // FTD Gem Emerald: a 15-ft cone dealing psychic: a colour/type absent from
     // the curated table, so the prose scanner must type it with no curated help.
     name: 'Dragonborn (Gem; Emerald)',
     source: 'FTST',
@@ -171,7 +171,7 @@ const race: DataEntity[] = [
     ],
   },
   {
-    // Natural Armor (flat base 17, no Dex) + a 2024 "Magic action" trait —
+    // Natural Armor (flat base 17, no Dex) + a 2024 "Magic action" trait:
     // exercises the prose scanner's AC extraction and Magic-action economy.
     name: 'Turtlefolk',
     source: 'TST',
@@ -262,7 +262,7 @@ const background: DataEntity[] = [
     entries: ['You studied.'],
   },
   {
-    // Open language picks — exercises the "already known" dedup.
+    // Open language picks: exercises the "already known" dedup.
     name: 'Linguist',
     source: 'TST',
     languageProficiencies: [{ anyStandard: 2 }],
@@ -399,7 +399,7 @@ const cls: DataEntity[] = [
     startingProficiencies: {
       skills: [{ choose: { from: ['stealth', 'acrobatics', 'perception'], count: 2 } }],
     },
-    // Expertise is prose-only in real data — the engine emits the choice.
+    // Expertise is prose-only in real data: the engine emits the choice.
     classFeatures: ['Expertise|Sneak|TST|1'],
   },
   {

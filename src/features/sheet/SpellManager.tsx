@@ -408,7 +408,7 @@ function ClassSpells({
     const e = registry?.get('spell', ref.name, ref.source);
     return typeof e?.level === 'number' ? e.level : undefined;
   };
-  // Over-limit is allowed (house rules, features that add preparations) — flag
+  // Over-limit is allowed (house rules, features that add preparations); flag
   // it, never block it (GAME-002/007 / guidance-not-gatekeeping).
   const limits = spellLimits(block);
   const {

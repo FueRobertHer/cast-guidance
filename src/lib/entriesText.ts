@@ -40,7 +40,7 @@ export function entriesToText(entries: unknown): string {
           .join('\n'),
       );
     } else {
-      // Block we don't round-trip (tables etc.) — keep as raw JSON line.
+      // Block we don't round-trip (tables etc.): keep as raw JSON line.
       blocks.push(JSON.stringify(node));
     }
   }

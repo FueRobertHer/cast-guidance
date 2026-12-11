@@ -1,6 +1,6 @@
 /**
  * Tolerant parser for class/background `startingEquipment`. Bundles the
- * wizard can grant; anything unparseable becomes a labeled note item —
+ * wizard can grant; anything unparseable becomes a labeled note item
  * never blocks character creation.
  */
 import { pickForVersion, type RulesVersion } from '@/data5e/rulesVersion';
@@ -14,7 +14,7 @@ export interface ParsedBundleItem {
   uid?: string;
   /** Open slot ("any martial weapon") the player fills with a concrete item. */
   equipmentType?: string;
-  /** Value in copper for a "gold instead of gear" entry — becomes currency. */
+  /** Value in copper for a "gold instead of gear" entry; becomes currency. */
   goldCp?: number;
   /** Copper held in the item (a pouch with 15 gp), which becomes currency beside it. */
   containsCp?: number;
@@ -287,7 +287,7 @@ export function itemsForEquipmentType(
   const pool = kinds.every((k) => k.startsWith('weapon') || k === 'armorLight')
     ? baseitems
     : [...baseitems, ...items];
-  // Core printings only — starting gear means longswords, not laser rifles.
+  // Core printings only: starting gear means longswords, not laser rifles.
   const coreSources = new Set(['phb', 'xphb']);
   const printings = new Map<string, DataEntity[]>();
   for (const e of pool) {
@@ -302,7 +302,7 @@ export function itemsForEquipmentType(
   });
 }
 
-/** Raw `default` strings — the human-readable fallback list. */
+/** Raw `default` strings: the human-readable fallback list. */
 export function defaultStrings(entity: DataEntity | undefined): string[] {
   const se = entity?.startingEquipment as DataEntity | undefined;
   const d = se?.default;

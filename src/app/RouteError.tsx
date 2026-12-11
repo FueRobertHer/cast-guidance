@@ -7,7 +7,7 @@ import { Button, buttonClass } from '@/ui/Button';
  * Route-level recovery UI (REL-005). Rendered by react-router when a route's
  * element or one of its children throws while rendering (e.g. a malformed
  * character whose derivation throws) or a loader errors. Contains the failure
- * to that route subtree so one bad record cannot take down the whole app — the
+ * to that route subtree so one bad record cannot take down the whole app: the
  * rest of the app shell and other routes keep working.
  *
  * A section screen (DS-001): the title in `title-page` beside a `danger`

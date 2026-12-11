@@ -1,5 +1,5 @@
 /**
- * How the active conditions limit what a character can do — surfaced as visual
+ * How the active conditions limit what a character can do; surfaced as visual
  * warnings on the Play tab (never a hard block; the player still decides). Each
  * field lists the conditions responsible, so the UI can explain *why*. What
  * they do to rolls, speed and hit points is the engine's
@@ -8,7 +8,7 @@
 export interface ConditionLimits {
   /** Incapacitated: can't take actions or reactions. */
   noActions: string[];
-  /** Can't speak — spells with a verbal component can't be cast normally. */
+  /** Can't speak: spells with a verbal component can't be cast normally. */
   noVerbal: string[];
 }
 

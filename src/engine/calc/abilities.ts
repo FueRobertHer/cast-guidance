@@ -26,7 +26,7 @@ export function pointBuyCost(scores: Record<Ability, number>): number | undefine
   let total = 0;
   for (const a of ABILITIES) {
     const cost = POINT_BUY_COSTS[scores[a]];
-    if (cost === undefined) return undefined; // out of 8–15 range
+    if (cost === undefined) return undefined; // out of 8 to 15 range
     total += cost;
   }
   return total;

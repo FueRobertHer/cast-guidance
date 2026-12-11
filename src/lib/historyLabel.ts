@@ -58,7 +58,7 @@ function equipmentLabel(prev: CharacterDoc, next: CharacterDoc): string | undefi
   if (added.length > 0 && removed.length > 0) return `Gear: +${added[0]} −${removed[0]}`;
   if (added.length > 0) return `Added ${firstWithMore(added)}`;
   if (removed.length > 0) return `Removed ${firstWithMore(removed)}`;
-  // Same items — only qty/equipped/attuned/location changed.
+  // Same items: only qty/equipped/attuned/location changed.
   if (JSON.stringify(prev.equipment) !== JSON.stringify(next.equipment)) return 'Equipment';
   return undefined;
 }
@@ -91,7 +91,7 @@ function conditionsLabel(prev: CharacterDoc, next: CharacterDoc): string | undef
   const { added, removed } = nameDiff(ids(prev), ids(next));
   if (added.length > 0) return `${firstWithMore(added)} added`;
   if (removed.length > 0) return `${firstWithMore(removed)} removed`;
-  // Same set of conditions — a level changed (e.g. Exhaustion 2 → 3). Without
+  // Same set of conditions: a level changed (e.g. Exhaustion 2 → 3). Without
   // this, a level bump is invisible (ids match here, and `otherPlayChanged`
   // strips conditions), so it would mislabel as "Edited".
   const prevLevel = new Map(prev.play.conditions.map((c) => [c.id, c.level]));

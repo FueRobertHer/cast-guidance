@@ -1,7 +1,7 @@
 /**
  * URL safety for content-driven links (e.g. 5etools `{@link}` targets).
  *
- * Data files are third-party and untrusted, so a link target can be anything —
+ * Data files are third-party and untrusted, so a link target can be anything:
  * including `javascript:` / `data:` payloads or protocol strings obfuscated
  * with control characters. Everything that is not a plain http(s) URL is
  * rejected and rendered as inert text instead of a navigable link.

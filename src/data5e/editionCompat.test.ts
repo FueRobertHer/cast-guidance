@@ -129,7 +129,7 @@ describe('editionFit', () => {
 
   it('ignores a reprint that is itself older content', () => {
     // The common shape in the real data: Bugbear|VGM is "reprinted as"
-    // Bugbear|MPMM, and MPMM is a 2014 book. Installed is not enough — calling
+    // Bugbear|MPMM, and MPMM is a 2014 book. Installed is not enough: calling
     // that a 2024 reprint would be false, and the switch it offers gains
     // nothing.
     const mpmm = { name: 'Bugbear', source: 'MPMM' } as Entity;

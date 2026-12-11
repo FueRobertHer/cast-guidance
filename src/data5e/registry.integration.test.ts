@@ -43,7 +43,7 @@ describe('registry rebuild on editable-homebrew edit', () => {
     const sigBefore = registrySignature();
     expect(namesBefore).toContain('Old Spell');
 
-    // Edit the same file (stable id, bumped rev) — no invalidateRegistry():
+    // Edit the same file (stable id, bumped rev) with no invalidateRegistry():
     // the signature must change on its own so the rebuild happens.
     await homebrewRepo.saveEditable(brew.id, brewJson('New Spell'));
     const namesAfter = await spellNames();
@@ -59,7 +59,7 @@ describe('registry rebuild on editable-homebrew edit', () => {
     await homebrewRepo.saveEditable(brew.id, brewJson('Zap'));
     const first = await getRegistry();
     const second = await getRegistry();
-    expect(second).toBe(first); // same instance — no needless rebuild
+    expect(second).toBe(first); // same instance, no needless rebuild
   });
 
   it('tells it is current from metadata, without reading any content', async () => {

@@ -1,5 +1,5 @@
 /**
- * 5etools `additionalSpells` — innate / always-known / always-prepared spells
+ * 5etools `additionalSpells`: innate / always-known / always-prepared spells
  * granted by races, feats, subraces, and subclasses. Format (simplified):
  *   [{ ability: "cha" | { choose: [...] },
  *      known:    { "1": ["thaumaturgy"], "_": [...] },
@@ -721,8 +721,8 @@ function grantSpellEntry(
  * Apply one additionalSpells entry. When its `ability` is a `{choose}` list the
  * spellcasting ability is the player's pick, so surface an ability picker and
  * grant with the chosen ability rather than silently defaulting to the first
- * option. As with the branch choice, the grant waits on the pick — a pending
- * choice applies no effects — so nothing is granted with a guessed ability.
+ * option. As with the branch choice, the grant waits on the pick (a pending
+ * choice applies no effects), so nothing is granted with a guessed ability.
  *
  * @returns the ability the entry settled on, if it has one yet. A pick counts as
  *   soon as it is made, whether or not the entry's spells have been picked.
@@ -750,7 +750,7 @@ function processSpellEntry(
       .map(String)
       .filter((o): o is Ability => (ABILITIES as readonly string[]).includes(o));
     if (opts.length === 1) {
-      // A single valid option is not a real choice — treat it like a fixed
+      // A single valid option is not a real choice; treat it like a fixed
       // ability and grant immediately, matching the plain-string path.
       grantSpellEntry(col, entry, origin, gateLevel, opts[0], pickBase);
       return opts[0];
@@ -768,7 +768,7 @@ function processSpellEntry(
         },
         (selected) => {
           const picked = selected[0];
-          // Only grant once a valid ability is picked — an unanswered or
+          // Only grant once a valid ability is picked: an unanswered or
           // invalid/stale pick grants nothing (as the branch choice does),
           // rather than granting with no ability while re-prompting.
           if (picked === undefined || !(ABILITIES as readonly string[]).includes(picked)) return;
@@ -778,7 +778,7 @@ function processSpellEntry(
       );
       return settled;
     }
-    // Malformed choose (no valid abilities) — fall back and explain.
+    // Malformed choose (no valid abilities): fall back and explain.
     col.warn(`${origin.label}: spellcasting ability is your choice. See the trait text.`);
   }
   grantSpellEntry(col, entry, origin, gateLevel, defaultAbility, pickBase);
@@ -844,7 +844,7 @@ export function collectAdditionalSpells(
   const base = idBase ?? `spells:${origin.uid}`;
 
   // Entries carrying a distinct `name` are mutually-exclusive branches (the
-  // 5etools convention) — e.g. Strixhaven Initiate's colleges. The character
+  // 5etools convention), e.g. Strixhaven Initiate's colleges. The character
   // picks ONE; granting every branch at once is wrong (Strixhaven Initiate
   // would grant ~a dozen cantrips instead of two). Unnamed entries always apply.
   const branches = new Map<string, DataEntity[]>();
@@ -903,7 +903,7 @@ export function collectAdditionalSpells(
   applyEntries(unnamed, 'u');
 
   if (branches.size <= 1) {
-    // No real choice — collect the lone (or zero) named group as before.
+    // No real choice: collect the lone (or zero) named group as before.
     for (const name of order) {
       applyEntries(branches.get(name) ?? [], `b:${name.toLowerCase()}`, name.toLowerCase());
     }

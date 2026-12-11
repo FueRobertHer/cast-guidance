@@ -1,7 +1,6 @@
 import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getActiveTag, updateToTag } from '@/data5e/loader';
-import { invalidateRegistry } from '@/data5e/registry';
 import { announce } from '@/stores/announcer';
 import { dataStatusStore, showsDataBanner, useDataStatus } from '@/stores/dataStatus';
 import { Banner, BannerAction, BannerDismiss } from './Banner';
@@ -46,11 +45,10 @@ export function DataUpdateToast() {
     // Clear immediately so this offer steps aside for the DataBanner, which
     // shows install progress (and any failure) in its place.
     dataStatusStore.getState().setUpdateAvailableTag(undefined);
-    void updateToTag(tag)
-      .then(() => invalidateRegistry())
-      // The loader has already recorded the failure and the tag it belongs to,
-      // which is what lets the banner offer to retry this install.
-      .catch(() => undefined);
+    // The registry needs no telling: the release is part of its signature. The
+    // loader records a failure and the tag it belongs to, which is what lets
+    // the banner offer to retry this install.
+    void updateToTag(tag).catch(() => undefined);
   };
 
   return (

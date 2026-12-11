@@ -1541,7 +1541,7 @@ export function Component() {
 
       case 'choices': {
         // Race, class, and background picks now live on their own steps. This
-        // step is the catch-all for anything else a build generates — feat picks
+        // step is the catch-all for anything else a build generates: feat picks
         // (from an ASI) and other origins without their own screen.
         const isOther = onStep('choices');
         const hasOther =

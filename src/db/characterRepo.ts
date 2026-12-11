@@ -245,7 +245,7 @@ export const characterRepo = {
 
   async delete(id: string): Promise<void> {
     // One transaction so a failure deleting history cannot orphan the character
-    // record (or vice versa) — the pair is removed together or not at all.
+    // record (or vice versa); the pair is removed together or not at all.
     await db.transaction('rw', db.characters, db.characterHistory, async () => {
       await db.characters.delete(id);
       await db.characterHistory.where('charId').equals(id).delete();

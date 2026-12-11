@@ -19,7 +19,7 @@ import { asEntityArray, type Collector, num, str } from './base';
 const SKILL_BY_LOWER = new Map(SKILLS.map((s) => [s.name.toLowerCase(), s.name]));
 const SKILL_ABILITY = new Map(SKILLS.map((s) => [s.name, s.ability]));
 
-/** One-line "what is this for" per skill — decision support for new players. */
+/** One-line "what is this for" per skill: decision support for new players. */
 const SKILL_USES: Record<string, string> = {
   Acrobatics: 'balance, tumble, slip free',
   'Animal Handling': 'calm or direct animals',
@@ -42,7 +42,7 @@ const SKILL_USES: Record<string, string> = {
 };
 
 function titleCase(s: string): string {
-  // Word starts only after whitespace/start — keeps "smith's tools" from
+  // Word starts only after whitespace/start; keeps "smith's tools" from
   // becoming "Smith'S Tools".
   return s.replace(/(^|\s)\w/g, (c) => c.toUpperCase());
 }
@@ -189,7 +189,7 @@ export function toolOptions(from?: readonly unknown[]): ChoiceOption[] {
   });
 }
 
-/** Standard + common exotic languages — the fallback for `any`/`anyStandard`. */
+/** Standard + common exotic languages: the fallback for `any`/`anyStandard`. */
 export const LANGUAGE_OPTIONS: ChoiceOption[] = [
   'Common',
   'Dwarvish',
@@ -473,7 +473,7 @@ export function readProficiencyList(
           grant(grantName(key));
         }
       } else if (typeof value === 'number' && key !== 'count') {
-        // e.g. tool proficiencies with counts — treat as a grant
+        // e.g. tool proficiencies with counts: treat as a grant
         grant(grantName(key));
       }
     }
@@ -607,7 +607,7 @@ export function readAbilityBlock(
   let chooseIdx = 0;
 
   // XPHB style: multiple weighted-choose entries are ALTERNATIVE arrangements
-  // ("+2/+1" OR "+1/+1/+1") — ask which arrangement first, then read only it.
+  // ("+2/+1" OR "+1/+1/+1"): ask which arrangement first, then read only it.
   if (entries.length > 1 && entries.every((e) => weightedOf(e) !== undefined)) {
     const arrangements = entries.map(
       (e) => weightedOf(e) as { from: unknown[]; weights: number[] },

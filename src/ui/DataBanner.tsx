@@ -1,7 +1,6 @@
 import { CircleAlert, Download, Info, WifiOff } from 'lucide-react';
 import { useEffect } from 'react';
 import { dismissRollbackNotice, getActiveTag, retryDataLayer, updateToTag } from '@/data5e/loader';
-import { invalidateRegistry } from '@/data5e/registry';
 import { useOnline, useOnReconnect } from '@/lib/useOnline';
 import { announce } from '@/stores/announcer';
 import { dataStatusStore, showsDataBanner, useDataStatus } from '@/stores/dataStatus';
@@ -81,10 +80,9 @@ export function DataBanner() {
       failedTag === undefined
         ? retryDataLayer
         : () => {
-            void updateToTag(failedTag)
-              .then(invalidateRegistry)
-              // updateToTag has already put the reason back in this banner.
-              .catch(() => undefined);
+            // The registry needs no telling: the release is part of its
+            // signature. updateToTag puts any failure back in this banner.
+            void updateToTag(failedTag).catch(() => undefined);
           };
     // Offline is not the app failing, so it is said as something to know,
     // not in the failure's red.

@@ -11,7 +11,7 @@ export interface DataFileRow {
   tag: string;
   path: string;
   pack: string;
-  /** Parsed JSON, stored via structured clone — no re-parse on boot. */
+  /** Parsed JSON, stored via structured clone, so no re-parse on boot. */
   json: unknown;
   bytes: number;
   fetchedAt: number;

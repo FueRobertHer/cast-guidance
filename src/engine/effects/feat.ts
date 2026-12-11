@@ -49,8 +49,8 @@ function collectFeat(
 ): { applied: boolean; matchedBranch?: string } {
   // A non-repeatable feat applies at most once, even if it is both granted (by a
   // background) and chosen (via an ASI), or chosen at two different ASI levels.
-  // Repeatable feats keep independent instances — their choices are namespaced
-  // by instanceId — so they are never deduped.
+  // Repeatable feats keep independent instances (their choices are namespaced
+  // by instanceId) so they are never deduped.
   if (!isRepeatableFeat(e)) {
     if (col.collectedFeats.has(uid)) {
       col.warn(`${str(e.name) ?? uid}: not a repeatable feat, so the extra selection was ignored.`);
@@ -132,7 +132,7 @@ function collectFeat(
   const picked = readProsePick(col, uids, origin, idBase);
   readFeatOptionalFeatures(col, e, uids, origin, idBase, picked?.ability);
 
-  // expertise: [{ anyProficientSkill: 1 }] — options limited at prompt-render
+  // expertise: [{ anyProficientSkill: 1 }]: options limited at prompt-render
   // time is complex; offer all skills and validate visually via prof dots.
   for (const entry of asEntityArray(e.expertise)) {
     const count = num(entry.anyProficientSkill) ?? num(entry.any) ?? 0;

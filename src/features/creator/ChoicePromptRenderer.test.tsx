@@ -36,7 +36,7 @@ describe('ChoicePromptRenderer advisory cue', () => {
     const onChange = vi.fn();
     render(<ChoicePromptRenderer prompt={prompt} value={undefined} onChange={onChange} />);
 
-    // The cue is visible text (color-independent — the ⚠ glyph + words carry it).
+    // The cue is visible text (color-independent; the ⚠ glyph + words carry it).
     expect(screen.getByText(/You may not meet this prerequisite/)).toBeTruthy();
 
     // The advisory option is NOT disabled and selecting it reaches the doc

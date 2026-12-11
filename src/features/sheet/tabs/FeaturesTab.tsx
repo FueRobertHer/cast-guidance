@@ -251,7 +251,7 @@ export function Component() {
   };
 
   const f = filter.trim().toLowerCase();
-  // Match the card title, the origin, AND the full trait text — so "breath"
+  // Match the card title, the origin, AND the full trait text so "breath"
   // finds Breath Weapon nested inside the Dragonborn card, not just top-level
   // card names.
   const matches = (card: FeatureCard) =>

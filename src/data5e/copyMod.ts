@@ -2,7 +2,7 @@
  * 5etools `_copy` / `_mod` / `_versions` resolution.
  *
  * Tolerance is the design rule: unknown ops or unresolvable targets emit a
- * warning and leave the entity partially resolved — never throw. The dev-only
+ * warning and leave the entity partially resolved (never throw). The dev-only
  * audit script (scripts/data-audit.ts) quantifies exactly what falls through
  * against the real pinned dataset.
  */
@@ -28,7 +28,7 @@ export function textOf(value: unknown): string {
   }
 }
 
-/** `name|source`, lowercased — the 5etools identity convention. */
+/** `name|source`, lowercased: the 5etools identity convention. */
 export function uidOf(e: Entity): string {
   return `${textOf(e.name ?? '?')}|${textOf(e.source ?? '?')}`.toLowerCase();
 }
@@ -667,7 +667,7 @@ export function applyCopy(
 
 /**
  * Resolve every `_copy` in `entities` (mutating in place). `lookup` receives
- * the copy ref and must find the target entity — callers own the key scheme
+ * the copy ref and must find the target entity: callers own the key scheme
  * (subraces match on raceName/raceSource too, subclasses on className, …).
  * Copy-of-copy chains resolve via fixed-point iteration; cycles and missing
  * targets end up as warnings with `_copy` stripped.

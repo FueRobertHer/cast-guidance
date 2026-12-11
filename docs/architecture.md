@@ -54,12 +54,13 @@ widget packages (`UI_PACKAGES` in `tests-fixtures/sourceImports.ts`).
   any other layer reached on the way. Type-only imports are not followed,
   since they are erased before the code runs.
 - **`engine/vocabulary.ts` imports nothing,** so every layer can read it.
-- **Registry invalidation is the data layer's.** `db` and `features` may not
-  import `invalidateRegistry` from `data5e/registry.ts`. Every write to the
+- **Registry invalidation is the data layer's.** `db`, `ui` and `features` may
+  not import `invalidateRegistry` from `data5e/registry.ts`. Every write to the
   homebrew tables is announced by the repo that made it, once committed
   (`db/changes.ts`), and the registry invalidates itself on that, so no
-  screen or repo has to remember to after a write. A repair and a release
-  installed still call it, from `data5e` and `ui`. The test reads which names
+  screen or repo has to remember to after a write. A release installed needs
+  no call either, since the release is part of the registry's signature. A
+  repair still calls it, from `data5e`. The test reads which names
   an import takes; a namespace import or an `import()` counts as taking all
   of them.
 

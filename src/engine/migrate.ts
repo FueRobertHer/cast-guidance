@@ -12,7 +12,7 @@ import { CHARACTER_SCHEMA_VERSION, type CharacterDoc } from './types';
  * below, which run on every read, do the same to a document they change.
  */
 const MIGRATIONS: Array<(doc: Record<string, unknown>) => Record<string, unknown>> = [
-  // v1 is current — future steps append here.
+  // v1 is current; future steps append here.
 ];
 
 export class MigrationError extends Error {}

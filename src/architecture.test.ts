@@ -229,9 +229,10 @@ const BARRED_NAMES: ReadonlyArray<{ module: string; name: string; layers: readon
   // A homebrew write is announced by the repo that made it, once committed
   // (`db/changes.ts`), and the registry invalidates itself on that. A screen
   // or a repo that calls it after a write is covering for a write the repos
-  // failed to announce. A repair and a release installed still call it, from
-  // the data layer and the UI kit.
-  { module: 'data5e/registry.ts', name: 'invalidateRegistry', layers: ['db', 'features'] },
+  // failed to announce. A release installed needs no call either: the release
+  // is part of the registry's signature. A repair still calls it, from the
+  // data layer.
+  { module: 'data5e/registry.ts', name: 'invalidateRegistry', layers: ['db', 'ui', 'features'] },
 ];
 
 /**

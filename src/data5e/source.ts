@@ -70,7 +70,7 @@ export class GithubTagSource implements DataSource {
           if (!res.ok) {
             failures.push(`${url} -> HTTP ${res.status}`);
             // 404 at one endpoint will 404 at the mirror too, but endpoints can
-            // lag right after a tag is published — still worth the failover.
+            // lag right after a tag is published; still worth the failover.
             break;
           }
           return await readJsonBounded(res, this.maxBytes);

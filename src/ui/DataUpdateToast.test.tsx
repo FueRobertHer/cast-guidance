@@ -12,7 +12,6 @@ const { getActiveTag, retryDataLayer, updateToTag } = vi.hoisted(() => ({
   updateToTag: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('@/data5e/loader', () => ({ getActiveTag, retryDataLayer, updateToTag }));
-vi.mock('@/data5e/registry', () => ({ invalidateRegistry: () => undefined }));
 
 import { DEDUPE_MS, getAnnouncerState, resetAnnouncer, THROTTLE_MS } from '@/stores/announcer';
 import { dataStatusStore } from '@/stores/dataStatus';

@@ -1,5 +1,5 @@
 /**
- * Curated "good first picks" per class — decision support for new players who
+ * Curated "good first picks" per class: decision support for new players who
  * face an alphabetical wall of spells with no idea which matter. These are
  * widely-agreed strong, low-trap starter choices (cantrips + 1st level), NOT an
  * exhaustive or "optimal" list; the full class list stays fully selectable. Keyed
@@ -60,7 +60,7 @@ export function recommendedStarters(className: string): Starters | undefined {
 
 /**
  * Whether a spell is a curated starter pick for the class. Only cantrips (lvl 0)
- * and 1st-level spells qualify — starter guidance, not a build for every level.
+ * and 1st-level spells qualify: starter guidance, not a build for every level.
  */
 export function isRecommendedStarter(className: string, spellName: string, level: number): boolean {
   const rec = RECOMMENDED[className.toLowerCase()];

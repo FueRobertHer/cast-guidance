@@ -10,7 +10,7 @@ import { conditionSpeed } from '@/engine/conditions';
  */
 export interface ExhaustionInfo {
   level: number;
-  /** Level 6 — the UI offers a manual "drop to 0 HP", never automatic. */
+  /** Level 6: the UI offers a manual "drop to 0 HP", never automatic. */
   dead: boolean;
   /** Walk speed after exhaustion, given the base speed. */
   speedAfter: (base: number) => number;
@@ -18,7 +18,7 @@ export interface ExhaustionInfo {
   lines: string[];
 }
 
-/** Current exhaustion level (0–6) from the play-state conditions. */
+/** Current exhaustion level (0 to 6) from the play-state conditions. */
 export function exhaustionLevel(conditions: ReadonlyArray<{ id: string; level?: number }>): number {
   const lvl = conditions.find((c) => c.id === 'Exhaustion')?.level ?? 0;
   return Math.max(0, Math.min(6, lvl));

@@ -7,8 +7,8 @@
  * other tab has saved since it read the character.
  *
  * Presence is tracked with last-seen timestamps and a staleness window, so a
- * tab that closes (or crashes) ages out even if its best-effort `bye` is lost —
- * no reliance on a delivered close message.
+ * tab that closes (or crashes) ages out even if its best-effort `bye` is lost,
+ * with no reliance on a delivered close message.
  */
 
 export type PeerEvent =
