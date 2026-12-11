@@ -10,7 +10,7 @@ name: CI
 # Every job starts at once, so a run takes as long as its slowest job: the
 # slowest e2e project, or the unit shards plus the coverage merge that waits on
 # them. That is why the unit tests are split across three jobs and the browser
-# suite across four.
+# suite across five.
 on:
   push:
     branches: [main]

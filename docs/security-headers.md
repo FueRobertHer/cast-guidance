@@ -57,11 +57,23 @@ What each directive was checked against in the built `dist/`:
 - **Styles:** `index.html` carries an inline `<style>` for the pre-hydration
   boot splash, and vaul inserts a `<style>` element at runtime; both need
   `'unsafe-inline'`. React `style={}` props go through the CSSOM and do not.
-- **Fonts and images:** the two typefaces (Literata and Atkinson Hyperlegible
-  Next, DS-001) are self-hosted from `@fontsource`: the CSS's only `url()`s
-  are their Latin `.woff2` and `.woff` files under `/assets/`, same-origin, so
-  `font-src 'self'` covers them. The only images are `favicon.svg` and the PWA
-  icons under `/icons/`, all same-origin.
+- **Fonts:** every typeface is self-hosted from an `@fontsource` package, so
+  `font-src 'self'` covers them all. Four (Literata, Atkinson Hyperlegible
+  Next, Alegreya, Inter) are imported in `src/main.tsx` and precached. The
+  other seven (EB Garamond, Fraunces, Lexend, OpenDyslexic, JetBrains Mono,
+  Cinzel, IM Fell English) are the font library: `src/theme/libraryFaces.ts`
+  imports their Latin `.woff2` files with `?url`, and
+  `src/theme/libraryFonts.ts` adds them with the FontFace API only when a
+  theme names one. They are fetched from `/assets/` on the same origin, so
+  the policy needed no change.
+- **Images:** `img-src 'self' data:` carries three things. Same-origin files:
+  `favicon.svg` and the PWA icons under `/icons/`. Character portraits
+  (`src/lib/avatar.ts`): a raster `data:image/(jpeg|png|webp);base64,` URL of
+  at most 64,000 characters, stored on the character and shown in an `<img>` on
+  the roster, the sheet header and Build; SVG and external image URLs are
+  refused there. And the decor textures (`src/styles/decor.css`): two small
+  `data:image/svg+xml` noise images used as CSS backgrounds. Removing `data:`
+  would break both portraits and textures.
 - **Downloads** use a `blob:` URL on an anchor, which CSP does not govern.
 
 ### Connect hosts

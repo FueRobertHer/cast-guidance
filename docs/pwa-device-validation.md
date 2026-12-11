@@ -82,7 +82,8 @@ earlier ones leave.
 - [ ] **iOS**: the Home Screen icon is the 180 px touch icon, not a page
       screenshot, with iOS's own rounded corners and no black edges.
 - [ ] Launching from the icon opens standalone: no browser address bar, the
-      status bar in the dark theme colour, the splash (Android) on the dark
+      status bar in the page colour of the theme in use (the dark theme
+      colour on a fresh install), the splash (Android) on the dark
       background.
 
 ### 3. Offline reload
@@ -140,6 +141,16 @@ earlier ones leave.
 - [ ] **Android**: after a few days without opening the app, launch offline
       and confirm characters and the compendium survived.
 
+### 9. Theme
+
+- [ ] Choose Light (or Parchment, or Modern) in Settings, then kill the app and
+      relaunch it from the icon. It opens in that theme from the first frame,
+      and the status bar (and, on Android, the area behind it) takes the
+      theme's page colour instead of staying dark.
+- [ ] **Android**: long-press the app icon. A "Reset theme" shortcut is listed
+      (iOS shows no shortcuts). Tap it: the app opens on Settings in the Dark
+      theme, and a relaunch stays Dark.
+
 ## Results
 
 Result is pass, fail (with an issue link) or n/a (with a reason).
@@ -154,6 +165,7 @@ Result is pass, fail (with an issue link) or n/a (with a reason).
 | | | | | | 6. Failed update | | |
 | | | | | | 7. Recovery | | |
 | | | | | | 8. Storage | | |
+| | | | | | 9. Theme | | |
 
 ## Changing the icons
 
