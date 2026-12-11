@@ -1,30 +1,23 @@
-import { AlertTriangle, Brain, ChevronDown, Search } from 'lucide-react';
+import { Brain, ChevronDown, Search } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { diceMod } from '@/dice/expr';
-import { isConcentratingOn } from '@/features/sheet/castResources';
+import { hasSpellAttack } from '@/data5e/spellFacts';
 import { saveDcLoweredBy, saveDcRaisedBy } from '@/features/sheet/effectsInPlay';
-import { SpellCastChips } from '@/features/sheet/SpellCastChips';
-import { SpellInfoSheet } from '@/features/sheet/SpellInfoSheet';
 import { SpellSlots, slotsLeft } from '@/features/sheet/SpellSlots';
-import {
-  ConcentrationMark,
-  EndButton,
-  NoSpellsCue,
-  SaveDcBadge,
-} from '@/features/sheet/spellcastingMarks';
+import { EndButton, NoSpellsCue, SaveDcBadge } from '@/features/sheet/spellcastingMarks';
 import { plural } from '@/lib/describeRemoval';
 import { setSpellFiltersOpen, useSpellFiltersOpen } from '@/lib/playPrefs';
 import { signed } from '@/lib/signed';
 import { Badge } from '@/ui/Badge';
 import { ButtonCount, buttonClass } from '@/ui/Button';
-import { EconomyIcon, EconomyMark } from '@/ui/EconomyIcon';
+import { EconomyIcon } from '@/ui/EconomyIcon';
 import { FilterToggles } from '@/ui/FilterToggles';
-import { RitualIcon, RitualMark } from '@/ui/RitualIcon';
+import { RitualIcon } from '@/ui/RitualIcon';
 import { cardClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 import { PendingSpellRow } from './PendingSpellRow';
 import { PlaySection } from './PlaySection';
+import { SpellRowLine } from './SpellRowLine';
 import {
   filterSpellRows,
   NO_SPELL_FILTERS,
@@ -34,9 +27,11 @@ import {
   type SpellFilters,
   type SpellTime,
   type SpellTrait,
+  spellAttackTest,
   spellFilterOptions,
+  spellRowModel,
 } from './spellRows';
-import { LINK, NAME, ROW, ROW_ACTIONS, ROW_NAME, RULES } from './styles';
+import { LINK } from './styles';
 import { usePlay } from './usePlay';
 
 /** The casting-time chips' words (DS-001 FilterChips), short beside their marks. */
@@ -65,7 +60,7 @@ export function SpellcastingCard() {
     update,
     spellsSettling,
     built,
-    lookups: { spellEntity, spellLevelOf, spellConcentrationOf, hasSpellAttack },
+    lookups: { spellEntity, spellLevelOf, spellConcentrationOf },
     rolls: { attackCue },
     cast: { alwaysPrepared, classSpellCast },
   } = usePlay();
@@ -358,29 +353,23 @@ function SpellFilterBar({
 }
 
 /**
- * One spell to cast: its level, its turn-economy mark in the rail, its name
- * (which opens its rules), then what a player scans for mid-fight, in this
- * order: a casting time longer than a turn in words, the Brain for
- * concentration, the ritual mark (with "Ritual only", and the title muted,
- * where it is cast only as a ritual), and its class where it has a row for
- * another class too. While concentrating on it, the row tints, its Brain
- * fills and Cast becomes End.
+ * One spell to cast (`SpellRowLine`): its level, its turn-economy mark in the
+ * rail, its name, its marks, and its class where it has a row for another
+ * class too. Its class pays for it (`classSpellCast`). While concentrating on
+ * it, Cast becomes End.
  */
 function PlaySpellLine({ r }: { r: PlaySpellRow }) {
   const {
     doc,
     update,
     spellsSettling,
-    lookups: { spellLevelOf, hasSpellAttack, spellRange, spellHasVerbal },
     force: { limits, attackChipWear, castWear, hpNow },
     rolls: { rollAttack },
     cast: { classSpellCast },
   } = usePlay();
-  const play = doc.play;
   const { ref, entity, block, ritual } = r;
   const ritualOnly = ritual === 'only';
   const subtitle = `${block.className} spell${ritualOnly ? ' · ritual' : ''}`;
-  const level = spellLevelOf(ref.name, ref.source);
   if (entity === undefined && spellsSettling) {
     return (
       <PendingSpellRow
@@ -392,135 +381,52 @@ function PlaySpellLine({ r }: { r: PlaySpellRow }) {
       />
     );
   }
-  // Already running, a concentration spell's dice are the slot it was cast
-  // with, and rolling them spends nothing more.
-  const running = isConcentratingOn(play, ref.name);
-  const hasAttack = hasSpellAttack(entity);
   const cast = { ...classSpellCast(block, ref), ritual };
-  const noVerbal = limits.noVerbal.length > 0 && spellHasVerbal(ref.name, ref.source);
+  const model = spellRowModel(entity, cast, { block }, limits);
   return (
-    <div
-      data-spell-row={r.key}
-      className={`min-h-10 ${ROW} ${running ? '-mx-2 rounded-tick bg-arcane-soft px-2' : ''}`}
-    >
-      <div className={ROW_NAME}>
-        {/* The level and the mark rail as one, with no gap between: the
-            level's words never fill its column, which leaves the space. */}
-        <span className="flex shrink-0 items-center">
-          <span className="w-6 shrink-0 text-caption text-ink-muted">
-            {typeof entity?.level !== 'number' ? (
-              <span title="Level unknown: this spell isn't in the downloaded data">
-                ?<span className="sr-only"> level unknown</span>
-              </span>
-            ) : level === 0 ? (
-              'c'
-            ) : (
-              `L${level}`
-            )}
-          </span>
-          {/* The rail (plan PR 15): the turn-economy mark before the name, in
-              one column down the card, so bonus actions and reactions are
-              found at a glance; ink for those, ink-muted for an action. Empty
-              for a cast longer than a turn, whose time follows the name, a
-              spell cast only as a ritual (10 minutes longer, "Ritual only"
-              follows the name), or a spell whose casting time is unknown.
-              Outside the wrapping marks,
-              so it never drops below the name. A fixed 16px, as the 14px mark
-              is: in rem it doubled at 200% text and took the name's room. */}
-          <span data-mark-rail="" className="flex w-[16px] shrink-0 justify-center">
-            {(r.time === 'action' || r.time === 'bonus' || r.time === 'reaction') && (
-              <EconomyMark
-                economy={r.time}
-                className={r.time === 'action' ? 'text-ink-muted' : 'text-ink'}
-              />
-            )}
-          </span>
-        </span>
-        {/* The name keeps its line, cut short where the list is wide; the
-            marks follow it, and wrap below it rather than squeeze it. */}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          <SpellInfoSheet
-            name={ref.name}
-            source={ref.source}
-            version={doc.rulesVersion}
-            subtitle={subtitle}
-            trigger={
-              <button
-                type="button"
-                className={`min-h-6 min-w-6 max-w-full text-left ${NAME} ${RULES} underline-offset-2 ${
-                  ritualOnly ? 'text-ink-muted' : ''
-                }`}
-              >
-                {ref.name}
-              </button>
-            }
-          />
-          {r.longTime !== undefined && (
-            <span className="shrink-0 text-caption text-ink-muted">{r.longTime}</span>
-          )}
-          {r.concentration && <ConcentrationMark on={running} />}
-          {ritual !== undefined && <RitualMark only={ritualOnly} />}
-          {/* The class wraps under the name where both do not fit, and where
-              even its own line is narrower than the badge (a 320px phone,
-              text at 200%: the level and the rail keep their width), it
-              breaks as the name does there rather than run past the row.
-              Capped only there: wider, the badge keeps to one line, and a
-              cap would only push its words out of the pill. */}
-          {r.tag !== undefined && (
-            <Badge className="@max-[15rem]:h-auto @max-[15rem]:min-h-5.5 @max-[15rem]:max-w-full @max-[15rem]:whitespace-normal @max-[15rem]:wrap-anywhere">
-              {r.tag}
-            </Badge>
-          )}
-          {noVerbal && (
-            <span
-              className="shrink-0 text-guide"
-              title={`${limits.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`}
-            >
-              <AlertTriangle size={14} />
-              <span className="sr-only">
-                {`${limits.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`}
-              </span>
-            </span>
-          )}
-        </div>
-      </div>
-      <span className={`${ROW_ACTIONS} gap-1`}>
-        <SpellCastChips
-          cast={cast}
-          running={running}
-          runningLevel={play.concentratingOn?.level}
-          castButton={!running}
-          attack={
-            hasAttack
-              ? {
-                  expr: `1d20${diceMod(block.attackMod.value)}`,
-                  display: `Atk ${signed(block.attackMod.value)}`,
-                  roller: rollAttack(
-                    block.attackMod.value,
-                    `${ref.name} spell attack`,
-                    {
-                      kind: 'attack',
-                      attack: 'spell',
-                      className: block.className,
-                      ability: block.ability,
-                      ...spellRange(entity),
-                    },
-                    ref.name,
-                  ),
-                }
-              : undefined
-          }
-          wear={attackChipWear}
-          castWear={castWear}
-          castTitle={
-            level === 0
-              ? 'Cast cantrip (marks the action economy its casting time uses)'
-              : 'Cast: choose how to cast it'
-          }
-          {...(r.tag === undefined ? {} : { castName: `Cast ${ref.name} as ${r.tag}` })}
-        />
-        {running && <EndButton name={ref.name} update={update} hp={hpNow} />}
-      </span>
-    </div>
+    <SpellRowLine
+      surface="play"
+      rowKey={r.key}
+      name={ref.name}
+      source={ref.source}
+      version={doc.rulesVersion}
+      subtitle={subtitle}
+      model={model}
+      muted={ritualOnly}
+      chips={{
+        cast,
+        rollAttack: (a) =>
+          rollAttack(
+            a.modifier,
+            `${ref.name} spell attack`,
+            spellAttackTest(a, block.className, block.ability),
+            ref.name,
+          ),
+        wear: attackChipWear,
+        castWear,
+        // Already running, a concentration spell's dice are the slot it was
+        // cast with, and rolling them spends nothing more.
+        castButton: !model.running,
+        castTitle:
+          model.level === 0
+            ? 'Cast cantrip (marks the action economy its casting time uses)'
+            : 'Cast: choose how to cast it',
+        castName: r.tag === undefined ? undefined : `Cast ${ref.name} as ${r.tag}`,
+      }}
+      slots={{
+        // The class wraps under the name where both do not fit, and where
+        // even its own line is narrower than the badge (a 320px phone, text
+        // at 200%: the level and the rail keep their width), it breaks as
+        // the name does there rather than run past the row. Capped only
+        // there: wider, the badge keeps to one line, and a cap would only
+        // push its words out of the pill.
+        marks: r.tag !== undefined && (
+          <Badge className="@max-[15rem]:h-auto @max-[15rem]:min-h-5.5 @max-[15rem]:max-w-full @max-[15rem]:whitespace-normal @max-[15rem]:wrap-anywhere">
+            {r.tag}
+          </Badge>
+        ),
+        trailing: model.running && <EndButton name={ref.name} update={update} hp={hpNow} />,
+      }}
+    />
   );
 }

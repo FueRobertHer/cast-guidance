@@ -1,7 +1,16 @@
 import type { Entity } from '@/data5e/copyMod';
-import type { CharacterDoc, DerivedSheet, SpellcastingBlock } from '@/engine/types';
-import { castRolls, ritualWay, type SpellCast } from '@/features/sheet/castPlan';
-import { castingEconomy, longCastTime, type RitualWay } from '@/features/sheet/castResources';
+import { hasSpellAttack, hasVerbal, spellAttackRange } from '@/data5e/spellFacts';
+import { d20Expr } from '@/dice/expr';
+import type { D20Test } from '@/engine/conditions';
+import type { Ability, CharacterDoc, DerivedSheet, SpellcastingBlock } from '@/engine/types';
+import { castRolls, grantCast, ritualWay, type SpellCast } from '@/features/sheet/castPlan';
+import {
+  castingEconomy,
+  isConcentratingOn,
+  longCastTime,
+  type RitualWay,
+} from '@/features/sheet/castResources';
+import type { ConditionLimits } from '@/features/sheet/conditionEffects';
 
 /** A spell's slice of the turn on Play's filter: the turn's three, or longer. */
 export type SpellTime = 'action' | 'bonus' | 'reaction' | 'longer';
@@ -31,6 +40,110 @@ export interface PlaySpellRow {
   /** "1 min" for a cast longer than a turn (`longCastTime`). */
   longTime: string | undefined;
   concentration: boolean;
+}
+
+/**
+ * A spell's slice of the turn, as Play's filter and its rail read it. A spell
+ * cast only as a ritual takes 10 minutes longer, so it takes no slice of the
+ * turn: its rail stays empty and it answers "Longer" (the owner's call,
+ * 2026-12-09), whatever its own casting time. Undefined while no file says.
+ */
+function spellTime(
+  entity: Entity | undefined,
+  ritual: RitualWay | undefined,
+): SpellTime | undefined {
+  if (ritual === 'only') return 'longer';
+  return castingEconomy(entity) ?? (longCastTime(entity) !== undefined ? 'longer' : undefined);
+}
+
+/** A spell attack chip's numbers: the modifier, its d20 expression, and its range where it has one. */
+export interface SpellRowAttack {
+  modifier: number;
+  expr: string;
+  range: 'melee' | 'ranged' | undefined;
+}
+
+/**
+ * What a spell row shows of its spell (DS-001 SpellRow), on Play's spell card,
+ * Play's granted spells and the Spells tab alike (`SpellRowLine`).
+ */
+export interface SpellRowModel {
+  /** Undefined while no file says. */
+  level: number | undefined;
+  /** Its slice of the turn on Play's filter (`spellTime`). */
+  time: SpellTime | undefined;
+  /**
+   * The mark in the rail before the name (plan PR 15): the slice of the turn
+   * it takes. None for a cast longer than a turn, one cast only as a ritual,
+   * or one whose casting time no file says.
+   */
+  rail: 'action' | 'bonus' | 'reaction' | undefined;
+  /** "1 min" for a cast longer than a turn (`longCastTime`). */
+  longTime: string | undefined;
+  concentration: boolean;
+  /** The character is concentrating on it now. */
+  running: boolean;
+  ritual: RitualWay | undefined;
+  /** Why a character who cannot speak cannot cast it as written, or undefined. */
+  verbalBlock: string | undefined;
+  /** Its spell attack, where it makes one and the row has a modifier for it. */
+  attack: SpellRowAttack | undefined;
+}
+
+/**
+ * A spell row's model, the same rules for every row: the rail and the filter
+ * read the one casting time, a spell cast only as a ritual leaves the rail
+ * empty, the verbal warning reads the conditions that stop speech, and the
+ * spell attack is the class's modifier (`block`) or the grant's (`grant`,
+ * `grantCast`). `cast` is the row's own cast, as its surface pays for it:
+ * its ritual is the row's.
+ */
+export function spellRowModel(
+  entity: Entity | undefined,
+  cast: Pick<SpellCast, 'doc' | 'sheet' | 'info' | 'ritual'>,
+  where: { block: SpellcastingBlock } | { grant: DerivedSheet['grantedSpells'][number] },
+  conditions: Pick<ConditionLimits, 'noVerbal'>,
+): SpellRowModel {
+  const time = spellTime(entity, cast.ritual);
+  const modifier =
+    'block' in where ? where.block.attackMod.value : grantCast(where.grant, cast.sheet).attack;
+  return {
+    level: typeof entity?.level === 'number' ? entity.level : undefined,
+    time,
+    rail: time === 'longer' ? undefined : time,
+    longTime: longCastTime(entity),
+    concentration: cast.info.concentration === true,
+    running: isConcentratingOn(cast.doc.play, cast.info.name),
+    ritual: cast.ritual,
+    verbalBlock:
+      conditions.noVerbal.length > 0 && hasVerbal(entity)
+        ? `${conditions.noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`
+        : undefined,
+    attack:
+      modifier !== undefined && hasSpellAttack(entity)
+        ? { modifier, expr: d20Expr(modifier), range: spellAttackRange(entity) }
+        : undefined,
+  };
+}
+
+/**
+ * A spell attack as an effect's filter reads it on Play (`D20Test`): whose
+ * spell it is (Innate Sorcery), the ability it is cast with (Elven Accuracy),
+ * and its range where it has one (a melee spell attack is a melee attack:
+ * flanking, a melee rider).
+ */
+export function spellAttackTest(
+  attack: SpellRowAttack,
+  className: string | undefined,
+  ability: Ability | undefined,
+): D20Test {
+  return {
+    kind: 'attack',
+    attack: 'spell',
+    className,
+    ability,
+    ...(attack.range === undefined ? {} : { range: attack.range }),
+  };
 }
 
 /** Past this many rows, the card gains a search field and filter chips (DS-001 FilterChips). */
@@ -162,8 +275,6 @@ export function playSpellRows({
     tagged: boolean,
     classes: readonly string[],
   ): PlaySpellRow => {
-    const economy = castingEconomy(c.entity);
-    const longTime = longCastTime(c.entity);
     return {
       key: `${uidOf(c.ref)}${tagged ? `|${c.block.classUid}` : ''}`,
       ref: c.ref,
@@ -173,14 +284,8 @@ export function playSpellRows({
       ...(tagged ? { tag: c.block.className } : {}),
       classes: [...new Set(classes)],
       level: typeof c.entity?.level === 'number' ? c.entity.level : undefined,
-      // A spell cast only as a ritual takes 10 minutes longer, so it takes no
-      // slice of the turn: its rail stays empty and it answers "Longer" (the
-      // owner's call, 2026-12-09), whatever its own casting time.
-      time:
-        c.ritual === 'only'
-          ? 'longer'
-          : (economy ?? (longTime !== undefined ? 'longer' : undefined)),
-      longTime,
+      time: spellTime(c.entity, c.ritual),
+      longTime: longCastTime(c.entity),
       concentration: concentrationOf(c.ref.name, c.ref.source),
     };
   };

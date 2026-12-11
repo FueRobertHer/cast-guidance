@@ -1,6 +1,6 @@
 import { ChevronsUp } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { diceMod } from '@/dice/expr';
+import { d20Expr } from '@/dice/expr';
 import { type D20Effects, type D20Test, d20Effects } from '@/engine/conditions';
 import { type RollEffects, rollEffects } from '@/engine/playRules';
 import { ABILITIES, type Ability, type CharacterDoc, type DerivedSheet } from '@/engine/types';
@@ -87,7 +87,7 @@ export function testRoller({
       (promptOnly ? rollFrom : quickRollFrom)(
         from,
         () =>
-          d20Ask(`1d20${diceMod(modifier)}`, {
+          d20Ask(d20Expr(modifier), {
             label,
             effects,
             ignored: ignore.take(group, effects),

@@ -1,7 +1,8 @@
 import { AlertTriangle, ChevronRight, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Entity } from '@/data5e/copyMod';
-import { diceMod } from '@/dice/expr';
+import { hasSpellAttack, needsConcentration } from '@/data5e/spellFacts';
+import { d20Expr } from '@/dice/expr';
 import { d20Effects } from '@/engine/conditions';
 import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
 import { rollEffects } from '@/engine/playRules';
@@ -34,10 +35,8 @@ import { cardClass, openListClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
 import { RemoveAddedSpell } from './AddSpellSheet';
 import {
-  grantBadgeTitle,
   grantBlock,
   grantCast,
-  grantLimitWords,
   grantNumbersKey,
   grantRowKey,
   grantSlotBlock,
@@ -45,19 +44,19 @@ import {
   ritualWay,
   type SpellCast,
 } from './castPlan';
-import { castingEconomy, isConcentratingOn } from './castResources';
-import { conditionLimits } from './conditionEffects';
+import { castingEconomy } from './castResources';
+import { type ConditionLimits, conditionLimits } from './conditionEffects';
 import { conditionsInForce, hpLimits, saveDcLoweredBy, saveDcRaisedBy } from './effectsInPlay';
 import { RollEffectCue } from './RollEffectCue';
 import { pricedRollEffects } from './rollPrice';
-import { SpellCastChips } from './SpellCastChips';
-import { classifyKnown, OVER, spellNeedsConcentration } from './SpellManager';
-import { SpellRow } from './SpellRow';
+import { classifyKnown, OVER } from './SpellManager';
 import { SpellSlots } from './SpellSlots';
 import { EndButton, NoSpellsCue, SaveDcBadge } from './spellcastingMarks';
 import { findSpell, useSpellData } from './spellData';
 import { spellMeta, spellSaves } from './spellMeta';
 import { countPrepared, spellLimits } from './spellTrim';
+import { GrantUsesBadge, SpellRowLine } from './tabs/play/SpellRowLine';
+import { spellRowModel } from './tabs/play/spellRows';
 import { useConditionEntry } from './useConditionEntry';
 
 type Granted = DerivedSheet['grantedSpells'][number];
@@ -126,7 +125,8 @@ interface RowContext {
   wear: ChipWear;
   /** On Cast and the dice chip that casts: only what stops casting. */
   castWear: ChipWear;
-  noVerbal: readonly string[];
+  /** What the conditions in force stop: speech, for the verbal warning. */
+  limits: ConditionLimits;
   entityOf: (ref: { name: string; source: string }) => Entity | undefined;
   /** What raised a class's save DC (Innate Sorcery), for its ring. */
   dcRaisedBy: (block: SpellcastingBlock) => string[];
@@ -136,39 +136,6 @@ interface RowContext {
   entities: SpellCast['entities'];
   /** Finds a homebrew condition's entry, so one a cast's moment adds settles HP (`hpLimits`). */
   conditionEntry: (name: string) => unknown;
-}
-
-const hasSpellAttack = (entity: Entity | undefined) =>
-  Array.isArray(entity?.spellAttack) && entity.spellAttack.length > 0;
-
-/**
- * A spell attack's range when the spell makes only the one kind (`M` melee,
- * `R` ranged), for what asks it: flanking is offered on melee attacks.
- */
-const spellAttackRange = (entity: Entity | undefined): 'melee' | 'ranged' | undefined => {
-  const kinds = new Set(Array.isArray(entity?.spellAttack) ? entity.spellAttack : []);
-  if (kinds.size !== 1) return undefined;
-  return kinds.has('M') ? 'melee' : kinds.has('R') ? 'ranged' : undefined;
-};
-
-/** A `guide` mark for a spell the character's conditions would stop them casting. */
-function VerbalMark({
-  entity,
-  noVerbal,
-}: {
-  entity: Entity | undefined;
-  noVerbal: readonly string[];
-}) {
-  if (noVerbal.length === 0 || (entity?.components as { v?: boolean } | undefined)?.v !== true) {
-    return null;
-  }
-  const why = `${noVerbal.join(', ')}: you can't speak, and this spell has a verbal component`;
-  return (
-    <span className="shrink-0 text-guide" title={why}>
-      <AlertTriangle size={14} />
-      <span className="sr-only">{why}</span>
-    </span>
-  );
 }
 
 /** Prepares a class's known spell, or unprepares it, as Choose's Prepare does. */
@@ -213,13 +180,10 @@ function SlotSpellRow({
   ctx: RowContext;
 }) {
   const { doc, sheet, update } = ctx;
-  const play = doc.play;
   const { name, source, entity } = spell;
   // Nothing says what a spell no file holds is, so it casts as level 1, with
   // the ways to cast it on show in the prompt and the player's to change.
   const level = spell.level ?? 1;
-  const concentrating = isConcentratingOn(play, name);
-  const attackModifier = hasSpellAttack(entity) ? block.attackMod.value : undefined;
   const ritual = ritualWay(sheet, block, entity, doc.rulesVersion, !muted);
   // An unprepared spell casts only as a ritual, from a wizard's spellbook;
   // one whose level no file says is left to the player, as it was.
@@ -236,23 +200,26 @@ function SlotSpellRow({
     info: {
       name,
       source,
-      concentration: spellNeedsConcentration(entity),
+      concentration: needsConcentration(entity),
       economy: castingEconomy(entity),
     },
     entity,
     level,
     block,
     abilityModifier: sheet.abilities[block.ability].mod,
-    attack: attackModifier !== undefined,
+    attack: hasSpellAttack(entity),
     entities: ctx.entities,
     ritual,
   };
+  const model = spellRowModel(entity, cast, { block }, ctx.limits);
+  const meta = spellMeta(entity, { withLevel, concentrating: model.running });
   const locked =
     block.learnable !== undefined &&
     spell.level !== undefined &&
     spell.level > block.learnable.upTo;
   return (
-    <SpellRow
+    <SpellRowLine
+      surface="spells"
       rowKey={refUid(spell)}
       name={name}
       source={source}
@@ -260,18 +227,8 @@ function SlotSpellRow({
       subtitle={
         spell.always ? `${block.className} spell · always prepared` : `${block.className} spell`
       }
-      meta={spellMeta(entity, { withLevel, concentrating })}
-      concentrates={cast.info.concentration === true}
-      concentrating={concentrating}
-      always={spell.always}
+      model={model}
       muted={muted}
-      marks={
-        <>
-          {locked && !spell.always && <span className={badgeClass('guide')}>Above your level</span>}
-          {muted && ritual === 'only' && <Badge tone="arcane">Ritual</Badge>}
-          <VerbalMark entity={entity} noVerbal={ctx.noVerbal} />
-        </>
-      }
       rulesFooter={
         preparing === 'unprepare' ? (
           <Sheet.Close asChild>
@@ -281,66 +238,70 @@ function SlotSpellRow({
           </Sheet.Close>
         ) : undefined
       }
-      actions={
-        <>
-          {preparing === 'prepare' && (
-            <button
-              type="button"
-              aria-label={`Prepare ${name}`}
-              onClick={() => prepare(true)}
-              className={chipClass('outline')}
-            >
-              Prepare
-            </button>
-          )}
-          {casts && spellSaves(entity).length > 0 && (
-            <SaveDcBadge
-              value={block.saveDc.value}
-              raisedBy={ctx.dcRaisedBy(block)}
-              loweredBy={ctx.dcLoweredBy(block)}
-              short
-            />
-          )}
-          {casts && (
-            <SpellCastChips
-              cast={cast}
-              running={concentrating}
-              runningLevel={play.concentratingOn?.level}
-              castButton={!concentrating}
-              attack={
-                attackModifier === undefined
-                  ? undefined
-                  : {
-                      expr: `1d20${diceMod(attackModifier)}`,
-                      display: signed(attackModifier),
-                      roller: ctx.rollAttack(
-                        attackModifier,
-                        `${name} spell attack`,
-                        name,
-                        spell.className,
-                        spellAttackRange(entity),
-                        block.ability,
-                      ),
-                    }
-              }
-              wear={ctx.wear}
-              castWear={ctx.castWear}
-              castTitle={
+      chips={
+        casts
+          ? {
+              cast,
+              rollAttack: (a) =>
+                ctx.rollAttack(
+                  a.modifier,
+                  `${name} spell attack`,
+                  name,
+                  spell.className,
+                  a.range,
+                  block.ability,
+                ),
+              wear: ctx.wear,
+              castWear: ctx.castWear,
+              castButton: !model.running,
+              castTitle:
                 level === 0 && spell.level !== undefined
                   ? 'Cast cantrip (marks the action economy its casting time uses)'
-                  : 'Cast: choose how to cast it'
-              }
-            />
-          )}
-          {concentrating && (
-            <EndButton
-              name={name}
-              update={update}
-              hp={hpLimits(sheet, doc.rulesVersion, ctx.conditionEntry)}
-            />
-          )}
-        </>
+                  : 'Cast: choose how to cast it',
+            }
+          : undefined
       }
+      slots={{
+        marks: (
+          <>
+            {spell.always && <Badge>Always</Badge>}
+            {locked && !spell.always && (
+              <span className={badgeClass('guide')}>Above your level</span>
+            )}
+            {muted && ritual === 'only' && <Badge tone="arcane">Ritual</Badge>}
+          </>
+        ),
+        under: meta === '' ? undefined : meta,
+        leading: (
+          <>
+            {preparing === 'prepare' && (
+              <button
+                type="button"
+                aria-label={`Prepare ${name}`}
+                onClick={() => prepare(true)}
+                className={chipClass('outline')}
+              >
+                Prepare
+              </button>
+            )}
+            {casts && spellSaves(entity).length > 0 && (
+              <SaveDcBadge
+                value={block.saveDc.value}
+                raisedBy={ctx.dcRaisedBy(block)}
+                loweredBy={ctx.dcLoweredBy(block)}
+                short
+              />
+            )}
+          </>
+        ),
+        trailing: model.running && (
+          <EndButton
+            name={name}
+            update={update}
+            hp={hpLimits(sheet, doc.rulesVersion, ctx.conditionEntry)}
+          />
+        ),
+      }}
     />
   );
 }
@@ -357,10 +318,7 @@ function InnateSpellRow({
 }) {
   const { doc, sheet, update } = ctx;
   const { name, source, entity } = spell;
-  const concentrating = isConcentratingOn(doc.play, name);
   const numbers = grantCast(grant, sheet);
-  const abilityModifier = numbers.mod;
-  const attackModifier = hasSpellAttack(entity) ? numbers.attack : undefined;
   const limited =
     grant.resourceKey !== undefined
       ? sheet.resources.find((r) => r.key === grant.resourceKey)
@@ -377,7 +335,7 @@ function InnateSpellRow({
     info: {
       name,
       source,
-      concentration: spellNeedsConcentration(entity),
+      concentration: needsConcentration(entity),
       economy: castingEconomy(entity),
     },
     entity,
@@ -386,89 +344,75 @@ function InnateSpellRow({
     block: grantSlotBlock(grant, sheet, doc.classes),
     className: grant.className,
     ...(grant.usage === ADDED_SLOTS_USAGE ? { outsideClass: true as const } : {}),
-    abilityModifier,
+    abilityModifier: numbers.mod,
     grantPool:
       limited === undefined
         ? undefined
         : { key: limited.key, label: grant.origin, max: limited.max },
     numbers: grantNumbersKey(grant),
-    attack: attackModifier !== undefined,
+    attack: hasSpellAttack(entity) && numbers.attack !== undefined,
     entities: ctx.entities,
   };
-  // Rolling is always allowed, but a spent grant with nothing else to cast it
-  // with must not go on marking your action and your concentration.
-  const depleted = remaining !== undefined && remaining <= 0;
-  const usedUp = grantUsedUp(cast, remaining);
+  const model = spellRowModel(entity, cast, { grant }, ctx.limits);
+  const meta = spellMeta(entity, { withLevel: true, concentrating: model.running });
   return (
-    <SpellRow
+    <SpellRowLine
+      surface="spells"
       name={name}
       source={source}
       version={doc.rulesVersion}
       subtitle={grant.origin}
-      meta={spellMeta(entity, { withLevel: true, concentrating })}
-      concentrates={spellNeedsConcentration(entity)}
-      concentrating={concentrating}
-      marks={
-        <>
-          {grant.added && <Badge tone="guide">Outside your class</Badge>}
-          {remaining !== undefined && limited !== undefined && (
-            <span
-              title={grantBadgeTitle(grant.usage, grant.origin, depleted)}
-              // Uses left of an innate spell are magic's to spend, so `arcane`;
-              // spent, a neutral badge.
-              className={`shrink-0 ${badgeClass(depleted ? 'neutral' : 'arcane')}`}
-            >
-              {remaining}/{limited.max} {grantLimitWords(grant.usage)}
-            </span>
-          )}
-          <VerbalMark entity={entity} noVerbal={ctx.noVerbal} />
-        </>
-      }
+      model={model}
       rulesFooter={grant.added ? <RemoveAddedSpell name={name} update={update} /> : undefined}
-      actions={
-        <>
-          {spellSaves(entity).length > 0 && numbers.dc !== undefined && (
-            <Badge tone="arcane">DC {numbers.dc}</Badge>
-          )}
-          <SpellCastChips
-            cast={cast}
-            running={concentrating}
-            runningLevel={doc.play.concentratingOn?.level}
-            usedUp={usedUp}
-            castButton={!concentrating}
-            attack={
-              attackModifier === undefined
-                ? undefined
-                : {
-                    expr: `1d20${diceMod(attackModifier)}`,
-                    display: signed(attackModifier),
-                    roller: ctx.rollAttack(
-                      attackModifier,
-                      `${name} spell attack`,
-                      name,
-                      spell.className,
-                      spellAttackRange(entity),
-                      grant.ability,
-                    ),
-                  }
-            }
-            wear={ctx.wear}
-            castWear={ctx.castWear}
-            castTitle={
-              cast.block === undefined && limited === undefined
-                ? 'Cast (no slot)'
-                : 'Cast: choose how to cast it'
-            }
+      chips={{
+        cast,
+        rollAttack: (a) =>
+          ctx.rollAttack(
+            a.modifier,
+            `${name} spell attack`,
+            name,
+            spell.className,
+            a.range,
+            grant.ability,
+          ),
+        wear: ctx.wear,
+        castWear: ctx.castWear,
+        // Rolling is always allowed, but a spent grant with nothing else to
+        // cast it with must not go on marking your action and your
+        // concentration.
+        usedUp: grantUsedUp(cast, remaining),
+        castButton: !model.running,
+        castTitle:
+          cast.block === undefined && limited === undefined
+            ? 'Cast (no slot)'
+            : 'Cast: choose how to cast it',
+      }}
+      slots={{
+        marks: (
+          <>
+            {grant.added && <Badge tone="guide">Outside your class</Badge>}
+            {remaining !== undefined && limited !== undefined && (
+              <GrantUsesBadge
+                usage={grant.usage}
+                origin={grant.origin}
+                remaining={remaining}
+                max={limited.max}
+              />
+            )}
+          </>
+        ),
+        under: meta === '' ? undefined : meta,
+        leading: spellSaves(entity).length > 0 && numbers.dc !== undefined && (
+          <Badge tone="arcane">DC {numbers.dc}</Badge>
+        ),
+        trailing: model.running && (
+          <EndButton
+            name={name}
+            update={update}
+            hp={hpLimits(sheet, doc.rulesVersion, ctx.conditionEntry)}
           />
-          {concentrating && (
-            <EndButton
-              name={name}
-              update={update}
-              hp={hpLimits(sheet, doc.rulesVersion, ctx.conditionEntry)}
-            />
-          )}
-        </>
-      }
+        ),
+      }}
     />
   );
 }
@@ -677,14 +621,13 @@ function ClassSection({
       {pending.length > 0 && (
         <SpellGroup title="Waiting for spell details">
           {[...pending].sort(byName).map((s) => (
-            <SpellRow
+            <SpellRowLine
               key={refUid(s)}
+              surface="spells"
               name={s.name}
               source={s.source}
               version={doc.rulesVersion}
               subtitle={`${block.className} spell`}
-              concentrates={false}
-              concentrating={false}
               muted
             />
           ))}
@@ -776,7 +719,7 @@ export function YourSpells({
       ability?: Ability,
     ) =>
     () =>
-      d20Ask(`1d20${diceMod(modifier)}`, {
+      d20Ask(d20Expr(modifier), {
         label,
         effects: attackEffects,
         ignored: ignore.take('attack', attackEffects),
@@ -806,7 +749,7 @@ export function YourSpells({
     rollAttack,
     wear: rollWear(conditions, attackEffects, ignore.armed('attack'), limits.noActions),
     castWear: conditionWear(conditions, limits.noActions),
-    noVerbal: limits.noVerbal,
+    limits,
     entityOf,
     dcRaisedBy: (block) => saveDcRaisedBy(block, built),
     dcLoweredBy: (block) => saveDcLoweredBy(block, built),
@@ -898,14 +841,13 @@ export function YourSpells({
                 className: g.className,
               };
               return entity === undefined && spellsSettling ? (
-                <SpellRow
+                <SpellRowLine
                   key={grantRowKey(g)}
+                  surface="spells"
                   name={spell.name}
                   source={g.source}
                   version={doc.rulesVersion}
                   subtitle={g.origin}
-                  concentrates={false}
-                  concentrating={false}
                   muted
                 />
               ) : (

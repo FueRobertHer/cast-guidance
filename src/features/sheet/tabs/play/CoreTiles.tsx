@@ -1,4 +1,4 @@
-import { diceMod } from '@/dice/expr';
+import { d20Expr } from '@/dice/expr';
 import { rollEffects } from '@/engine/playRules';
 import { pricedRollEffects } from '@/features/sheet/rollPrice';
 import { quickRollFrom, type useQuickRollHold } from '@/lib/quickRoll';
@@ -46,7 +46,7 @@ export function CoreTiles({
     (promptOnly ? rollFrom : quickRollFrom)(
       from,
       () =>
-        d20Ask(`1d20${diceMod(sheet.initiative.value)}`, {
+        d20Ask(d20Expr(sheet.initiative.value), {
           label: 'Initiative',
           effects: initiativeEffects,
           ignored: ignore.take('initiative', initiativeEffects),

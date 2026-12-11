@@ -1,5 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
-import { diceMod } from '@/dice/expr';
+import { d20Expr } from '@/dice/expr';
 import { attacksAgainst, conditionMaxHp, conditionSpeed, d20Effects } from '@/engine/conditions';
 import { idleChargePools } from '@/engine/curated/itemCharges';
 import { defensesInForce, rollEffects } from '@/engine/playRules';
@@ -185,7 +185,7 @@ export function inForce({
    * failure into a pass once concentration had already ended.
    */
   const concentrationAsk = (label: string) =>
-    d20Ask(`1d20${diceMod(sheet.saves.con.total.value)}`, {
+    d20Ask(d20Expr(sheet.saves.con.total.value), {
       label,
       effects: concentrationEffects,
       ignored: ignore.take('concentration', concentrationEffects),

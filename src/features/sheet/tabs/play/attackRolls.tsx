@@ -1,4 +1,4 @@
-import { diceMod } from '@/dice/expr';
+import { d20Expr } from '@/dice/expr';
 import { parseDice } from '@/dice/parse';
 import type { D20Test } from '@/engine/conditions';
 import { applyEffect } from '@/engine/effectLife';
@@ -83,7 +83,7 @@ export function attackRolls({
       claims: readonly TurnExtra[] = [],
     ) =>
     () =>
-      d20Ask(`1d20${diceMod(modifier)}`, {
+      d20Ask(d20Expr(modifier), {
         label,
         effects: attackEffects,
         ignored: ignore.take('attack', attackEffects),

@@ -41,3 +41,8 @@ export function averageOf(expr: string): number | undefined {
 export function diceMod(n: number): string {
   return `${n >= 0 ? '+' : ''}${n}`;
 }
+
+/** A d20 test's expression with its modifier: "1d20+5", "1d20-1". */
+export function d20Expr(mod: number): string {
+  return `1d20${diceMod(mod)}`;
+}

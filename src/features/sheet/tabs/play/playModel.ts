@@ -132,7 +132,6 @@ export function buildPlayModel(deps: PlayDeps): PlayModel {
     spellLevelOf: lookups.spellLevelOf,
     spellConcentrationOf: lookups.spellConcentrationOf,
     spellCastEconomy: lookups.spellCastEconomy,
-    hasSpellAttack: lookups.hasSpellAttack,
   });
   const turn = attackTurn({
     sheet,
