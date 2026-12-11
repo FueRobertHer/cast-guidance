@@ -1,6 +1,7 @@
+import { RULE_PACK_TYPE, RULE_SET_TYPE } from '@/engine/castGuidance';
 import type { EngineContext } from '@/engine/types';
 import { type AppTableRules, appTableRules } from '@/stores/tableRules';
-import type { EntityRegistry, EntityType } from './normalize';
+import { type EntityRegistry, type EntityType, isEntityType } from './normalize';
 import { registryViewFor, type ViewCharacter } from './registryView';
 
 const LOOKUPS = new WeakMap<EntityRegistry, Pick<EngineContext, 'get' | 'byType'>>();
@@ -20,6 +21,25 @@ export function entityLookup(registry: EntityRegistry): Pick<EngineContext, 'get
   };
   LOOKUPS.set(registry, lookup);
   return lookup;
+}
+
+/**
+ * The rule sources of a registry, or of none while it loads, with the app's
+ * table rules: what `ruleSources` and `appRulesFor` read. A type that is not an
+ * entity type, a rule pack or a rule set holds nothing, as the registry itself
+ * reads it, so the guard changes no answer.
+ */
+export function ruleSourcesOf(
+  registry: EntityRegistry | null,
+  rules: AppTableRules,
+): Pick<EngineContext, 'byType' | 'rules'> {
+  return {
+    byType: (type) =>
+      registry !== null && (isEntityType(type) || type === RULE_PACK_TYPE || type === RULE_SET_TYPE)
+        ? registry.byType(type)
+        : [],
+    rules,
+  };
 }
 
 /**

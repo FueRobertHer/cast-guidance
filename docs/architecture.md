@@ -13,7 +13,7 @@ holds the same table and checks every import in `src/` against it.
 | `theme` | The theme vocabulary, the built-in themes, colours, theme files and links | no |
 | `styles` | The stylesheets | no |
 | `rules` | The built-in rule sets, as JSON | no |
-| `db` | Dexie tables behind repositories | no |
+| `db` | Dexie tables behind repositories, and the live-query hooks the screens read them by (`hooks.ts`) | only `hooks.ts` |
 | `data5e` | Game data: download and cache, normalizing, the registry, search, entry rendering | only `hooks.ts` and `entries/` |
 | `convert` | The converters that turn other formats into homebrew | no |
 | `workers` | The worker entry points (search, import) | no |
@@ -44,7 +44,7 @@ widget packages (`UI_PACKAGES` in `tests-fixtures/sourceImports.ts`).
   import of a worker module follows the order.
 - **Packages.** A layer marked "no" imports no UI package, type-only imports
   included. In `data5e` only `hooks.ts` and `entries/` may (the React
-  boundary, also in `biome.json`).
+  boundary, also in `biome.json`), and in `db` only `hooks.ts`.
 - **The engine stays pure through what it runs.** Starting from the engine's
   files, the test follows every runtime import through `engine`, `lib`,
   `dice` and `data5e`, and fails on a package the engine may not import or

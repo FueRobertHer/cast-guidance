@@ -86,3 +86,8 @@ export const EDITORS: ReadonlyMap<string, () => Promise<{ editor: EditorSpec }>>
 export function hasEditor(type: string): boolean {
   return EDITORS.has(type);
 }
+
+/** The address of an entry's Change sheet, by its identity key (`identityKey`, or `changeKey`). */
+export function changePath(type: string, identity: string): string {
+  return `/workshop/change/${type}/${encodeURIComponent(identity)}`;
+}

@@ -1,4 +1,3 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, ChevronRight, GitFork, Hammer, Pencil, Plus, Search, X } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -28,9 +27,9 @@ import { applySourcePolicy, policyForSearch, type SourcePolicy } from '@/data5e/
 import { isHomebrewSource, sourceAbbreviation, sourceName } from '@/data5e/sourceNames';
 import { classListCheck, type SpellClassLookup } from '@/data5e/spellLookup';
 import { compareMergeOrder } from '@/db/homebrewOrder';
-import { homebrewRepo } from '@/db/homebrewRepo';
+import { useOwnedEntries } from '@/db/hooks';
 import { isBuiltInCondition } from '@/engine/conditions';
-import { hasEditor } from '@/features/workshop/editorTypes';
+import { changePath, hasEditor } from '@/features/workshop/editorTypes';
 import { signed } from '@/lib/signed';
 import { useBack } from '@/lib/useBack';
 import { useClassLookup } from '@/lib/useClassLookup';
@@ -1902,7 +1901,7 @@ type Owner = { state: 'reading' } | { state: 'theirs'; fileId: string } | { stat
  * enabled file's, the oldest first.
  */
 function useOwner(type: EntityType, entity: Entity | undefined): Owner {
-  const owned = useLiveQuery(() => homebrewRepo.ownedSafe(), []);
+  const owned = useOwnedEntries();
   // Until the files are read the links could be the wrong ones, and a tap on
   // Make one like it for an entry of their own would make a second one.
   if (owned === undefined || entity === undefined) return { state: 'reading' };
@@ -1955,10 +1954,7 @@ function MakeItYours({
       </h2>
       <div className="grid gap-2 sm:grid-cols-2">
         {canChange(type) && !(type === 'condition' && isBuiltInCondition(String(entity.name))) && (
-          <Link
-            to={`/workshop/change/${type}/${encodeURIComponent(identityKey(type, entity))}`}
-            className={CHOICE}
-          >
+          <Link to={changePath(type, identityKey(type, entity))} className={CHOICE}>
             <Pencil size={18} aria-hidden className="mt-0.5 shrink-0 text-ink-muted" />
             <span className="flex flex-col gap-0.5">
               <span className="text-body-strong">Change for your table</span>

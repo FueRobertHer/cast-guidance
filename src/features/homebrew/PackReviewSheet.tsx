@@ -11,7 +11,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { type PackLocal, packGuidance, packsInOrder } from '@/data5e/rulePack';
+import { appliesToAnyone, type PackLocal, packGuidance, packsInOrder } from '@/data5e/rulePack';
 import { characterRepo } from '@/db/characterRepo';
 import { compareMergeOrder } from '@/db/homebrewOrder';
 import { type HomebrewFile, type HomebrewFileMeta, homebrewRepo } from '@/db/homebrewRepo';
@@ -312,10 +312,6 @@ export function ApplyTo({
     </PreviewSection>
   );
 }
-
-/** True when a pack applied this way reaches someone. */
-export const appliesToAnyone = (to: PackAppliesTo): boolean =>
-  to.appDefault === true || to.characters.length > 0;
 
 /**
  * Who a pack reaches here, in words ("On for Osk and Hild"): off while its

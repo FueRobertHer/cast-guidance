@@ -15,7 +15,6 @@
  * the editor. Nothing is saved here.
  */
 
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Backpack,
   ChevronRight,
@@ -37,12 +36,13 @@ import {
   Users,
   WandSparkles,
 } from 'lucide-react';
+
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useRegistryState, useTypePacks } from '@/data5e/hooks';
 import type { EntityType } from '@/data5e/normalize';
 import { sourceName } from '@/data5e/sourceNames';
-import { homebrewRepo } from '@/db/homebrewRepo';
+import { useOwnedEntries } from '@/db/hooks';
 import { findEntity } from '@/features/library/findEntity';
 import { textToEntries } from '@/lib/entriesText';
 import { usePageTitle } from '@/lib/usePageTitle';
@@ -554,7 +554,7 @@ function Like({ heading, step }: { heading: HeadingRef; step: Step }) {
   const one = noun(kind);
   const reg = useRegistryState();
   const packs = useTypePacks(kind, reg.retry);
-  const owned = useLiveQuery(() => homebrewRepo.ownedSafe(), []);
+  const owned = useOwnedEntries();
   const [q, setQ] = useState('');
   const searchId = useId();
   // The player's own entries by name and book, as the Workshop's Yours lists

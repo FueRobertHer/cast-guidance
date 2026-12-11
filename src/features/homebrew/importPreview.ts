@@ -23,6 +23,7 @@ import {
   identityKey,
 } from '@/data5e/normalize';
 import {
+  appliesToAnyone,
   type PackFile,
   packGuidance,
   packName,
@@ -1522,7 +1523,7 @@ export interface PackConflict {
 }
 
 const reaches = (to: PackAppliesTo | undefined): to is PackAppliesTo =>
-  to !== undefined && (to.appDefault === true || to.characters.length > 0);
+  to !== undefined && appliesToAnyone(to);
 
 /** Every character who is not one a pack is applied to by name. */
 const OTHERS = Symbol('others');

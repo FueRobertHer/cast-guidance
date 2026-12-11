@@ -16,16 +16,21 @@
  * and Remove, what it does on the sheet), or for a class or subclass feature,
  * which has no editor, its text, its parts and its effects.
  */
-import { useLiveQuery } from 'dexie-react-hooks';
 import { Info, Pencil } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { type CopyModWarning, type Entity, withReplaceBudget } from '@/data5e/copyMod';
 import { EntriesView } from '@/data5e/entries/renderEntries';
 import { useRegistryState, useTypePacks } from '@/data5e/hooks';
-import { type EntityRegistry, identityKey, stackChanges } from '@/data5e/normalize';
+import {
+  type EntityRegistry,
+  type EntityType,
+  identityKey,
+  stackChanges,
+} from '@/data5e/normalize';
 import { sourceName } from '@/data5e/sourceNames';
 import { EntryClash, type EntryKey, type HomebrewFile, homebrewRepo } from '@/db/homebrewRepo';
+import { useOwnedEntries } from '@/db/hooks';
 import { isRecord } from '@/engine/castGuidance';
 import { isBuiltInCondition } from '@/engine/conditions';
 import { readMechanics } from '@/engine/effects/mechanics';
@@ -76,12 +81,16 @@ const changeOffered = (type: string, e: Json): boolean =>
   !(type === 'condition' && isBuiltInCondition(String(e.name)));
 
 /** The entry an address names: by its identity, else by `name|source` alone. */
-export function entryAt(registry: EntityRegistry, type: string, uid: string): Entity | undefined {
+export function entryAt(
+  registry: EntityRegistry,
+  type: EntityType,
+  uid: string,
+): Entity | undefined {
   const key = uid.toLowerCase();
-  const exact = registry.byType(type as never).find((e) => identityKey(type, e) === key);
+  const exact = registry.byType(type).find((e) => identityKey(type, e) === key);
   if (exact !== undefined) return exact;
   // A feature's identity names its class too: two parts alone could find another class's.
-  return uid.split('|').length <= 2 ? findEntity(registry, type as never, uid) : undefined;
+  return uid.split('|').length <= 2 ? findEntity(registry, type, uid) : undefined;
 }
 
 /**
@@ -126,7 +135,7 @@ type Resolved =
   | { state: 'ready'; subject: ChangeSubject };
 
 function resolveChange(
-  type: string,
+  type: EntityType,
   uid: string,
   spec: EditorSpec | undefined,
   registry: EntityRegistry,
@@ -575,12 +584,12 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 /** The Change sheet's route: finds the entry, the player's change to it, and the type's editor. */
-export function ChangeSheet({ type, uid }: { type: string; uid: string }) {
+export function ChangeSheet({ type, uid }: { type: EntityType; uid: string }) {
   const reg = useRegistryState();
   const location = useLocation();
   const navigate = useNavigate();
   const packs = useTypePacks(type, reg.retry);
-  const owned = useLiveQuery(() => homebrewRepo.ownedSafe(), []);
+  const owned = useOwnedEntries();
   const editor = canChange(type) ? EDITORS.get(type) : undefined;
   const [spec, setSpec] = useState<EditorSpec>();
   const [specError, setSpecError] = useState<string>();

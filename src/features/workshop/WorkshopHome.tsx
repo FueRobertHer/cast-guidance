@@ -19,10 +19,10 @@
  * tab bar moves, exports or deletes what is picked (`SelectBar`). A delete is
  * offered back with Undo, which puts every entry back in its place.
  */
-import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronRight, FileUp, ListChecks, PenLine, Plus, Search, X } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { ruleSourcesOf } from '@/data5e/engineAdapter';
 import { useRegistry, useRegistryState, useSearchState } from '@/data5e/hooks';
 import { getActiveTag } from '@/data5e/loader';
 import { type SearchResult, searchAll } from '@/data5e/search/client';
@@ -34,6 +34,7 @@ import {
   homebrewRepo,
   type Removed,
 } from '@/db/homebrewRepo';
+import { useHomebrewMeta, useOwnedEntries } from '@/db/hooks';
 import { appRulesFor } from '@/engine/rules';
 import { usePacksHere } from '@/features/homebrew/PackReviewSheet';
 import { choiceTitle, RULE_ORDER, RULE_TITLES } from '@/features/settings/RuleSheet';
@@ -382,10 +383,7 @@ function RulesShelf({ rows }: { rows: readonly HomebrewFileMeta[] | undefined })
   const registry = useRegistry();
   const rules = useAppTableRules();
   const packs = usePacksHere(rows);
-  const app = appRulesFor(
-    { byType: registry === null ? () => [] : (type) => registry.byType(type as never), rules },
-    '2024',
-  );
+  const app = appRulesFor(ruleSourcesOf(registry, rules), '2024');
   return (
     <>
       <section aria-labelledby="workshop-rules" className="flex flex-col gap-2">
@@ -589,8 +587,8 @@ export function Component() {
   const [params, setParams] = useSearchParams();
   const shelf = shelfOf(params.get('shelf'));
   const [q, setQ] = useState('');
-  const owned = useLiveQuery(() => homebrewRepo.ownedSafe(), []);
-  const meta = useLiveQuery(() => homebrewRepo.listMetaSafe(), []);
+  const owned = useOwnedEntries();
+  const meta = useHomebrewMeta();
   const mine = useMemo(() => (owned === undefined ? undefined : entriesOf(owned.files)), [owned]);
   const own = useMemo(
     () =>

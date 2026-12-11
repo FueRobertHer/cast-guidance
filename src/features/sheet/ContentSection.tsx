@@ -3,9 +3,10 @@ import { ChevronUp } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { EntityRegistry } from '@/data5e/normalize';
+import { appliesToCharacter } from '@/data5e/rulePack';
 import { readSourcePolicy, type SourcePolicy } from '@/data5e/sourceFilter';
 import { characterSourceSwitches, hasHomebrewTitle, sourceName } from '@/data5e/sourceNames';
-import { homebrewRepo } from '@/db/homebrewRepo';
+import { useHomebrewMeta } from '@/db/hooks';
 import { type PackAppliesTo, RULE_PACK_TYPE } from '@/engine/castGuidance';
 import type { CharacterDoc } from '@/engine/types';
 import {
@@ -40,9 +41,6 @@ export function contentSummary(raw: unknown): string {
     ? `${parts.slice(0, 2).join(', ')} +${parts.length - 2} more`
     : parts.join(', ');
 }
-
-const reaches = (to: PackAppliesTo | undefined, id: string) =>
-  to?.appDefault === true || (Array.isArray(to?.characters) && to.characters.includes(id));
 
 /**
  * The Build page's Content row (ADR-002 board 11, D3): which collections this
@@ -102,7 +100,7 @@ function ContentBody({
   // The device's choice as read, never `useSourcePolicy`'s default while it
   // loads (every book): a tap then would write the wrong switches (U6).
   const device = useLiveQuery(() => readSourcePolicy(), []);
-  const meta = useLiveQuery(() => homebrewRepo.listMetaSafe(), []);
+  const meta = useHomebrewMeta();
   if (device === undefined || meta === undefined) {
     return <p className="text-body text-ink-muted">Loading…</p>;
   }
@@ -200,7 +198,7 @@ function ContentBody({
               >
                 <span className="min-w-0 flex-1 basis-40 break-words">{String(p.name)}</span>
                 <span className="shrink-0 text-caption text-ink-muted">
-                  {reaches(p.appliesTo as PackAppliesTo | undefined, doc.id)
+                  {appliesToCharacter(p.appliesTo as PackAppliesTo | undefined, doc.id)
                     ? `On for ${doc.name}`
                     : `Not for ${doc.name}`}
                 </span>

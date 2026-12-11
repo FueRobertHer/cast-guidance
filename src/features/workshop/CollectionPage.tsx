@@ -45,6 +45,7 @@ import {
 import { knownSources } from '@/data5e/sourceNames';
 import { characterRepo } from '@/db/characterRepo';
 import { EntryClash, type EntryKey, type HomebrewFileMeta, homebrewRepo } from '@/db/homebrewRepo';
+import { useCharacterList, useHomebrewMeta, useOwnedEntries } from '@/db/hooks';
 import type { CharacterDoc } from '@/engine/types';
 import { usePacksHere } from '@/features/homebrew/PackReviewSheet';
 import { TYPE_LABELS } from '@/features/library/browseTypes';
@@ -1413,7 +1414,7 @@ function Found({
   const navigate = useNavigate();
   const packs = usePacksHere(c.rows);
   const pack = packs?.some((p) => c.rows.some((r) => r.id === p.id));
-  const characters = useLiveQuery(() => characterRepo.listSafe().then((r) => r.characters), []);
+  const characters = useCharacterList()?.characters;
   const [importing, setImporting] = useState<{ link?: string }>();
   const [status, setStatus] = useState<string>();
   const sharing = useMemo(canShareFiles, []);
@@ -1566,8 +1567,8 @@ function Missing({
 function CollectionAt({ address }: { address: string }) {
   const navigate = useNavigate();
   const first = isFirstEntry(useLocation());
-  const meta = useLiveQuery(() => homebrewRepo.listMetaSafe(), []);
-  const owned = useLiveQuery(() => homebrewRepo.ownedSafe(), []);
+  const meta = useHomebrewMeta();
+  const owned = useOwnedEntries();
   const made =
     owned === undefined
       ? undefined
