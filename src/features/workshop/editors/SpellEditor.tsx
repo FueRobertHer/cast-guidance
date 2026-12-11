@@ -645,7 +645,7 @@ function Tags({ draft, change, readOnly }: EditorProps) {
       </summary>
       <div className="flex flex-col gap-3 px-3 pb-3">
         <Reads>
-          Written as 5etools writes them. A feat or other pick that asks for a spell by 5etools’
+          Written as the game data writes them. A feat or other pick that asks for a spell by these
           filters (area style, creature types, ability check, a flag) finds this one by them.
         </Reads>
         {TAG_FIELDS.map(([key, label, options]) => (

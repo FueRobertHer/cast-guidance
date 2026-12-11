@@ -722,8 +722,9 @@ export function Component() {
             </div>
           </div>
           <p className="px-1 text-caption text-ink-muted">
-            Game data is downloaded from the 5etools mirror and cached on this device. Nothing ships
-            with the app itself. Characters store name references, so they survive data updates.
+            Game data is downloaded from a community mirror and cached on this device. The app
+            itself carries only book titles and the rules it needs to work out your sheet.
+            Characters store name references, so they survive data updates.
           </p>
         </section>
 
