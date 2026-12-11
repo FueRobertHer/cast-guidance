@@ -4,7 +4,7 @@ Mobile-first character creator and play sheet, compatible with fifth edition. Lo
 PWA: pick race, class, background, feats, and equipment, and the sheet derives everything
 (proficiencies, AC, HP, initiative, attacks, spell slots) with manual overrides on top.
 Tracks a live session (HP, conditions, slots, resources), rolls dice, and supports
-5etools-format homebrew (import, share, and an in-app builder).
+5etools-format homebrew (import, share, and a Workshop for table rules and rule packs).
 
 ## Stack
 
@@ -18,6 +18,7 @@ Requires Bun; CI uses the version in `.bun-version`, and a newer one usually wor
 ```bash
 bun install
 bun run dev            # dev server
+bun run test:watch     # unit tests in watch mode
 bun run test           # unit + integration tests (engine, dice, data, repos, components)
 bun run test:coverage  # tests with a V8 coverage report
 bun run lint           # biome check (src, scripts, tests-fixtures, e2e)
@@ -30,87 +31,27 @@ bun run bundle:budget  # check dist/ against scripts/bundle-budget.json (after a
 bun run notices        # regenerate THIRD_PARTY_NOTICES.md from dist/ (after a build)
 bun run notices:check  # fail when THIRD_PARTY_NOTICES.md is out of date (after a build)
 bun run data:audit     # audit the pinned dataset against scripts/data-audit-budget.json (network-gated)
-bun run data:judge     # ask Jev about scanned prose and save the answers (needs AI_GATEWAY_API_KEY); --set reprint for reprint pairs, --report <set> prints a scoping set's list
+bun run data:judge     # ask a judgment-only model about scanned prose and save the answers (needs AI_GATEWAY_API_KEY; docs/data-audit.md)
 bun run e2e            # browser E2E against dist/ (build first)
 bun run e2e:ci         # build, then browser E2E
+bun run e2e:a11y       # only the accessibility specs
+bun run e2e:a11y:update  # rewrite the axe baseline (e2e/a11y/axe-baseline.json; it only shrinks)
 bun run icons:generate # render public/icons/*.png from public/favicon.svg (commit the output)
 ```
 
-The data audit downloads the real pinned release, runs it through the app's
-own normalization, and fails when a count leaves its budget: entities, parser
-warnings, unresolved `_copy` targets, spell rolls the dice engine refuses,
-`{@tag}`s the renderer does not draw, or a multi-name `additionalSpells` block
-nobody has confirmed is a choice. `--tag <tag|latest>` audits another release,
-`--write-budget` writes that release's budget entry, `--json <path>` saves the
-report, and `--report-only` never exits 1. `.github/workflows/data-audit.yml`
-runs it weekly (pinned tag and newest release) and on PRs that touch the data
-pipeline. A `DATA_TAG` bump needs a budget entry, or `bun run test` fails.
-The job summary also names the newest compatible release and says whether it is
-newer than the pin (a report, never a failure), and the audit fails when a
-built-in rule row (`src/rules/`) has no key that names an entry of the release,
-so a rename in the data is fixed in the rows in the same change that bumps it.
+Manual tools, run by hand and never by CI. Each prints a usage line when run with no
+arguments; the header of each script has the full options.
 
-The audit also checks the prose scanner, which turns trait and feature text
-into sheet mechanics with regexes, against a second reader. `bun run
-data:judge` asks Jev (TypeSafe AI's judgment-only model, through Vercel AI
-Gateway; it needs `AI_GATEWAY_API_KEY`) yes/no questions about every trait and
-feature the scanner reads: bonus action, reaction, limited uses, uses equal to
-proficiency bonus, short-rest recovery, healing, and a forced save. It also
-asks whether each unworded multi-name `additionalSpells` block is a choice.
-The answers, a label and a probability per question with no rules text, go to
-`scripts/data-judgments.json`, filed under a hash of the prose, so a rerun
-asks only about new or changed text. The audit itself never calls a model: it
-compares the scanner with the saved answers, counts each confident answer the
-scanner contradicts as a disagreement against the tag's `prose` ceiling in the
-budget, and quotes the saved branch answer when a block has no verdict. A
-limited-uses answer the scanner missed does not count when the sheet already
-holds those uses in a per-rest pool from `additionalSpells`. The audit asks the
-engine's own collectors about every owner of the prose, so a block the engine
-does not read, or a limit it does not keep, still counts, as does a pool that
-refills on a rest the short-rest answer confidently contradicts. Any other
-disagreement is settled by fixing the scanner or by a verdict in
-`prose.allow`. `--dry-run` shows what would be asked and a sample request,
-`--limit <n>` runs a trial, and the on-demand `Data judge` workflow
-(`.github/workflows/data-judge.yml`) runs it with the repository secret and
-returns the updated file as an artifact. To use a direct TypeSafe key instead
-of a gateway key, put it in `AI_GATEWAY_API_KEY` and also set
-`JEV_ENDPOINT=https://api.typesafe.ai/v1/systemone` and `JEV_MODEL=jev-latest`,
-in `.env.local` or the shell. The workflow only passes the key, so it needs a
-gateway key.
+```bash
+bun run convert:fc5 <file.xml>...     # convert Fight Club 5e XML and report what was kept, lost or skipped (docs/import-formats.md)
+bun run rules:diff snapshot ...       # hash every field of every sheet on the pinned release; `compare <a> <b>` diffs two snapshots (docs/rule-sets.md)
+bun run rules:price-census snapshot ...  # the same for roll prices; `compare <a> <b>` diffs two censuses (docs/rule-sets.md)
+```
 
-The audit also classifies 2014/2024 reprint pairs, as groundwork for edition
-compatibility (GAME-003). A pair is one `reprintedAs` link between a 2014-rules
-printing and a 2024-rules one, for items, base items, spells, races, optional
-features, feats, conditions, backgrounds and classes. Links within one edition
-(`MPMM` is a 2014-rules book) and subclasses and subraces are left out. Code
-diffs the structured fields, such as a spell's school, casting time, range,
-components, duration and concentration, and settles prose that reads the same.
-What is left is the `reprint@1` set: `bun run data:judge -- --set reprint` asks
-Jev whether the two texts describe the same rules, whether only the wording
-differs, whether a number changed, and whether it is a different feature. It
-runs only when named, because asking it is costly and no check rests on it;
-`--dry-run` prints the pair counts, a token estimate and a sample request. Each
-pair gets one label: same, wording only, changed, different, or uncertain when
-the answers fall short of the thresholds in `proseChecks.ts`, contradict each
-other or are not in yet. A changed field always counts, since Jev never sees
-those fields. The report lists the counts, which are not a check and cannot fail
-the audit, and nothing reaches the app.
-
-Three one-off scoping sets use the same harness to size up work rather than to
-check anything. `bun run data:judge -- --set <name>` asks Jev about a wide net
-of prose, and `bun run data:judge -- --report <name>` prints a ranked list from
-the saved answers, without a key or a model call. No check reads these answers,
-and `--set all` and the workflow never ask them. `bonus` sorts check and
-initiative bonuses by type, `featchoice` lists the picks feats ask for that the
-app does not offer, and `capability` ranks features always available in combat
-that have no reminder yet. The `bonus` report quotes the sentences it matched, to show the
-phrasings to teach the scanner, so keep that output out of the repository.
-
-`--set spend` asks which pool each feature spends, one `spend-<pool>` set per pool,
-because Jev ignores context and each question has to name its pool. Its answers
-fed the spend rows (`src/rules/cast-guidance/spend.json`) once, and a person
-read every row, so nothing reads them at runtime. `--report spend` lists what is
-still outside those rows, and the data audit prints the count.
+The data audit downloads the pinned release (`DATA_TAG` in `src/data5e/config.ts`), runs it through the app's own
+normalization, and fails when a count leaves its budget. `bun run data:judge` asks a
+judgment-only model about prose the scanner reads and saves the answers for the audit.
+[`docs/data-audit.md`](docs/data-audit.md) has the checks, flags, budgets and workflows.
 
 Tests run on Vitest with `fake-indexeddb` (persistence) and jsdom +
 `@testing-library/react` (components). CI (`.github/workflows/ci.yml`) runs the
@@ -122,15 +63,17 @@ what the build ships.
 
 ### Browser E2E
 
-`e2e/` holds Playwright specs that run the production build in Chromium, as a
+`e2e/` holds Playwright specs that run the production build as a
 phone, with the service worker on and every network host mocked: first load,
 offline reload and cold offline restart, service-worker updates (apply, defer,
 failed install), the character lifecycle and its save flushes, import and
 export, and data installs (failed, interrupted and retried, updates and their
 rollback). The server copies `vercel.json`'s headers and rewrites, so the suite
 runs under the enforced CSP, and any console error or CSP violation fails a
-test. CI runs it as separate `e2e` jobs, one per Playwright project. Install the pinned browser once
-with `bunx playwright install chromium`; see [`e2e/README.md`](e2e/README.md)
+test. CI runs it as separate `e2e` jobs, one per Playwright project. The Chromium projects
+(`axe`, `a11y`, `flows`, `offline-routes`) gate a merge; the `webkit` project runs the
+flows in Safari's engine without gating (a failure shows as a warning). Install the
+pinned browsers once with `bunx playwright install chromium webkit`; see [`e2e/README.md`](e2e/README.md)
 for how the harness works, debugging, and writing specs.
 
 ## Game data & copyright
@@ -170,32 +113,48 @@ license is outside the allowlist in `scripts/thirdPartyNotices.ts`.
 
 ## Architecture (short version)
 
-- [`docs/architecture.md`](docs/architecture.md): the layers and who may import whom, checked by `src/architecture.test.ts`.
+Every folder under `src/` is a layer. [`docs/architecture.md`](docs/architecture.md) lists
+them in order and says who may import whom; `src/architecture.test.ts` checks it. In one line each:
+
+- `src/lib/`: small helpers and React hooks that hold no app state (the theme choice is in `src/lib/theme.ts`).
+- `src/dice/`: pure dice expression parser and roller.
 - `src/engine/`: pure derivation, `(CharacterDoc, EngineContext) -> DerivedSheet`. No React.
-- `src/data5e/`: data download/cache, `_copy`/`_mod` resolution, entity registry,
-  rules-version (2014/2024) filtering, `{@tag}` entry rendering.
-- `src/dice/`: pure dice expression parser + roller.
+- `src/theme/`: the theme vocabulary, the built-in themes, colours, and theme files and links.
+- `src/styles/`: `themes.css` (each built-in theme sets every value in the vocabulary), `app.css`
+  (maps them to utilities and holds what no theme changes) and `decor.css`.
+- `src/rules/`: the built-in rule sets, as JSON (`src/rules/cast-guidance/`).
 - `src/db/`: Dexie tables behind repo interfaces (cloud sync can slot in later).
-- `src/features/`: UI for the character list, creator wizard, sheet tabs, library, homebrew, and settings.
-- `src/styles/themes.css`: the built-in themes, each setting every value in the theme
-  vocabulary (`src/theme/vocabulary.ts`: colours, fonts, weights, corners, edges,
-  shadows, icon stroke); `src/styles/app.css` maps them to utilities and holds what no
-  theme changes (type sizes, spacing, motion). `docs/theming-plan.md` has the plan for
-  more themes and theme files. `src/ui/` holds the shared controls built on them (Button, Chip, Badge, TextField, SegmentedControl, ToggleChip,
-  Banner, Snackbar, sheet). `src/lib/theme.ts` owns the theme choice (System or a built-in
-  theme from `src/theme/builtins.ts`).
+- `src/data5e/`: data download and cache, `_copy`/`_mod` resolution, entity registry,
+  rules-version (2014/2024) filtering, search, `{@tag}` entry rendering, and the audit (`audit/`).
+- `src/convert/`: converters that turn other formats (Fight Club 5e XML, official data) into homebrew.
+- `src/workers/`: the search and import worker entry points.
+- `src/stores/`: app state: the Zustand stores and the save service.
+- `src/ui/`: the shared controls (Button, Chip, Badge, TextField, SegmentedControl, ToggleChip,
+  Banner, Snackbar, sheet).
+- `src/features/`: the screens, one folder each: characters, creator, dice, homebrew (import
+  and share), library, onboarding, settings, sheet, workshop.
+- `src/app/`: the shell and the routes, with `src/main.tsx`.
 
 Characters store **choices + play state, never derived results**; every derived number is
 recomputed on read and individually overridable.
 
 ## Docs
 
+- [`docs/architecture.md`](docs/architecture.md): the layers and who may import whom.
 - [`docs/export-format.md`](docs/export-format.md): the character export envelope, homebrew DTO, and import/migration guarantees.
+- [`docs/import-formats.md`](docs/import-formats.md): the formats the importer reads, how each converts, and the manual converter tools.
+- [`docs/rule-sets.md`](docs/rule-sets.md): the built-in rule sets and the rule-set parts, row by row.
+- [`docs/rules-gaps.md`](docs/rules-gaps.md): the open gaps in the rules the sheet derives.
 - [`docs/theme-format.md`](docs/theme-format.md): theme files and links: the format, every token, and the ways back to a built-in theme.
+- [`docs/theming-plan.md`](docs/theming-plan.md): a short note on how theming is built.
 - [`docs/security-headers.md`](docs/security-headers.md): deployment security headers, the enforced CSP, and how to add a host.
+- [`docs/a11y-audit.md`](docs/a11y-audit.md): the accessibility audit and its findings.
+- [`docs/pwa-device-validation.md`](docs/pwa-device-validation.md): the checklist for validating the installed PWA on real devices.
+- [`docs/data-audit.md`](docs/data-audit.md): the data audit, the prose judge and the reprint classification.
 - [`docs/content-notice.md`](docs/content-notice.md): DRAFT content and attribution notice for the owner's legal review: where game data comes from, what ships, and the options.
-- [`docs/adr/`](docs/adr): ADR-001 (the homebrew Workshop, table rules and rule packs) and ADR-002 (One Workshop), as summaries with links to the full records.
-- [`FUTURE_WORK.md`](FUTURE_WORK.md): the product principle, the measured
-  baseline, the delivery order, and the P2/P3 themes. Release-quality (P1) work
-  is tracked as [GitHub issues](https://github.com/FueRobertHer/cast-guidance/issues?q=is%3Aissue+is%3Aopen+label%3AP1);
-  the doc indexes them.
+- [`docs/adr/`](docs/adr): design records, with the decision, the options weighed and the build status: [ADR-001](docs/adr/ADR-001-homebrew-workshop.md) (the homebrew Workshop, table rules and rule packs), [ADR-002](docs/adr/ADR-002-one-workshop.md) (One Workshop), [DS-001](docs/adr/DS-001-design-system.md) (the design system) and the [Play tab plan](docs/adr/play-tab-plan.md).
+- [`e2e/README.md`](e2e/README.md): the E2E harness, projects, debugging, and the spec table.
+- [`FUTURE_WORK.md`](FUTURE_WORK.md): the product principle, what is next, and
+  the directions after that. Release-quality (P1) work is tracked as
+  [GitHub issues](https://github.com/FueRobertHer/cast-guidance/issues?q=is%3Aissue+is%3Aopen+label%3AP1);
+  the doc links them.
