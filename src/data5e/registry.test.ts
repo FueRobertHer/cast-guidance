@@ -43,6 +43,15 @@ describe('computeRegistrySignature', () => {
     const one = computeRegistrySignature('v1', ['a.json'], [{ id: 'brew-1', rev: 3 }]);
     expect(none).not.toBe(one);
   });
+
+  it('changes with the content scope over the same files, and reads as before for all game data', () => {
+    const brews = [{ id: 'brew-1', rev: 2 }];
+    const before = computeRegistrySignature('v1', ['a.json'], brews);
+    expect(computeRegistrySignature('v1', ['a.json'], brews, [], 'full')).toBe(before);
+    const free = computeRegistrySignature('v1', ['a.json'], brews, [], 'srd');
+    expect(free).not.toBe(before);
+    expect(free).toBe(`${before}|scope:srd`);
+  });
 });
 
 const brew = (sources: unknown) => ({ json: { _meta: { sources } } });

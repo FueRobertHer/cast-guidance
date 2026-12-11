@@ -180,9 +180,11 @@ different envelope from the character export, with its own version
   which Play sections a character has folded, stay on their device.
 - **What it leaves out.** The device's database id and the cached dataset state
   (`dbInstance`, `dataTag`, `dataTagRollback`, `dataTagRejected`,
-  `dataTagList`), the character history, and any other `cast-guidance:`
-  `localStorage` key not named above. Such a key in a file is ignored on
-  restore.
+  `dataTagList`), the game content the device shows (`contentScope`: the free
+  rules or all game data, which each device chooses for itself, so a restore
+  never turns all game data on or off), the character history, and any other
+  `cast-guidance:` `localStorage` key not named above. Such a key in a file is
+  ignored on restore.
 - **Limits**, checked before anything is written (`BACKUP_LIMITS`): a file of
   at most 32 MiB, 1,000,000 JSON nodes, 64 levels of nesting, strings of at
   most 200,000 characters, 500 characters, 256 homebrew collections and 256
