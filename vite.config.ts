@@ -14,7 +14,7 @@ import { FONT_CACHE, LIBRARY_FONT_GLOBS } from './src/theme/fonts.ts';
 // goes into index.html so a header change also changes the precached shell's
 // revision; see src/app/headersMeta.ts.
 const vercelConfig: { headers?: unknown } = JSON.parse(
-  readFileSync(path.resolve(__dirname, 'vercel.json'), 'utf8'),
+  readFileSync(path.resolve(import.meta.dirname, 'vercel.json'), 'utf8'),
 );
 
 // Third-party notices (LEGAL-001): `build.license` lists the packages in the
@@ -22,10 +22,10 @@ const vercelConfig: { headers?: unknown } = JSON.parse(
 // included, since `build.license` skips worker builds. The collector moves
 // both records out of the bundle to node_modules/.cache, so dist/ never holds
 // them, and `bun run notices` turns them into THIRD_PARTY_NOTICES.md.
-const shippedModules = shippedModulesCollector(__dirname);
+const shippedModules = shippedModulesCollector(import.meta.dirname);
 
 // The built-in rule sets' folder, as Rolldown spells a module id (forward slashes).
-const RULES_DIR = `${path.resolve(__dirname, 'src/rules').replaceAll('\\', '/')}/`;
+const RULES_DIR = `${path.resolve(import.meta.dirname, 'src/rules').replaceAll('\\', '/')}/`;
 
 // CI splits the unit tests across shards and merges their blob reports in one
 // last job (see .github/workflows/ci.yml). A shard runs a slice of the suite,
@@ -100,7 +100,7 @@ export default defineConfig({
     shippedModules.main,
   ],
   resolve: {
-    alias: { '@': path.resolve(__dirname, 'src') },
+    alias: { '@': path.resolve(import.meta.dirname, 'src') },
   },
   test: {
     environment: 'node',
@@ -135,7 +135,7 @@ export default defineConfig({
     // pointing the import straight at it changes nothing but the module's path.
     alias: {
       'virtual:pwa-register/react': path.resolve(
-        __dirname,
+        import.meta.dirname,
         'node_modules/vite-plugin-pwa/dist/client/dev/react.js',
       ),
     },

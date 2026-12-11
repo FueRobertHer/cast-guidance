@@ -209,6 +209,19 @@ describe('evaluate', () => {
     expect(violations[0]?.detail).toBe('assets/index-CtC1UB32.js');
   });
 
+  it('shows total JS over budget but never fails on it', () => {
+    const { rows, violations } = evaluate(measure(INPUT), { ...GENEROUS, totalJsBytes: 1 });
+    const total = rows.find((r) => r.key === 'totalJsBytes');
+    expect(total).toMatchObject({ ok: false, gated: false });
+    expect(violations).toEqual([]);
+    expect(toMarkdown(rows)).toContain('over, not gated');
+  });
+
+  it('gates every metric except total JS', () => {
+    const { rows } = evaluate(measure(INPUT), GENEROUS);
+    expect(rows.filter((r) => !r.gated).map((r) => r.key)).toEqual(['totalJsBytes']);
+  });
+
   it('renders violations in the markdown table', () => {
     const { rows } = evaluate(measure(INPUT), { ...GENEROUS, cssBytes: 40_000 });
     const md = toMarkdown(rows);
