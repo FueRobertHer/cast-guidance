@@ -1,7 +1,7 @@
 import { useId } from 'react';
 
 /**
- * The ritual mark (the Play tab mocks' "fading cylinder", D3): a column rising
+ * The ritual mark (the Play tab mocks' "fading cylinder", Play D3): a column rising
  * from a ground circle, fading as it rises, drawn in the text colour. The
  * gradients' ids come from `useId`, so two marks on a page never share one.
  */

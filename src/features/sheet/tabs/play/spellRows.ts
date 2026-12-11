@@ -57,7 +57,7 @@ const rollsKey = (cast: SpellCast) => JSON.stringify(castRolls(cast, cast.level)
 
 /**
  * Whether casting a spell as one class offers everything casting it as another
- * does (an owner decision, 2026-12-05, on D5): the same save DC, attack and
+ * does (an owner decision, 2026-12-05, on Play D5): the same save DC, attack and
  * ability modifier, the same damage additions, and every way the other has to
  * pay for it (its pact slot, its Mystic Arcanum, a ritual). The leveled slots
  * are every class's alike. A Paladin's spell a Warlock casts too is covered by
