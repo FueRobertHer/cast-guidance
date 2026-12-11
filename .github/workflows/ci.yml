@@ -98,7 +98,8 @@ jobs:
     # the rest are listed in the summary (scripts/dependencyAudit.ts). It
     # asks the npm registry, so a new advisory can turn a PR red with no code
     # change: update the package, or record in
-    # scripts/dependency-audit-ignore.json why it does not apply.
+    # scripts/dependency-audit-ignore.json why it does not apply. An entry
+    # there that matches no advisory any more fails too, until removed.
     name: dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -280,8 +281,15 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ env.BROWSER }}
 
+      # Retried: a mirror or apt hiccup here was the only red main run in 76.
       - name: Install ${{ env.BROWSER }}
-        run: bunx playwright install --with-deps "$BROWSER"
+        run: |
+          for attempt in 1 2 3; do
+            bunx playwright install --with-deps "$BROWSER" && exit 0
+            echo "::warning::playwright install failed (attempt $attempt of 3)"
+            sleep $((attempt * 15))
+          done
+          exit 1
 
       - name: Production / PWA build
         # `vite build` alone: `bun run build` also runs `tsc -b`, which emits

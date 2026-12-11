@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   type Advisory,
+  fails,
   type IgnoredAdvisory,
   judge,
   parseIgnores,
@@ -77,10 +78,20 @@ describe('judge', () => {
     expect(v.stale).toEqual([]);
   });
 
-  it('names an ignore entry that no longer matches', () => {
+  it('names an ignore entry that no longer matches, and fails on it', () => {
     const v = judge({}, shipped, [ignore('router', 'GHSA-gone')]);
     expect(v.stale.map((i) => i.advisory)).toEqual(['GHSA-gone']);
     expect(toMarkdown(v)).toContain('router GHSA-gone');
+    expect(fails(v)).toBe(true);
+  });
+
+  it('passes with nothing gated and nothing stale', () => {
+    const v = judge(
+      { vitest: [advisory('GHSA-c', 'critical')], router: [advisory('GHSA-r', 'high')] },
+      shipped,
+      [ignore('router', 'GHSA-r')],
+    );
+    expect(fails(v)).toBe(false);
   });
 });
 
