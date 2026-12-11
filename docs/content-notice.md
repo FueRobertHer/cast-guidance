@@ -1,9 +1,9 @@
 # Content and attribution notice
 
-> **DRAFT for the owner's legal review, not legal advice.** This page describes
-> what the app does with game content, as far as the code shows, and sets out
-> options. It decides nothing. Whether any of it is permitted is a question for
-> the owner and, where needed, counsel. Tracked in
+> **DRAFT, not legal advice.** This page describes what the app does with game
+> content, as far as the code shows, sets out the options, and records the
+> owner's decisions so far (the checklist at the end). It stays a draft until
+> the SRD default ships and one question has been to counsel. Tracked in
 > [#111](https://github.com/FueRobertHer/cast-guidance/issues/111) (LEGAL-001).
 
 ## Scope of the code license
@@ -154,18 +154,27 @@ text, which would replace or extend this one.
 These can be combined, for example an SRD-only default with the full mirror as
 an explicit user choice; that is a product decision as much as a legal one.
 
+**Chosen 2026-12-11:** that combination. SRD content is the default, and the
+full data is a choice each user makes in Settings. It is being built; this page
+will describe it, with the SRD attribution, once it ships.
+
 ## Owner checklist
 
 Open on #111 until the owner signs off:
 
-- [ ] Legal review of this notice and of the trademark disclaimer wording.
-- [ ] Approve the short trademark line in the README ("Game data & copyright"),
-      which is marked as draft wording until then.
-- [ ] Choose the content approach: Fan Content Policy, SRD only, or the mirror as
-      it is (or a combination).
+- [ ] Legal review of this notice and of the trademark disclaimer wording. Narrowed
+      2026-12-11 to one question for counsel: whether offering the full data as
+      a choice the user makes is acceptable.
+- [x] Approve the short trademark line in the README ("Game data & copyright").
+      Approved 2026-12-11; the README no longer marks it as draft.
+- [x] Choose the content approach: Fan Content Policy, SRD only, or the mirror as
+      it is (or a combination). Chosen 2026-12-11: SRD by default, the full
+      data as an explicit choice (see "Options for the owner").
 - [x] Decide whether the shipped book titles (`sourceNames.ts`) and curated
       mechanics (`curatedEffects.ts`, now `src/rules/cast-guidance/`) are acceptable. Both kept for now
-      (2026-11-08); see "What does ship with the app".
+      (2026-11-08); see "What does ship with the app". Decided again on
+      2026-12-11 against the counts above: kept, and the short notes and
+      conditions get one review for wording that follows the books closely.
 - [x] Settings said "Nothing ships with the app itself" under the game data
       section, but the book titles and curated mechanics do ship. Reworded
       2026-12-11: "The app itself carries only book titles and the rules it
@@ -185,13 +194,15 @@ Open on #111 until the owner signs off:
       also needs `THIRD_PARTY_NOTICES.md` to list `@vercel/analytics`, which
       only the flagged build ships; `notices:check` compares the file with the
       default build, so the notices script has to learn the flagged build first.
-- [ ] Confirm the copyright holder in `LICENSE`: "Fue Her" (commits also come
-      from the GitHub account FueRobertHer).
-- [ ] Confirm the repository is public: the About links in Settings point at
-      GitHub blob URLs, which only open for a public repository.
-- [ ] Decide whether `THIRD_PARTY_NOTICES.md` should also carry esbuild's MIT
+- [x] Confirm the copyright holder in `LICENSE`: "Fue Her" (commits also come
+      from the GitHub account FueRobertHer). Confirmed 2026-12-11.
+- [x] Confirm the repository is public: the About links in Settings point at
+      GitHub blob URLs, which only open for a public repository. Confirmed
+      2026-12-11: it is public and stays public.
+- [x] Decide whether `THIRD_PARTY_NOTICES.md` should also carry esbuild's MIT
       license text (Copyright (c) 2020 Evan Wallace) for Rolldown's runtime
       helpers. Rolldown's own THIRD-PARTY-LICENSE credits esbuild and Rollup,
-      and its LICENSE points there; the notices list only Rolldown's MIT
-      license today. (Not added in this draft.)
+      and its LICENSE points there. Yes (2026-12-11): Rolldown's entry now
+      reproduces the opening of that file, Rollup's and esbuild's licenses
+      (`thirdPartyCutBefore` in `scripts/third-party-notices.overrides.json`).
 - [ ] Approve the final wording of this page, then drop the DRAFT banner.

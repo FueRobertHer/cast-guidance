@@ -36,6 +36,7 @@ import {
 
 const LICENSE_FILE = /^(licen[cs]e|copying)/i;
 const NOTICE_FILE = /^notice/i;
+const THIRD_PARTY_FILE = /^third[-_]party[-_]licen[cs]es?(\.|$)/i;
 
 function readText(file: string): string {
   return readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
@@ -66,12 +67,14 @@ export function fileSystemSource(root: string): PackageSource {
         }
         const licenseFile = findFile(full, LICENSE_FILE);
         const noticeFile = findFile(full, NOTICE_FILE);
+        const thirdPartyFile = findFile(full, THIRD_PARTY_FILE);
         record = {
           name: manifest.name,
           version: manifest.version,
           ...(typeof manifest.license === 'string' ? { identifier: manifest.license.trim() } : {}),
           ...(licenseFile ? { licenseText: readText(licenseFile).trim() } : {}),
           ...(noticeFile ? { noticeText: readText(noticeFile).trim() } : {}),
+          ...(thirdPartyFile ? { thirdPartyText: readText(thirdPartyFile).trim() } : {}),
         };
       }
     }

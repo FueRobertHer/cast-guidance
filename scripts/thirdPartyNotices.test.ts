@@ -404,6 +404,31 @@ describe('buildNotices', () => {
     expect(() => generate(input(), PACKAGES, cut)).toThrow(/cutBefore line is no longer/);
   });
 
+  it('reproduces a THIRD-PARTY-LICENSE up to thirdPartyCutBefore, and fails without the line or the file', () => {
+    const packages = {
+      ...PACKAGES,
+      'node_modules/vite': {
+        ...PACKAGES['node_modules/vite'],
+        thirdPartyText:
+          'Rollup MIT\n\n---\n\nesbuild MIT\n\n---\n\nThe following applies to a build tool\nnot shipped',
+      },
+    } as Record<string, PackageRecord>;
+    const cut = {
+      vite: { reason: 'r', thirdPartyCutBefore: 'The following applies to a build tool' },
+    };
+    const output = generate(input(), packages, cut);
+    expect(output).toContain(
+      'Code it ships derives in part from other projects. Their licenses, from its THIRD-PARTY-LICENSE:',
+    );
+    expect(output).toMatch(/Rollup MIT\n\n---\n\nesbuild MIT\n```/);
+    expect(output).not.toContain('not shipped');
+    // Only on request: without the override the file is left out.
+    expect(generate(input(), packages, {})).not.toContain('Rollup MIT');
+    const gone = { vite: { reason: 'r', thirdPartyCutBefore: 'A line no longer there' } };
+    expect(() => generate(input(), packages, gone)).toThrow(/thirdPartyCutBefore line is not/);
+    expect(() => generate(input(), PACKAGES, cut)).toThrow(/thirdPartyCutBefore line is not/);
+  });
+
   // Catches: Windows line endings leaking into the output, which would make
   // the file differ by platform.
   it('normalises CRLF and CR line endings in license and NOTICE texts', () => {
@@ -509,6 +534,9 @@ describe('parseOverrides', () => {
     const overrides = parseOverrides(JSON.parse(readFileSync(file, 'utf8')));
     expect(overrides.vite?.cutBefore).toBe('# Licenses of bundled dependencies');
     expect(overrides.vite?.reason).toMatch(/do not ship/);
+    expect(overrides.rolldown?.thirdPartyCutBefore).toBe(
+      'The following MIT license applies to @emnapi/core',
+    );
   });
 });
 
