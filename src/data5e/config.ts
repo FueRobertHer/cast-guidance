@@ -1,8 +1,8 @@
 /**
  * Pinned 5etools data release. Content at a tag is immutable, so the tag IS the
- * cache version — updating data means installing a different tag.
+ * cache version: updating data means installing a different tag.
  */
-export const DATA_TAG = 'v2.41.0';
+export const DATA_TAG = 'v2.42.0';
 
 export type Endpoint = (tag: string, path: string) => string;
 
@@ -17,9 +17,9 @@ export const FETCH_TIMEOUT_MS = 20_000;
 
 /**
  * The most bytes one data file may decode to before it is refused unparsed.
- * Measured against v2.41.0: the largest file, items.json, is 3,003,174 bytes
+ * Measured against v2.42.0: the largest file, items.json, is 3,007,650 bytes
  * uncompressed, and nothing else passes 820 KB (the spell source lookup is
- * 817,398). Eight MiB is about 2.8 times
+ * 818,824). Eight MiB is about 2.8 times
  * that, room for several releases of growth while still refusing a mirror that
  * answers with something absurd. `bun run data:audit` fails once any file
  * passes half of this, so a bump is planned rather than discovered.
@@ -57,7 +57,7 @@ export function parseTagVersion(tag: string): TagVersion | null {
  * Whether a data tag is safe to install with this build. The app parses the
  * 5etools schema of its pinned major version; a different major (or a
  * malformed tag) can carry schema changes we cannot represent, so it must not
- * be offered or activated. Compatibility is intentionally major-only —
+ * be offered or activated. Compatibility is intentionally major-only:
  * newer minor/patch releases within the same major are allowed.
  */
 export function isCompatibleTag(tag: string, baseTag: string = DATA_TAG): boolean {
