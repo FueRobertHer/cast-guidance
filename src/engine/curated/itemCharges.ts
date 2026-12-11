@@ -8,11 +8,11 @@
  * 4th, and the 2024 staff's data lists it as at will. So where the fields
  * misstate them, the spells an official item's charges cast are a built-in
  * `charges` row (`src/rules/cast-guidance/items.json`), read from the item's
- * own text, and a homebrew item says its own in a `charges` effect
- * (`StoredItemCharges`), which a pack's patch can say too. The save DC and
- * attack bonus an item's text fixes for its spells are an `itemDc` row. Each
- * is found under the `name|source` its equipment entry names
- * (`refUid(entry.ref)`), as every reader here and the item call site look it up;
+ * own text, and a homebrew item says its own in a `charges` effect, which a
+ * pack's patch can say too. The save DC and attack bonus an item's text fixes
+ * for its spells are an `itemDc` row. Each is found under the `name|source` its
+ * equipment entry names (`refUid(entry.ref)`), as every reader here and the
+ * item call site look it up;
  * an `itemDc` row, and an `itemSpells` row at the item call site, under the
  * official item a Workshop copy is `basedOn` after it (`itemRowKeys`).
  */

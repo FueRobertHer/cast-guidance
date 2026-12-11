@@ -97,10 +97,6 @@ export function readPackLocal(raw: unknown): PackLocal | undefined {
   };
 }
 
-/** True when a pack applied this way reaches anybody. */
-export const reachesAnyone = (to: PackAppliesTo | undefined): boolean =>
-  to !== undefined && (to.appDefault === true || to.characters.length > 0);
-
 /**
  * A file as it leaves this device (Share, Download, a character's export):
  * without a `_meta.castGuidanceLocal` block, which means nothing anywhere else.

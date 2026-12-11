@@ -6,6 +6,7 @@ import { bookShelf, entityShelf, MORE_BOOKS, MORE_BOOKS_DETAIL } from '@/data5e/
 import { classProficiencies } from '@/data5e/classProficiencies';
 import type { Entity } from '@/data5e/copyMod';
 import { EntriesView, InlineText } from '@/data5e/entries/renderEntries';
+import { headerFacts, type PropertyNamer } from '@/data5e/fmt';
 import {
   type RegistryState,
   type TypePacksState,
@@ -52,7 +53,6 @@ import { bookContents, bookIndex } from './books';
 import { BROWSE_TYPES, TYPE_LABELS } from './browseTypes';
 import { type ClassTable, classTable, proficiencyBonus } from './classInfo';
 import { findEntity } from './findEntity';
-import { headerFacts, type PropertyNamer } from './fmt';
 import {
   filterKeys,
   filtersFor,

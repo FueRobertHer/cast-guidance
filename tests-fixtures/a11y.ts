@@ -32,11 +32,6 @@ function withoutTitles<T>(doc: Document, fn: () => T): T {
   }
 }
 
-/** The accessible name of `el`, ignoring `title` everywhere. */
-export function spokenName(el: Element): string {
-  return withoutTitles(el.ownerDocument, () => computeAccessibleName(el));
-}
-
 /**
  * The `outerHTML` of every control under `root` whose spoken name is blank
  * (empty, or only glyphs like "✕", "−" or "+"). Pass `document.body` so

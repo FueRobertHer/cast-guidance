@@ -3,10 +3,9 @@
  * reload and a trip to the roster, and goes with the tab (UX-001).
  *
  * The whole working state is kept: the doc, the equipment rows picked for its
- * kit, and the step the player was last on. Older builds kept only the doc,
- * under {@link LEGACY_DRAFT_KEY}; that is still read when no envelope is
- * stored. Anything that does not check out reads as no draft at all, so a
- * corrupt value starts a fresh character instead of a broken wizard.
+ * kit, and the step the player was last on. Anything that does not check out
+ * reads as no draft at all, so a corrupt value starts a fresh character
+ * instead of a broken wizard.
  */
 import { DATA_TAG } from '@/data5e/config';
 import { migrateCharacter } from '@/engine/migrate';
@@ -17,8 +16,6 @@ import type { StagedPick } from './ChoicePromptRenderer';
 import { STEPS, type Step } from './steps';
 
 export const DRAFT_KEY = 'cast-guidance:creator-draft:v2';
-/** Where builds before the envelope kept a bare doc. */
-export const LEGACY_DRAFT_KEY = 'cast-guidance:creator-draft';
 
 /**
  * The wizard's working state: the character, plus the equipment rows picked
@@ -115,17 +112,12 @@ function parse(raw: string | null): unknown {
 /** The stored draft, or null when there is none or it does not check out. */
 export function readDraft(): DraftEnvelope | null {
   let stored: string | null;
-  let legacy: string | null = null;
   try {
     stored = sessionStorage.getItem(DRAFT_KEY);
-    if (stored === null) legacy = sessionStorage.getItem(LEGACY_DRAFT_KEY);
   } catch {
     return null;
   }
-  if (stored === null) {
-    const doc = docOf(parse(legacy));
-    return doc === null ? null : { v: 2, doc, bundleChoices: {}, slotPicks: {} };
-  }
+  if (stored === null) return null;
   const env = parse(stored);
   if (!isRecord(env) || env.v !== 2) return null;
   const doc = docOf(env.doc);
@@ -143,7 +135,6 @@ export function readDraft(): DraftEnvelope | null {
 function store(env: DraftEnvelope): void {
   try {
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(env));
-    sessionStorage.removeItem(LEGACY_DRAFT_KEY);
   } catch {
     // storage full/unavailable: the draft just won't survive a reload
   }
@@ -210,7 +201,6 @@ export function writeStaged(docId: string, picks: Readonly<Record<string, Staged
 export function clearDraft(): void {
   try {
     sessionStorage.removeItem(DRAFT_KEY);
-    sessionStorage.removeItem(LEGACY_DRAFT_KEY);
     sessionStorage.removeItem(STAGED_KEY);
   } catch {
     // nothing stored, or storage unavailable: either way there is no draft

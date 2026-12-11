@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Entity } from '@/data5e/copyMod';
 import { EntriesView } from '@/data5e/entries/renderEntries';
+import { headerFacts } from '@/data5e/fmt';
 import { useRegistry, useTypePacks } from '@/data5e/hooks';
 import { pickForVersion, type RulesVersion } from '@/data5e/rulesVersion';
-import { headerFacts } from '@/features/library/fmt';
 import { useDbLifecycle } from '@/stores/dbLifecycle';
 import { ChangedBadge, ChangedVersions, changeIn, sameWords } from '@/ui/EntityInfoSheet';
 import { PackProblem } from '@/ui/PackProblem';

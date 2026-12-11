@@ -244,34 +244,6 @@ export interface AmendedAmount {
   amount: number | 'varies';
 }
 
-/**
- * An entry's own `castGuidance`. `effects` add to what the entry inherits (the
- * curated row for its key or for `basedOn`, else the prose scan); `drop` leaves
- * inherited ones out; `amend` prices inherited actions; `replace: true` inherits
- * nothing ("Start from nothing").
- */
-export interface StoredEntryGuidance {
-  v: number;
-  effects?: StoredEffect[];
-  drop?: StoredDrop[];
-  amend?: StoredAmend[];
-  replace?: boolean;
-  /** The official entry this one was copied from, `name|source`. */
-  basedOn?: string;
-  /** What the original looked like when copied, for "The original changed since you copied it". */
-  basedOnFingerprint?: string;
-  /**
-   * A change to the books' (ADR-002, D2): a mark of each field it changes as the
-   * entry below it had that field when the change was made (`fieldPrint` in
-   * `data5e/fingerprint.ts`). When the entry below moves under one of them (an
-   * update from a collection's link, a new release), the change goes to Needs a
-   * look. At most `CAST_GUIDANCE_LIMITS.fieldsPerChange` are read.
-   */
-  basedOnFields?: Record<string, string>;
-  /** What happens at moments the app sees (Phase 2). */
-  moments?: StoredMoment[];
-}
-
 // ---------------------------------------------------------------------------
 // Moments (H9)
 // ---------------------------------------------------------------------------
@@ -589,7 +561,7 @@ export interface StoredRuleRow {
   replaces?: Array<(typeof WORN_TAG_KINDS)[number]>;
   /** `charges` rows only: how many charges the item holds. */
   charges?: number;
-  /** `charges` rows only: what comes back at dawn (`StoredItemCharges.regain`). */
+  /** `charges` rows only: what comes back at dawn (the effect's `regain`). */
   regain?: string | number;
   /**
    * `charges` rows: the spells its charges cast, and what each costs (none,
@@ -638,45 +610,6 @@ export interface StoredChargeSpell {
 }
 
 /**
- * An item's own `charges` effect, in its `castGuidance` or a pack's patch of
- * it: the charges it holds, what comes back at dawn, and the spells they cast,
- * which the item grants while its magic works. It emits no effect of its own:
- * the item's pool is made from it (`itemChargesOf`), and it holds no `while`
- * or `edition`. Only an item's: anywhere else it is a problem.
- */
-export interface StoredItemCharges {
-  kind: 'charges';
-  /** How many it holds, 1 to `RULE_SET_LIMITS.charges`. */
-  charges: number;
-  /**
-   * What comes back at dawn (a long rest): dice, a die first, added up
-   * (`1d6+4`); a whole number of 1 or more; `"all"`; or `"none"`, never.
-   * With `rest: "short"`, what comes back on a short rest instead: `"all"`,
-   * a whole number (and all of them on a long rest) or `"none"`, never dice.
-   */
-  regain: string | number;
-  /**
-   * `"short"`: they come back on a short rest (the item's `recharge` field
-   * `restShort`), as `regain` says, rather than at dawn. Absent: at dawn.
-   */
-  rest?: 'short';
-  spells: StoredChargeSpell[];
-  /**
-   * The ability its spells cast with. Absent: the character's own spellcasting
-   * (its first), or none, as for any item's spells (`dc`).
-   */
-  ability?: 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
-  /**
-   * The save DC every spell the item grants casts with, as its text fixes it.
-   * Absent: by `ability`, or else the character's own spell save DC, or with no
-   * spellcasting 8 + proficiency bonus.
-   */
-  dc?: number;
-  /** The spell attack bonus every spell the item grants casts with, as `dc` is read. */
-  attack?: number;
-}
-
-/**
  * One price a `spend` row puts on a feature's action (`linkPrice` in
  * `spendLinks.ts`). What it does turns on how the price is paid: a pool's price
  * replaces the one the action has, while a spell slot's or a Hit Point Die's
@@ -706,15 +639,6 @@ export type StoredSpendLink =
       /** Its uses, when the feature has no pool counting them: named for the feature. */
       uses?: { key: string; max: number; resetOn: 'short' | 'long' };
     };
-
-/** A built-in rule set file. */
-export interface StoredRuleSet {
-  type: typeof RULE_SET_TYPE;
-  v: number;
-  name: string;
-  edition?: (typeof RULE_SET_EDITIONS)[number];
-  rows: StoredRuleRow[];
-}
 
 // ---------------------------------------------------------------------------
 // Shared reading helpers

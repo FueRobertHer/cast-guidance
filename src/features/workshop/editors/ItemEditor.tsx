@@ -12,6 +12,7 @@
  */
 import { CircleAlert } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { DMG_TYPES, ITEM_TYPES } from '@/data5e/fmt';
 import { useTypePacks } from '@/data5e/hooks';
 import type { EntityRegistry } from '@/data5e/normalize';
 import { isRecord, RULE_SET_LIMITS, RULE_SET_TYPE, type StoredEffect } from '@/engine/castGuidance';
@@ -47,7 +48,6 @@ import {
   type SpellGrant,
   writeSpellGrant,
 } from '@/features/homebrew/spellGrant';
-import { DMG_TYPES, ITEM_TYPES } from '@/features/library/fmt';
 import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';

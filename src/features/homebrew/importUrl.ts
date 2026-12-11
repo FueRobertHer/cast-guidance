@@ -1,6 +1,4 @@
 import type { ConversionReport } from '@/convert/types';
-import type { HomebrewFileRow } from '@/db/db';
-import { homebrewRepo } from '@/db/homebrewRepo';
 import { readTextBoundedSized } from '@/lib/boundedRead';
 import { IMPORT_LIMITS } from '@/lib/guards';
 import { checkHomebrewUrl } from './homebrewUrl';
@@ -68,18 +66,4 @@ export async function fetchHomebrewFromUrl(
     bytes,
     ...(conversion === undefined ? {} : { conversion }),
   };
-}
-
-/**
- * Fetch a homebrew file from a URL and import it: {@link fetchHomebrewFromUrl},
- * then `homebrewRepo.importJson`. Nothing is written unless the whole body
- * fits and passes the structural limits.
- */
-export async function importHomebrewFromUrl(
-  url: string,
-  fetchImpl: typeof fetch = fetch.bind(globalThis),
-  maxBytes: number = IMPORT_LIMITS.maxImportBytes,
-): Promise<HomebrewFileRow> {
-  const fetched = await fetchHomebrewFromUrl(url, fetchImpl, maxBytes);
-  return homebrewRepo.importJson(fetched.raw, fetched.fileName, fetched.url);
 }

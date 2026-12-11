@@ -11,6 +11,11 @@ import { FIRST_ENTRY, isFirstEntry } from '@/lib/useBack';
  * was the Homebrew page or below it, whose jobs are on the Collections shelf.
  * The id is passed on as written in the path, still encoded, since the
  * collection page reads its address from the path.
+ *
+ * Remove this on or after 2027-06-01 (owner decision D6): the route
+ * `homebrew/*` in `routes.tsx`, this file, `OldAddress.test.tsx` and the three
+ * `/homebrew` rows in `e2e/support/routeMatrix.ts`, together. `NotFound` then
+ * answers any old link.
  */
 export function workshopAddress(pathname: string): string {
   const [, , action, id, ...rest] = pathname.split('/');

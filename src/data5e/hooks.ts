@@ -212,11 +212,6 @@ export function useSearchState(registry: EntityRegistry | null): SearchState {
   };
 }
 
-/** Boolean convenience wrapper over {@link useSearchState}. */
-export function useSearchReady(registry: EntityRegistry | null): boolean {
-  return useSearchState(registry).status === 'ready';
-}
-
 export interface TypePacksState {
   status: AsyncStatus;
   error: string | null;

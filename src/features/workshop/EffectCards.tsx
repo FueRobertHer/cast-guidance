@@ -39,18 +39,8 @@ import { Field, Section } from './fields';
 import { EntryVersions, freshPickId, pickIdsIn } from './pickIds';
 import { SpellChoices } from './spellChoices';
 
-export { amendWords } from './cards/actions';
 export type { SpellOption } from './cards/kit/types';
-export {
-  asWritten,
-  BY_LEVEL,
-  editionBox,
-  editionOf,
-  firstWords,
-  isByAnswer,
-  isByLevel,
-} from './cards/kit/words';
-export { rollKindOf } from './cards/rolls';
+export { BY_LEVEL, editionBox, editionOf, firstWords, isByLevel } from './cards/kit/words';
 
 /** The cards each group's file gives (`cards/*.tsx`), its tests left out. */
 const FILES = import.meta.glob<{ cards?: readonly KindSpec[]; group?: string }>(

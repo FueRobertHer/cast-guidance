@@ -64,7 +64,7 @@ vi.mock('@/ui/dialogs', () => ({
 import { dataStatusStore } from '@/stores/dataStatus';
 import { noticeStore } from '@/stores/notices';
 import { Component as CreatorPage } from './CreatorPage';
-import { LEGACY_DRAFT_KEY, RESUME_STATE, readDraft, readStaged, writeDraft } from './draft';
+import { DRAFT_KEY, RESUME_STATE, readDraft, readStaged, writeDraft } from './draft';
 import { STEP_LABELS, wizardState } from './steps';
 
 registry.current = makeTestContext();
@@ -1611,7 +1611,7 @@ describe('an unfinished draft', () => {
   });
 
   it('starts fresh from a stored value that is not a character', () => {
-    sessionStorage.setItem(LEGACY_DRAFT_KEY, JSON.stringify({ id: 'x', classes: 'x' }));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ id: 'x', classes: 'x' }));
     renderCreator(['/', '/create']);
     expect(screen.getByRole('heading', { name: 'Basics' })).toBeTruthy();
     expect(nameInput().value).toBe('');

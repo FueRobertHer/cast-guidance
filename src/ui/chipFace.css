@@ -7,7 +7,7 @@
  *
  * The recipe: same look (`.cx-on`), same arrival (`.cx-arrive`), same roll
  * flash (`.cx-surge`), one signature each, one pace: every loop is a whole
- * number of 800ms beats, Frightened's tremble aside. chipFace.test.ts holds
+ * number of 800ms beats, Frightened's tremble aside. chipFace.css.test.ts holds
  * the rules below to this file. The sizes are a chip's, and each surface that is
  * not a chip sets its own near the end of this file.
  *
@@ -387,7 +387,7 @@
  * Restrained: chains along the top and bottom edges rattle in place, then stop
  * dead. They never travel: a chain that travels says the opposite of being held.
  * At 80% they can't sit behind the number, so they hold to the edges of even a
- * 34px chip (chipFace.test.ts).
+ * 34px chip (chipFace.css.test.ts).
  */
 .cx-chain {
   --cx-sway: 1;

@@ -9,11 +9,11 @@ import { useState } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Entity } from '@/data5e/copyMod';
+import { headerFacts } from '@/data5e/fmt';
 import { EntityRegistry } from '@/data5e/normalize';
-import { deriveSheet, pendingChoices } from '@/engine/derive';
+import { deriveSheet } from '@/engine/derive';
 import { featChoiceOption, type PrereqContext } from '@/engine/effects/prerequisites';
 import { type CharacterDoc, type DataEntity, newCharacterDoc } from '@/engine/types';
-import { headerFacts } from '@/features/library/fmt';
 import { worldWith } from '../../../tests-fixtures/cardSheet';
 import { makeTestContext } from '../../../tests-fixtures/testWorld';
 import { readStored, writeEntry } from './copyWriter';
@@ -104,7 +104,8 @@ function hero(setup: (d: CharacterDoc) => void, extra: Record<string, DataEntity
   ];
   setup(d);
   const ctx = worldWith(extra);
-  return { sheet: deriveSheet(d, ctx), asked: pendingChoices(d, ctx) };
+  const sheet = deriveSheet(d, ctx);
+  return { sheet, asked: sheet.pending };
 }
 
 const asSpecies = (e: Json) =>

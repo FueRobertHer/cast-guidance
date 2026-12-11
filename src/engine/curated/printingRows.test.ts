@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_RULE_SETS } from '../../../tests-fixtures/testWorld';
 import { RULE_SET_TYPE } from '../castGuidance';
-import { deriveSheet, pendingChoices } from '../derive';
+import { deriveSheet } from '../derive';
 import {
   type CharacterDoc,
   type DataEntity,
@@ -197,7 +197,7 @@ describe('a copy of an official entry reads its rows', () => {
   it("offers a copied feat the official feat's prose pick, and lets it repeat", () => {
     const adept = { name: 'Elemental Adept', source: BOOK };
     const doc = build(FIGHTER, 1, [adept, adept]);
-    const picks = pendingChoices(doc, ctx).filter((c) => c.kind === 'damageType');
+    const picks = deriveSheet(doc, ctx).pending.filter((c) => c.kind === 'damageType');
     expect(picks).toHaveLength(2);
     expect(derive(doc).warnings.some((w) => w.includes('not a repeatable feat'))).toBe(false);
   });

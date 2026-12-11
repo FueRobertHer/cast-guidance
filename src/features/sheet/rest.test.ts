@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import type { Edition } from '@/engine/conditions';
 import { idleChargePools } from '@/engine/curated/itemCharges';
-import type { DerivedSheet, EquipmentEntry, PlayState } from '@/engine/types';
+import type { DerivedResource, DerivedSheet, EquipmentEntry, PlayState } from '@/engine/types';
 import { ruleSetLookup } from '../../../tests-fixtures/testWorld';
 import {
   backCaption,
-  longRest,
   recoverSlots,
+  restWith,
   type SlotPicks,
-  shortRest,
   slotRecoveries,
   spendHitDie,
   spentSlots,
@@ -41,7 +41,26 @@ function play(over: Partial<PlayState> = {}): PlayState {
   } as PlayState;
 }
 
-describe('shortRest', () => {
+/** A short rest's recovery as the Play tab takes it, with no moments in play. */
+const shortRest = (p: PlayState, s: DerivedSheet): string[] =>
+  restWith(p, s, 'short', '2014').restored;
+
+/** A long rest's recovery as the Play tab takes it, with no moments in play. */
+const longRest = (
+  p: PlayState,
+  s: DerivedSheet,
+  edition: Edition,
+  maxHpChange = 0,
+  rollTotal?: (dice: string) => number,
+  idle?: readonly DerivedResource[],
+): string[] =>
+  restWith(p, s, 'long', edition, {
+    before: { ended: [], maxHpChange },
+    ...(rollTotal === undefined ? {} : { rollTotal }),
+    ...(idle === undefined ? {} : { idle }),
+  }).restored;
+
+describe('a short rest', () => {
   it('restores short-rest resources and pact slots, leaving long-rest ones alone', () => {
     const p = play({
       pactSlotsSpent: 2,
@@ -251,7 +270,7 @@ describe('backCaption', () => {
   });
 });
 
-describe('longRest', () => {
+describe('a long rest', () => {
   it('restores HP/slots/resources/death saves and removes one exhaustion level', () => {
     const p = play({
       currentHp: 3,

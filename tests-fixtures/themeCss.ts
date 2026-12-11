@@ -7,8 +7,6 @@ import * as css from '../src/theme/themeCss';
  * test hands it other rules.
  */
 
-export type { ThemeRule } from '../src/theme/themeCss';
-
 export const THEMES_CSS_PATH = path.resolve(import.meta.dirname, '../src/styles/themes.css');
 
 export function themeRules(text: string = readFileSync(THEMES_CSS_PATH, 'utf8')): css.ThemeRule[] {

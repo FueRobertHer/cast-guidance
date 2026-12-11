@@ -15,8 +15,8 @@ import { type DataEntity, type EngineContext, newCharacterDoc } from '@/engine/t
 import { pricedRollEffects } from '@/features/sheet/rollPrice';
 import { boxChoices, cardBox, hasBox, setBox } from '../../../tests-fixtures/cardBoxes';
 import { makeTestContext } from '../../../tests-fixtures/testWorld';
+import { amendWords } from './cards/actions';
 import { changeCount, resolveStored, writeEntry } from './copyWriter';
-import { amendWords } from './EffectCards';
 import { editor as feat } from './editors/FeatEditor';
 import { editor as item } from './editors/ItemEditor';
 import type { Json } from './editorTypes';

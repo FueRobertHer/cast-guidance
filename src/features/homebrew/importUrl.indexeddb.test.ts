@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/db/db';
 import { ResponseTooLargeError } from '@/lib/boundedRead';
-import { fetchHomebrewFromUrl, HomebrewUrlRefusedError, importHomebrewFromUrl } from './importUrl';
+import { fetchHomebrewFromUrl, HomebrewUrlRefusedError } from './importUrl';
 
 const brew = {
   _meta: { sources: [{ json: 'BREW', abbreviation: 'BREW', full: 'Brew' }] },
@@ -18,21 +18,21 @@ beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()));
 });
 
-describe('importHomebrewFromUrl', () => {
-  it('imports a file that fits', async () => {
-    const row = await importHomebrewFromUrl(
+describe('fetchHomebrewFromUrl', () => {
+  it('fetches a file that fits and stores nothing', async () => {
+    const row = await fetchHomebrewFromUrl(
       'https://raw.githubusercontent.com/me/brews/main/my%20brew.json',
       serve(() => new Response(JSON.stringify(brew))),
     );
     expect(row.fileName).toBe('my brew.json');
     expect(row.url).toBe('https://raw.githubusercontent.com/me/brews/main/my%20brew.json');
-    expect(await db.homebrewFiles.count()).toBe(1);
+    expect(await db.homebrewFiles.count()).toBe(0);
   });
 
   it('refuses an oversized body and stores nothing', async () => {
     const big = { ...brew, pad: 'x'.repeat(4096) };
     await expect(
-      importHomebrewFromUrl(
+      fetchHomebrewFromUrl(
         'https://raw.githubusercontent.com/me/brews/main/big.json',
         serve(() => new Response(JSON.stringify(big))),
         1024,
@@ -61,7 +61,7 @@ describe('importHomebrewFromUrl', () => {
         }),
       );
     await expect(
-      importHomebrewFromUrl(
+      fetchHomebrewFromUrl(
         'https://raw.githubusercontent.com/me/brews/main/endless.json',
         serve(endless),
         1024,
@@ -74,7 +74,7 @@ describe('importHomebrewFromUrl', () => {
 
   it('refuses a host off the allow-list without fetching it', async () => {
     const fetchSpy = vi.fn(() => Promise.resolve(new Response(JSON.stringify(brew))));
-    const attempt = importHomebrewFromUrl(
+    const attempt = fetchHomebrewFromUrl(
       'https://example.com/brew.json',
       fetchSpy as unknown as typeof fetch,
     );
@@ -86,28 +86,26 @@ describe('importHomebrewFromUrl', () => {
 
   it('fetches the raw file behind a github.com page URL', async () => {
     const fetchSpy = vi.fn(() => Promise.resolve(new Response(JSON.stringify(brew))));
-    const row = await importHomebrewFromUrl(
+    const fetched = await fetchHomebrewFromUrl(
       'https://github.com/me/brews/blob/main/brew.json',
       fetchSpy as unknown as typeof fetch,
     );
     const raw = 'https://raw.githubusercontent.com/me/brews/main/brew.json';
     expect(fetchSpy).toHaveBeenCalledWith(raw, expect.anything());
-    expect(row.url).toBe(raw);
-    expect(row.fileName).toBe('brew.json');
+    expect(fetched.url).toBe(raw);
+    expect(fetched.fileName).toBe('brew.json');
   });
 
   it('reports an HTTP failure without reading the body', async () => {
     await expect(
-      importHomebrewFromUrl(
+      fetchHomebrewFromUrl(
         'https://raw.githubusercontent.com/me/brews/main/missing.json',
         serve(() => new Response('nope', { status: 404 })),
       ),
     ).rejects.toThrow('HTTP 404');
     expect(await db.homebrewFiles.count()).toBe(0);
   });
-});
 
-describe('fetchHomebrewFromUrl', () => {
   it('fetches and parses a file without writing anything', async () => {
     const body = JSON.stringify(brew);
     const fetched = await fetchHomebrewFromUrl(
