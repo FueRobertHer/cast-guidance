@@ -83,6 +83,45 @@ describe('summarizePrerequisite', () => {
   });
 });
 
+describe('summarizePrerequisite on the v2.42.0 shapes', () => {
+  it("shows Spellfire Adept's second alternative with its feature part", () => {
+    expect(
+      summarizePrerequisite([
+        { level: 4, feat: ['spellfire spark|frhof'] },
+        { level: 4, feature: ['Spellcasting', 'Pact Magic'] },
+      ]),
+    ).toBe('level 4, spellfire spark feat or level 4, Spellcasting or Pact Magic feature');
+  });
+
+  it('shows the other keys that were dropped', () => {
+    expect(summarizePrerequisite([{ feature: ['Fighting Style'] }])).toBe('Fighting Style feature');
+    expect(summarizePrerequisite([{ level: 4, spellcastingFeature: true }])).toBe(
+      'level 4, spellcasting',
+    );
+    expect(
+      summarizePrerequisite([
+        {
+          otherSummary: {
+            entry: 'Renown 3+ with a {@book House|EFA}',
+            entrySummary: 'House Renown 3+',
+          },
+        },
+      ]),
+    ).toBe('House Renown 3+');
+    expect(
+      summarizePrerequisite([
+        { otherSummary: { entry: 'When Gaining the Level 2 {@b Fighting Style}' } },
+      ]),
+    ).toBe('When Gaining the Level 2 Fighting Style');
+    expect(summarizePrerequisite([{ item: ['A ring (requires attunement)'] }])).toBe(
+      'A ring (requires attunement)',
+    );
+    expect(summarizePrerequisite([{ level: 5, optionalfeature: ['pact of the blade|xphb'] }])).toBe(
+      'level 5, pact of the blade',
+    );
+  });
+});
+
 describe('requiredLevel', () => {
   it('returns the numeric level prerequisite', () => {
     expect(requiredLevel([{ level: 3 }])).toBe(3);
@@ -102,6 +141,35 @@ describe('requiredLevel', () => {
   it('is undefined without a level requirement', () => {
     expect(requiredLevel([{ pact: 'Blade' }])).toBeUndefined();
     expect(requiredLevel(undefined)).toBeUndefined();
+  });
+});
+
+describe('meetsPrerequisite for Spellfire Adept (v2.42.0)', () => {
+  const spellfire = [
+    { level: 4, feat: ['spellfire spark|frhof'] },
+    { level: 4, feature: ['Spellcasting', 'Pact Magic'] },
+  ];
+  it('is met by a caster at level 4 without the feat', () => {
+    expect(meetsPrerequisite(spellfire, prereqCtx({ totalLevel: 4, hasSpellcasting: true }))).toBe(
+      true,
+    );
+  });
+  it('is not met without spellcasting or the feat', () => {
+    expect(meetsPrerequisite(spellfire, prereqCtx({ totalLevel: 4, hasSpellcasting: false }))).toBe(
+      false,
+    );
+  });
+  it('is not met by a caster below level 4', () => {
+    expect(meetsPrerequisite(spellfire, prereqCtx({ totalLevel: 3, hasSpellcasting: true }))).toBe(
+      false,
+    );
+  });
+  it('reads spellcastingFeature as spellcasting, and leaves other features advisory', () => {
+    expect(meetsPrerequisite([{ spellcastingFeature: true }], prereqCtx())).toBe(false);
+    expect(
+      meetsPrerequisite([{ spellcastingFeature: true }], prereqCtx({ hasSpellcasting: true })),
+    ).toBe(true);
+    expect(meetsPrerequisite([{ feature: ['Fighting Style'] }], prereqCtx())).toBe(true);
   });
 });
 
