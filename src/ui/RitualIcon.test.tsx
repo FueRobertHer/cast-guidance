@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The ritual mark (D3): named for assistive tech, "Ritual only" where a spell
+// The ritual mark (Play D3): named for assistive tech, "Ritual only" where a spell
 // casts only as a ritual, and gradients that never collide between two marks.
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';

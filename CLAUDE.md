@@ -70,8 +70,10 @@ This file holds the house rules those do not spell out. `AGENTS.md` is a symlink
 - A header or CSP change: `docs/security-headers.md`, and both `vercel.json` and
   `public/_headers` (`src/app/securityHeaders.test.ts` fails when they differ).
 - Shipped work is removed from `FUTURE_WORK.md`, not marked done.
-- Design records: `docs/adr/` holds ADR stubs so code citations resolve; the full
-  records are the owner's private artifacts.
+- Design records: `docs/adr/` holds the records the code cites: ADR-001, ADR-002,
+  DS-001 (the design system) and the Play tab plan. The owner's claude.ai artifacts
+  are private: the ADR pages and canvases are archived design history, and the design
+  system is the owner's living reference, which DS-001 indexes.
 
 ## Local quirks
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// D1 (Play tab redesign, PR 4): the turn-economy marks on This turn and on the
+// Play D1 (Play tab redesign, PR 4): the turn-economy marks on This turn and on the
 // Actions card, and the casting-time chips the card gains past four actions.
 // Round 2, PR 15: the marks fill while their slot is ready and go hollow once
 // used, and lead a spell row in a rail of their own.

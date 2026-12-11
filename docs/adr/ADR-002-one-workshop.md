@@ -1,20 +1,43 @@
 # ADR-002: One Workshop, building the redesign
 
-- **Status:** Accepted, 2026-11-18, by the owner. Built in full (24 phases in six waves, the last merged 2026-11-21 as #404).
-- **Full record:** <https://claude.ai/artifact/Qj9uPFtr1nDdZJcCyj12wf> (the owner's design artifact, private to them), with the file ownership list it was checked against. Its mocks are on the One Workshop canvas, <https://claude.ai/artifact/1C5EoxPmkG3QDC6UQDTm2T>.
-- **Builds on** [ADR-001](ADR-001-homebrew-workshop.md), and replaces three of its choices: the Homebrew page as the way in, the Builder, and table rules in Settings.
+- **Status:** Accepted, 2026-11-18, by the owner. Built in full: 24 phases in six waves, #371 to #404, the last merged 2026-11-21.
+- **Supersedes in part** [ADR-001](ADR-001-homebrew-workshop.md): it builds on ADR-001 and replaces three of its choices, the Homebrew page as the way in, the Builder, and table rules in Settings. ADR-001's D1 to D6 still stand.
+- **Design history:** the owner's ADR page, <https://claude.ai/artifact/Qj9uPFtr1nDdZJcCyj12wf>, and its mocks on the One Workshop canvas, <https://claude.ai/artifact/1C5EoxPmkG3QDC6UQDTm2T>. Both are archived and private to the owner; this file is the record.
 
-This file is a stub so that the code's citations ("ADR-002 D7", "ADR-002 U11") resolve inside the repository. The artifact holds the context read from the code at 6531429, where each of the canvas's bugs went, the size estimates and what was left out. The summary below is enough to read the code by.
+This is the decision record: the context, the decision, the options weighed and the build plan. It defines the ids the code cites: "ADR-002 D7", the phases ("ADR-002 U11", "E4"), the canvas boards ("board 4"), the questions ("question 1") and the bug numbers ("suspected bug 10"). The design page was written from the code on main at 6531429 on 2026-11-18.
+
+`src/features/homebrew/` kept its name after the Homebrew page went: it now holds the Workshop's import layer (import formats, file, link and text import, the import preview, the pack review sheet, the converter hand-off) and three editor helpers (`itemFields.ts`, `spellGrant.ts`, `pickWords.ts`), used by `features/workshop` and `features/characters`.
+
+## Context
+
+The owner asked for one place, the Workshop, for their own content, their changes to the books, and imported collections (Fight Club 5e compendiums, JSON homebrew), with every rule the engine supports writable there. The One Workshop canvas drew it on 13 boards. What the code said at 6531429 shaped the plan more than the boards did:
+
+- **An entry was known by its name and source** (and some types by their parent). Official data won a tie, then the earliest homebrew file. A Workshop copy got the source `MyHomebrew`, so it sat beside the book entry, and characters holding the book entry never saw it.
+- **A rule pack's patch changed effects only.** The sheet reads spell text, range and duration straight from the registry, never through `mechanicsOf`, so a patch could not reach them.
+- **A file was on or off for the whole device.** A character's own source list filtered pickers only and meant "only these books", so it could not say "everything except this one" without hiding books added later. A pack's Apply to was written into the file's own JSON.
+- **A file's id was a hash of its content.** A changed file landed beside the old one, which kept winning ties, and pack settings tied to the old id were lost.
+- **Nothing re-pointed a character.** A rename or a move between files cut the entry from every sheet that had it.
+- **The engine ignored some things editors would write:** backgrounds' `castGuidance`, moments on homebrew conditions, a stored `spellListAdd`, and an item's attack, damage, spell attack and spell DC bonuses, Strength requirement and Stealth.
+- **Every effect card was in one 2,539-line `EffectCards.tsx`** that six editors imported.
+
+On 2026-11-18 the owner picked C on board 6 (Change for your table and Make one like it), B on board 10 (table rules on the Workshop's Rules shelf), The books in Collections, and a Hammer tab.
 
 ## Decision
 
-- **D1. One tab, and the old pages go last.** The Homebrew tab became Workshop. Its home has three shelves under one search: Yours, Collections and Rules. A collection page replaced the Builder and the file cards, one Import sheet takes a file, a link or pasted text, table rules moved to the Rules shelf, and Content sources became The books. The old pages were deleted in the last phase; an old `/homebrew/edit/<id>` address opens that collection's page, and anything else under `/homebrew` the Collections shelf (`app/OldAddress.tsx`).
-- **D2. Change for your table is an entry in the book entry's place.** A change is an entry with the book entry's own identity, stored as changes only (`_copy`, `_mod`, `basedOn` and a fingerprint). The registry puts it in the book entry's place, so every character holding the book entry gets it. Only the Changes to the books collection (a role the app sets on its row, never one a file can claim) and a rule pack's own list of replaced entries may replace a book entry.
-- **D3. Each character has its own collection switches** (`CharacterDoc.sourceSwitches`), over the device's choice and meaning "everything except these", so a book added later still shows. With Changes to the books off for one character, that character's view of the registry (`data5e/registryView`) picks the book's version.
-- **D4. A collection keeps its identity through an update.** Each stored file has a key that survives a new content hash (its link, else its first source and file name); importing a file with the same key updates that collection in place, keeping its switch, its place, its pack settings and the changes on top. A pack's Apply to and order live on the stored row, not in the file's JSON.
-- **D5. Moving or renaming an entry keeps it on every sheet.** In the same transaction, a walker (`db/repoint`) rewrites every character's references and choice keys from the old identity to the new.
-- **D6. Effect cards by file.** `EffectCards.tsx` was split into `workshop/cards/`, one file per group, found by file name like the editors.
-- **D7. The engine reads what the editors write:** backgrounds' effects through `mechanicsOf`, moments on backgrounds and homebrew conditions, a stored form for `spellListAdd`, and an item's attack, damage, spell attack and spell DC bonuses, Strength requirement and Stealth disadvantage.
+- **D1. One tab, and the old pages go last.** The Homebrew tab became Workshop, with the Hammer icon. Its home has three shelves under one search: Yours, Collections and Rules. A collection page replaced the Builder and the file cards, one Import sheet takes a file, a link or pasted text, table rules moved to the Rules shelf (Settings keeps a row that opens them), and Content sources became The books. The old pages were deleted in the last phase, once every job they did had a new home, so nothing was unreachable along the way. As built, an old `/homebrew/edit/<id>` address opens that collection's page, and anything else under `/homebrew` the Collections shelf (`app/OldAddress.tsx`, which records when to remove it).
+- **D2. Change for your table is an entry in the book entry's place.** A change is an entry with the book entry's own identity, stored as changes only (`_copy`, `_mod`, `basedOn` and a fingerprint). The registry puts it in the book entry's place, so every character holding the book entry gets it, with no reference to rewrite. A change to a class feature such as Rage also matches its class and level. Only the Changes to the books collection (a role the app sets on its row, never one a file can claim) and a rule pack's own list of replaced entries may replace a book entry; the import preview names each one before anything lands. An imported file that declares a book cannot rewrite that book's entries. A pack's patch applies on top of a change, as on a book entry. The same layer keeps a fix to an entry from an imported collection: an update replaces what is underneath and the change stays on top, and if both touched one field the entry goes back to Needs a look.
+- **D3. Each character has its own collection switches** (`CharacterDoc.sourceSwitches`), over the device's choice and meaning "everything except these", so a book added later still shows. A collection off for a character drops out of that character's pickers; an entry already on the sheet keeps counting. With Changes to the books off for one character, that character's view of the registry (`data5e/registryView`) picks the book's version. A character's old "only these books" list keeps working.
+- **D4. A collection keeps its identity through an update.** Each stored file has a key that survives a new content hash (its link, else its first source and file name); importing a file with the same key updates that collection in place, keeping its switch, its place, its pack settings and the changes on top. A pack's Apply to and order live on the stored row, not in the file's JSON, in every place that reads them. A collection made in the app gets its own source, and Saves to never asks for a short code.
+- **D5. Moving or renaming an entry keeps it on every sheet.** A move gives the entry its new collection's source, so each collection keeps one source and its per-character switch stays exact. In the same transaction, a walker (`db/repoint`) rewrites every character's references and choice keys from the old identity to the new; a rename uses the same walker. The player's own packs' patch targets follow; imported packs that name the old entry are listed on the move sheet.
+- **D6. Effect cards by file.** `EffectCards.tsx` was split into `workshop/cards/`, one file per group of board 4 (abilities, defenses, movement and senses, attacks, spells, rolls, actions, words), found by file name like the editors. `EffectCards.tsx` kept its exports. Each card reads as a sentence with blanks, with the five modifiers (Only while, Grows with level, Rules version, Counts when, Lasts) offered only where the engine reads them.
+- **D7. The engine reads what the editors write:** backgrounds' effects through `mechanicsOf`, moments on backgrounds and homebrew conditions, a stored form for `spellListAdd`, and an item's attack, damage, spell attack and spell DC bonuses, Strength requirement and Stealth disadvantage. Weight waits for encumbrance.
+
+## Options weighed
+
+- **D2, a widened patch.** The board 6 note said pick C needed pack patches widened to spells, text and range. Not chosen: the sheet reads those fields from the registry, not through `mechanicsOf`, so a patch cannot get there. An entry in the book entry's place reaches every reader with no change to them.
+- **D5, keeping the old source on a moved entry.** No character would need rewriting, but two collections would share a source, and turning one off for a character would turn off part of the other. Not chosen.
+- **Question 1, no per-character changes.** Without E4, changes would reach every character while the collection is on, board 11 would lose that one switch, and a rule pack's changed entries would reach every character rather than those it applies to. Not chosen.
+- **Question 2, one raise up front.** Raising the CSS and initial JS lines once in E1 was the other way. Not chosen.
 
 ## Questions, answered 2026-11-18
 
@@ -27,7 +50,7 @@ Code cites the canvas by board number: Main (five places become one tab), Fixes 
 
 ## Bugs from the Fixes board
 
-"Bug N" and "suspected bug N" in the code are this board's numbers, and the phase that took each.
+"Bug N" and "suspected bug N" in the code are this board's numbers, and the phase that took each. Bugs in pages U12 deleted went with them, except 3 and 6, which lost or misplaced data in the weeks before. Each suspected bug got a test that failed before anything was fixed; one that passed was struck.
 
 | Bug | | Phase |
 |---|---|---|
@@ -63,7 +86,7 @@ Code cites the canvas by board number: Main (five places become one tab), Fixes 
 
 ## Build plan
 
-Within a wave every file belonged to one phase; a file handed on across waves made the later phase need the earlier.
+Within a wave every file belonged to one phase; a file handed on across waves made the later phase need the earlier. A phase started when the phases it needed had merged, not when its whole wave could. Every phase proved itself the same way: `bun run check`, then a build and the bundle budget on a branch synced with main; rules-diff for E3 and E6; screenshots at 375px in both themes for anything visible; and a reviewer on the diff.
 
 | Phase | What it built | PR |
 |---|---|---|
@@ -93,3 +116,24 @@ Within a wave every file belonged to one phase; a file handed on across waves ma
 | U12 | The old pages go | #404 |
 
 Each phase's PR body holds its hand-over: what it built, what it left out, and the sizes it measured.
+
+### How the phases stayed apart
+
+- **The busiest files were passed along in order:** `WorkshopPage` from F1 to U1, U2 and U10; `registry` and `normalize` from E1 to E3; `homebrewRepo` and `characterRepo` from E1 to E5; `engine/types` from E2 to E6; `castGuidance` from E3 to E6; `EffectCards` from F2 to U3, whose card group files went to U4a and U4b; `WorkshopHome` from U1 to U7 and U8; `routes` and the E2E baseline from U1 to U12; `rulePack` and `PackReviewSheet` from E1 to U9.
+- **Exports stayed put while others still imported them:** U3 kept every `EffectCards` export, U7 kept the import preview's until U12, U9 kept `RuleSheet` and `HouseRulesSection`, and E1 kept `createEditable`'s signature.
+- **Pages by stub.** U1 made the collection and rules pages as stubs so the home's links worked; U6 and U9 filled them, so main never had a dead end.
+- **Tests followed their file**, and a phase added a new test file rather than edit one another phase owned.
+- **Historical:** the file ownership list (`ownership.json`) and its checker (`check_owners.py`) were build-time tooling beside the design page, never in this repository; they checked the plan at 6531429 (24 phases, 207 files, no file shared within a wave) and have no use now the build is done.
+
+## Size
+
+The plan estimated about 110 to 180 KB of precache and total JS for the lazy Workshop pages, less 35 to 45 KB when U12 deleted the old pages, and 7 to 12 KB of new CSS, which was the line most likely to need a raise (question 2). The PR bodies hold what each phase measured.
+
+## Left out of this build
+
+- Creatures and companions, and magic item variants.
+- Pack cues at level up, attack, save and check; moments on spells.
+- Reading other kinds' mechanics from pasted text: pasted text fills Text, and the spell reader stays the only one that fills fields.
+- Weight and encumbrance.
+- The release data seam (`DataSource`); The books page is where it would show.
+- Screens the canvas did not draw were built to the drawn pattern, with screenshots in their PRs.
