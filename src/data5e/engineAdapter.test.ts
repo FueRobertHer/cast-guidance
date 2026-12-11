@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { AppTableRules } from '@/stores/tableRules';
 import { engineContextFor, entityLookup } from './engineAdapter';
 import { EntityRegistry } from './normalize';
 
@@ -15,6 +16,38 @@ describe('engineContextFor', () => {
     expect(ctx.get('spell', 'Missing', 'PHB')).toBeUndefined();
     expect(ctx.byType('spell')).toHaveLength(2);
     expect(ctx.byType('feat')).toEqual([]);
+  });
+
+  it('is one object per registry and rules, so a memo keyed on it holds', () => {
+    const reg = new EntityRegistry();
+    const rules: AppTableRules = { flanking: 'advantage' };
+    const ctx = engineContextFor(reg, rules);
+    expect(engineContextFor(reg, rules)).toBe(ctx);
+    // A character the registry suits reads the registry itself, so its context too.
+    expect(engineContextFor(reg, rules, { id: 'c1' })).toBe(ctx);
+    // The app's rules as they are now: the same object while they stay.
+    expect(engineContextFor(reg)).toBe(engineContextFor(reg));
+  });
+
+  it('is a new object for another registry or other rules', () => {
+    const reg = new EntityRegistry();
+    const rules: AppTableRules = { flanking: 'advantage' };
+    const ctx = engineContextFor(reg, rules);
+    const elsewhere = engineContextFor(new EntityRegistry(), rules);
+    expect(elsewhere).not.toBe(ctx);
+    expect(elsewhere.rules).toBe(rules);
+    const chosen: AppTableRules = { critDamage: 'doubleTotal' };
+    const other = engineContextFor(reg, chosen);
+    expect(other).not.toBe(ctx);
+    expect(other.rules).toBe(chosen);
+  });
+
+  it('says the built-in rules failed once its registry says so', () => {
+    const reg = new EntityRegistry();
+    const rules: AppTableRules = {};
+    expect(engineContextFor(reg, rules).ruleSetsFailed).toBeUndefined();
+    reg.setRuleSets([], true);
+    expect(engineContextFor(reg, rules).ruleSetsFailed).toBe(true);
   });
 });
 

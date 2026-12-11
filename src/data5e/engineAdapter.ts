@@ -4,6 +4,8 @@ import type { EntityRegistry, EntityType } from './normalize';
 import { registryViewFor, type ViewCharacter } from './registryView';
 
 const LOOKUPS = new WeakMap<EntityRegistry, Pick<EngineContext, 'get' | 'byType'>>();
+/** Each registry's engine contexts, by the table rules they carry. */
+const CONTEXTS = new WeakMap<EntityRegistry, WeakMap<AppTableRules, EngineContext>>();
 
 /**
  * The registry as the engine's lookups alone, one object per registry, for
@@ -26,6 +28,12 @@ export function entityLookup(registry: EntityRegistry): Pick<EngineContext, 'get
  * registry's built-in rule sets come along (`byType(RULE_SET_TYPE)`). Given
  * the character it derives, the lookups are that character's view of the
  * registry (`registryViewFor`): the versions its collection switches pick.
+ *
+ * One object per view and rules, so a memo keyed on the context holds across
+ * renders. Neither changes once made: a registry is built whole before it is
+ * published and a view once per pick, and `appTableRules` gives a new object
+ * only when a choice changes. The character is not a key: its view is worked
+ * out on every call, so an edit to it is never missed.
  */
 export function engineContextFor(
   registry: EntityRegistry,
@@ -33,9 +41,17 @@ export function engineContextFor(
   character?: ViewCharacter,
 ): EngineContext {
   const view = registryViewFor(registry, character);
-  return {
+  const failed = view.ruleSetsFailed === true;
+  let byRules = CONTEXTS.get(view);
+  if (byRules === undefined) CONTEXTS.set(view, (byRules = new WeakMap()));
+  const known = byRules.get(rules);
+  // The flag is the one thing copied out of the registry, so it is read again.
+  if (known !== undefined && (known.ruleSetsFailed === true) === failed) return known;
+  const context: EngineContext = {
     ...entityLookup(view),
     rules,
-    ...(view.ruleSetsFailed ? { ruleSetsFailed: true } : {}),
+    ...(failed ? { ruleSetsFailed: true } : {}),
   };
+  byRules.set(rules, context);
+  return context;
 }

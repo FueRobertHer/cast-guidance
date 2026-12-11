@@ -451,6 +451,8 @@ export function Component() {
         ? 'Device settings'
         : 'All books';
 
+  // One context per registry and table rules (`engineContextFor` keeps it), so
+  // the sheet is derived again only when the draft or one of those changes.
   const ctx = registry !== null ? engineContextFor(registry) : null;
   const sheet = useMemo(() => (ctx !== null ? deriveSheet(doc, ctx) : null), [doc, ctx]);
 
@@ -461,9 +463,18 @@ export function Component() {
   // session storage, so a reload or the roster does not drop them either.
   const [stagedPicks, setStagedPicks] = useState(() => readStaged(entry.draft.doc.id));
   const stagedRef = useRef(stagedPicks);
-  const setStaged = (next: Record<string, StagedPick>) => {
+  // The taps session storage holds. A change the player makes is written by
+  // its handler, at once: Back to characters leaves the page in the same tap.
+  // Taps dropped as the page renders (below) are written once that render is
+  // committed, by the effect after them, never from the render itself.
+  const storedStaged = useRef(stagedPicks);
+  const holdStaged = (next: Record<string, StagedPick>) => {
     stagedRef.current = next;
     setStagedPicks(next);
+  };
+  const setStaged = (next: Record<string, StagedPick>) => {
+    holdStaged(next);
+    storedStaged.current = next;
     writeStaged(latest.current.doc.id, next);
   };
   // Taps on a pick whose origin has gone (another class, species or
@@ -476,8 +487,14 @@ export function Component() {
     const kept = Object.entries(stagedPicks).filter(
       ([id, p]) => live.has(id) && p.base === stagedBase(doc.choices[id]),
     );
-    if (kept.length !== Object.keys(stagedPicks).length) setStaged(Object.fromEntries(kept));
+    if (kept.length !== Object.keys(stagedPicks).length) holdStaged(Object.fromEntries(kept));
   }
+  useEffect(() => {
+    // Not over a change made since, which its handler has written already.
+    if (stagedRef.current !== stagedPicks || storedStaged.current === stagedPicks) return;
+    storedStaged.current = stagedPicks;
+    writeStaged(latest.current.doc.id, stagedPicks);
+  }, [stagedPicks]);
   const pickStage: PickStage = {
     picks: stagedPicks,
     set: (id, pick) => {
