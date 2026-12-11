@@ -32,33 +32,33 @@
  * `--report`. That key is a Vercel AI Gateway key by default; for a direct
  * TypeSafe key, also set JEV_ENDPOINT=https://api.typesafe.ai/v1/systemone and
  * JEV_MODEL=jev-latest.
- * The logic lives in `src/data5e/audit/`; this file fetches, prints and writes.
+ * The logic lives in `src/audit/`; this file fetches, prints and writes.
  */
 import { appendFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { BONUS_SCOPE } from '../src/data5e/audit/bonusScope';
-import { BRANCH_SET, branchSubjects } from '../src/data5e/audit/branches';
-import { CAPABILITY_SCOPE } from '../src/data5e/audit/capabilityScope';
-import { FEATCHOICE_SCOPE } from '../src/data5e/audit/featChoiceScope';
-import { createJevClient, JEV_MODEL, jevRequestBody } from '../src/data5e/audit/jev';
+import { BONUS_SCOPE } from '../src/audit/bonusScope';
+import { BRANCH_SET, branchSubjects } from '../src/audit/branches';
+import { CAPABILITY_SCOPE } from '../src/audit/capabilityScope';
+import { FEATCHOICE_SCOPE } from '../src/audit/featChoiceScope';
+import { createJevClient, JEV_MODEL, jevRequestBody } from '../src/audit/jev';
 import {
   emptyJudgments,
   type JudgeSet,
   type JudgeSubject,
   pendingSubjects,
   runJudgments,
-} from '../src/data5e/audit/judgments';
-import { PROSE_SET } from '../src/data5e/audit/proseChecks';
-import { proseSubjects } from '../src/data5e/audit/proseSubjects';
+} from '../src/audit/judgments';
+import { PROSE_SET } from '../src/audit/proseChecks';
+import { proseSubjects } from '../src/audit/proseSubjects';
 import {
   auditReprints,
   describeReprints,
   REPRINT_SET,
   reprintPairs,
   reprintSubjects,
-} from '../src/data5e/audit/reprints';
-import type { Scope } from '../src/data5e/audit/scoping';
-import { spendReport, spendRuns } from '../src/data5e/audit/spendScope';
+} from '../src/audit/reprints';
+import type { Scope } from '../src/audit/scoping';
+import { spendReport, spendRuns } from '../src/audit/spendScope';
 import { requireBuiltInRules } from '../src/data5e/builtInRules';
 import { DATA_TAG, isCompatibleTag } from '../src/data5e/config';
 import { normalizeDataset } from '../src/data5e/normalize';

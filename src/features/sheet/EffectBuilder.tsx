@@ -9,11 +9,6 @@ import { countsAs } from '@/engine/activeEffects';
 import type { ActiveEffect, KeptEffect } from '@/engine/types';
 import { randomId } from '@/lib/randomId';
 import { signed } from '@/lib/signed';
-import { Button } from '@/ui/Button';
-import { Chip } from '@/ui/Chip';
-import { SegmentedControl } from '@/ui/SegmentedControl';
-import { touchScreen } from '@/ui/sheet';
-import { fieldClass } from '@/ui/TextField';
 import {
   BLOCKED_CONDITIONS,
   D20_ROLLS,
@@ -32,9 +27,14 @@ import {
   newDraft,
   notReady,
   tempLine,
-} from './describedEffect';
+} from '@/play/describedEffect';
+import { lastsLine, partLine } from '@/play/effectsInPlay';
+import { Button } from '@/ui/Button';
+import { Chip } from '@/ui/Chip';
+import { SegmentedControl } from '@/ui/SegmentedControl';
+import { touchScreen } from '@/ui/sheet';
+import { fieldClass } from '@/ui/TextField';
 import { Line, toneOf } from './effectLines';
-import { lastsLine, partLine } from './effectsInPlay';
 
 const ENDS: ReadonlyArray<{ value: DraftEnds; label: string }> = [
   { value: 'you', label: 'When you end it' },

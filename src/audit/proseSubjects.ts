@@ -11,15 +11,19 @@
  *
  * Relative imports only: `scripts/data-judge.ts` loads this under plain Bun.
  */
-import { RULE_SET_TYPE } from '../../engine/castGuidance';
-import { parseSpellRef } from '../../engine/effects/additionalSpells';
-import { Collector } from '../../engine/effects/base';
-import { collectClasses } from '../../engine/effects/class';
-import { collectFeats } from '../../engine/effects/feat';
-import { builtInRuleIn } from '../../engine/effects/mechanics';
-import { readOptionalFeatures } from '../../engine/effects/optionalFeatures';
-import { proseScanFeature } from '../../engine/effects/proseScan';
-import { collectRace } from '../../engine/effects/race';
+
+import type { Entity } from '../data5e/copyMod';
+import { plainEntryText } from '../data5e/entries/plainText';
+import type { EntityType } from '../data5e/normalize';
+import { RULE_SET_TYPE } from '../engine/castGuidance';
+import { parseSpellRef } from '../engine/effects/additionalSpells';
+import { Collector } from '../engine/effects/base';
+import { collectClasses } from '../engine/effects/class';
+import { collectFeats } from '../engine/effects/feat';
+import { builtInRuleIn } from '../engine/effects/mechanics';
+import { readOptionalFeatures } from '../engine/effects/optionalFeatures';
+import { proseScanFeature } from '../engine/effects/proseScan';
+import { collectRace } from '../engine/effects/race';
 import {
   type CharacterDoc,
   type ChoicePrompt,
@@ -27,10 +31,7 @@ import {
   type EffectInput,
   type EntityRef,
   newCharacterDoc,
-} from '../../engine/types';
-import type { Entity } from '../copyMod';
-import { plainEntryText } from '../entries/plainText';
-import type { EntityType } from '../normalize';
+} from '../engine/types';
 
 export type ProseSubjectType =
   | 'race'

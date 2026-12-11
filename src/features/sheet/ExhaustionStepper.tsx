@@ -1,5 +1,5 @@
 import { AlertTriangle, Minus, Plus } from 'lucide-react';
-import { exhaustionInfo } from './exhaustion';
+import { exhaustionInfo } from '@/play/exhaustion';
 
 /**
  * Exhaustion's −/+: a 32px raised circle in a 44px target, `ink-faint` when it

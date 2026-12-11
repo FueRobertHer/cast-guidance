@@ -18,10 +18,10 @@
  *
  * Relative imports only: `scripts/data-judge.ts` loads this under plain Bun.
  */
-import { RULE_SET_TYPE } from '../../engine/castGuidance';
-import { builtInRuleIn } from '../../engine/effects/mechanics';
-import { chipPhrase } from '../../engine/effects/proseScan';
-import { HIT_DIE_COST, SLOT_COST } from '../../engine/types';
+import { RULE_SET_TYPE } from '../engine/castGuidance';
+import { builtInRuleIn } from '../engine/effects/mechanics';
+import { chipPhrase } from '../engine/effects/proseScan';
+import { HIT_DIE_COST, SLOT_COST } from '../engine/types';
 import { answersFor, type JudgeSet, type JudgeSubject, type JudgmentFile } from './judgments';
 import { type ByType, type ProseSubject, proseSubjects } from './proseSubjects';
 import { type Answers, pOf, reportSection, saysYes, showP, YES_MEANS } from './scoping';

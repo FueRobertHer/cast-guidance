@@ -19,7 +19,7 @@
  *
  * Relative imports only: `scripts/data-audit.ts` loads this under plain Bun.
  */
-import type { EffectInput } from '../../engine/types';
+import type { EffectInput } from '../engine/types';
 import { answersFor, type JudgeSet, type JudgmentFile } from './judgments';
 import type { ProseSubject } from './proseSubjects';
 

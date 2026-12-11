@@ -8,10 +8,10 @@
  *
  * Relative imports only: `scripts/data-judge.ts` loads this under plain Bun.
  */
-import { hasChosenSpell } from '../../engine/effects/additionalSpells';
-import { Collector } from '../../engine/effects/base';
-import { collectFeatEntity } from '../../engine/effects/feat';
-import { type CharacterDoc, type ChoicePrompt, newCharacterDoc } from '../../engine/types';
+import { hasChosenSpell } from '../engine/effects/additionalSpells';
+import { Collector } from '../engine/effects/base';
+import { collectFeatEntity } from '../engine/effects/feat';
+import { type CharacterDoc, type ChoicePrompt, newCharacterDoc } from '../engine/types';
 import { CHOICE_WORDING } from './branches';
 import type { JudgeSet, JudgeSubject, JudgmentFile } from './judgments';
 import { type ByType, NO_DATA, readableEntries, textHash } from './proseSubjects';

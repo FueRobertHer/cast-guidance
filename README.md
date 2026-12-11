@@ -127,7 +127,9 @@ them in order and says who may import whom; `src/architecture.test.ts` checks it
 - `src/db/`: Dexie tables behind repo interfaces (cloud sync can slot in later). The repos
   announce every homebrew write once committed (`src/db/changes.ts`), and the registry rebuilds on it.
 - `src/data5e/`: data download and cache, `_copy`/`_mod` resolution, entity registry,
-  rules-version (2014/2024) filtering, search, `{@tag}` entry rendering, and the audit (`audit/`).
+  rules-version (2014/2024) filtering, search and `{@tag}` entry rendering.
+- `src/play/`: the pure Play rules (spell rolls, conditions, exhaustion, HP changes, combat capabilities, effects in play).
+- `src/audit/`: the data audit and its checks, over the whole rules stack (`docs/data-audit.md`).
 - `src/convert/`: converters that turn other formats (Fight Club 5e XML, official data) into homebrew.
 - `src/workers/`: the search and import worker entry points.
 - `src/stores/`: app state: the Zustand stores and the save service.

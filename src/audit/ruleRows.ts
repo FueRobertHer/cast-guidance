@@ -14,10 +14,11 @@
  *
  * Relative imports only: `scripts/data-audit.ts` loads this under plain Bun.
  */
-import type { RULE_SET_TYPE } from '../../engine/castGuidance';
-import { readRuleSet } from '../../engine/effects/mechanics';
-import type { Entity } from '../copyMod';
-import { ENTITY_TYPES, type EntityType } from '../normalize';
+
+import type { Entity } from '../data5e/copyMod';
+import { ENTITY_TYPES, type EntityType } from '../data5e/normalize';
+import type { RULE_SET_TYPE } from '../engine/castGuidance';
+import { readRuleSet } from '../engine/effects/mechanics';
 
 export interface RuleRowCounts {
   /** Rows in the built-in rule sets. */

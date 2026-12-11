@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_RULE_SETS } from '../../../tests-fixtures/testWorld';
-import { SPEND_POOLS, SPEND_SKIPPED } from '../../data5e/audit/spendScope';
+import { SPEND_POOLS, SPEND_SKIPPED } from '../../audit/spendScope';
 import { RULE_SET_TYPE } from '../castGuidance';
 import { Collector } from '../effects/base';
 import { readRuleSet, type SpendLinkRow } from '../effects/mechanics';

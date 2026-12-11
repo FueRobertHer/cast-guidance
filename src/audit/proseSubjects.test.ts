@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BUILT_IN_RULE_SETS } from '../../../tests-fixtures/testWorld';
-import type { Entity } from '../copyMod';
-import { normalizeDataset } from '../normalize';
+import { BUILT_IN_RULE_SETS } from '../../tests-fixtures/testWorld';
+import type { Entity } from '../data5e/copyMod';
+import { normalizeDataset } from '../data5e/normalize';
 import { answersFor, type JudgmentFile, judgmentKey, runJudgments, setTag } from './judgments';
 import { auditProse, PROSE_SET } from './proseChecks';
 import { proseSubjects, readableEntries, textHash } from './proseSubjects';

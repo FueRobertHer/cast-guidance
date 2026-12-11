@@ -1,5 +1,5 @@
-import { capabilityKey } from '@/features/sheet/combatCapabilities';
 import { plural } from '@/lib/describeRemoval';
+import { capabilityKey } from '@/play/combatCapabilities';
 import { FeatureInfoSheet } from '@/ui/FeatureInfoSheet';
 import { listClass } from '@/ui/surfaces';
 import { combatOptionCards } from './combatOptionCards';

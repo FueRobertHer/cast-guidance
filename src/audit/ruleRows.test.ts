@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { RULE_SET_TYPE } from '../../engine/castGuidance';
-import type { Entity } from '../copyMod';
-import type { EntityType } from '../normalize';
+import type { Entity } from '../data5e/copyMod';
+import type { EntityType } from '../data5e/normalize';
+import { RULE_SET_TYPE } from '../engine/castGuidance';
 import { countUnmatchedRows, type EntriesByType, keyMatches, knownWords } from './ruleRows';
 
 function registry(entries: Partial<Record<EntityType, Entity[]>>): EntriesByType {

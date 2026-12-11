@@ -1,8 +1,8 @@
 import { ChevronsUp, ShieldAlert, ShieldCheck, ShieldHalf } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { DefenseRow, DefenseView } from '@/play/effectsInPlay';
 import { Lift } from '@/ui/Lift';
 import { Sheet } from '@/ui/sheet';
-import type { DefenseRow, DefenseView } from './effectsInPlay';
 
 /**
  * The character's defenses (the buffs canvas, Defenses A): a chip on the HP

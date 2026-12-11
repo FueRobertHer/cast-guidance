@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { VALID_BODIES } from '../../../tests-fixtures/dataMirror';
-import { normalizeDataset } from '../normalize';
+import { VALID_BODIES } from '../../tests-fixtures/dataMirror';
+import { normalizeDataset } from '../data5e/normalize';
 import { analyzeDataset, groupWarningKey, sortedCounts } from './analyze';
 import { BRANCH_SET, branchSubjects } from './branches';
 import { type JudgmentFile, judgmentKey, setTag } from './judgments';

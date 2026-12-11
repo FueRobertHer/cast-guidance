@@ -23,13 +23,13 @@ import {
 } from '@/lib/playPrefs';
 import { useQuickRollHold } from '@/lib/quickRoll';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { defendedTypes } from '@/play/effectsInPlay';
 import { cancelAnnouncement } from '@/stores/announcer';
 import { clearHpGlance, hpGlanceStore, watchHpCard } from '@/stores/hpGlance';
 import { useRollMoment } from '@/ui/ChipFace';
 import { effectLines, noteLines } from '@/ui/d20Tests';
 import { useTip } from '@/ui/Hint';
 import { PackProblem } from '@/ui/PackProblem';
-import { defendedTypes } from '../effectsInPlay';
 import { useHpCues } from '../HpCues';
 import { type HpMode, HpSheet } from '../HpSheet';
 import { restExtras } from '../hitDieHeal';

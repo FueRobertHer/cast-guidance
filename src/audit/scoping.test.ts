@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BUILT_IN_RULE_SETS } from '../../../tests-fixtures/testWorld';
-import type { Entity } from '../copyMod';
-import { normalizeDataset } from '../normalize';
+import { BUILT_IN_RULE_SETS } from '../../tests-fixtures/testWorld';
+import type { Entity } from '../data5e/copyMod';
+import { normalizeDataset } from '../data5e/normalize';
 import { BONUS_SCOPE, BONUS_SET, bonusCues, bonusSubjects } from './bonusScope';
 import { CAPABILITY_SCOPE, CAPABILITY_SET, capabilitySubjects } from './capabilityScope';
 import { FEATCHOICE_SCOPE, FEATCHOICE_SET, featChoiceSubjects } from './featChoiceScope';

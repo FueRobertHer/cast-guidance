@@ -1,7 +1,6 @@
 import { HeartCrack, HeartPlus, Minus, Plus } from 'lucide-react';
 import type { RefObject } from 'react';
 import { DefensesChip } from '@/features/sheet/Defenses';
-import { defenseView } from '@/features/sheet/effectsInPlay';
 import {
   BloomCue,
   CapCues,
@@ -13,7 +12,8 @@ import {
   TrailCue,
   type useHpCues,
 } from '@/features/sheet/HpCues';
-import { hpBand } from '@/features/sheet/hpChange';
+import { defenseView } from '@/play/effectsInPlay';
+import { hpBand } from '@/play/hpChange';
 import { BreakdownSheet } from '@/ui/BreakdownSheet';
 import { Button } from '@/ui/Button';
 import { Tip, type useTip } from '@/ui/Hint';

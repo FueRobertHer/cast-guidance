@@ -30,7 +30,7 @@ import { parseSpellFilter, spellFitsQuery } from '@/engine/spellQuery';
 import { newCharacterDoc } from '@/engine/types';
 import { castSpell } from '@/features/sheet/castResources';
 import { spellMeta } from '@/features/sheet/spellMeta';
-import { spellRollActions } from '@/features/sheet/spellRolls';
+import { spellRollActions } from '@/play/spellRolls';
 import { readStored, writeEntry } from './copyWriter';
 import { editor as spell, withComponents, withMaterial } from './editors/SpellEditor';
 import type { Json } from './editorTypes';

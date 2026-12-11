@@ -9,7 +9,7 @@
  *   bun run data:audit -- --report-only --json audit.json
  *
  * `.github/workflows/data-audit.yml` runs it weekly and on PRs that touch the
- * parsers. The counting lives in `src/data5e/audit/` so it is typechecked,
+ * parsers. The counting lives in `src/audit/` so it is typechecked,
  * linted and unit tested; this file only fetches, prints and writes.
  *
  * Network-gated by design: no game data ever lands in the repo.
@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { type AuditReport, analyzeDataset, sortedCounts } from '../src/data5e/audit/analyze';
+import { type AuditReport, analyzeDataset, sortedCounts } from '../src/audit/analyze';
 import {
   type AuditBudget,
   type AuditEvaluation,
@@ -28,8 +28,8 @@ import {
   parseAuditBudget,
   toMarkdown,
   unsettledDisagreements,
-} from '../src/data5e/audit/budget';
-import { describeReprints } from '../src/data5e/audit/reprints';
+} from '../src/audit/budget';
+import { describeReprints } from '../src/audit/reprints';
 import { requireBuiltInRules } from '../src/data5e/builtInRules';
 import { DATA_TAG, isCompatibleTag, MAX_DATA_FILE_BYTES } from '../src/data5e/config';
 import { readJudgments } from './data-judgments-file';

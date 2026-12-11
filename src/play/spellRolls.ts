@@ -1,14 +1,14 @@
 import type { Entity } from '@/data5e/copyMod';
-import { namesDice } from '../../data5e/entries/rollTags';
+import { namesDice } from '../data5e/entries/rollTags';
 import {
   type SetDice,
   setDiceOf,
   setsDice,
   tagLevels,
   textUpcastTag,
-} from '../../data5e/entries/upcast';
-import { singleDie } from '../../dice/expr';
-import { DAMAGE_TYPE_PATTERN } from '../../engine/vocabulary';
+} from '../data5e/entries/upcast';
+import { singleDie } from '../dice/expr';
+import { DAMAGE_TYPE_PATTERN } from '../engine/vocabulary';
 
 export interface SpellRollAction {
   expr: string;

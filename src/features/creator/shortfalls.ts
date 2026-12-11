@@ -2,7 +2,7 @@ import type { Entity } from '@/data5e/copyMod';
 import { subraceBelongsTo } from '@/data5e/subraceOptions';
 import type { CharacterDoc, ChoicePrompt, DerivedSheet, EntityRef } from '@/engine/types';
 import { classifyKnown } from '@/features/sheet/SpellManager';
-import { countPrepared, spellLimits } from '@/features/sheet/spellTrim';
+import { countPrepared, spellLimits } from '@/play/spellTrim';
 
 /**
  * Picks the rules engine leaves out of its pending list, which a new

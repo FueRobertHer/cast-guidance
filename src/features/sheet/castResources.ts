@@ -8,9 +8,9 @@ import type {
   PlayState,
   SpellcastingBlock,
 } from '@/engine/types';
+import { spellRollActions } from '@/play/spellRolls';
 import type { DocUpdater } from '@/stores/characterSession';
 import { notify } from '@/stores/notices';
-import { spellRollActions } from './spellRolls';
 
 export interface CastSpellInfo {
   name: string;

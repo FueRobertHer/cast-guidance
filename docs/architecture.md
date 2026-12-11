@@ -15,6 +15,8 @@ holds the same table and checks every import in `src/` against it.
 | `rules` | The built-in rule sets, as JSON | no |
 | `db` | Dexie tables behind repositories, and the live-query hooks the screens read them by (`hooks.ts`) | only `hooks.ts` |
 | `data5e` | Game data: download and cache, normalizing, the registry, search, entry rendering | only `hooks.ts` and `entries/` |
+| `play` | The pure Play rules: spell roll and trim helpers, conditions, exhaustion, HP changes, combat capabilities, effects in play | no, nor `dexie` |
+| `audit` | The data audit: what the whole rules stack makes of the pinned data | no, nor `dexie` |
 | `convert` | The converters that turn other formats into homebrew | no |
 | `workers` | The worker entry points (search, import) | no |
 | `stores` | App state: the Zustand stores and the save service | yes |
@@ -83,8 +85,7 @@ The largest groups, and where they point:
 - `db` reads rule packs through `data5e`, and the backup and the lifecycle
   reach into stores.
 - `data5e` keeps its load status and registry view context in stores and
-  reads the table rules from there, its audit reads two sheet helpers, and
-  its entries renderer draws a dice chip from the UI kit.
+  reads the table rules from there, and its entries renderer draws a dice chip from the UI kit.
 - `stores` names roll types the UI kit declares, while the UI kit reads
   those stores: a type cycle.
 - Between features, the widest are `workshop` into `homebrew`, `library`,

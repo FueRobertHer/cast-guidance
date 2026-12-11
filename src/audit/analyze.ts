@@ -7,11 +7,12 @@
  * Relative imports only: the CLI loads this under plain Bun, which does not
  * see the app's `@/` path alias.
  */
-import { parseDice } from '../../dice/parse';
-import { spellRollActions } from '../../features/sheet/spellRolls';
-import type { Entity } from '../copyMod';
-import { isRenderedTag } from '../entries/inlineTags';
-import { normalizeDataset } from '../normalize';
+
+import type { Entity } from '../data5e/copyMod';
+import { isRenderedTag } from '../data5e/entries/inlineTags';
+import { normalizeDataset } from '../data5e/normalize';
+import { parseDice } from '../dice/parse';
+import { spellRollActions } from '../play/spellRolls';
 import { BRANCH_SET, type BranchBlock, branchSubjects, findBranchBlocks } from './branches';
 import { answersFor, emptyJudgments, type JudgmentFile } from './judgments';
 import { auditProse, type ProseAudit } from './proseChecks';

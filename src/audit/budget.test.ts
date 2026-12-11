@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import budgetJson from '../../../scripts/data-audit-budget.json';
-import { DATA_TAG } from '../config';
+import budgetJson from '../../scripts/data-audit-budget.json';
+import { DATA_TAG } from '../data5e/config';
 import type { AuditReport } from './analyze';
 import type { BranchBlock } from './branches';
 import {

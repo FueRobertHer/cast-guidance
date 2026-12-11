@@ -58,6 +58,10 @@ const LAYERS: readonly Layer[] = [
   // React only at the data layer's edge: its hooks and the entries renderer
   // (the React boundary, also in biome.json).
   { name: 'data5e', ui: (f) => f === 'data5e/hooks.ts' || f.startsWith('data5e/entries/') },
+  // Pure Play rules, above the data they read. The audit sits above them: it
+  // judges the whole rules stack.
+  { name: 'play', ui: false, bans: ['dexie'] },
+  { name: 'audit', ui: false, bans: ['dexie'] },
   { name: 'convert', ui: false },
   { name: 'workers', ui: false },
   { name: 'stores', ui: true },
@@ -139,12 +143,9 @@ const KNOWN_UPWARD: Readonly<Record<string, readonly string[]>> = {
     'db/lifecycle.ts -> stores/dbLifecycle.ts',
     'db/repoint.ts -> data5e/rulePack.ts',
   ],
-  // The audit reads two sheet helpers that belong below the UI, the entries
-  // renderer draws a dice chip from the UI kit, and the data status, the
-  // registry view context and the table rules are kept in stores.
+  // The entries renderer draws a dice chip from the UI kit, and the data
+  // status, the registry view context and the table rules are kept in stores.
   data5e: [
-    'data5e/audit/analyze.ts -> features/sheet/spellRolls.ts',
-    'data5e/audit/capabilityScope.ts -> features/sheet/combatCapabilities.ts',
     'data5e/engineAdapter.ts -> stores/tableRules.ts',
     'data5e/entries/renderEntries.tsx -> ui/RollChip.tsx',
     'data5e/hooks.ts -> stores/dataStatus.ts',
@@ -174,7 +175,6 @@ const KNOWN_CROSS_FEATURE: readonly string[] = [
   'features/creator/CreatorPage.tsx -> features/sheet/SpellManager.tsx',
   'features/creator/OriginChoices.tsx -> features/sheet/SpellInfoSheet.tsx',
   'features/creator/shortfalls.ts -> features/sheet/SpellManager.tsx',
-  'features/creator/shortfalls.ts -> features/sheet/spellTrim.ts',
   'features/creator/spellPrompt.ts -> features/sheet/spellData.ts',
   'features/creator/spellPrompt.ts -> features/sheet/spellMeta.ts',
   'features/homebrew/importPreview.ts -> features/characters/homebrewExport.ts',
@@ -214,11 +214,9 @@ const KNOWN_CROSS_FEATURE: readonly string[] = [
   'features/workshop/WritePackSheet.tsx -> features/settings/RuleSheet.tsx',
   'features/workshop/cards/actions.tsx -> features/homebrew/pickWords.ts',
   'features/workshop/cards/actions.tsx -> features/sheet/slotCost.ts',
-  'features/workshop/cards/rolls.tsx -> features/sheet/effectsInPlay.ts',
   'features/workshop/editors/ItemEditor.tsx -> features/homebrew/itemFields.ts',
   'features/workshop/editors/ItemEditor.tsx -> features/homebrew/spellGrant.ts',
   'features/workshop/editors/SpellEditor.tsx -> features/sheet/spellMeta.ts',
-  'features/workshop/editors/SpellEditor.tsx -> features/sheet/spellRolls.ts',
   'features/workshop/editors/SpellEditor.tsx -> features/sheet/spellcastingMarks.tsx',
   'features/workshop/yours.ts -> features/library/browseTypes.ts',
 ];

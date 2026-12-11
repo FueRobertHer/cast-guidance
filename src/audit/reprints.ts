@@ -26,10 +26,10 @@
  *
  * Relative imports only: `scripts/data-judge.ts` loads this under plain Bun.
  */
-import type { Entity } from '../copyMod';
-import { plainEntryText } from '../entries/plainText';
-import type { EntityRegistry, EntityType } from '../normalize';
-import { editionOf, reprintTargets } from '../rulesVersion';
+import type { Entity } from '../data5e/copyMod';
+import { plainEntryText } from '../data5e/entries/plainText';
+import type { EntityRegistry, EntityType } from '../data5e/normalize';
+import { editionOf, reprintTargets } from '../data5e/rulesVersion';
 import { answersFor, type JudgeSet, type JudgeSubject, type JudgmentFile } from './judgments';
 import { CONFIDENT_NO, CONFIDENT_YES } from './proseChecks';
 import { readableEntries, textHash } from './proseSubjects';

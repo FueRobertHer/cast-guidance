@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EffectInput, EffectOrigin } from '../../engine/types';
+import type { EffectInput, EffectOrigin } from '../engine/types';
 import { type JudgmentFile, judgmentKey, setTag } from './judgments';
 import { auditProse, disagreementsFor, PROSE_SET } from './proseChecks';
 import type { ProseSubject } from './proseSubjects';

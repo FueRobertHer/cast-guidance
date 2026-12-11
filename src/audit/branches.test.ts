@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Entity } from '../copyMod';
-import { normalizeDataset } from '../normalize';
+import type { Entity } from '../data5e/copyMod';
+import { normalizeDataset } from '../data5e/normalize';
 import { BRANCH_SET, branchNames, branchSubjects, findBranchBlocks } from './branches';
 
 const registry = (files: Record<string, unknown>) =>
