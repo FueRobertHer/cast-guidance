@@ -5,6 +5,7 @@ import { backCaption } from '@/features/sheet/rest';
 import { payOffer } from '@/features/sheet/rollPrice';
 import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
 import { listClass } from '@/ui/surfaces';
+import { setForetold } from './commands';
 import { resourcePools } from './grantPools';
 import { PlaySection } from './PlaySection';
 import { PoolControl } from './PoolControl';
@@ -101,12 +102,15 @@ export function ResourcesCard() {
                     )
                   }
                   onRoll={(count) =>
-                    update((d) => {
-                      d.play.foretold = {
-                        ...d.play.foretold,
-                        [r.key]: Array.from({ length: count }, () => roll('1d20').total),
-                      };
-                    }, `Rolled ${r.label}`)
+                    update(
+                      (d) =>
+                        setForetold(
+                          d,
+                          r.key,
+                          Array.from({ length: count }, () => roll('1d20').total),
+                        ),
+                      `Rolled ${r.label}`,
+                    )
                   }
                 />
               ) : (

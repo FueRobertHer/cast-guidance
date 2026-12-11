@@ -3,6 +3,7 @@ import { setConcentration } from '@/engine/effectLife';
 import { RollEffectCue } from '@/features/sheet/RollEffectCue';
 import { effectLines, noteLines } from '@/ui/d20Tests';
 import { askText } from '@/ui/dialogs';
+import { toggleInspiration } from './commands';
 import { TOGGLE, TOGGLE_OFF } from './styles';
 import { usePlay } from './usePlay';
 
@@ -20,7 +21,7 @@ export function InspirationConcentration() {
       <button
         type="button"
         aria-pressed={play.inspiration}
-        onClick={() => update((d) => void (d.play.inspiration = !d.play.inspiration))}
+        onClick={() => update((d) => toggleInspiration(d))}
         className={`${TOGGLE} ${play.inspiration ? 'bg-guide-soft text-guide' : TOGGLE_OFF}`}
         title={
           doc.rulesVersion === '2024'

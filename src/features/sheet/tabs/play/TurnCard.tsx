@@ -1,10 +1,9 @@
 import { RefreshCw } from 'lucide-react';
-import { newTurn } from '@/engine/effectLife';
-import { momentLines, newTurnLines, withMoments } from '@/features/sheet/effectsInPlay';
 import { type Notice, notify } from '@/stores/notices';
 import { Button } from '@/ui/Button';
 import { EconomyIcon } from '@/ui/EconomyIcon';
 import { cardClass } from '@/ui/surfaces';
+import { startNewTurn, toggleExtraUse, toggleTurnSlot } from './commands';
 import { usePlay } from './usePlay';
 
 /** The turn tracker: the action economy of this turn. */
@@ -28,17 +27,7 @@ export function TurnCard() {
             // What starts or ends with the turn, said in the toast after.
             let said: Notice | null = null;
             update((d) => {
-              const extraBack = d.play.turn?.extra ?? [];
-              d.play.turn = { action: false, bonus: false, reaction: false };
-              // A start-of-turn moment's lines join the rest, with its tone
-              // (a warning warns) and where it came from.
-              const { moments, ...turn } = newTurn(d.play, hpNow);
-              const lines = newTurnLines(turn, extraBack, d.play.tempHp);
-              if (lines.length > 0 || (moments !== undefined && momentLines(moments).length > 0))
-                said = withMoments(
-                  { title: 'New turn', detail: lines.join(' · '), tone: 'info' },
-                  moments,
-                );
+              said = startNewTurn(d, hpNow);
             }, 'New turn');
             if (said !== null) notify(said);
           }}
@@ -73,13 +62,7 @@ export function TurnCard() {
               key={key}
               type="button"
               aria-pressed={used}
-              onClick={() =>
-                update((d) => {
-                  const turn = d.play.turn ?? { action: false, bonus: false, reaction: false };
-                  turn[key] = !turn[key];
-                  d.play.turn = turn;
-                })
-              }
+              onClick={() => update((d) => toggleTurnSlot(d, key))}
               // Three equal slots, so all ink (DS-001 TurnTracker): ready is
               // an outline, used fills and strikes the name. The mark says
               // the state in place of a word (plan PR 15): filled while ready,
@@ -128,16 +111,7 @@ export function TurnCard() {
                 key={x.label}
                 type="button"
                 aria-pressed={used}
-                onClick={() =>
-                  update((d) => {
-                    const turn = d.play.turn ?? { action: false, bonus: false, reaction: false };
-                    const extra = (turn.extra ?? []).filter((e) => e !== x.label);
-                    if (!used) extra.push(x.label);
-                    if (extra.length > 0) turn.extra = extra;
-                    else delete turn.extra;
-                    d.play.turn = turn;
-                  })
-                }
+                onClick={() => update((d) => toggleExtraUse(d, x.label, used))}
                 className={`flex min-h-15 flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-3 py-2 text-center text-label transition-colors duration-120 ${
                   used
                     ? 'bg-surface-raised text-ink-muted'

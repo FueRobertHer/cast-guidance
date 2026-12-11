@@ -8,6 +8,7 @@ import { BreakdownSheet } from '@/ui/BreakdownSheet';
 import { ChipFace, NOT_WORN, type useRollMoment } from '@/ui/ChipFace';
 import { D20Icon } from '@/ui/D20Icon';
 import { conditionWear, d20Ask } from '@/ui/d20Tests';
+import { setOverride } from './commands';
 import { FLUSH, TILE, TILE_LABEL, WORN_TILE } from './styles';
 import { usePlay } from './usePlay';
 
@@ -72,12 +73,7 @@ export function CoreTiles({
           title={`Armor Class (${sheet.acFormulaLabel})`}
           value={sheet.ac}
           built={built.ac}
-          onOverride={(v) =>
-            update((d) => {
-              if (v === null) delete d.overrides.ac;
-              else d.overrides.ac = { value: v };
-            })
-          }
+          onOverride={(v) => update((d) => setOverride(d, 'ac', v))}
           trigger={
             <button
               type="button"
@@ -160,12 +156,7 @@ export function CoreTiles({
           title="Speed"
           value={{ ...sheet.speedWalk, value: speed.value }}
           built={built.speedWalk}
-          onOverride={(v) =>
-            update((d) => {
-              if (v === null) delete d.overrides['speed.walk'];
-              else d.overrides['speed.walk'] = { value: v };
-            })
-          }
+          onOverride={(v) => update((d) => setOverride(d, 'speed.walk', v))}
           trigger={
             <button
               type="button"
