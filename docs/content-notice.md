@@ -67,18 +67,46 @@ decision even though the compendium does not ship:
   (2026-11-08): keep the table, with comments that do not name the dataset.
   Taking titles from the data the user loads, and shipping no table, is a
   possible later change.
-- **Curated mechanics.** `src/rules/cast-guidance/` (once
-  `src/engine/curated/curatedEffects.ts`) hand-codes the
-  numbers of 46 common features whose values exist only in prose (for example
-  Alert's +5 initiative, Lay on Hands as 5 times paladin level, Rage uses by
-  level), with short notes that paraphrase what each feature grants. Some refer
-  to non-SRD books by source code (for example TCE and XPHB). The file's own
-  comment calls these "facts of the game rules"; that is the author's view, to be
-  confirmed in review. Owner's decision (2026-11-08): keep them as they are for
-  now. Shipping only the SRD ones, with the rest in a separate rules file loaded
-  beside the user's own data, is a possible later change; it waits until the app
-  can load data the user brings, since until then it would only switch those
-  mechanics off.
+- **Curated mechanics.** `src/rules/cast-guidance/` (which replaced
+  `src/engine/curated/curatedEffects.ts` and the engine's other hard-coded
+  tables; see `docs/rule-sets.md`) holds seven JSON rule-set files, 788 rows in
+  all. The rows hand-code mechanics that the game data gives only in prose, or
+  whose structured fields disagree with its text (for example Alert's +5
+  initiative, Lay on Hands as 5 times paladin level, Rage uses by level). Each
+  row's `keys` name, in lowercase, the features, feats, species traits or items
+  it covers: 1,261 keys, 1,172 of them distinct. 940 of the distinct keys end
+  in a source code, naming 60 books; some refer to non-SRD books (for example
+  TCE and XPHB). The comment that opened `curatedEffects.ts` called these
+  "facts of the game rules", as `src/engine/curated/spendLinks.ts` still says
+  of the spend prices; that is the author's view, to be confirmed in review.
+  Owner's decision (2026-11-08): keep them as they are for now. Shipping only
+  the SRD ones, with the rest in a separate rules file loaded beside the user's
+  own data, is a possible later change; it waits until the app can load data
+  the user brings, since until then it would only switch those mechanics off.
+  When that decision was recorded, this page said the file hand-coded "the
+  numbers of 46 common features"; the counts here are from this revision.
+  Apart from keys, the files carry this text:
+  - `curated.json`, 240 rows: numbers and small formulas (uses, bonuses, armor
+    class, hit points), proficiencies and choices by name, 156 labels (feature
+    names, some with a few words on what they give, at most 10 words) and 26
+    short notes, sentences or conditions (at most 14 words) that paraphrase
+    what a feature grants or when it applies.
+  - `roll-advantages.json`, 181 rows: which d20 tests have advantage, and 159
+    conditions on it (at most 16 words, for example "Only against effects you
+    can see").
+  - `spend.json`, 115 rows: which pool, spell slot or Hit Point Die a feature
+    spends, how much, and the action it takes; 9 short notes (at most 11
+    words), 7 labels, and 5 other names or phrases (at most 3 words).
+  - `items.json`, 101 rows (42 `wornTags`, 24 `charges`, 22 `itemDc`, 13
+    `itemSpells`): numbers (charges and their costs, regain dice, bonuses,
+    attack bonuses, save DCs), spell and class names, and the kinds of data tag
+    a row overrides. No notes or labels.
+  - `standing.json`, 80 rows: resistances, immunities, senses, speeds and a few
+    proficiencies and choices by name, 25 short notes (at most 6 words, for
+    example "nonmagical"), one sentence (9 words) and 11 labels.
+  - `roll-extras.json`, 68 rows: dice, bonuses and rerolls added to d20 tests,
+    and 17 conditions on them (at most 14 words).
+  - `spell-rests.json`, 3 rows: the spells a rest gives back, by name.
 - **Descriptions.** The web app manifest and the README describe the app as a
   "character creator and play sheet, compatible with fifth edition", the usual
   wording for products that are not official. The trademarks are named only in
