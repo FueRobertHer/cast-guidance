@@ -228,11 +228,6 @@ export function ruleWords(id: TableRuleId, value: unknown): string {
   return tableRuleValue(id, value)?.words ?? String(value);
 }
 
-/** When a character's one-use dice are offered, in words: its own rule, or the app's. */
-export function diceRuleWords(rule: CharacterDoc['oneUseDice']): string {
-  return ruleWords('oneUseDice', rule);
-}
-
 /** A character's own rules, as stored: HP each level and one-use dice have fields of their own. */
 function ownRules(doc: CharacterDoc): Partial<Record<TableRuleId, unknown>> {
   const rules: Record<string, unknown> =

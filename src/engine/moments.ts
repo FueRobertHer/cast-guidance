@@ -4,7 +4,7 @@
  * gives a level of exhaustion" is
  * `{ "at": "zeroHp", "do": [{ "kind": "addCondition", "condition": "Exhaustion" }] }`.
  *
- * This module reads moments (`StoredEntryGuidance.moments`, a pack's
+ * This module reads moments (an entry's `castGuidance.moments`, a pack's
  * `castGuidance.moments`) by known keys only, never spreading the raw object,
  * finds the ones a moment sets off, and works out their amounts when it
  * happens. Changing the play state is `effectLife.ts`'s, which fires them.

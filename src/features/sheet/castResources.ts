@@ -207,8 +207,8 @@ export function longCastTime(entity: Entity | undefined): string | undefined {
  * the same level. An unused Mystic Arcanum comes before any slot,
  * since it costs nothing a slot could pay for. This is the automatic pick
  * alone: it never reaches into a convertible pool, so it is not the whole of
- * what an unchosen cast spends: see `defaultCastResource`, which is what the
- * UI resolves against. With no class (an innate grant) there is no slot to
+ * what an unchosen cast spends: see `defaultCastTile`, which is what the
+ * cast prompt starts on. With no class (an innate grant) there is no slot to
  * reach for, so it is `none`.
  */
 export function nextCastResource(
@@ -291,25 +291,6 @@ export function availableCastResources(
   }
   out.push(...poolCastResources(pools, play, spellLevel));
   return out;
-}
-
-/**
- * What an unchosen cast spends: the automatic pick, or, when slots and pact
- * magic are exhausted and only a conversion is left, the first offered option,
- * so a pool that can pay is never passed over for a "no slot" cast. Automatic
- * casting still never reaches past slots into a pool while a slot remains.
- */
-export function defaultCastResource(
-  block: SpellcastingBlock,
-  play: PlayState,
-  spellLevel: number,
-  pools: readonly DerivedResource[] = [],
-  /** The options for this same cast, when the caller has already built them. */
-  options?: readonly CastResource[],
-): CastResource {
-  const auto = nextCastResource(block, play, spellLevel);
-  if (auto.kind !== 'none') return auto;
-  return (options ?? availableCastResources(block, play, spellLevel, pools))[0] ?? auto;
 }
 
 /** Stable id for one way to cast: a tile in the cast prompt. */

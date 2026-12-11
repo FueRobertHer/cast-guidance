@@ -23,10 +23,10 @@ vi.mock('@/ui/dialogs', () => ({
   },
 }));
 
+import { headerFacts } from '@/data5e/fmt';
 import { classSpellUidsFromEntities, subclassSpellUidsFromEntities } from '@/data5e/spellLookup';
 import { parseSpellFilter, spellFitsQuery } from '@/engine/spellQuery';
 import { newCharacterDoc } from '@/engine/types';
-import { headerFacts } from '@/features/library/fmt';
 import { castSpell } from '@/features/sheet/castResources';
 import { spellNeedsConcentration } from '@/features/sheet/SpellManager';
 import { spellMeta } from '@/features/sheet/spellMeta';

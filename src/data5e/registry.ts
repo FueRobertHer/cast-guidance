@@ -24,8 +24,7 @@ import type { PackLocal } from './rulePack';
 import { setRulesBooks } from './rulesVersion';
 import { setHomebrewSourceNames } from './sourceNames';
 
-export type { EntityType } from './normalize';
-export { EntityRegistry, normalizeDataset } from './normalize';
+export { EntityRegistry } from './normalize';
 
 let current: EntityRegistry | null = null;
 let currentSignature = '';

@@ -1,5 +1,5 @@
 import type { Entity } from '@/data5e/copyMod';
-import { SCHOOLS, spellDuration, spellRange } from '@/features/library/fmt';
+import { SCHOOLS, spellDuration, spellRange } from '@/data5e/fmt';
 import { castingEconomy } from './castResources';
 
 /** The abilities a spell's save is made with, as the table says them: "DEX". */

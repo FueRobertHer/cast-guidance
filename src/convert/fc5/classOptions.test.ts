@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { engineContextFor } from '../../data5e/engineAdapter';
 import { mergeHomebrew, normalizeDataset } from '../../data5e/normalize';
 import type { RulesVersion } from '../../data5e/rulesVersion';
-import { pendingChoices } from '../../engine/derive';
+import { deriveSheet } from '../../engine/derive';
 import { newCharacterDoc } from '../../engine/types';
 import type { InstalledCheck } from '../types';
 import { parseXml } from '../xml';
@@ -1198,7 +1198,7 @@ describe('class options in a file', () => {
     doc.classes = [
       { ref: { name: String(cls?.name), source: String(cls?.source) }, levels: 1, hp: ['avg'] },
     ];
-    const prompts = pendingChoices(doc, engineContextFor(reg)).filter(
+    const prompts = deriveSheet(doc, engineContextFor(reg)).pending.filter(
       (p) => p.kind === 'optionalfeature',
     );
     expect(prompts.map((p) => [p.label, p.count, p.options.map((o) => o.label)])).toEqual([
@@ -1310,7 +1310,7 @@ Level | Mutation Level | Mutations Known
     doc.classes = [
       { ref: { name: String(cls?.name), source: String(cls?.source) }, levels: 1, hp: ['avg'] },
     ];
-    const prompt = pendingChoices(doc, engineContextFor(reg)).find(
+    const prompt = deriveSheet(doc, engineContextFor(reg)).pending.find(
       (p) => p.kind === 'optionalfeature',
     );
     const leapOpt = prompt?.options.find((o) =>

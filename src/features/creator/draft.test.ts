@@ -10,7 +10,6 @@ import {
   draftSummary,
   freshDraft,
   isBlankDraft,
-  LEGACY_DRAFT_KEY,
   readDraft,
   saveDraftStep,
   writeDraft,
@@ -24,11 +23,6 @@ const aria = () => structuredClone(ARIA);
 const raw = (key: string, value: unknown) => sessionStorage.setItem(key, JSON.stringify(value));
 
 describe('readDraft', () => {
-  it('reads a bare doc from an older build as a draft with no rows or step', () => {
-    raw(LEGACY_DRAFT_KEY, aria());
-    expect(readDraft()).toEqual({ v: 2, doc: aria(), bundleChoices: {}, slotPicks: {} });
-  });
-
   it('keeps the kit rows and the step through a round trip', () => {
     writeDraft(
       { doc: aria(), bundleChoices: { 'class:0': 'b' }, slotPicks: { 'class:0:1': 'x' } },
@@ -43,18 +37,11 @@ describe('readDraft', () => {
     });
   });
 
-  it('prefers the envelope to a leftover legacy doc, and writing drops the legacy one', () => {
-    raw(LEGACY_DRAFT_KEY, { ...aria(), name: 'Old' });
-    writeDraft({ doc: aria(), bundleChoices: {}, slotPicks: {} });
-    expect(readDraft()?.doc.name).toBe('Aria');
-    expect(sessionStorage.getItem(LEGACY_DRAFT_KEY)).toBeNull();
-  });
-
   it('reads nothing from a value that is not a draft the creator can open', () => {
     sessionStorage.setItem(DRAFT_KEY, '{not json');
     expect(readDraft()).toBeNull();
-    // The old cast would have handed these to the wizard as characters.
-    raw(LEGACY_DRAFT_KEY, { id: 'x', classes: 'x' });
+    // A bare doc is not an envelope: the old cast would have handed it to the wizard.
+    raw(DRAFT_KEY, { id: 'x', classes: 'x' });
     expect(readDraft()).toBeNull();
     const cases: Array<(d: Record<string, unknown>) => void> = [
       (d) => void (d.classes = 'x'),
@@ -128,13 +115,10 @@ describe('saveDraftStep and clearDraft', () => {
     expect(readDraft()?.step).toBe('abilities');
   });
 
-  it('clears both the envelope and a legacy doc', () => {
-    raw(LEGACY_DRAFT_KEY, aria());
+  it('clears the envelope', () => {
     writeDraft({ doc: aria(), bundleChoices: {}, slotPicks: {} });
-    raw(LEGACY_DRAFT_KEY, aria());
     clearDraft();
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
-    expect(sessionStorage.getItem(LEGACY_DRAFT_KEY)).toBeNull();
     expect(readDraft()).toBeNull();
   });
 });

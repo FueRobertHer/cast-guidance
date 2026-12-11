@@ -19,7 +19,6 @@ import {
   castResourceLabel,
   castSpell,
   castWays,
-  defaultCastResource,
   defaultCastTile,
   longCastTime,
   nextCastResource,
@@ -620,29 +619,6 @@ describe('pool conversions as cast sources (GAME-001)', () => {
     for (const o of options) {
       expect(options.find((x) => castResourceId(x) === castResourceId(o))).toBe(o);
     }
-  });
-});
-
-describe('defaultCastResource', () => {
-  it('spends slots before points while any slot is left', () => {
-    expect(defaultCastResource(block({ slots: [4] }), emptyPlayState(), 1, [points(20)])).toEqual({
-      kind: 'slot',
-      level: 1,
-    });
-  });
-
-  it('reaches for a conversion only once slots and pact magic are gone', () => {
-    const play = emptyPlayState();
-    play.slotsSpent = [4, 3, 2, 0, 0, 0, 0, 0, 0];
-    expect(defaultCastResource(block(), play, 1, [points(4)])).toEqual({
-      kind: 'pool',
-      level: 1,
-      key: 'sorcery-points',
-      label: 'Sorcery Points',
-      cost: 2,
-    });
-    // With nothing left anywhere it still allows the cast, honestly labelled.
-    expect(defaultCastResource(block(), play, 1, [points(0)])).toEqual({ kind: 'none', level: 1 });
   });
 });
 

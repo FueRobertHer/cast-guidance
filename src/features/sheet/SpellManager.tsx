@@ -1,6 +1,7 @@
 import { ChevronRight, Search, Star } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { Entity } from '@/data5e/copyMod';
+import { castingTime, SCHOOLS, spellIsRitual, spellRange } from '@/data5e/fmt';
 import { useRegistry, useTypePacks } from '@/data5e/hooks';
 import { filterByRulesVersion } from '@/data5e/rulesVersion';
 import {
@@ -28,7 +29,6 @@ import {
   type SpellcastingBlock,
   type SpellcastingMode,
 } from '@/engine/types';
-import { castingTime, SCHOOLS, spellIsRitual, spellRange } from '@/features/library/fmt';
 import { signed } from '@/lib/signed';
 import { useClassLookup } from '@/lib/useClassLookup';
 import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';

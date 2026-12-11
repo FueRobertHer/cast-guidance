@@ -12,13 +12,7 @@ import type { ConversionResult, ConvertOptions } from './types';
 import { readXml, XML_FILE_LIMITS, type XmlElement } from './xml';
 import { readXmlEntries } from './xmlStream';
 
-export type {
-  ConversionReport,
-  ConversionResult,
-  ConvertedKind,
-  ConvertOptions,
-  EntryNote,
-} from './types';
+export type { ConversionResult, ConvertOptions } from './types';
 export { XmlError } from './xml';
 
 /** A file in a format this app recognizes but cannot import (yet). */

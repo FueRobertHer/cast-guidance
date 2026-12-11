@@ -8,7 +8,7 @@ import { roll } from '@/dice/roll';
 import type { RollResult } from '@/dice/types';
 import type { Edition } from '@/engine/conditions';
 import type { EffectChange } from '@/engine/effectLife';
-import { longRestRecovery, type RestDone, shortRestRecovery, takeRest } from '@/engine/rest';
+import { type RestDone, takeRest } from '@/engine/rest';
 import { sheetRules } from '@/engine/rules';
 import type { DerivedResource, DerivedSheet, PlayState } from '@/engine/types';
 import { ordinal } from './castResources';
@@ -137,35 +137,6 @@ export function backCaption(
   if (r.resetOn === 'short' || r.regainOnShort === undefined) return `Back on a ${r.resetOn} rest`;
   const count = r.regainOnShort === 1 ? 'One' : String(r.regainOnShort);
   return `${count} back on a short rest, all on a long rest`;
-}
-
-/** Reset short-rest state and return a human summary of what was restored. Fires no moments. */
-export function shortRest(play: PlayState, sheet: DerivedSheet): string[] {
-  return shortRestRecovery(play, sheet);
-}
-
-/**
- * Reset long-rest state and return a human summary of what was restored,
- * under the sheet's HP on a long rest rule. Fires no moments (`restWith`
- * does). `maxHpChange` is what the effects the rest ended took off the
- * maximum (Aid's +5 gone is -5), so the hit points refill to what is left.
- */
-export function longRest(
-  play: PlayState,
-  sheet: DerivedSheet,
-  edition: Edition,
-  maxHpChange = 0,
-  /** Rolls a pool's `regainRoll` (an item's charges back at dawn). */
-  rollTotal: (dice: string) => number = (dice) => roll(dice).total,
-  /** Charge pools the sheet leaves out while their item's magic is off (`idleChargePools`). */
-  idle: readonly DerivedResource[] = [],
-): string[] {
-  return longRestRecovery(
-    play,
-    sheet,
-    { maxHp: sheet.maxHp.value, edition, immune: sheet.conditionImmunities },
-    { hpOnLongRest: sheetRules(sheet, edition).hpOnLongRest, maxHpChange, rollTotal, idle },
-  ).restored;
 }
 
 /**

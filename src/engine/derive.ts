@@ -42,7 +42,6 @@ import type {
   ActiveEffect,
   BonusAmount,
   CharacterDoc,
-  ChoicePrompt,
   DerivedSheet,
   EffectInput,
   EngineContext,
@@ -919,9 +918,4 @@ function dedupeGrantedSpells(
     });
   }
   return out;
-}
-
-/** Just the unresolved choices (wizard/level-up drive off this). */
-export function pendingChoices(doc: CharacterDoc, ctx: EngineContext): ChoicePrompt[] {
-  return deriveSheet(doc, ctx).pending;
 }

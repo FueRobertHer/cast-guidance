@@ -85,10 +85,6 @@ export function entryAt(registry: EntityRegistry, type: string, uid: string): En
   return uid.split('|').length <= 2 ? findEntity(registry, type as never, uid) : undefined;
 }
 
-/** The address of the Change sheet for an entry. */
-export const changePath = (type: string, e: Entity): string =>
-  `/workshop/change/${type}/${encodeURIComponent(identityKey(type, e))}`;
-
 /**
  * A change as the key `homebrewRepo` finds it by in the changes file: the
  * whole change, whose identity names a feature's class and level too.

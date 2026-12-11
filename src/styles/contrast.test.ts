@@ -157,8 +157,8 @@ const CHIP_CSS = readFileSync(path.join(SRC, 'ui/chipFace.css'), 'utf8');
  * taken at full strength. It may be a gradient or a sliver that never covers
  * the number, which only makes this the floor. Invisible has no fill. Paralyzed's
  * bolts and every flash go by in a moment, and the spec accepts those dips; held
- * still, the bolts park clear of the number (chipFace.test.ts). Restrained's
- * chains hold to the edges for good (chipFace.test.ts too), so all that is behind
+ * still, the bolts park clear of the number (chipFace.css.test.ts). Restrained's
+ * chains hold to the edges for good (chipFace.css.test.ts too), so all that is behind
  * its number is its tint, which `null` says.
  */
 const FILLS: Readonly<Record<string, string | null>> = {

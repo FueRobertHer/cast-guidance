@@ -469,10 +469,11 @@ work:
   the Rules page's alone, and the Build tab and the rule sheet say a
   character follows the table rules, so the last two of U9's left-outs are
   done. A file that could not be read is listed on the Collections shelf.
-  Left out: the redirect route stays in the table for old bookmarks, with no
-  date to drop it; a collection of your own with a name and short source id
-  of your choosing is made only by Move's "Start a new collection" (the
-  source id comes from the name); a stored row with no id is named on the
+  Left out: the redirect route stays in the table for old bookmarks, to be
+  removed on or after 2027-06-01 (`src/app/OldAddress.tsx` lists what goes); a
+  collection of your own with a name and short source id of your choosing is
+  made only by Move's "Start a new collection" (the source id comes from the
+  name); a stored row with no id is named on the
   shelf but nothing can delete it, as before; the Builder's axe state was
   replaced by `workshop-collection-mine` (#407 added a `workshop-editor` state);
   a damaged or nameless entry in a collection of your own is no longer listed,

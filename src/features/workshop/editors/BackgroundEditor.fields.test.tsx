@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Entity } from '@/data5e/copyMod';
 import { engineContextFor } from '@/data5e/engineAdapter';
 import { EntityRegistry, mergeHomebrew } from '@/data5e/normalize';
-import { deriveSheet, pendingChoices } from '@/engine/derive';
+import { deriveSheet } from '@/engine/derive';
 import { newCharacterDoc } from '@/engine/types';
 import { makeTestContext } from '../../../../tests-fixtures/testWorld';
 import { writeEntry } from '../copyWriter';
@@ -103,7 +103,8 @@ function hero(stored: Json) {
   d.classes = [{ ref: { name: 'Warrior', source: 'TST' }, levels: 3, hp: ['avg', 'avg', 'avg'] }];
   d.background = { name: String(stored.name), source: 'HB' };
   const ctx = engineContextFor(registry, {});
-  return { sheet: deriveSheet(d, ctx), asked: pendingChoices(d, ctx) };
+  const sheet = deriveSheet(d, ctx);
+  return { sheet, asked: sheet.pending };
 }
 
 const NEW = { name: 'Wayfarer', ...editor.blank() };
