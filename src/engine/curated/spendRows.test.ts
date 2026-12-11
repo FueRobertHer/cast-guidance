@@ -150,7 +150,7 @@ describe("a shipped buy-back finds another feature's action by its label", () =>
       buyBack: { resource: 'sorcery-points', amount: 2 },
     },
     {
-      key: 'totems|shaman|wow',
+      key: 'totems|barbarian|wow',
       target: 'Primal Knowledge Totem',
       buyBack: { resource: 'rage', amount: 1 },
     },

@@ -30,14 +30,27 @@ export interface Sibling {
 }
 
 /**
+ * "replaces the {@classFeature Roving|...} feature", with a possessive before
+ * the tag or none: the feature the tag names, by its name (group 1).
+ */
+const REPLACES_TAGGED =
+  /\breplaces the (?:[^{}]*['’]s\s+)?\{@(?:sub)?classFeature\s+([^|}]+)[^}]*\}\s+feature\b/i;
+
+/**
  * The feature a variant's opening line says it replaces: "which replaces the
  * Favored Enemy feature" (Tasha's), "This feature replaces the Roving feature
- * for a Hunter" (World of Warcraft).
+ * for a Hunter" and "This feature replaces the Barbarian's Primal Knowledge
+ * feature" (World of Warcraft). Where a feature tag names it, the name is the
+ * tag's, so a possessive before the tag ("the Barbarian's") is the class's, not
+ * the feature's. In plain words the name is all of it: Tasha's Primal Companion
+ * "replaces the Ranger's Companion feature".
  */
 export function replacedFeatureName(variant: DataEntity): string | undefined {
   const entries = Array.isArray(variant.entries) ? variant.entries : [];
   const first = entries.find((e): e is string => typeof e === 'string');
   if (first === undefined) return undefined;
+  const tagged = REPLACES_TAGGED.exec(first)?.[1]?.trim();
+  if (tagged !== undefined && tagged !== '') return tagged;
   return /\breplaces the (.+?) feature\b/i.exec(plainEntryText(first))?.[1]?.trim();
 }
 

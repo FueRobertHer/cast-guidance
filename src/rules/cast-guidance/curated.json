@@ -964,7 +964,7 @@
     },
     {
       "part": "curated",
-      "keys": ["totems|shaman"],
+      "keys": ["totems|barbarian"],
       "effects": [
         {
           "kind": "action",
