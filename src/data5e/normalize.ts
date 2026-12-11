@@ -349,7 +349,13 @@ function raceTraitsOf(reg: EntityRegistry, subrace: Entity): unknown[] | undefin
   return Array.isArray(entries) ? entries : undefined;
 }
 
-export function normalizeDataset(files: ReadonlyMap<string, unknown>): EntityRegistry {
+/**
+ * The steps of `normalizeDataset`, in order, over one registry. Each `yield`
+ * is a point where the caller may wait before the next step runs: the sync
+ * driver ignores it, the async one hands the event loop back there. One body,
+ * so the two cannot drift.
+ */
+function* normalizeSteps(files: ReadonlyMap<string, unknown>): Generator<void, EntityRegistry> {
   const reg = new EntityRegistry();
   const warn = (w: CopyModWarning[]) => reg.warnings.push(...w);
 
@@ -361,12 +367,15 @@ export function normalizeDataset(files: ReadonlyMap<string, unknown>): EntityReg
   const subraces = entityArray(files, 'races.json', 'subrace');
   warn(resolveCopies(races, byNameSource(races), 'race'));
   warn(resolveCopies(subraces, subraceLookup(subraces), 'subrace'));
+  yield;
   const raceVersions = races.flatMap((r) => expandVersions(r, reg.warnings));
   reg.addAll('race', [...races, ...raceVersions]);
   const subraceVersions = subraces.flatMap((r) =>
     expandVersions(r, reg.warnings, raceTraitsOf(reg, r)),
   );
   reg.addAll('subrace', [...subraces, ...subraceVersions]);
+
+  yield;
 
   // Flat copy-within-type entity files
   const simple: Array<[EntityType, string, string]> = [
@@ -389,6 +398,8 @@ export function normalizeDataset(files: ReadonlyMap<string, unknown>): EntityReg
     reg.addAll(type, list);
   }
 
+  yield;
+
   // Items: base tables + items (item copies may point at baseitems/groups)
   const baseitems = entityArray(files, 'items-base.json', 'baseitem');
   const itemProperties = entityArray(files, 'items-base.json', 'itemProperty');
@@ -397,13 +408,17 @@ export function normalizeDataset(files: ReadonlyMap<string, unknown>): EntityReg
   const itemGroups = entityArray(files, 'items.json', 'itemGroup');
   const magicvariants = entityArray(files, 'magicvariants.json', 'magicvariant');
   warn(resolveCopies(baseitems, byNameSource(baseitems), 'baseitem'));
+  yield;
   warn(resolveCopies(items, byNameSource(items, baseitems, itemGroups), 'item'));
+  yield;
   reg.addAll('baseitem', baseitems);
   reg.addAll('itemProperty', itemProperties);
   reg.addAll('itemType', itemTypes);
   reg.addAll('item', items);
   reg.addAll('itemGroup', itemGroups);
   reg.addAll('magicvariant', magicvariants);
+
+  yield;
 
   // Classes (one file per class)
   const classes: Entity[] = [];
@@ -418,11 +433,14 @@ export function normalizeDataset(files: ReadonlyMap<string, unknown>): EntityReg
     subclassFeatures.push(...entityArray(files, path, 'subclassFeature'));
   }
   warn(resolveCopies(classes, byNameSource(classes), 'class'));
+  yield;
   warn(resolveCopies(subclasses, subclassLookup(subclasses), 'subclass'));
   reg.addAll('class', classes);
   reg.addAll('subclass', subclasses);
   reg.addAll('classFeature', classFeatures);
   reg.addAll('subclassFeature', subclassFeatures);
+
+  yield;
 
   // Spells (one file per source)
   const spells: Entity[] = [];
@@ -431,6 +449,8 @@ export function normalizeDataset(files: ReadonlyMap<string, unknown>): EntityReg
     spells.push(...entityArray(files, path, 'spell'));
   }
   reg.addAll('spell', spells);
+
+  yield;
 
   // Beside `edition` rather than in it, and only now that copies have resolved,
   // so this reaches no row through a copy. Some older adventures copy bare XDMG
@@ -444,6 +464,32 @@ export function normalizeDataset(files: ReadonlyMap<string, unknown>): EntityReg
     }
   }
   return reg;
+}
+
+export function normalizeDataset(files: ReadonlyMap<string, unknown>): EntityRegistry {
+  const steps = normalizeSteps(files);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/**
+ * `normalizeDataset` that waits on `yieldNow` between its steps, so a long
+ * build is several short tasks. It builds the same registry. A throw in any
+ * step rejects the promise, as the sync one throws, and `yieldNow` is not
+ * called again after it.
+ */
+export async function normalizeDatasetYielding(
+  files: ReadonlyMap<string, unknown>,
+  yieldNow: () => Promise<void>,
+): Promise<EntityRegistry> {
+  const steps = normalizeSteps(files);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+    await yieldNow();
+  }
 }
 
 /**

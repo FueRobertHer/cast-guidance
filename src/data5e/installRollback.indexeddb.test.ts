@@ -29,10 +29,14 @@ vi.mock('./normalize', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./normalize')>();
   return {
     ...actual,
-    normalizeDataset: (files: ReadonlyMap<string, unknown>) => {
+    // The registry builds with the yielding variant.
+    normalizeDatasetYielding: (
+      files: ReadonlyMap<string, unknown>,
+      yieldNow: () => Promise<void>,
+    ) => {
       const races = files.get('races.json') as { race?: Array<{ name?: unknown }> } | undefined;
       if (races?.race?.some((r) => r.name === 'Crash')) throw new Error('cannot normalize');
-      return actual.normalizeDataset(files);
+      return actual.normalizeDatasetYielding(files, yieldNow);
     },
     mergeHomebrew: (...args: Parameters<typeof actual.mergeHomebrew>) => {
       for (const json of args[1].values()) {
