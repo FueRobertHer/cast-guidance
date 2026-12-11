@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CharacterDoc } from '@/engine/types';
-import { contentKey } from './docDiff';
+import { contentKey } from './contentKey';
 
 /** What an undo bar says about the change it can take back. */
 export interface UndoNotice {

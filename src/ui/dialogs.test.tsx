@@ -4,7 +4,7 @@
 // dropped at the top of the page. The prompt's input had no name either.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { askChoice, askConfirm, askText, DialogHost } from './dialogs';
+import { askChoice, askConfirm, askText, DialogHost, loadDialogFrame } from './dialogs';
 
 // jsdom has no matchMedia and the drawer asks for one on mount.
 beforeAll(() => {
@@ -19,6 +19,13 @@ beforeAll(() => {
       onchange: null,
       dispatchEvent: () => false,
     }) as MediaQueryList;
+});
+
+// The sheet's code loads apart from the entry chunk (ARCH-16), as the app
+// loads it once the page is up: from then on an ask is drawn at once. Loaded
+// here so a cold first load on a busy runner cannot eat the 1 s findBy wait.
+beforeAll(async () => {
+  await loadDialogFrame();
 });
 
 afterEach(cleanup);

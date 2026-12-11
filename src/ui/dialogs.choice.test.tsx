@@ -11,6 +11,7 @@ import {
   choiceMatches,
   DialogHost,
   isSettlingTap,
+  loadDialogFrame,
 } from './dialogs';
 
 // jsdom has no matchMedia and the drawer asks for one on mount.
@@ -26,6 +27,12 @@ beforeAll(() => {
       onchange: null,
       dispatchEvent: () => false,
     }) as MediaQueryList;
+});
+
+// The sheet's code loads apart from the entry chunk (ARCH-16), as the app
+// loads it once the page is up: from then on an ask is drawn at once.
+beforeAll(async () => {
+  await loadDialogFrame();
 });
 
 afterEach(cleanup);

@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { setHomebrewSourceNames } from '@/data5e/sourceNames';
 import { type CharacterDoc, newCharacterDoc } from '@/engine/types';
-import {
-  burstKey,
-  contentKey,
-  type DocChange,
-  diffDocs,
-  sameContent,
-  summarizeChanges,
-} from './docDiff';
+import { contentKey, sameContent } from './contentKey';
+import { burstKey, type DocChange, diffDocs, summarizeChanges } from './docDiff';
 
 const base = (): CharacterDoc => newCharacterDoc('c1', 'Bo', 'tag');
 /** A copy of the base document with `edit` applied. */
