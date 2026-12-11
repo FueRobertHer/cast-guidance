@@ -113,7 +113,10 @@ export function GrantedSpellsCard({
           // Its own pool's uses are its pips; another pool's (charges, a
           // feature's) a badge, since Resources holds that pool.
           const ownPool = limited !== undefined && held.has(limited.key);
-          const economy = castingEconomy(entity);
+          // A spell cast only as a ritual takes 10 minutes longer, so it takes
+          // no slice of the turn and its rail stays empty, as a spell row's
+          // does (`spellRows.ts`).
+          const economy = cast.ritual === 'only' ? undefined : castingEconomy(entity);
           const longTime = longCastTime(entity);
           const noVerbal = limits.noVerbal.length > 0 && spellHasVerbal(g.name, g.source);
           return (
@@ -131,8 +134,8 @@ export function GrantedSpellsCard({
                     than centred on the row, since the source line under the
                     name is part of the row here; ink for a bonus action or
                     reaction, ink-muted for an action, empty for a longer
-                    cast. The card has no level column, so the rail is at the
-                    row's edge. */}
+                    cast or one cast only as a ritual. The card has no level
+                    column, so the rail is at the row's edge. */}
                 <span
                   data-mark-rail=""
                   className="flex h-6 w-[16px] shrink-0 items-center justify-center"
