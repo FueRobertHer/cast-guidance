@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { TABLE_RULES, type TableRuleChoices, type TableRuleId } from '@/engine/castGuidance';
 import { TABLE_RULE_DEFS, TABLE_RULE_IDS } from '@/engine/tableRuleDefs';
+import { type DevicePref, devicePref } from '@/lib/devicePref';
 
 /**
  * The app's own table rules, chosen in Settings: one choice for the app, a
@@ -15,17 +16,21 @@ export type AppTableRules = Readonly<Partial<TableRuleChoices>>;
 /** Each rule's key, as `engine/tableRuleDefs.ts` defines it. */
 const keyOf = (id: TableRuleId) => TABLE_RULE_DEFS[id].key;
 
-/** Choices this tab made that storage refused (blocked, or full): `null` is one taken back. */
-const unstored = new Map<TableRuleId, string | null>();
-
-function stored(id: TableRuleId): string | null {
-  if (unstored.has(id)) return unstored.get(id) ?? null;
-  try {
-    return localStorage.getItem(keyOf(id));
-  } catch {
-    return null;
-  }
-}
+/** One preference per rule: the stored choice, or undefined when absent or not a known value. */
+export const tableRulePrefs: Readonly<Record<TableRuleId, DevicePref<string | undefined>>> =
+  Object.fromEntries(
+    TABLE_RULE_IDS.map((id) => [
+      id,
+      devicePref<string | undefined>({
+        key: keyOf(id),
+        // Anything else stored there (an older or newer value) plays as written.
+        parse: (raw) =>
+          raw !== null && (TABLE_RULES[id] as readonly string[]).includes(raw) ? raw : undefined,
+        serialize: (value) => value ?? null,
+        fallback: undefined,
+      }),
+    ]),
+  ) as Record<TableRuleId, DevicePref<string | undefined>>;
 
 const EMPTY: AppTableRules = {};
 let last: AppTableRules = EMPTY;
@@ -34,11 +39,8 @@ let last: AppTableRules = EMPTY;
 export function appTableRules(): AppTableRules {
   const next: Record<string, string> = {};
   for (const id of TABLE_RULE_IDS) {
-    const value = stored(id);
-    // Anything else stored there (an older or newer value) plays as written.
-    if (value !== null && (TABLE_RULES[id] as readonly string[]).includes(value)) {
-      next[id] = value;
-    }
+    const value = tableRulePrefs[id].get();
+    if (value !== undefined) next[id] = value;
   }
   const same =
     TABLE_RULE_IDS.every((id) => next[id] === last[id]) &&
@@ -46,8 +48,6 @@ export function appTableRules(): AppTableRules {
   if (!same) last = Object.keys(next).length === 0 ? EMPTY : next;
   return last;
 }
-
-const listeners = new Set<() => void>();
 
 /**
  * Choose a rule for the app, or (`undefined`) take the choice back: then a
@@ -57,32 +57,14 @@ export function setAppTableRule<K extends TableRuleId>(
   id: K,
   value: TableRuleChoices[K] | undefined,
 ): void {
-  try {
-    if (value === undefined) localStorage.removeItem(keyOf(id));
-    else localStorage.setItem(keyOf(id), value);
-    unstored.delete(id);
-  } catch {
-    // Unremembered: this tab keeps it until it closes.
-    unstored.set(id, value ?? null);
-  }
-  for (const listener of listeners) listener();
+  tableRulePrefs[id].set(value);
 }
-
-const ours = new Set(TABLE_RULE_IDS.map(keyOf));
 
 /** Listen for the app's choices changing, here or in another tab. */
 export function subscribeTableRules(onChange: () => void): () => void {
-  // A choice another tab made arrives through the `storage` event.
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== null && !ours.has(event.key)) return;
-    unstored.clear();
-    onChange();
-  };
-  listeners.add(onChange);
-  window.addEventListener('storage', onStorage);
+  const offs = TABLE_RULE_IDS.map((id) => tableRulePrefs[id].subscribe(onChange));
   return () => {
-    listeners.delete(onChange);
-    window.removeEventListener('storage', onStorage);
+    for (const off of offs) off();
   };
 }
 

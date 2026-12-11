@@ -445,3 +445,41 @@ describe('table rules in a backup', () => {
     }
   });
 });
+
+describe('every backed-up preference in a backup', () => {
+  // Each listed key holding a value other than its default, so a preference
+  // the backup leaves out cannot pass by being at its default on both sides.
+  const values: Record<string, string> = {
+    'cast-guidance:theme': 'dark',
+    'cast-guidance:condition-motion': 'off',
+    'cast-guidance:onboarding': JSON.stringify({ v: 1, dismissedAt: '2026-01-01T00:00:00.000Z' }),
+    'cast-guidance:quick-roll': '1',
+    'cast-guidance:saves-on-play': '1',
+  };
+  for (const id of TABLE_RULE_IDS) {
+    const other = (TABLE_RULES[id] as readonly string[]).find(
+      (v) => v !== TABLE_RULE_DEFS[id].asWritten,
+    );
+    if (other !== undefined) values[TABLE_RULE_DEFS[id].key] = other;
+  }
+
+  it.each(['merge', 'replace'] as const)('carries each one out and back (%s)', async (mode) => {
+    const { BACKED_UP_PREFS } = await import('@/stores/devicePrefs');
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', memoryStorage(store));
+    try {
+      expect(BACKED_UP_PREFS.map((pref) => pref.key).sort()).toEqual(Object.keys(values).sort());
+      for (const [key, value] of Object.entries(values)) store.set(key, value);
+
+      const exported = await exportFullBackup();
+      const exportedKeys = exported.settings.map((row) => row.key);
+      expect(exportedKeys).toEqual(BACKED_UP_PREFS.map((pref) => pref.key));
+
+      store.clear();
+      await restoreFullBackup(parseFullBackup(JSON.parse(JSON.stringify(exported))), mode);
+      expect(Object.fromEntries(store)).toEqual(values);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

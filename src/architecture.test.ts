@@ -132,8 +132,7 @@ const KNOWN_UPWARD: Readonly<Record<string, readonly string[]>> = {
   // lifecycle reach into app state.
   db: [
     'db/backup.ts -> data5e/rulePack.ts',
-    'db/backup.ts -> stores/onboarding.ts',
-    'db/backup.ts -> stores/tableRules.ts',
+    'db/backup.ts -> stores/devicePrefs.ts',
     'db/characterRepo.ts -> data5e/rulePack.ts',
     'db/db.ts -> data5e/rulePack.ts (type)',
     'db/homebrewRepo.ts -> data5e/rulePack.ts',

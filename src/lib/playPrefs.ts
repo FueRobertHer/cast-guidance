@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react';
+import { devicePref, devicePrefFamily } from './devicePref';
 
 /**
  * The Play tab's own preferences. They belong to this device, not to the
@@ -18,6 +19,13 @@ import { useMemo, useSyncExternalStore } from 'react';
  * decision, 2026-12-02). Carried in a full backup, like Quick Roll.
  */
 export const SHOW_SAVES_KEY = 'cast-guidance:saves-on-play';
+
+export const showSavesPref = devicePref<boolean>({
+  key: SHOW_SAVES_KEY,
+  parse: (raw) => raw === '1',
+  serialize: (on) => (on ? '1' : null),
+  fallback: false,
+});
 
 const PLAY_PREFIX = 'cast-guidance:play:';
 
@@ -68,64 +76,29 @@ export const DEFAULT_SECTION_ORDER: readonly PlaySectionId[] = [
   'granted-spells',
 ];
 
-/** Choices this tab made that storage refused, by key; null stands for removed. */
-const unstored = new Map<string, string | null>();
+const play = devicePrefFamily(PLAY_PREFIX);
+const readRaw = play.read;
+const writeRaw = play.write;
+const subscribe = play.subscribe;
 
-function readRaw(key: string): string | null {
-  if (unstored.has(key)) return unstored.get(key) ?? null;
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
+/** Reorder mode's own listeners: it is in memory only, so storage never touches it. */
+const reorderListeners = new Set<() => void>();
 
-const listeners = new Set<() => void>();
-
-function notify(): void {
-  for (const listener of listeners) listener();
-}
-
-function writeRaw(key: string, value: string | null): void {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-    unstored.delete(key);
-  } catch {
-    unstored.set(key, value);
-  }
-  notify();
-}
-
-function ours(key: string): boolean {
-  return key === SHOW_SAVES_KEY || key.startsWith(PLAY_PREFIX);
-}
-
-function subscribe(onChange: () => void): () => void {
-  // A choice another tab made arrives through the `storage` event; a null key
-  // means that tab cleared storage outright.
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null) unstored.clear();
-    else if (ours(event.key)) unstored.delete(event.key);
-    else return;
-    onChange();
-  };
-  listeners.add(onChange);
-  if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
+function subscribeReorder(onChange: () => void): () => void {
+  reorderListeners.add(onChange);
   return () => {
-    listeners.delete(onChange);
-    if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
+    reorderListeners.delete(onChange);
   };
 }
 
 /** Whether the saving throws strip shows on Play. Defaults to `false`. */
 export function isShowSaves(): boolean {
-  return readRaw(SHOW_SAVES_KEY) === '1';
+  return showSavesPref.get();
 }
 
 /** Shows or hides the saving throws strip on Play, for every character. */
 export function setShowSaves(on: boolean): void {
-  writeRaw(SHOW_SAVES_KEY, on ? '1' : null);
+  showSavesPref.set(on);
 }
 
 /**
@@ -138,7 +111,7 @@ export function showSavesSpeech(on: boolean): string {
 
 /** Whether the saving throws strip shows, re-rendering when it changes here or in another tab. */
 export function useShowSaves(): boolean {
-  return useSyncExternalStore(subscribe, isShowSaves, () => false);
+  return showSavesPref.use();
 }
 
 /**
@@ -306,7 +279,7 @@ export function isReorderMode(): boolean {
 export function setReorderMode(on: boolean, opener: HTMLElement | null = null): void {
   if (reorder.on === on && (!on || reorder.opener === opener)) return;
   reorder = { on, opener: on ? opener : null };
-  notify();
+  for (const listener of [...reorderListeners]) listener();
 }
 
 /** The control reorder mode was turned on from, while it is on. */
@@ -324,7 +297,7 @@ export function reorderSpeech(on: boolean): string {
 
 /** Whether Play's cards are in reorder mode, re-rendering when that changes. */
 export function useReorderMode(): boolean {
-  return useSyncExternalStore(subscribe, isReorderMode, () => false);
+  return useSyncExternalStore(subscribeReorder, isReorderMode, () => false);
 }
 
 /**
@@ -333,19 +306,5 @@ export function useReorderMode(): boolean {
  * that into a failure.
  */
 export function forgetPlayPrefs(charId: string): void {
-  const prefix = playKeyPrefix(charId);
-  for (const key of [...unstored.keys()]) {
-    if (key.startsWith(prefix)) unstored.delete(key);
-  }
-  try {
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(prefix)) keys.push(key);
-    }
-    for (const key of keys) localStorage.removeItem(key);
-  } catch {
-    // Nothing reachable to clear.
-  }
-  notify();
+  play.forget(playKeyPrefix(charId));
 }

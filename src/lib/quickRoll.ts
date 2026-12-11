@@ -1,11 +1,4 @@
-import {
-  type MouseEvent,
-  type PointerEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useSyncExternalStore,
-} from 'react';
+import { type MouseEvent, type PointerEvent, useCallback, useEffect, useRef } from 'react';
 import type { RollResult } from '@/dice/types';
 import {
   critDice,
@@ -19,6 +12,7 @@ import {
 import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
 import type { D20Ask } from '@/ui/d20Tests';
+import { devicePref } from './devicePref';
 import { QUICK_ROLL_KEY, quickRollStoredOn } from './quickRollKey';
 
 /**
@@ -38,52 +32,26 @@ export const QUICK_ROLL_HOLD_MS = 450;
 /** How far a finger may drift and still count as holding still (matches useLongPress). */
 const SLOP_PX = 10;
 
-/** A choice this tab made that storage refused (blocked, or full). */
-let unstored: boolean | null = null;
+export const quickRollPref = devicePref<boolean>({
+  key: QUICK_ROLL_KEY,
+  parse: quickRollStoredOn,
+  serialize: (on) => (on ? '1' : null),
+  fallback: false,
+});
 
 /** Whether Quick Roll is enabled on this device. Defaults to `false`. */
 export function isQuickRoll(): boolean {
-  if (unstored !== null) return unstored;
-  try {
-    return quickRollStoredOn(localStorage.getItem(QUICK_ROLL_KEY));
-  } catch {
-    return false;
-  }
+  return quickRollPref.get();
 }
-
-const listeners = new Set<() => void>();
 
 /** Persists the Quick Roll preference and notifies subscribed components. */
 export function setQuickRoll(on: boolean): void {
-  try {
-    if (on) localStorage.setItem(QUICK_ROLL_KEY, '1');
-    else localStorage.removeItem(QUICK_ROLL_KEY);
-    unstored = null;
-  } catch {
-    // Unremembered: this tab keeps it until it closes.
-    unstored = on;
-  }
-  for (const listener of listeners) listener();
-}
-
-function subscribe(onChange: () => void): () => void {
-  // A choice another tab made arrives through the `storage` event.
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== QUICK_ROLL_KEY && event.key !== null) return;
-    unstored = null;
-    onChange();
-  };
-  listeners.add(onChange);
-  if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
-  return () => {
-    listeners.delete(onChange);
-    if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
-  };
+  quickRollPref.set(on);
 }
 
 /** Whether Quick Roll is enabled, re-rendering when it changes here or in another tab. */
 export function useQuickRoll(): boolean {
-  return useSyncExternalStore(subscribe, isQuickRoll, () => false);
+  return quickRollPref.use();
 }
 
 type RollFromOptions = Parameters<typeof rollFrom>[3];
