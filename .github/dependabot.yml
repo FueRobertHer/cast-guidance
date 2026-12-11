@@ -12,7 +12,7 @@
 #   Playwright pins the browser builds (and the CI cache key), and axe pins
 #   the rule set the axe baseline was written for.
 # - `vitest`: vitest and @vitest/coverage-v8 must be the same version, so
-#   they move together.
+#   they move together, majors included (apart, each PR fails alone).
 # A cooldown holds a brand-new release back a few days, so a bad release is
 # usually yanked or patched before it reaches a PR. It never delays a
 # security update.
@@ -39,7 +39,6 @@ updates:
         patterns:
           - vitest
           - '@vitest/*'
-        update-types: [minor, patch]
       dev-dependencies:
         dependency-type: development
         update-types: [minor, patch]
