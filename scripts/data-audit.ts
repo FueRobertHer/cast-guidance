@@ -33,7 +33,7 @@ import { describeReprints } from '../src/data5e/audit/reprints';
 import { requireBuiltInRules } from '../src/data5e/builtInRules';
 import { DATA_TAG, isCompatibleTag, MAX_DATA_FILE_BYTES } from '../src/data5e/config';
 import { readJudgments } from './data-judgments-file';
-import { fetchRelease, resolveLatestTag } from './data-release';
+import { describeNewestRelease, fetchRelease, resolveLatestTag } from './data-release';
 
 const budgetPath = path.join(import.meta.dirname, 'data-audit-budget.json');
 
@@ -158,6 +158,12 @@ function printReport(report: AuditReport, budget: AuditBudget): void {
     `${spend.linked} linked, ${spend.unlinked} unlinked, ${spend.skipped} left out with a reason, ` +
       `${spend.unasked} not asked`,
   );
+
+  // A count to watch, not a gate: a rename in the data leaves a row nothing reads.
+  const { ruleRows } = report;
+  console.log('\n## built-in rule rows that match no entry');
+  console.log(`${ruleRows.unmatched} of ${ruleRows.rows} rows`);
+  for (const example of ruleRows.examples) console.log(`- ${example}`);
 }
 
 function writeBudget(report: AuditReport, budget: AuditBudget): void {
@@ -180,13 +186,25 @@ function writeBudget(report: AuditReport, budget: AuditBudget): void {
 }
 
 let tag = values.tag ?? DATA_TAG;
+let newest: string | undefined;
 if (tag === 'latest') {
   try {
-    tag = await resolveLatestTag();
+    newest = await resolveLatestTag();
+    tag = newest;
   } catch (error) {
     die(`could not resolve the latest tag: ${error instanceof Error ? error.message : error}`);
   }
+} else {
+  // For the job summary only. Report-only: a failed lookup never fails the audit.
+  try {
+    newest = await resolveLatestTag();
+  } catch (error) {
+    console.warn(`data-audit: could not look up the newest release: ${error}`);
+  }
 }
+const newestNote = describeNewestRelease(DATA_TAG, newest);
+console.log(newestNote);
+appendSummary(newestNote);
 if (!isCompatibleTag(tag)) die(`${tag} is not compatible with this build (pinned ${DATA_TAG})`);
 setOutput('tag', tag);
 

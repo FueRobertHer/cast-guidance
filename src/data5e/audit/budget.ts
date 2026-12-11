@@ -424,6 +424,17 @@ export function evaluateAudit(
   }
   judge.row('oversized files', 0, report.oversizedFiles.length, sizes);
 
+  // Zero on the pinned release when this gate was added, so it stays zero: a
+  // renamed entry is fixed in the rows in the same change that bumps the data.
+  const dead = none();
+  if (report.ruleRows.unmatched > 0) {
+    dead.failures.push(
+      `built-in rule rows that match no entry: ${report.ruleRows.unmatched} of ${report.ruleRows.rows}`,
+      ...report.ruleRows.examples.map((e) => `  ${e}`),
+    );
+  }
+  judge.row('unmatched rule rows', 0, report.ruleRows.unmatched, dead);
+
   return { mode, budgetTag, ...judge.result() };
 }
 
