@@ -41,6 +41,12 @@ void initDataLayer();
 // it under its current key.
 moveQuickRollKey();
 
+// Development only: log tasks over 50 ms. The dynamic import sits behind a
+// constant condition, so the build drops the module with the branch.
+if (import.meta.env.DEV) {
+  void import('@/lib/longTasks').then((m) => m.observeLongTasks());
+}
+
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('#root element missing');
 

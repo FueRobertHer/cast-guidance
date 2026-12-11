@@ -21,6 +21,7 @@ bun run dev            # dev server
 bun run test:watch     # unit tests in watch mode
 bun run test           # unit + integration tests (engine, dice, data, repos, components)
 bun run test:coverage  # tests with a V8 coverage report
+bun run bench          # vitest bench: deriveSheet, one Play tap and a registry rebuild on the pinned data (scripts/play.bench.ts; not in check or CI)
 bun run lint           # biome check (src, scripts, tests-fixtures, e2e)
 bun run typecheck      # tsc -b
 bun run build          # production / PWA build
