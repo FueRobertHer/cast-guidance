@@ -10,17 +10,17 @@ The production build ships code and fonts from the open source packages below: t
 
 | Package | Version | License | Ships in |
 | --- | --- | --- | --- |
-| @fontsource-variable/inter | 5.3.0 | OFL-1.1 | app |
-| @fontsource/alegreya | 5.3.0 | OFL-1.1 | app |
-| @fontsource/atkinson-hyperlegible-next | 5.3.0 | OFL-1.1 | app |
-| @fontsource/cinzel | 5.3.0 | OFL-1.1 | app |
-| @fontsource/eb-garamond | 5.3.0 | OFL-1.1 | app |
-| @fontsource/fraunces | 5.3.0 | OFL-1.1 | app |
-| @fontsource/im-fell-english | 5.3.0 | OFL-1.1 | app |
-| @fontsource/jetbrains-mono | 5.3.0 | OFL-1.1 | app |
-| @fontsource/lexend | 5.3.0 | OFL-1.1 | app |
-| @fontsource/literata | 5.3.0 | OFL-1.1 | app |
-| @fontsource/opendyslexic | 5.3.0 | OFL-1.1 | app |
+| @fontsource-variable/inter | 5.3.1 | OFL-1.1 | app |
+| @fontsource/alegreya | 5.3.1 | OFL-1.1 | app |
+| @fontsource/atkinson-hyperlegible-next | 5.3.1 | OFL-1.1 | app |
+| @fontsource/cinzel | 5.3.1 | OFL-1.1 | app |
+| @fontsource/eb-garamond | 5.3.1 | OFL-1.1 | app |
+| @fontsource/fraunces | 5.3.1 | OFL-1.1 | app |
+| @fontsource/im-fell-english | 5.3.1 | OFL-1.1 | app |
+| @fontsource/jetbrains-mono | 5.3.1 | OFL-1.1 | app |
+| @fontsource/lexend | 5.3.1 | OFL-1.1 | app |
+| @fontsource/literata | 5.3.1 | OFL-1.1 | app |
+| @fontsource/opendyslexic | 5.3.1 | OFL-1.1 | app |
 | @radix-ui/primitive | 1.1.4 | MIT | app |
 | @radix-ui/react-compose-refs | 1.1.3 | MIT | app |
 | @radix-ui/react-context | 1.1.4 | MIT | app |
@@ -37,20 +37,20 @@ The production build ships code and fonts from the open source packages below: t
 | @radix-ui/react-use-controllable-state | 1.2.3 | MIT | app |
 | @radix-ui/react-use-effect-event | 0.0.3 | MIT | app |
 | @radix-ui/react-use-layout-effect | 1.1.2 | MIT | app |
-| @tanstack/react-virtual | 3.14.32 | MIT | app |
-| @tanstack/virtual-core | 3.19.17 | MIT | app |
+| @tanstack/react-virtual | 3.14.34 | MIT | app |
+| @tanstack/virtual-core | 3.20.0 | MIT | app |
 | @trickfilm400/rollup-plugin-off-main-thread | 3.0.0-pre1 | Apache-2.0 | service worker |
 | aria-hidden | 1.2.6 | MIT | app |
 | dexie | 4.4.7 | Apache-2.0 | app |
 | dexie-react-hooks | 4.4.0 | Apache-2.0 | app |
 | get-nonce | 1.0.1 | MIT | app |
-| lucide-react | 1.88.0 | ISC | app |
+| lucide-react | 1.89.0 | ISC | app |
 | minisearch | 7.2.0 | MIT | worker |
 | react | 19.3.1 | MIT | app |
 | react-dom | 19.3.1 | MIT | app |
 | react-remove-scroll | 2.7.2 | MIT | app |
-| react-remove-scroll-bar | 2.3.8 | MIT | app |
-| react-router | 8.5.3 | MIT | app |
+| react-remove-scroll-bar | 2.3.9 | MIT | app |
+| react-router | 8.5.4 | MIT | app |
 | react-style-singleton | 2.2.3 | MIT | app |
 | rolldown | 1.2.19 | MIT | app |
 | scheduler | 0.28.0 | MIT | app |
@@ -70,7 +70,7 @@ The production build ships code and fonts from the open source packages below: t
 | workbox-window | 7.4.1 | MIT | app |
 | zustand | 5.1.0 | MIT | app |
 
-## @fontsource-variable/inter 5.3.0
+## @fontsource-variable/inter 5.3.1
 
 License: OFL-1.1
 
@@ -170,7 +170,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/alegreya 5.3.0
+## @fontsource/alegreya 5.3.1
 
 License: OFL-1.1
 
@@ -270,7 +270,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/atkinson-hyperlegible-next 5.3.0
+## @fontsource/atkinson-hyperlegible-next 5.3.1
 
 License: OFL-1.1
 
@@ -370,7 +370,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/cinzel 5.3.0
+## @fontsource/cinzel 5.3.1
 
 License: OFL-1.1
 
@@ -470,7 +470,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/eb-garamond 5.3.0
+## @fontsource/eb-garamond 5.3.1
 
 License: OFL-1.1
 
@@ -570,7 +570,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/fraunces 5.3.0
+## @fontsource/fraunces 5.3.1
 
 License: OFL-1.1
 
@@ -670,7 +670,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/im-fell-english 5.3.0
+## @fontsource/im-fell-english 5.3.1
 
 License: OFL-1.1
 
@@ -770,7 +770,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/jetbrains-mono 5.3.0
+## @fontsource/jetbrains-mono 5.3.1
 
 License: OFL-1.1
 
@@ -870,7 +870,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/lexend 5.3.0
+## @fontsource/lexend 5.3.1
 
 License: OFL-1.1
 
@@ -970,7 +970,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/literata 5.3.0
+## @fontsource/literata 5.3.1
 
 License: OFL-1.1
 
@@ -1070,7 +1070,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/opendyslexic 5.3.0
+## @fontsource/opendyslexic 5.3.1
 
 License: OFL-1.1
 
@@ -1619,7 +1619,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @tanstack/react-virtual 3.14.32
+## @tanstack/react-virtual 3.14.34
 
 License: MIT
 
@@ -1647,7 +1647,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @tanstack/virtual-core 3.19.17
+## @tanstack/virtual-core 3.20.0
 
 License: MIT
 
@@ -2375,7 +2375,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## lucide-react 1.88.0
+## lucide-react 1.89.0
 
 License: ISC
 
@@ -2523,11 +2523,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## react-remove-scroll-bar 2.3.8
+## react-remove-scroll-bar 2.3.9
 
 License: MIT
-
-The package ships no license file; this text is from its upstream repository: https://github.com/theKashey/react-remove-scroll-bar/blob/7301c160fda44cb8cf2b9fdfde61efad35736196/LICENSE
 
 ```text
 MIT License
@@ -2553,7 +2551,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## react-router 8.5.3
+## react-router 8.5.4
 
 License: MIT
 
