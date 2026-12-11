@@ -166,9 +166,12 @@ Open on #111 until the owner signs off:
 - [x] Decide whether the shipped book titles (`sourceNames.ts`) and curated
       mechanics (`curatedEffects.ts`, now `src/rules/cast-guidance/`) are acceptable. Both kept for now
       (2026-11-08); see "What does ship with the app".
-- [ ] Settings says "Nothing ships with the app itself" under the game data
-      section, but the book titles and curated mechanics do ship. Decide whether
-      to reword it. (Not changed in this draft.)
+- [x] Settings said "Nothing ships with the app itself" under the game data
+      section, but the book titles and curated mechanics do ship. Reworded
+      2026-12-11: "The app itself carries only book titles and the rules it
+      needs to work out your sheet." The same change took the data project's
+      name off that paragraph and off the spell editor's search tags
+      (`src/app/upstreamName.test.ts` now holds every screen to that).
 - [x] Settings says "None of it is sent to a server", but `<Analytics />` from
       `@vercel/analytics` was always mounted and sent page views to Vercel with
       the page path, which held the character id (`/c/<id>/...`). Decided
