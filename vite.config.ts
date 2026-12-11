@@ -108,9 +108,14 @@ export default defineConfig({
     // up test copies under `.claude/worktrees/`, which import the root `src`
     // through the `@/` alias and skew both the test count and coverage.
     include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'e2e/a11y/*.test.ts'],
-    // Headroom for a loaded 4-vCPU runner with coverage on: component tests
-    // that take a second locally ran past the 5 s default there.
-    testTimeout: 15_000,
+    // One timeout for every test, the sheet-harness files included (54 of them
+    // once set their own 60 s). The slowest single test on CI is about 5.7 s
+    // (a full run, coverage on) and about 2.7 s in the harness files run alone
+    // on two workers, so 20 s is 3 to 7 times that: room for a loaded 4-vCPU
+    // runner, while a hung test fails in 20 s rather than a minute. The tests
+    // that fail on a loaded machine (CLAUDE.md) wait out the 1 s `waitFor`
+    // default, not this, so it neither helps nor hurts them.
+    testTimeout: 20_000,
     // CI's runners have 4 vCPUs, and Vitest's default of one worker per CPU
     // but one leaves a CPU to the main process, which mostly waits once the
     // modules are transformed. 4 is as fast as one runner goes: measured on 4

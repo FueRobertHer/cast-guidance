@@ -15,7 +15,6 @@ import { buildHomebrewRow, homebrewRepo, WORKSHOP_SOURCE } from '@/db/homebrewRe
 import { deriveSheet } from '@/engine/derive';
 import type { CharacterDoc } from '@/engine/types';
 import {
-  HARNESS_TIMEOUT,
   renderSheet,
   resetSheetHarness,
   seedWorld,
@@ -31,8 +30,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(resetSheetHarness);
 

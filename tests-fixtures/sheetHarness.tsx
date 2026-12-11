@@ -300,14 +300,6 @@ export async function renderApp(
 }
 
 /**
- * A test timeout for files built on this harness. Each case mounts the app's
- * routes over IndexedDB and walks several screens, which on a loaded 4-vCPU
- * runner with coverage on can pass the suite-wide 15 seconds without anything
- * being wrong. Set it with `vi.setConfig({ testTimeout: HARNESS_TIMEOUT })`.
- */
-export const HARNESS_TIMEOUT = 60_000;
-
-/**
  * How long a route may take to appear. The route modules load lazily, and a
  * cold transform of one can take seconds on a loaded runner.
  */

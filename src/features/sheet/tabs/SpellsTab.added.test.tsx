@@ -12,7 +12,6 @@ import {
   castNote,
   castTiles,
   classEntry,
-  HARNESS_TIMEOUT,
   renderSheet,
   resetSheetHarness,
   sorcerer,
@@ -25,8 +24,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
-
 afterEach(async () => {
   await resetSheetHarness();
 });

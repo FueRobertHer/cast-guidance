@@ -13,7 +13,6 @@ import {
   classEntry,
   dialog,
   dismiss,
-  HARNESS_TIMEOUT,
   hitDiceLeft,
   hp,
   left,
@@ -37,8 +36,6 @@ vi.mock('@/app/AppShell', () =>
 beforeEach(() => {
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
 });
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
-
 afterEach(async () => {
   vi.restoreAllMocks();
   await resetSheetHarness();

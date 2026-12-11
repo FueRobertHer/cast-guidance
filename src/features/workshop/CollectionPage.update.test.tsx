@@ -21,7 +21,6 @@ import { noticeStore } from '@/stores/notices';
 import { namelessControls } from '../../../tests-fixtures/a11y';
 import {
   classEntry,
-  HARNESS_TIMEOUT,
   resetSheetHarness,
   seedWorld,
   testCharacter,
@@ -45,8 +44,6 @@ vi.mock('@/data5e/registry', async (importOriginal) => {
       registryGate.wait.then(() => real.getRegistry(...a)),
   };
 });
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(async () => {
   vi.restoreAllMocks();

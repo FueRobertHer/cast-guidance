@@ -17,7 +17,6 @@ import { RollToast } from '@/ui/RollToast';
 import {
   castTiles,
   classEntry,
-  HARNESS_TIMEOUT,
   left,
   renderSheet,
   resetSheetHarness,
@@ -31,8 +30,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 beforeEach(() => {
   localStorage.clear();

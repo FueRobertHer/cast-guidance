@@ -13,7 +13,6 @@ import {
   classEntry,
   dialog,
   dismiss,
-  HARNESS_TIMEOUT,
   pips,
   renderSheet,
   resetSheetHarness,
@@ -30,8 +29,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 afterEach(resetSheetHarness);
 

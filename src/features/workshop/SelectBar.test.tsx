@@ -20,12 +20,7 @@ import { deriveSheet } from '@/engine/derive';
 import type { CharacterDoc } from '@/engine/types';
 import { downloadJson } from '@/lib/download';
 import { resetAnnouncer } from '@/stores/announcer';
-import {
-  HARNESS_TIMEOUT,
-  resetSheetHarness,
-  seedWorld,
-  sorcerer,
-} from '../../../tests-fixtures/sheetHarness';
+import { resetSheetHarness, seedWorld, sorcerer } from '../../../tests-fixtures/sheetHarness';
 import { whoUses } from './SelectBar';
 import type { Mine } from './yours';
 
@@ -40,8 +35,6 @@ vi.mock('@/lib/download', () => ({
   downloadBlob: vi.fn(),
   jsonFilename: (n: string) => `${n}.json`,
 }));
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 beforeEach(resetAnnouncer);
 afterEach(resetSheetHarness);

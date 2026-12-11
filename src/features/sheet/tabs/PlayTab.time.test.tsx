@@ -11,7 +11,6 @@ import {
   classEntry,
   concentratingOn,
   dialog,
-  HARNESS_TIMEOUT,
   hp,
   notice,
   renderSheet,
@@ -25,8 +24,6 @@ vi.mock('@/data5e/loader', () =>
 vi.mock('@/app/AppShell', () =>
   import('../../../../tests-fixtures/sheetHarnessMocks').then((m) => m.appShellStub),
 );
-
-vi.setConfig({ testTimeout: HARNESS_TIMEOUT });
 
 beforeEach(() => {
   localStorage.clear();
