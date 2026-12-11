@@ -5,6 +5,7 @@ import { Button } from '@/ui/Button';
 import { D20Icon } from '@/ui/D20Icon';
 import { d20Ask, effectLines, noteLines } from '@/ui/d20Tests';
 import { cardClass } from '@/ui/surfaces';
+import { applyDeathSave, tapDeathSavePip } from './commands';
 import { usePlay } from './usePlay';
 
 /** Death saving throws, while the character is dying. */
@@ -29,22 +30,7 @@ export function DeathSaves() {
           // spot, so nothing is offered after it.
           riders: { ...deathRiders, offers: [] },
         }),
-      (r) =>
-        update((d) => {
-          const nat = r.meta?.d20?.natural;
-          const saves = d.play.deathSaves;
-          if (nat === 20) {
-            // Natural 20: back up with 1 hit point.
-            d.play.currentHp = 1;
-            d.play.deathSaves = { success: 0, fail: 0 };
-          } else if (nat === 1) {
-            saves.fail = Math.min(3, saves.fail + 2);
-          } else if (r.total >= 10) {
-            saves.success = Math.min(3, saves.success + 1);
-          } else {
-            saves.fail = Math.min(3, saves.fail + 1);
-          }
-        }),
+      (r) => update((d) => applyDeathSave(d, r.meta?.d20?.natural, r.total)),
     );
 
   return (
@@ -72,11 +58,7 @@ export function DeathSaves() {
                   type="button"
                   aria-label={`Death save ${kind} ${n}`}
                   aria-pressed={play.deathSaves[kind] >= n}
-                  onClick={() =>
-                    update((d) => {
-                      d.play.deathSaves[kind] = d.play.deathSaves[kind] >= n ? n - 1 : n;
-                    })
-                  }
+                  onClick={() => update((d) => tapDeathSavePip(d, kind, n))}
                   className="tap rounded-full"
                 >
                   {/* Marked: filled `heal` or `danger`. Unmarked: an empty

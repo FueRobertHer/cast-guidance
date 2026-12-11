@@ -19,6 +19,7 @@ import { Button } from '@/ui/Button';
 import { Tip, type useTip } from '@/ui/Hint';
 import { Lift } from '@/ui/Lift';
 import { cardClass } from '@/ui/surfaces';
+import { setOverride } from './commands';
 import { PLAY_PART, playPartId } from './PlayQuickJump';
 import { BAND_FILL, FIVE, LINK, STEP } from './styles';
 import { usePlay } from './usePlay';
@@ -305,12 +306,7 @@ export function HpCard({
           title="Max HP"
           value={sheet.maxHp}
           built={built.maxHp}
-          onOverride={(v) =>
-            update((d) => {
-              if (v === null) delete d.overrides.maxHp;
-              else d.overrides.maxHp = { value: v };
-            })
-          }
+          onOverride={(v) => update((d) => setOverride(d, 'maxHp', v))}
           trigger={
             <button type="button" className={LINK}>
               How is this worked out?
