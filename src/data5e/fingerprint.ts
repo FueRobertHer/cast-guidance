@@ -14,8 +14,9 @@ type Json = Record<string, unknown>;
 
 /**
  * Keys no mark reads: an entry's identity and guidance, and what the data or
- * the registry keeps about the book it is printed in. The Workshop never
- * writes them from a draft either (`copyWriter.ts`).
+ * the registry keeps about the book it is printed in (`bookName`, the book's
+ * name where the registry shows the free rules'). The Workshop never writes
+ * them from a draft either (`copyWriter.ts`).
  */
 export const NOT_WRITTEN: ReadonlySet<string> = new Set([
   'name',
@@ -24,6 +25,7 @@ export const NOT_WRITTEN: ReadonlySet<string> = new Set([
   'castGuidance',
   '_versionOf',
   'bookEdition',
+  'bookName',
   '_versions',
   'reprintedAs',
   'srd',

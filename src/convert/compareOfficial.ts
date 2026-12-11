@@ -100,6 +100,7 @@ const NOT_COMPARED = new Set([
   'page',
   'edition',
   'bookEdition',
+  'bookName',
   'srd',
   'srd52',
   'basicRules',

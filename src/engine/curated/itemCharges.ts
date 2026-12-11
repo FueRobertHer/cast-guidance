@@ -53,10 +53,14 @@ export function itemChargesIn(
 /**
  * The keys an item's `itemDc` and `itemSpells` rows are found under: its own
  * `name|source`, then that of the official item a Workshop copy (`entry`) is
- * `basedOn`, so a copy casts as the item it copies.
+ * `basedOn`, so a copy casts as the item it copies. Its own is by the book's
+ * name of the item `ref` finds (`bookName ?? name`), as the rows are written:
+ * the registry may show it under the free rules' name, and a character may
+ * hold it under either.
  */
 export function itemRowKeys(ref: EntityRef, entry: DataEntity | undefined): string[] {
-  const own = refUid(ref);
+  const name = entry?.bookName ?? entry?.name;
+  const own = refUid(typeof name === 'string' ? { name, source: ref.source } : ref);
   const based = basedOn(entry);
   const copied = based === undefined ? own : refUid(based);
   return copied === own ? [own] : [own, copied];
