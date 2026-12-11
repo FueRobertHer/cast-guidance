@@ -15,7 +15,6 @@
  */
 import { Download, Layers, Trash2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { invalidateRegistry } from '@/data5e/registry';
 import { characterRepo } from '@/db/characterRepo';
 import { type HomebrewFile, homebrewRepo, type Removed } from '@/db/homebrewRepo';
 import type { ImportedMention, Repoint } from '@/db/repoint';
@@ -682,7 +681,6 @@ function DeleteSheet({
     setBusy(true);
     try {
       const removed = await homebrewRepo.removeEntries(gone.map(pickOf));
-      invalidateRegistry();
       onDeleted(removed, `Deleted ${words(gone.length)}`, `From ${homes}`);
     } catch (err) {
       setError(`Nothing was deleted: ${errorText(err)}.`);

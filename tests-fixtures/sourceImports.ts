@@ -22,12 +22,36 @@ export interface Import {
    * without loading its code into this module.
    */
   url?: boolean;
+  /**
+   * What an import or a re-export takes from the module, each by the name the
+   * module exports it under (`a` for `import { a as b }`, `default` for a
+   * default import), or `*` where it can reach anything there: a namespace
+   * import, `export *`, `require` or `import()`. Empty for `import 'x'`; left
+   * out for a URL.
+   */
+  names?: readonly string[];
 }
 
 const isLiteral = (
   n: ts.Node | undefined,
 ): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral =>
   n !== undefined && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n));
+
+/** {@link Import.names} of an import's clause: nothing for `import 'x'`. */
+function importedNames(clause: ts.ImportClause | undefined): string[] {
+  if (clause === undefined) return [];
+  const out = clause.name === undefined ? [] : ['default'];
+  const bindings = clause.namedBindings;
+  if (bindings === undefined) return out;
+  if (ts.isNamespaceImport(bindings)) return [...out, '*'];
+  return [...out, ...bindings.elements.map((e) => (e.propertyName ?? e.name).text)];
+}
+
+/** {@link Import.names} of a re-export: all of it for `export *` and `export * as x`. */
+function exportedNames(clause: ts.NamedExportBindings | undefined): string[] {
+  if (clause === undefined || ts.isNamespaceExport(clause)) return ['*'];
+  return clause.elements.map((e) => (e.propertyName ?? e.name).text);
+}
 
 const isImportMetaUrl = (n: ts.Node | undefined) =>
   n !== undefined &&
@@ -59,21 +83,30 @@ export function importsOf(source: string, fileName = 'source.ts'): Import[] {
       out.push({
         spec: node.moduleSpecifier.text,
         typeOnly: node.importClause?.isTypeOnly ?? false,
+        names: importedNames(node.importClause),
       });
     } else if (ts.isExportDeclaration(node) && isLiteral(node.moduleSpecifier)) {
-      out.push({ spec: node.moduleSpecifier.text, typeOnly: node.isTypeOnly });
+      out.push({
+        spec: node.moduleSpecifier.text,
+        typeOnly: node.isTypeOnly,
+        names: exportedNames(node.exportClause),
+      });
     } else if (
       ts.isImportEqualsDeclaration(node) &&
       ts.isExternalModuleReference(node.moduleReference) &&
       isLiteral(node.moduleReference.expression)
     ) {
-      out.push({ spec: node.moduleReference.expression.text, typeOnly: node.isTypeOnly });
+      out.push({
+        spec: node.moduleReference.expression.text,
+        typeOnly: node.isTypeOnly,
+        names: ['*'],
+      });
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const [arg] = node.arguments;
       out.push(
         isLiteral(arg)
-          ? { spec: arg.text, typeOnly: false }
-          : { spec: arg?.getText(file) ?? '', typeOnly: false, computed: true },
+          ? { spec: arg.text, typeOnly: false, names: ['*'] }
+          : { spec: arg?.getText(file) ?? '', typeOnly: false, computed: true, names: ['*'] },
       );
     } else if (
       ts.isNewExpression(node) &&

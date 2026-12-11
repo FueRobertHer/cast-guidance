@@ -34,7 +34,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { applyMod, uidOf } from '@/data5e/copyMod';
 import { getRevision, subscribeRevision } from '@/data5e/landing';
 import { type ChangedEntry, type ChangeLayer, identityKey } from '@/data5e/normalize';
-import { getRegistry, invalidateRegistry } from '@/data5e/registry';
+import { getRegistry } from '@/data5e/registry';
 import { sharedFile } from '@/data5e/rulePack';
 import {
   characterSourceSwitches,
@@ -44,7 +44,6 @@ import {
 } from '@/data5e/sourceFilter';
 import { knownSources } from '@/data5e/sourceNames';
 import { characterRepo } from '@/db/characterRepo';
-import { db } from '@/db/db';
 import { EntryClash, type EntryKey, type HomebrewFileMeta, homebrewRepo } from '@/db/homebrewRepo';
 import type { CharacterDoc } from '@/engine/types';
 import { usePacksHere } from '@/features/homebrew/PackReviewSheet';
@@ -203,7 +202,6 @@ function toggle(
     }
     await homebrewRepo.setEnabled(r.id, on);
     if (on) await ensureSourcesVisible(r.sourceIds);
-    invalidateRegistry();
   })().catch((err: unknown) => notifyFailure(on ? 'Turn on' : 'Turn off', err));
 }
 
@@ -232,14 +230,14 @@ async function toggleAll(
       return;
   }
   if (targets.length > 0) {
-    await db.transaction('rw', db.homebrewFiles, async () => {
-      for (const r of targets) await homebrewRepo.setEnabled(r.id, on);
-    });
+    await homebrewRepo.setEnabledMany(
+      targets.map((r) => r.id),
+      on,
+    );
   }
   if (on) {
     await ensureSourcesVisible([...new Set(c.rows.flatMap((r) => r.sourceIds))]);
   }
-  invalidateRegistry();
 }
 
 /** A row's switch for this device: its name stays put while its face says On or Off. */
@@ -747,7 +745,6 @@ function EntriesSection({ c, looks }: { c: Collection; looks: ReadonlySet<string
     try {
       // A class takes its features and subclasses along (`renameEntry`).
       await homebrewRepo.renameEntry(row.id, e.type, { name: e.name, source }, next);
-      invalidateRegistry();
       notify({ title: `Renamed ${e.name} to ${next}`, tone: 'good' });
     } catch (err) {
       notifyFailure(
@@ -775,7 +772,6 @@ function EntriesSection({ c, looks }: { c: Collection; looks: ReadonlySet<string
       const key = (changes ? e.entry : { name: e.name, source }) as unknown as EntryKey;
       if (!(await homebrewRepo.removeEntry(row.id, e.type, key)))
         throw new Error('it is no longer in the collection');
-      invalidateRegistry();
       notify({ title: `Deleted ${e.name}`, tone: 'good' });
     } catch (err) {
       notifyFailure('Delete', err);
@@ -1165,7 +1161,6 @@ function NeedsLookSection({ c, items }: { c: Collection; items: readonly Look[] 
         const entry = writeChange(record.type, below, placed) as Json & EntryKey;
         await homebrewRepo.saveEntry(record.type, entry, { role: 'changes', replaces: was });
       }
-      invalidateRegistry();
       setDone((d) => new Set([...d, stateOfLook({ record, layer })]));
       notify({ title: `${label}: ${String(placed.name)}`, tone: 'good' });
     } catch (err) {
@@ -1440,7 +1435,6 @@ function Found({
     if (single === undefined) return;
     try {
       const made = await homebrewRepo.copyEditable(single.id);
-      invalidateRegistry();
       notify({ title: `Made ${madeName(made.json) ?? 'a copy'}`, tone: 'good' });
       void navigate(collectionPath(made.id));
     } catch (err) {
@@ -1458,7 +1452,6 @@ function Found({
     if (!ok) return;
     try {
       await homebrewRepo.deleteMany(c.rows.map((r) => r.id));
-      invalidateRegistry();
       notify({ title: `Deleted ${c.name}`, tone: 'good' });
       void navigate('/workshop?shelf=collections', { replace: true });
     } catch (err) {
@@ -1625,7 +1618,6 @@ function CollectionAt({ address }: { address: string }) {
             if (!ok) return;
             try {
               await homebrewRepo.delete(id);
-              invalidateRegistry();
             } catch (err) {
               notify({ title: 'Delete failed', detail: errorText(err), tone: 'warn' });
             }

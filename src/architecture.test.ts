@@ -127,19 +127,16 @@ const KNOWN_UPWARD: Readonly<Record<string, readonly string[]>> = {
     'engine/effects/race.ts -> data5e/subraceOptions.ts',
     'engine/summarize.ts -> data5e/entries/plainText.ts',
   ],
-  // Storage invalidates the registry and reads rule packs through the data
-  // layer, and the backup and the lifecycle reach into app state.
+  // Storage reads rule packs through the data layer, and the backup and the
+  // lifecycle reach into app state.
   db: [
-    'db/backup.ts -> data5e/registry.ts',
     'db/backup.ts -> data5e/rulePack.ts',
     'db/backup.ts -> stores/onboarding.ts',
     'db/backup.ts -> stores/tableRules.ts',
-    'db/characterRepo.ts -> data5e/registry.ts',
     'db/characterRepo.ts -> data5e/rulePack.ts',
     'db/db.ts -> data5e/rulePack.ts (type)',
     'db/homebrewRepo.ts -> data5e/rulePack.ts',
     'db/lifecycle.ts -> stores/dbLifecycle.ts',
-    'db/repoint.ts -> data5e/registry.ts',
     'db/repoint.ts -> data5e/rulePack.ts',
   ],
   // The audit reads two sheet helpers that belong below the UI, the entries
@@ -224,6 +221,19 @@ const KNOWN_CROSS_FEATURE: readonly string[] = [
   'features/workshop/editors/SpellEditor.tsx -> features/sheet/spellRolls.ts',
   'features/workshop/editors/SpellEditor.tsx -> features/sheet/spellcastingMarks.tsx',
   'features/workshop/yours.ts -> features/library/browseTypes.ts',
+];
+
+/**
+ * Names some layers may not import from a module they may otherwise use, each
+ * as `module` (a path under `src/`), the export, and the layers barred from it.
+ */
+const BARRED_NAMES: ReadonlyArray<{ module: string; name: string; layers: readonly string[] }> = [
+  // A homebrew write is announced by the repo that made it, once committed
+  // (`db/changes.ts`), and the registry invalidates itself on that. A screen
+  // or a repo that calls it after a write is covering for a write the repos
+  // failed to announce. A repair and a release installed still call it, from
+  // the data layer and the UI kit.
+  { module: 'data5e/registry.ts', name: 'invalidateRegistry', layers: ['db', 'features'] },
 ];
 
 /**
@@ -335,6 +345,18 @@ let scanned: Found | undefined;
 const found = () => (scanned ??= scan());
 
 /**
+ * What `file` takes from `module` (a path under `src/`), as the import reader
+ * names it: each export by its name, `*` for anything there.
+ */
+function namesFrom(file: string, module: string): string[] {
+  return importsIn(file).flatMap((imp) => {
+    const target = targetOf(imp.spec, file);
+    if (target === undefined || resolveIn(target, files) !== module) return [];
+    return [...(imp.names ?? ['*'])];
+  });
+}
+
+/**
  * Every file the engine's code runs, from its production files through the
  * layers it may reach, with each step that leaves them: `file -> specifier`.
  * Type-only imports are erased before the code runs, so they are not
@@ -428,6 +450,28 @@ describe('architecture', () => {
       list.filter((c) => layerOf(c.split(' -> ')[0] ?? '') !== layer),
     );
     expect(misfiled, 'Known crossings filed under another layer').toEqual([]);
+  });
+
+  it('imports no name barred from its layer', () => {
+    const barred: string[] = [];
+    for (const { module, name, layers } of BARRED_NAMES) {
+      const takers = [...sources.keys()].filter((f) => namesFrom(f, module).includes(name));
+      // Read where it may still be imported, so a broken name reader cannot
+      // pass by finding nothing.
+      expect(
+        takers.some((f) => !layers.includes(layerOf(f) ?? '')),
+        `nothing imports ${name}`,
+      ).toBe(true);
+      for (const file of sources.keys()) {
+        if (!layers.includes(layerOf(file) ?? '')) continue;
+        const taken = namesFrom(file, module).filter((n) => n === name || n === '*');
+        for (const n of taken) barred.push(`${file} -> ${module} (${n})`);
+      }
+    }
+    expect(
+      barred.sort(),
+      'Names barred from these layers (docs/architecture.md). A homebrew write is announced by its repo, so nothing calls invalidateRegistry after one',
+    ).toEqual([]);
   });
 
   it('imports no package its layer may not use', () => {

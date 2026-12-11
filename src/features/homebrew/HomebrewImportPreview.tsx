@@ -12,7 +12,6 @@
  */
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { type ConversionReport, convertedTotal, type EntryNote, notesWith } from '@/convert/types';
-import { invalidateRegistry } from '@/data5e/registry';
 import { packGuidance, packName, packRefusals } from '@/data5e/rulePack';
 import { ensureSourcesVisible } from '@/data5e/sourceFilter';
 import { characterRepo } from '@/db/characterRepo';
@@ -166,7 +165,6 @@ async function commitBooks(
     return { ok: false, message: `Import failed: ${storageErrorText(err)}` };
   }
   const { added, replaced } = committed;
-  if (added.length > 0) invalidateRegistry();
   await ensureSourcesVisible(books.flatMap((b) => b.sourceIds)).catch((err: unknown) =>
     notifyFailure('Show sources', err),
   );
@@ -222,9 +220,6 @@ export async function commitHomebrewImport(
     return { ok: false, message: `Import failed: ${storageErrorText(err)}` };
   }
   const { row, duplicate, replaced } = committed;
-  // The row is stored, so the registry must see it even if showing its
-  // sources fails below.
-  if (!duplicate) invalidateRegistry();
   // Imported content the player cannot see is worse than useless, and a
   // preset (allow list) would hide it by default. A file already here gets
   // the same, as the old flow gave it. A failure here does not undo the

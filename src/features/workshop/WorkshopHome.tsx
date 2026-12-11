@@ -25,7 +25,6 @@ import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } 
 import { Link, useSearchParams } from 'react-router';
 import { useRegistry, useRegistryState, useSearchState } from '@/data5e/hooks';
 import { getActiveTag } from '@/data5e/loader';
-import { invalidateRegistry } from '@/data5e/registry';
 import { type SearchResult, searchAll } from '@/data5e/search/client';
 import { policyForSearch } from '@/data5e/sourceFilter';
 import { sourceName } from '@/data5e/sourceNames';
@@ -682,10 +681,7 @@ export function Component() {
       if (before.removed === undefined) return;
       setRestoring(true);
       homebrewRepo.restoreEntries(before.removed).then(
-        () => {
-          setRestoring(false);
-          invalidateRegistry();
-        },
+        () => setRestoring(false),
         (err: unknown) => {
           setRestoring(false);
           deleted.dismiss();

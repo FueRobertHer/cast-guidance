@@ -51,6 +51,14 @@ widget packages (`UI_PACKAGES` in `tests-fixtures/sourceImports.ts`).
   any other layer reached on the way. Type-only imports are not followed,
   since they are erased before the code runs.
 - **`engine/vocabulary.ts` imports nothing,** so every layer can read it.
+- **Registry invalidation is the data layer's.** `db` and `features` may not
+  import `invalidateRegistry` from `data5e/registry.ts`. Every write to the
+  homebrew tables is announced by the repo that made it, once committed
+  (`db/changes.ts`), and the registry invalidates itself on that, so no
+  screen or repo has to remember to after a write. A repair and a release
+  installed still call it, from `data5e` and `ui`. The test reads which names
+  an import takes; a namespace import or an `import()` counts as taking all
+  of them.
 
 The test reads imports from each file's syntax tree. It does not see an
 inline type reference (`typeof import('x')`) or `import.meta.glob`.
@@ -71,8 +79,8 @@ The largest groups, and where they point:
   theme. They belong in the engine, a preferences module and a roll module.
 - `engine` imports three pure helpers from `data5e` (entry text, editions,
   subraces) in six places. They belong below both layers.
-- `db` invalidates the registry and reads rule packs through `data5e`, and
-  the backup and the lifecycle reach into stores.
+- `db` reads rule packs through `data5e`, and the backup and the lifecycle
+  reach into stores.
 - `data5e` keeps its load status and registry view context in stores and
   reads the table rules from there, its audit reads two sheet helpers, and
   its entries renderer draws a dice chip from the UI kit.

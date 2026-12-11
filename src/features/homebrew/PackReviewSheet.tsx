@@ -11,7 +11,6 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { invalidateRegistry } from '@/data5e/registry';
 import { type PackLocal, packGuidance, packsInOrder } from '@/data5e/rulePack';
 import { characterRepo } from '@/db/characterRepo';
 import { compareMergeOrder } from '@/db/homebrewOrder';
@@ -148,7 +147,6 @@ export function usePacksHere(
 export function togglePack(p: Pick<PackHere, 'id' | 'enabled'>): void {
   void homebrewRepo
     .setEnabled(p.id, !p.enabled)
-    .then(invalidateRegistry)
     .catch((err: unknown) => notifyFailure(p.enabled ? 'Turn off' : 'Turn on', err));
 }
 
@@ -171,7 +169,6 @@ export async function savePackLocal(
   change: (local: PackLocal) => PackLocal,
 ): Promise<void> {
   await homebrewRepo.setPackLocal(id, change);
-  invalidateRegistry();
 }
 
 function Rows({ heading, rows }: { heading: string; rows: readonly PackReviewRow[] }) {

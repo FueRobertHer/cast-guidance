@@ -29,14 +29,14 @@ const keyOf = (rows: readonly HomebrewFileMeta[]) =>
  *
  * A file turned on or off, deleted, updated, or a pack applied or moved,
  * changes the registry with no download, and a mounted `useRegistry` hears of
- * none of it (`invalidateRegistry` tells no one, and a change made in another
- * tab does not even invalidate this one's). So this reads the registry once
- * the rows are known, again on each change there and on each new shared read
- * (a download landing), the last read started winning: a read begun before a
- * change never has the last word. Each read keeps the rows it was started
- * for, so a screen comparing the registry with the rows (which sources are a
- * collection's) never reads one from before a change against the other from
- * after it.
+ * none of it (the store's announcement of a write only invalidates the
+ * registry, and a change made in another tab does not even reach this one's).
+ * So this reads the registry once the rows are known, again on each change
+ * there and on each new shared read (a download landing), the last read
+ * started winning: a read begun before a change never has the last word. Each
+ * read keeps the rows it was started for, so a screen comparing the registry
+ * with the rows (which sources are a collection's) never reads one from before
+ * a change against the other from after it.
  *
  * Until its first read is settled, it gives the shared registry but is not
  * ready, since that one may have been read before a change. A read that fails

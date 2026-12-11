@@ -26,7 +26,6 @@ import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } 
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useRegistryState, useTypePacks } from '@/data5e/hooks';
 import { type EntityRegistry, isEntityType } from '@/data5e/normalize';
-import { invalidateRegistry } from '@/data5e/registry';
 import { ensureSourcesVisible } from '@/data5e/sourceFilter';
 import {
   EntryClash,
@@ -561,7 +560,6 @@ function Editor({
         replaces: at.stored,
         ...(owned !== undefined ? { owned } : {}),
       });
-      invalidateRegistry();
       if (saved.created) {
         await ensureSourcesVisible([WORKSHOP_SOURCE]).catch(() => undefined);
       }
@@ -652,7 +650,6 @@ function Editor({
           await homebrewRepo.saveEntry(type, was, { fileId: undo.fileId, replaces: undo.key });
         await homebrewRepo.saveEditable(undo.fileId, undo.before);
       }
-      invalidateRegistry();
       setAt(undo.was.at);
       setStoredAs(undo.was.storedAs);
       setClean(undo.was.clean);
@@ -691,7 +688,6 @@ function Editor({
     if (!ok) return;
     try {
       await homebrewRepo.removeEntry(at.fileId, type, at.stored);
-      invalidateRegistry();
       notify({ title: `Deleted ${at.stored.name}`, tone: 'good' });
       navigate('/workshop', { replace: true });
     } catch (err) {
