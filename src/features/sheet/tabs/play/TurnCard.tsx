@@ -1,27 +1,22 @@
 import { RefreshCw } from 'lucide-react';
-import { type HpLimits, newTurn } from '@/engine/effectLife';
-import type { DerivedSheet, PlayState } from '@/engine/types';
+import { newTurn } from '@/engine/effectLife';
 import { momentLines, newTurnLines, withMoments } from '@/features/sheet/effectsInPlay';
-import type { DocUpdater } from '@/stores/characterSession';
 import { type Notice, notify } from '@/stores/notices';
 import { Button } from '@/ui/Button';
 import { EconomyIcon } from '@/ui/EconomyIcon';
 import { cardClass } from '@/ui/surfaces';
+import { usePlay } from './usePlay';
 
 /** The turn tracker: the action economy of this turn. */
-export function TurnCard({
-  sheet,
-  play,
-  update,
-  hpNow,
-  attacksAllowed,
-}: {
-  sheet: DerivedSheet;
-  play: PlayState;
-  update: DocUpdater;
-  hpNow: HpLimits;
-  attacksAllowed: (p: PlayState) => number;
-}) {
+export function TurnCard() {
+  const {
+    sheet,
+    doc,
+    update,
+    force: { hpNow },
+    turn: { attacksAllowed },
+  } = usePlay();
+  const play = doc.play;
   return (
     <section className={cardClass}>
       <div className="flex flex-wrap items-center justify-between gap-x-2">

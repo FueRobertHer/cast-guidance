@@ -18,6 +18,12 @@ export function cancelHeldDeathSave(): void {
  */
 export const HP_SETTLE_MS = 1000;
 
+/**
+ * The key a character's settling HP line is announced under, so it is only
+ * ever about the one it was for.
+ */
+export const hpAnnouncementKey = (charId: string): string => `hp:${charId}`;
+
 /** HP as a screen reader hears it once a change settles; the meter's own words. */
 export function hpSpeech(play: Pick<PlayState, 'currentHp' | 'tempHp'>, max: number): string {
   const temp = play.tempHp > 0 ? `, plus ${play.tempHp} temporary` : '';

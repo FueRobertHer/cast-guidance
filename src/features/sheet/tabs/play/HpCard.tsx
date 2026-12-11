@@ -1,6 +1,5 @@
 import { HeartCrack, HeartPlus, Minus, Plus } from 'lucide-react';
 import type { RefObject } from 'react';
-import type { DerivedSheet, PlayState } from '@/engine/types';
 import { DefensesChip } from '@/features/sheet/Defenses';
 import { defenseView } from '@/features/sheet/effectsInPlay';
 import {
@@ -15,52 +14,38 @@ import {
   type useHpCues,
 } from '@/features/sheet/HpCues';
 import { hpBand } from '@/features/sheet/hpChange';
-import type { DocUpdater } from '@/stores/characterSession';
 import { BreakdownSheet } from '@/ui/BreakdownSheet';
 import { Button } from '@/ui/Button';
 import { Tip, type useTip } from '@/ui/Hint';
 import { Lift } from '@/ui/Lift';
 import { cardClass } from '@/ui/surfaces';
-import type { HpActions } from './hpActions';
-import type { InForce } from './inForce';
 import { PLAY_PART, playPartId } from './PlayQuickJump';
-import type { RestActions } from './restActions';
 import { BAND_FILL, FIVE, LINK, STEP } from './styles';
+import { usePlay } from './usePlay';
 
 /**
  * The HP card (DS-001 HitPoints), the hero of the tab. Its `<section>` is the
  * jump strip's HP (`play-vitals`), and the one the HP button watches.
  */
 export function HpCard({
-  sheet,
-  play,
-  update,
   hpTip,
   hpNumber,
   hpCues,
-  maxHp,
-  built,
-  maxHpUp,
-  maxHpDown,
-  defenses,
-  defensesUp,
-  dying,
-  healWithHitDie,
-  hpDelta,
-  openHpSheet,
 }: {
-  sheet: DerivedSheet;
-  play: PlayState;
-  update: DocUpdater;
   hpTip: ReturnType<typeof useTip>;
   hpNumber: RefObject<HTMLButtonElement | null>;
   hpCues: ReturnType<typeof useHpCues>;
-} & Pick<
-  InForce,
-  'maxHp' | 'built' | 'maxHpUp' | 'maxHpDown' | 'defenses' | 'defensesUp' | 'dying'
-> &
-  Pick<RestActions, 'healWithHitDie'> &
-  Pick<HpActions, 'hpDelta' | 'openHpSheet'>) {
+}) {
+  const {
+    sheet,
+    doc,
+    update,
+    built,
+    force: { maxHp, maxHpUp, maxHpDown, defenses, defensesUp, dying },
+    rest: { healWithHitDie },
+    hp: { hpDelta, openHpSheet },
+  } = usePlay();
+  const play = doc.play;
   return (
     <section
       ref={hpCues}

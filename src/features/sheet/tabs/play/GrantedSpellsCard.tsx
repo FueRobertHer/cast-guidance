@@ -1,6 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
 import { diceMod } from '@/dice/expr';
-import type { CharacterDoc, DerivedSheet, PlayState } from '@/engine/types';
 import { RemoveAddedSpell } from '@/features/sheet/AddSpellSheet';
 import {
   grantBadgeTitle,
@@ -16,21 +15,16 @@ import { ConcentrationMark } from '@/features/sheet/spellcastingMarks';
 import { spellSaves } from '@/features/sheet/spellMeta';
 import { plural } from '@/lib/describeRemoval';
 import { signed } from '@/lib/signed';
-import type { DocUpdater } from '@/stores/characterSession';
 import { Badge, badgeClass } from '@/ui/Badge';
 import { EconomyMark } from '@/ui/EconomyIcon';
 import { Pips } from '@/ui/Pips';
 import { RitualMark } from '@/ui/RitualIcon';
 import { cardClass } from '@/ui/surfaces';
-import type { AttackRolls } from './attackRolls';
-import type { Casting } from './casting';
 import { rowPoolKeys } from './grantPools';
-import type { InForce } from './inForce';
 import { PendingSpellRow } from './PendingSpellRow';
 import { PlaySection } from './PlaySection';
-import type { Payments } from './payments';
-import type { SpellLookups } from './spellLookups';
 import { ROW, ROW_ACTIONS, RULES } from './styles';
+import { usePlay } from './usePlay';
 
 /**
  * Innate and granted spells, each cast per its own rules (no slots). A row is
@@ -40,35 +34,19 @@ import { ROW, ROW_ACTIONS, RULES } from './styles';
  * pool it casts from (an item's charges, a feature's) is a badge here and a
  * row in Resources.
  */
-export function GrantedSpellsCard({
-  sheet,
-  doc,
-  play,
-  update,
-  spellsSettling,
-  spellEntity,
-  hasSpellAttack,
-  spellRange,
-  spellHasVerbal,
-  limits,
-  attackChipWear,
-  castWear,
-  rollAttack,
-  attackCue,
-  grantSpellCast,
-  usedOf,
-  setUsed,
-}: {
-  sheet: DerivedSheet;
-  doc: CharacterDoc;
-  play: PlayState;
-  update: DocUpdater;
-  spellsSettling: boolean;
-} & Pick<SpellLookups, 'spellEntity' | 'hasSpellAttack' | 'spellRange' | 'spellHasVerbal'> &
-  Pick<InForce, 'limits' | 'attackChipWear' | 'castWear'> &
-  Pick<AttackRolls, 'rollAttack' | 'attackCue'> &
-  Pick<Casting, 'grantSpellCast'> &
-  Pick<Payments, 'usedOf' | 'setUsed'>) {
+export function GrantedSpellsCard() {
+  const {
+    sheet,
+    doc,
+    update,
+    spellsSettling,
+    lookups: { spellEntity, hasSpellAttack, spellRange, spellHasVerbal },
+    force: { limits, attackChipWear, castWear },
+    rolls: { rollAttack, attackCue },
+    cast: { grantSpellCast },
+    pay: { usedOf, setUsed },
+  } = usePlay();
+  const play = doc.play;
   const held = rowPoolKeys(sheet.grantedSpells);
   return (
     <PlaySection

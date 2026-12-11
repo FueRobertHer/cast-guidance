@@ -1,30 +1,21 @@
-import type { D20Effects } from '@/engine/conditions';
-import type { RollEffects } from '@/engine/playRules';
-import type { PlayState } from '@/engine/types';
 import { RollEffectCue } from '@/features/sheet/RollEffectCue';
 import { quickRollFrom, useQuickRollHold } from '@/lib/quickRoll';
-import type { DocUpdater } from '@/stores/characterSession';
 import { rollFrom } from '@/stores/heldRoll';
 import { Button } from '@/ui/Button';
 import { D20Icon } from '@/ui/D20Icon';
-import type { useIgnoreOnce } from '@/ui/d20Tests';
 import { d20Ask, effectLines, noteLines } from '@/ui/d20Tests';
 import { cardClass } from '@/ui/surfaces';
+import { usePlay } from './usePlay';
 
 /** Death saving throws, while the character is dying. */
-export function DeathSaves({
-  play,
-  update,
-  deathEffects,
-  deathRiders,
-  ignore,
-}: {
-  play: PlayState;
-  update: DocUpdater;
-  deathEffects: D20Effects;
-  deathRiders: RollEffects;
-  ignore: ReturnType<typeof useIgnoreOnce>;
-}) {
+export function DeathSaves() {
+  const {
+    doc,
+    update,
+    ignore,
+    force: { deathEffects, deathRiders },
+  } = usePlay();
+  const play = doc.play;
   const quickHold = useQuickRollHold();
   const rollDeathSave = (from: HTMLElement, promptOnly = false) =>
     (promptOnly ? rollFrom : quickRollFrom)(

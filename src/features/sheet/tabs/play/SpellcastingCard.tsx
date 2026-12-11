@@ -2,7 +2,6 @@ import { AlertTriangle, Brain, ChevronDown, Search } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { diceMod } from '@/dice/expr';
-import type { CharacterDoc, DerivedSheet, PlayState, SpellcastingBlock } from '@/engine/types';
 import { isConcentratingOn } from '@/features/sheet/castResources';
 import { saveDcLoweredBy, saveDcRaisedBy } from '@/features/sheet/effectsInPlay';
 import { SpellCastChips } from '@/features/sheet/SpellCastChips';
@@ -17,7 +16,6 @@ import {
 import { plural } from '@/lib/describeRemoval';
 import { setSpellFiltersOpen, useSpellFiltersOpen } from '@/lib/playPrefs';
 import { signed } from '@/lib/signed';
-import type { DocUpdater } from '@/stores/characterSession';
 import { Badge } from '@/ui/Badge';
 import { ButtonCount, buttonClass } from '@/ui/Button';
 import { EconomyIcon, EconomyMark } from '@/ui/EconomyIcon';
@@ -25,12 +23,8 @@ import { FilterToggles } from '@/ui/FilterToggles';
 import { RitualIcon, RitualMark } from '@/ui/RitualIcon';
 import { cardClass } from '@/ui/surfaces';
 import { fieldClass } from '@/ui/TextField';
-import type { AttackRolls } from './attackRolls';
-import type { Casting } from './casting';
-import type { InForce } from './inForce';
 import { PendingSpellRow } from './PendingSpellRow';
 import { PlaySection } from './PlaySection';
-import type { SpellLookups } from './spellLookups';
 import {
   filterSpellRows,
   NO_SPELL_FILTERS,
@@ -43,6 +37,7 @@ import {
   spellFilterOptions,
 } from './spellRows';
 import { LINK, NAME, ROW, ROW_ACTIONS, ROW_NAME, RULES } from './styles';
+import { usePlay } from './usePlay';
 
 /** The casting-time chips' words (DS-001 FilterChips), short beside their marks. */
 const TIME_WORDS: Record<SpellTime, string> = {
@@ -63,47 +58,19 @@ const TRAIT_WORDS: Record<SpellTrait, string> = {
  * and attack once, or per class when they differ; the slots once at the top;
  * then the spells to cast, past six with a search field and filter chips.
  */
-export function SpellcastingCard({
-  blocks,
-  sheet,
-  doc,
-  play,
-  update,
-  spellsSettling,
-  spellEntity,
-  spellLevelOf,
-  spellConcentrationOf,
-  hasSpellAttack,
-  spellRange,
-  spellHasVerbal,
-  built,
-  limits,
-  attackChipWear,
-  castWear,
-  hpNow,
-  rollAttack,
-  attackCue,
-  alwaysPrepared,
-  classSpellCast,
-}: {
-  blocks: readonly SpellcastingBlock[];
-  sheet: DerivedSheet;
-  doc: CharacterDoc;
-  play: PlayState;
-  update: DocUpdater;
-  spellsSettling: boolean;
-} & Pick<
-  SpellLookups,
-  | 'spellEntity'
-  | 'spellLevelOf'
-  | 'spellConcentrationOf'
-  | 'hasSpellAttack'
-  | 'spellRange'
-  | 'spellHasVerbal'
-> &
-  Pick<InForce, 'built' | 'limits' | 'attackChipWear' | 'castWear' | 'hpNow'> &
-  Pick<AttackRolls, 'rollAttack' | 'attackCue'> &
-  Pick<Casting, 'alwaysPrepared' | 'classSpellCast'>) {
+export function SpellcastingCard() {
+  const {
+    sheet,
+    doc,
+    update,
+    spellsSettling,
+    built,
+    lookups: { spellEntity, spellLevelOf, spellConcentrationOf, hasSpellAttack },
+    rolls: { attackCue },
+    cast: { alwaysPrepared, classSpellCast },
+  } = usePlay();
+  const play = doc.play;
+  const blocks = sheet.spellcasting;
   const [filters, setFilters] = useState<SpellFilters>(NO_SPELL_FILTERS);
   const first = blocks[0];
   if (first === undefined) return null;
@@ -224,24 +191,7 @@ export function SpellcastingCard({
               <p className="text-caption text-ink-muted">No spells match.</p>
             )}
             {shown.map((r) => (
-              <PlaySpellLine
-                key={r.key}
-                r={r}
-                doc={doc}
-                play={play}
-                update={update}
-                spellsSettling={spellsSettling}
-                spellLevelOf={spellLevelOf}
-                hasSpellAttack={hasSpellAttack}
-                spellRange={spellRange}
-                spellHasVerbal={spellHasVerbal}
-                limits={limits}
-                attackChipWear={attackChipWear}
-                castWear={castWear}
-                hpNow={hpNow}
-                rollAttack={rollAttack}
-                classSpellCast={classSpellCast}
-              />
+              <PlaySpellLine key={r.key} r={r} />
             ))}
             {unprepared > 0 && (
               <p className="text-caption text-ink-muted">
@@ -416,32 +366,17 @@ function SpellFilterBar({
  * another class too. While concentrating on it, the row tints, its Brain
  * fills and Cast becomes End.
  */
-function PlaySpellLine({
-  r,
-  doc,
-  play,
-  update,
-  spellsSettling,
-  spellLevelOf,
-  hasSpellAttack,
-  spellRange,
-  spellHasVerbal,
-  limits,
-  attackChipWear,
-  castWear,
-  hpNow,
-  rollAttack,
-  classSpellCast,
-}: {
-  r: PlaySpellRow;
-  doc: CharacterDoc;
-  play: PlayState;
-  update: DocUpdater;
-  spellsSettling: boolean;
-} & Pick<SpellLookups, 'spellLevelOf' | 'hasSpellAttack' | 'spellRange' | 'spellHasVerbal'> &
-  Pick<InForce, 'limits' | 'attackChipWear' | 'castWear' | 'hpNow'> &
-  Pick<AttackRolls, 'rollAttack'> &
-  Pick<Casting, 'classSpellCast'>) {
+function PlaySpellLine({ r }: { r: PlaySpellRow }) {
+  const {
+    doc,
+    update,
+    spellsSettling,
+    lookups: { spellLevelOf, hasSpellAttack, spellRange, spellHasVerbal },
+    force: { limits, attackChipWear, castWear, hpNow },
+    rolls: { rollAttack },
+    cast: { classSpellCast },
+  } = usePlay();
+  const play = doc.play;
   const { ref, entity, block, ritual } = r;
   const ritualOnly = ritual === 'only';
   const subtitle = `${block.className} spell${ritualOnly ? ' · ritual' : ''}`;

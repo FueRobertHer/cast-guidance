@@ -1,55 +1,67 @@
-import type { DerivedSheet } from '@/engine/types';
-import type { useQuickRollHold } from '@/lib/quickRoll';
+import { diceMod } from '@/dice/expr';
+import { rollEffects } from '@/engine/playRules';
+import { pricedRollEffects } from '@/features/sheet/rollPrice';
+import { quickRollFrom, type useQuickRollHold } from '@/lib/quickRoll';
 import { signed } from '@/lib/signed';
-import type { DocUpdater } from '@/stores/characterSession';
+import { rollFrom } from '@/stores/heldRoll';
 import { BreakdownSheet } from '@/ui/BreakdownSheet';
 import { ChipFace, NOT_WORN, type useRollMoment } from '@/ui/ChipFace';
 import { D20Icon } from '@/ui/D20Icon';
-import { conditionWear } from '@/ui/d20Tests';
-import type { InForce } from './inForce';
+import { conditionWear, d20Ask } from '@/ui/d20Tests';
 import { FLUSH, TILE, TILE_LABEL, WORN_TILE } from './styles';
+import { usePlay } from './usePlay';
 
 /** The core stat tiles: Armor Class, Initiative, Speed and Proficiency. */
 export function CoreTiles({
-  sheet,
-  update,
   initiativeRoll,
   quickHold,
-  rollInitiative,
-  conditions,
-  speed,
-  initiativePenalty,
-  effectiveInitiative,
-  initiativeTileWear,
-  built,
-  acUp,
-  initiativeUp,
-  acDown,
-  initiativeDown,
-  speedUp,
-  speedDown,
 }: {
-  sheet: DerivedSheet;
-  update: DocUpdater;
+  /** Initiative's roll moment, which the tab keeps for as long as it is open. */
   initiativeRoll: ReturnType<typeof useRollMoment>;
   quickHold: ReturnType<typeof useQuickRollHold>;
+}) {
+  const {
+    sheet,
+    doc,
+    update,
+    ignore,
+    built,
+    force: {
+      conditions,
+      speed,
+      initiativeEffects,
+      initiativePenalty,
+      effectiveInitiative,
+      initiativeTileWear,
+      acUp,
+      initiativeUp,
+      acDown,
+      initiativeDown,
+      speedUp,
+      speedDown,
+    },
+  } = usePlay();
   /** Rolls initiative from the tile: quick, or as a prompt (`promptOnly`). */
-  rollInitiative: (from: HTMLElement, promptOnly?: boolean) => void;
-} & Pick<
-  InForce,
-  | 'conditions'
-  | 'speed'
-  | 'initiativePenalty'
-  | 'effectiveInitiative'
-  | 'initiativeTileWear'
-  | 'built'
-  | 'acUp'
-  | 'initiativeUp'
-  | 'acDown'
-  | 'initiativeDown'
-  | 'speedUp'
-  | 'speedDown'
->) {
+  const rollInitiative = (from: HTMLElement, promptOnly = false) =>
+    (promptOnly ? rollFrom : quickRollFrom)(
+      from,
+      () =>
+        d20Ask(`1d20${diceMod(sheet.initiative.value)}`, {
+          label: 'Initiative',
+          effects: initiativeEffects,
+          ignored: ignore.take('initiative', initiativeEffects),
+          riders: pricedRollEffects(rollEffects(sheet, { kind: 'initiative' }), sheet, doc.play),
+        }),
+      initiativeRoll.rolled,
+      {
+        face: {
+          text: signed(effectiveInitiative),
+          wear: initiativeTileWear,
+          lift: initiativeUp.length + initiativeDown.length > 0,
+          down: initiativeDown.length > 0,
+        },
+      },
+    );
   return (
     <section className={`@container text-center ${FLUSH}`}>
       <div className="grid grid-cols-2 @min-[18rem]:grid-cols-4">
