@@ -431,7 +431,10 @@ export function whenTagReady(): Promise<void> {
  */
 const fetchGate = new Semaphore(FETCH_CONCURRENCY);
 
-/** How many fetches are queued behind {@link fetchGate}, for diagnostics and tests. */
+/**
+ * How many fetches are queued behind {@link fetchGate}, for diagnostics and tests.
+ * @public Read through the loader object in a test, which knip cannot follow.
+ */
 export function fetchesWaiting(): number {
   return fetchGate.waiting;
 }

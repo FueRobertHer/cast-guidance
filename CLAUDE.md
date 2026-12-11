@@ -6,7 +6,7 @@ This file holds the house rules those do not spell out. `AGENTS.md` is a symlink
 
 ## Commands
 
-- `bun run check`: lint, typecheck and unit tests. The fast offline gate; run it before
+- `bun run check`: lint, typecheck, knip and unit tests. The fast offline gate; run it before
   every commit.
 - `bun run ci`: what the CI `checks` job runs (adds the coverage floors, the build, the
   bundle budget and the third-party notices check).

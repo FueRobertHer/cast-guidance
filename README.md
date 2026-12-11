@@ -23,8 +23,9 @@ bun run test:coverage  # tests with a V8 coverage report
 bun run lint           # biome check (src, scripts, tests-fixtures, e2e)
 bun run typecheck      # tsc -b
 bun run build          # production / PWA build
-bun run check          # lint + typecheck + test (the fast offline gate)
-bun run ci             # what CI runs: lint, typecheck, coverage gate, build, bundle budget, notices check
+bun run knip           # unused files, exports and dependencies (knip.jsonc)
+bun run check          # lint + typecheck + knip + test (the fast offline gate)
+bun run ci             # what CI runs: lint, typecheck, knip, coverage gate, build, bundle budget, notices check
 bun run bundle:budget  # check dist/ against scripts/bundle-budget.json (after a build)
 bun run notices        # regenerate THIRD_PARTY_NOTICES.md from dist/ (after a build)
 bun run notices:check  # fail when THIRD_PARTY_NOTICES.md is out of date (after a build)
@@ -113,7 +114,7 @@ still outside those rows, and the data audit prints the count.
 
 Tests run on Vitest with `fake-indexeddb` (persistence) and jsdom +
 `@testing-library/react` (components). CI (`.github/workflows/ci.yml`) runs the
-frozen install, lint, typecheck, tests with coverage floors, the build, a bundle
+frozen install, lint, typecheck, knip, tests with coverage floors, the build, a bundle
 budget, and the third-party notices check on every push and PR, and fails
 when coverage drops below the floors in `vite.config.ts`, the build outgrows
 `scripts/bundle-budget.json`, or `THIRD_PARTY_NOTICES.md` no longer matches

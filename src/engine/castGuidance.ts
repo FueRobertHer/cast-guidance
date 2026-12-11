@@ -219,12 +219,6 @@ export const FORMULA_FIELDS: Readonly<Partial<Record<EffectInput['kind'], readon
   resourceRegain: ['amount'],
 };
 
-/** An inherited effect a copy leaves out, by kind and, for kinds with one, label. */
-export interface StoredDrop {
-  kind: string;
-  label?: string;
-}
-
 /**
  * A new price for an action an entry inherits (rule pack port 3g), never for one
  * its author wrote: its first inherited action, or with `label` each inherited
@@ -536,7 +530,10 @@ export const RULE_SET_LIMITS = {
   attack: 20,
 } as const;
 
-/** One row of a built-in rule set. */
+/**
+ * One row of a built-in rule set.
+ * @public Documents the stored shape; nothing imports it by name.
+ */
 export interface StoredRuleRow {
   part: (typeof RULE_SET_PARTS)[number];
   /** Lowercased keys, as the part's call sites look rows up: `stunning strike|monk`. */
