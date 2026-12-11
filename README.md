@@ -137,12 +137,12 @@ caches the data in the browser's IndexedDB, entirely on the user's device. Test 
 are synthetic entities that only mimic the JSON schema. Homebrew files use the standard
 5etools homebrew format.
 
-Two small pieces of game-related material do ship with the app: the book titles behind
-the source badges (`src/data5e/sourceNames.ts`) and a few dozen hand-coded feature
-mechanics (`src/rules/cast-guidance/`). The mirror itself republishes book
-text beyond the SRD. How all of this sits with Wizards of the Coast's policies is still
-under review; [`docs/content-notice.md`](docs/content-notice.md) is the draft notice,
-with the options and the open questions.
+Two pieces of game-related material do ship with the app: the book titles behind
+the source badges (`src/data5e/sourceNames.ts`) and 788 rows of hand-coded feature and
+item mechanics (`src/rules/cast-guidance/`, counted file by file in the content notice).
+The mirror itself republishes book text beyond the SRD. How all of this sits with Wizards
+of the Coast's policies is still under review; [`docs/content-notice.md`](docs/content-notice.md)
+is the draft notice, with the options and the open questions.
 
 Draft wording, pending the owner's approval (see the checklist in the content notice):
 Cast Guidance is unofficial and is not affiliated with or endorsed by Wizards of the
