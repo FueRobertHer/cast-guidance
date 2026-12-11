@@ -41,6 +41,7 @@ import { BOOKS_PATH } from '../workshop/collections';
 import { analyticsEnabled } from './analytics';
 import { BackupSection } from './BackupSection';
 import { ConditionMotionSwitch } from './ConditionMotionSwitch';
+import { GameContentSetting } from './GameContentSetting';
 import { houseRulesWords, useAppRules } from './HouseRulesSection';
 import { QuickRollSwitch } from './QuickRollSwitch';
 import { booksShownWords, useBooksShown } from './SourcesSection';
@@ -542,6 +543,9 @@ export function Component() {
 
         <section id={gameData.id} className={SECTION}>
           <h2 className={H2}>{gameData.label}</h2>
+          <div className={cardClass}>
+            <GameContentSetting />
+          </div>
           <div className={`${cardClass} flex flex-col gap-4`}>
             <dl className="flex flex-col gap-1 text-body">
               <Fact label="Dataset version">

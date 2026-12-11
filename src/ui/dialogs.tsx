@@ -26,6 +26,8 @@ type DialogRequest =
       title: string;
       detail?: string;
       confirmLabel?: string;
+      /** What the button that says no reads: "Cancel" unless given. */
+      cancelLabel?: string;
       danger?: boolean;
       resolve: (v: boolean) => void;
     }
@@ -93,6 +95,7 @@ export function askConfirm(opts: {
   title: string;
   detail?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
 }): Promise<boolean> {
   return new Promise((resolve) => open({ kind: 'confirm', ...opts, resolve }));
@@ -421,7 +424,7 @@ export function DialogHost() {
               destructive one: `danger` says that this cannot be undone. */}
           <div className="flex gap-2">
             <Button size="lg" onClick={dismiss} className="flex-1">
-              Cancel
+              {req.cancelLabel ?? 'Cancel'}
             </Button>
             <Button
               size="lg"

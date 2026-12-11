@@ -49,7 +49,9 @@ export const BACKUP_LIMITS: JsonLimits & {
 
 /**
  * Device-local and transient `db.settings` keys that must never leave a device
- * or overwrite another device's database lifecycle or dataset cache state.
+ * or overwrite another device's database lifecycle or dataset cache state. The
+ * content scope (`contentScope`, `data5e/contentScopeSetting.ts`) is each
+ * device's own choice, so a restore never turns all game data on.
  */
 const TRANSIENT_SETTING_KEYS: ReadonlySet<string> = new Set([
   DB_INSTANCE_KEY,
@@ -57,6 +59,7 @@ const TRANSIENT_SETTING_KEYS: ReadonlySet<string> = new Set([
   'dataTagRollback',
   'dataTagRejected',
   'dataTagList',
+  'contentScope',
 ]);
 
 /** The `localStorage` keys a backup carries, from the list of preferences. */

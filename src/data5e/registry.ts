@@ -10,6 +10,8 @@ import { type HomebrewFile, type HomebrewFileMeta, homebrewRepo } from '@/db/hom
 import { singleFlight } from '@/lib/singleFlight';
 import { yieldToEventLoop } from '@/lib/yieldToEventLoop';
 import { attachBuiltInRules, loadBuiltInRules } from './builtInRules';
+import type { ContentScope } from './contentScope';
+import { readContentScope } from './contentScopeSetting';
 import { getLandedCount, getRevision, subscribeLanded } from './landing';
 import {
   ensurePack,
@@ -58,14 +60,17 @@ async function cachedFilesMap(tag: string): Promise<Map<string, unknown>> {
  * one kept serving the registry of the release it replaced, and never built
  * the one that confirms the install. The files switched off on the device are
  * kept beside the registry for the characters that turn one on (ADR-002, D3),
- * so they count too, after the rest, and only when there are any. Pure so it
- * can be unit-tested.
+ * so they count too, after the rest, and only when there are any. So does the
+ * content scope (`contentScope.ts`), when it is not all game data: a switch
+ * shows other entries from the same files, so it builds another registry and
+ * another search index. Pure so it can be unit-tested.
  */
 export function computeRegistrySignature(
   tag: string,
   filePaths: Iterable<string>,
   brews: ReadonlyArray<{ id: string; rev?: number }>,
   off: ReadonlyArray<{ id: string; rev?: number }> = [],
+  scope: ContentScope = 'full',
 ): string {
   const files = [...filePaths].sort().join(',');
   const list = (rows: typeof brews) =>
@@ -73,7 +78,8 @@ export function computeRegistrySignature(
       .map((b) => `${b.id}@${b.rev ?? 0}`)
       .sort()
       .join(',');
-  return `${tag}|${files}|hb:${list(brews)}${off.length > 0 ? `|off:${list(off)}` : ''}`;
+  const offPart = off.length > 0 ? `|off:${list(off)}` : '';
+  return `${tag}|${files}|hb:${list(brews)}${offPart}${scope === 'full' ? '' : `|scope:${scope}`}`;
 }
 
 /**
@@ -229,20 +235,24 @@ async function readRegistry(): Promise<EntityRegistry> {
     // of the same release even if an install or a rollback moves it meanwhile.
     const tag = getActiveTag();
     // Metadata only: whether the registry is current is told from ids and
-    // revisions, and the content is read only for a build.
-    const [paths, { files: brewMeta }] = await Promise.all([
+    // revisions, and the content is read only for a build. The content scope
+    // is read each time too, so a switch made anywhere, another tab included,
+    // builds the registry it shows.
+    const [paths, { files: brewMeta }, { scope }] = await Promise.all([
       dataCacheRepo.cachedPaths(tag),
       homebrewRepo.listMetaSafe(),
+      readContentScope(),
     ]);
     const signature = computeRegistrySignature(
       tag,
       paths,
       brewMeta.filter((b) => b.enabled),
       brewMeta.filter((b) => !b.enabled),
+      scope,
     );
     if (current !== null && signature === currentSignature) return current;
     const reg = await singleFlight(rebuilds, `${startedAt}|${signature}`, () =>
-      rebuild({ startedAt, tag, paths }),
+      rebuild({ startedAt, tag, paths, scope }),
     );
     // Undefined means the active tag moved under the build (a rollback, or an
     // install), so every caller that shared it reads again, from the top, each
@@ -256,6 +266,8 @@ interface RebuildInput {
   startedAt: number;
   tag: string;
   paths: ReadonlySet<string>;
+  /** The official entries this build shows, as the caller's check read it. */
+  scope: ContentScope;
 }
 
 /**
@@ -266,6 +278,7 @@ async function rebuild({
   startedAt,
   tag,
   paths,
+  scope,
 }: RebuildInput): Promise<EntityRegistry | undefined> {
   // A release on probation counts this build as started before it begins,
   // so one that never finishes is on record; one that has already used up
@@ -285,7 +298,7 @@ async function rebuild({
   // A file switched on between the two reads is merged, not kept aside too.
   const isOff = (f: { id: string }) => !brews.some((b) => b.id === f.id);
   const off = offRows.files.filter(isOff);
-  const signature = computeRegistrySignature(tag, paths, brews, offRows.meta.filter(isOff));
+  const signature = computeRegistrySignature(tag, paths, brews, offRows.meta.filter(isOff), scope);
   // Before the registry is published, so the first render that can show a
   // brew's badge already has its title. A file switched off is named too, for
   // the characters that turn it on; the files switched on win a shared code.
@@ -299,7 +312,7 @@ async function rebuild({
     // Waits between its steps, so the build is several short tasks. An
     // invalidation landing in one of those waits is the one a file read can
     // meet: the epoch check below discards it as the current registry.
-    reg = await normalizeDatasetYielding(files, yieldToEventLoop);
+    reg = await normalizeDatasetYielding(files, yieldToEventLoop, { scope });
   } catch (err) {
     // A release just installed that cannot even be built goes back to the
     // one it replaced, and the caller gets that release's registry instead of
