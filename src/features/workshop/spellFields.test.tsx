@@ -24,11 +24,11 @@ vi.mock('@/ui/dialogs', () => ({
 }));
 
 import { headerFacts } from '@/data5e/fmt';
+import { needsConcentration as spellNeedsConcentration } from '@/data5e/spellFacts';
 import { classSpellUidsFromEntities, subclassSpellUidsFromEntities } from '@/data5e/spellLookup';
 import { parseSpellFilter, spellFitsQuery } from '@/engine/spellQuery';
 import { newCharacterDoc } from '@/engine/types';
 import { castSpell } from '@/features/sheet/castResources';
-import { spellNeedsConcentration } from '@/features/sheet/SpellManager';
 import { spellMeta } from '@/features/sheet/spellMeta';
 import { spellRollActions } from '@/features/sheet/spellRolls';
 import { readStored, writeEntry } from './copyWriter';

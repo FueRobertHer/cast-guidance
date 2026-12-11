@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { signed } from '@/lib/signed';
-import { averageOf, diceMod, singleDie } from './expr';
+import { averageOf, d20Expr, diceMod, singleDie } from './expr';
 
 describe('singleDie', () => {
   it('reads one group of dice, its count one when it has none', () => {
@@ -46,5 +46,13 @@ describe('diceMod', () => {
     expect(diceMod(-1)).toBe('-1');
     expect(signed(-1)).toBe('−1');
     expect(`1d20${diceMod(-2)}`).toBe('1d20-2');
+  });
+});
+
+describe('d20Expr', () => {
+  it('writes a d20 test with its modifier as the dice parser reads it', () => {
+    expect(d20Expr(5)).toBe('1d20+5');
+    expect(d20Expr(0)).toBe('1d20+0');
+    expect(d20Expr(-2)).toBe('1d20-2');
   });
 });

@@ -10,6 +10,7 @@ import {
   hiddenSourcesLabel,
   policyAllows,
 } from '@/data5e/sourceFilter';
+import { needsConcentration } from '@/data5e/spellFacts';
 import {
   classListCheck,
   classListedSpellUids,
@@ -151,7 +152,7 @@ export function spellRowFacts(e: Entity): string {
     time,
     range,
     spellIsRitual(e) ? 'Ritual' : undefined,
-    spellNeedsConcentration(e) ? 'Concentration' : undefined,
+    needsConcentration(e) ? 'Concentration' : undefined,
   ]
     .filter((f) => f !== undefined && f !== '' && f !== '?')
     .join(' · ');
@@ -167,15 +168,6 @@ export function spellbookSize(row: unknown, classLevel: number | undefined): num
   return row
     .slice(0, Math.min(classLevel, 20))
     .reduce((sum: number, n) => sum + (typeof n === 'number' ? n : 0), 0);
-}
-
-/** Does the spell require concentration (from its `duration` block)? */
-export function spellNeedsConcentration(e: Entity | undefined): boolean {
-  const d = e?.duration;
-  return (
-    Array.isArray(d) &&
-    d.some((x) => (x as { concentration?: boolean } | null)?.concentration === true)
-  );
 }
 
 function ClassSpells({

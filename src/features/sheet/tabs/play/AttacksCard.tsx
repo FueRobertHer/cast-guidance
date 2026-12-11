@@ -1,4 +1,4 @@
-import { diceMod } from '@/dice/expr';
+import { d20Expr } from '@/dice/expr';
 import { attackDrop, attackLift, raisedBy } from '@/features/sheet/effectsInPlay';
 import { attackSubtitle, damageLabel, weaponInfoEntries } from '@/features/sheet/weaponInfo';
 import { plural } from '@/lib/describeRemoval';
@@ -70,7 +70,7 @@ export function AttacksCard() {
                     more than a narrow phone fits on a line. */}
               <div className={`${ROW_ACTIONS} gap-1.5`}>
                 <RollChip
-                  expr={`1d20${diceMod(a.toHit.value)}`}
+                  expr={d20Expr(a.toHit.value)}
                   display={signed(a.toHit.value)}
                   label={`${a.label} attack`}
                   variant="d20"

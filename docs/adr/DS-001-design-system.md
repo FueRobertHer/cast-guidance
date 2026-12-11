@@ -59,7 +59,7 @@ Each name as the code writes it, what it is in the design system, and where it i
 | SegmentedControl | Component: one of two to four modes | `src/ui/SegmentedControl.tsx` |
 | SheetHeader | Component: the character's name and the actions about the whole character | `src/features/sheet/SheetLayout.tsx`, `src/features/sheet/SheetMenu.tsx` |
 | Snackbar | Component: confirms a change and offers Undo | `src/ui/Snackbar.tsx`, `src/ui/UndoBar.tsx` |
-| SpellRow, and its "On Play" part | Component: one spell and the one thing a player does with it; "On Play" is Play's one Spellcasting card | `src/features/sheet/SpellRow.tsx`, `SpellCastChips.tsx`; `src/features/sheet/tabs/play/SpellcastingCard.tsx`, `spellRows.ts` |
+| SpellRow, and its "On Play" part | Component: one spell and the one thing a player does with it; "On Play" is Play's one Spellcasting card | `src/features/sheet/tabs/play/SpellRowLine.tsx` (the row on Play and on Spells), `spellRows.ts`, `SpellcastingCard.tsx`; `src/features/sheet/SpellCastChips.tsx` |
 | SpellsScreen | Showcase screen: the Spells tab | `src/features/sheet/YourSpells.tsx` |
 | StatStrip | Component: Armor Class, Initiative, Speed and Proficiency in one card | `src/features/sheet/tabs/play/CoreTiles.tsx`, `styles.ts` |
 | TabBar | Component: the app's sections or a character's five tabs | `src/app/AppNav.tsx`, `src/features/sheet/SheetLayout.tsx` |

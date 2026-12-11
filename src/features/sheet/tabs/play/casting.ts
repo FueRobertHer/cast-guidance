@@ -1,3 +1,4 @@
+import { hasSpellAttack } from '@/data5e/spellFacts';
 import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
 import type { CharacterDoc, DerivedSheet, SpellcastingBlock } from '@/engine/types';
 import {
@@ -25,7 +26,6 @@ export function casting({
   spellLevelOf,
   spellConcentrationOf,
   spellCastEconomy,
-  hasSpellAttack,
 }: {
   sheet: DerivedSheet;
   doc: CharacterDoc;
@@ -35,7 +35,7 @@ export function casting({
   Pick<Payments, 'usedOf'> &
   Pick<
     SpellLookups,
-    'spellEntity' | 'spellLevelOf' | 'spellConcentrationOf' | 'spellCastEconomy' | 'hasSpellAttack'
+    'spellEntity' | 'spellLevelOf' | 'spellConcentrationOf' | 'spellCastEconomy'
   >) {
   /** Spells a grant keeps prepared (a domain's), by name: their grant's row casts them. */
   const alwaysPrepared = new Set(

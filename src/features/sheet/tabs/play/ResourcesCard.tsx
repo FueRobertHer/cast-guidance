@@ -4,12 +4,11 @@ import { ForetoldNumbers } from '@/features/sheet/ForetoldNumbers';
 import { backCaption } from '@/features/sheet/rest';
 import { payOffer } from '@/features/sheet/rollPrice';
 import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
-import { Pips } from '@/ui/Pips';
 import { listClass } from '@/ui/surfaces';
 import { resourcePools } from './grantPools';
 import { PlaySection } from './PlaySection';
-import { PoolAmountSheet } from './PoolAmountSheet';
-import { POOL_STEP, RULES } from './styles';
+import { PoolControl } from './PoolControl';
+import { RULES } from './styles';
 import { usePlay } from './usePlay';
 
 /**
@@ -51,9 +50,9 @@ export function ResourcesCard() {
       summary={resourcesSummary(pools, usedOf)}
     >
       {/* One list, a row per pool: its name and when it comes back on the
-              left, the pips (or a point pool's stepper) at the end, wrapping
-              under the name where a long pool does not fit beside it. The row
-              is the stepper's query container. */}
+              left, its control (`PoolControl`) at the end, wrapping under the
+              name where a long pool does not fit beside it. The row is the
+              stepper's query container. */}
       <div className={listClass}>
         {pools.map((r) => {
           const used = usedOf(r.key);
@@ -110,81 +109,24 @@ export function ResourcesCard() {
                     }, `Rolled ${r.label}`)
                   }
                 />
-              ) : r.max > 12 ? (
-                // Point pools (Lay on Hands, ki, sorcery points) outgrow
-                // pips fast, and pips can't even reach uses beyond the
-                // twelfth; a stepper covers the whole range. ±5 as well as
-                // ±1, because a level 20 paladin heals out of a 100-point
-                // pool and single taps would not get there. The number
-                // between opens a sheet to type an exact amount, and its
-                // ring says it is a control: `line-strong`, the 3:1 edge of
-                // an outlined control, since `line` is as faint as the
-                // rows' own dividers. In a row narrower than 28rem
-                // the stepper takes a line of its own, spread across it;
-                // at 200% text it wraps, since the card clips what overflows.
-                <div className="flex w-full flex-wrap items-center justify-between gap-1.5 @min-[28rem]:w-auto @min-[28rem]:justify-end">
-                  {([5, 1] as const).map((step) => (
-                    <button
-                      key={`spend-${String(step)}`}
-                      type="button"
-                      aria-label={`Spend ${step} ${r.label}`}
-                      onClick={() => setUsed(r.key, Math.min(r.max, used + step))}
-                      disabled={used >= r.max}
-                      className={POOL_STEP}
-                    >
-                      −{step}
-                    </button>
-                  ))}
-                  <PoolAmountSheet
-                    label={r.label}
-                    left={r.max - used}
-                    max={r.max}
-                    onSet={(left) => setUsed(r.key, r.max - left)}
-                    trigger={
-                      <button
-                        type="button"
-                        title="Type an exact amount"
-                        className="tap min-w-16 rounded-control px-1 text-body-strong tabular-nums ring ring-line-strong ring-inset hover:bg-surface-hover"
-                      >
-                        {/* One span, so its spaces stay: the button is a flex
-                            box, which drops a space between its own items. */}
-                        <span>
-                          {r.max - used}{' '}
-                          <span className="font-normal text-ink-muted">/ {r.max}</span>{' '}
-                          <span className="sr-only">{r.label} left</span>
-                        </span>
-                      </button>
-                    }
-                  />
-                  {([1, 5] as const).map((step) => (
-                    <button
-                      key={`restore-${String(step)}`}
-                      type="button"
-                      aria-label={`Restore ${step} ${r.label}`}
-                      onClick={() => setUsed(r.key, Math.max(0, used - step))}
-                      disabled={used === 0}
-                      className={POOL_STEP}
-                    >
-                      +{step}
-                    </button>
-                  ))}
-                </div>
               ) : (
-                <div className="flex flex-wrap items-center justify-end">
-                  <Pips
-                    total={r.max}
-                    spent={used}
-                    onChange={(next) => setUsed(r.key, next)}
-                    label={(use) => `${r.label} use ${use}`}
-                    tone="ink"
-                    title={`${r.max - used} of ${r.max} left`}
-                  />
-                  {/* The count in words: a row of dots is no quick read past
+                <PoolControl
+                  label={r.label}
+                  max={r.max}
+                  used={used}
+                  onSet={(next) => setUsed(r.key, next)}
+                  tone="ink"
+                  frame={(pips) => (
+                    <div className="flex flex-wrap items-center justify-end">
+                      {pips}
+                      {/* The count in words: a row of dots is no quick read past
                           three or four. */}
-                  <span className="pr-2 pl-1 text-caption text-ink-muted tabular-nums">
-                    {r.max - used} of {r.max}
-                  </span>
-                </div>
+                      <span className="pr-2 pl-1 text-caption text-ink-muted tabular-nums">
+                        {r.max - used} of {r.max}
+                      </span>
+                    </div>
+                  )}
+                />
               )}
             </div>
           );
