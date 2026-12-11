@@ -85,7 +85,7 @@ describe('repairing a section from the page that reports it', () => {
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Elf' })).toBeTruthy());
     const row = await db.dataFiles.get(`${DATA_TAG}:races.json`);
-    expect((row?.json as { race: unknown[] }).race).toHaveLength(1);
+    expect((row?.json as { race: unknown[] } | undefined)?.race).toHaveLength(1);
   });
 
   it('reports a repair that could not download, and keeps what it has', async () => {

@@ -99,7 +99,7 @@ describe('the cue on the Stats tab', () => {
     rollOn(screen.getByRole('button', { name: /^Roll STR check/ }));
     expect(latest()?.meta).toMatchObject({ advantage: 'dis', cue: 'Disadvantage: Poisoned' });
     expect(latest()?.terms[0]).toMatchObject({ sides: 20 });
-    expect((latest()?.terms[0] as { rolls: unknown[] }).rolls).toHaveLength(2);
+    expect((latest()?.terms[0] as { rolls: unknown[] } | undefined)?.rolls).toHaveLength(2);
     // The roll's result says it too, where the player looks.
     expect(screen.getAllByText('Disadvantage: Poisoned')).toHaveLength(3);
   });

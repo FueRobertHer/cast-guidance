@@ -130,8 +130,12 @@ describe('Changes to the books off for Hild', () => {
     const reg = await getRegistry();
     const hers = registryViewFor(reg, hild);
     // The info sheet's text.
-    expect((findSpell(hers, 'Aid', 'XPHB', '2024')?.entries as string[])[1]).toBe(AID_TEXT);
-    expect((findSpell(reg, 'Aid', 'XPHB', '2024')?.entries as string[])[1]).toContain('by 10');
+    expect((findSpell(hers, 'Aid', 'XPHB', '2024')?.entries as string[] | undefined)?.[1]).toBe(
+      AID_TEXT,
+    );
+    expect((findSpell(reg, 'Aid', 'XPHB', '2024')?.entries as string[] | undefined)?.[1]).toContain(
+      'by 10',
+    );
     // + Effect lists the changed Aid for Maren alone; Hild has the curated one.
     expect(homebrewCatalog(hers).entries.map((e) => e.name)).not.toContain('Aid');
     expect(homebrewCatalog(registryViewFor(reg, maren)).entries.map((e) => e.name)).toContain(

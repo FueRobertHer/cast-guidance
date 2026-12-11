@@ -119,7 +119,8 @@ describe('homebrewRepo.renameEntry', () => {
   /** Every ref a class lists, found as the sheet finds it (`findClassFeature`), by name. */
   const found = (json: Json): (string | undefined)[] => {
     const [c] = json.class as Json[];
-    return (c?.classFeatures as unknown[]).map((item) => {
+    if (c === undefined) throw new Error('the file has no class');
+    return (c.classFeatures as unknown[]).map((item) => {
       const ref = typeof item === 'string' ? item : String((item as Json).classFeature);
       const [name, className, classSource, level] = ref.split('|');
       const f = (json.classFeature as Json[]).find(
@@ -179,7 +180,7 @@ describe('homebrewRepo.renameEntry', () => {
       'Vigil:Keeper',
     ]);
     const focus = features.find((f) => f.name === 'Focus');
-    expect((focus?.entries as unknown[])[1]).toEqual({
+    expect((focus?.entries as unknown[] | undefined)?.[1]).toEqual({
       type: 'refClassFeature',
       classFeature: ref('Flurry', 2, 'Keeper'),
     });
@@ -188,7 +189,7 @@ describe('homebrewRepo.renameEntry', () => {
     const [oath] = json.subclassFeature as Json[];
     expect(oath?.className).toBe('Keeper');
     // What its text holds is found by the class's new name too.
-    expect((oath?.entries as unknown[])[1]).toEqual({
+    expect((oath?.entries as unknown[] | undefined)?.[1]).toEqual({
       type: 'refSubclassFeature',
       subclassFeature: vow.replace('|Warden|', '|Keeper|'),
     });

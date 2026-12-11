@@ -322,7 +322,7 @@ describe('the changes role', () => {
     const changes = (await homebrewRepo.getSafe(made.fileId)).file;
     expect(changes?.role).toBe('changes');
     expect(changes?.sourceIds).toEqual(['MyChanges']);
-    expect((changes?.json.spell as unknown[]).length).toBe(2);
+    expect((changes?.json.spell as unknown[] | undefined)?.length).toBe(2);
     // The Workshop's own file is another, made apart from it.
     const workshop = await homebrewRepo.saveEntry('spell', {
       name: 'Ember Lance',
@@ -404,7 +404,9 @@ describe('the version 6 upgrade', () => {
     expect((await db.homebrewJson.get('pack-a'))?.json).toEqual(oldPack('another-device'));
     const b = await db.homebrewFiles.get('pack-b');
     expect(b?.pack).toEqual({ appliesTo: { characters: ['hild'] }, order: 2 });
-    expect((b?.json as { _meta: object })._meta).not.toHaveProperty('castGuidanceLocal');
+    expect((b?.json as { _meta: object } | undefined)?._meta).not.toHaveProperty(
+      'castGuidanceLocal',
+    );
   });
 
   it('gives a Workshop file another device made no key, so the next one lands beside it', async () => {

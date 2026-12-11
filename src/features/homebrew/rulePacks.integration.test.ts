@@ -186,7 +186,9 @@ describe('who a pack applies to stays on this device', () => {
 
     const forHild = homebrewForExport(warrior('hild'), files);
     expect(forHild).toHaveLength(1);
-    expect((forHild[0]?.json as { _meta: object })._meta).not.toHaveProperty(PACK_LOCAL_KEY);
+    expect((forHild[0]?.json as { _meta: object } | undefined)?._meta).not.toHaveProperty(
+      PACK_LOCAL_KEY,
+    );
     expect(homebrewForExport(warrior('bram'), files)).toEqual([]);
 
     // Another device: the character's import stores the file as it came.

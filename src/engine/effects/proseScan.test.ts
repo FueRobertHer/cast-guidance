@@ -961,19 +961,19 @@ describe('proseScanFeature on 2024 tagged prose', () => {
 
   // "in either a ... or a ..." is a choice, not one area the scanner can state.
   // A character switched to 2014 rules keeps the race, and its prose still offers it.
-  it.each([
-    '2024',
-    '2014',
-  ] as const)('gets the Breath Weapon area from the ancestry table on a %s character', (rulesVersion) => {
-    const effects = collectBreathWeapon('Dragonborn (Red)', rulesVersion);
-    expect(resource(effects)).toMatchObject({ max: 'profBonus', resetOn: 'long' });
-    expect(action(effects)).toMatchObject({
-      label: 'Breath Weapon',
-      economy: 'action',
-      note: 'fire · 15 ft cone or 30 ft line',
-      save: { targetAbility: 'dex', dcAbility: 'con' },
-    });
-  });
+  it.each(['2024', '2014'] as const)(
+    'gets the Breath Weapon area from the ancestry table on a %s character',
+    (rulesVersion) => {
+      const effects = collectBreathWeapon('Dragonborn (Red)', rulesVersion);
+      expect(resource(effects)).toMatchObject({ max: 'profBonus', resetOn: 'long' });
+      expect(action(effects)).toMatchObject({
+        label: 'Breath Weapon',
+        economy: 'action',
+        note: 'fire · 15 ft cone or 30 ft line',
+        save: { targetAbility: 'dex', dcAbility: 'con' },
+      });
+    },
+  );
 
   it('leaves a scanned damage type alone when the ancestry table disagrees', () => {
     // The table's type for black is acid; this prose says fire.
@@ -2601,15 +2601,13 @@ describe('proseScanFeature: standing bonuses to checks and initiative', () => {
         return bonusesIn(col.effects);
       };
 
-      it.each([
-        'Starting at 6th level',
-        'Beginning at 6th level',
-        'At 6th level',
-        'By 6th level',
-      ])('waits for the level: %s', (lead) => {
-        expect(atLevel(5, [`${lead}, ${CLAUSE}`])).toEqual([]);
-        expect(atLevel(6, [`${lead}, ${CLAUSE}`])).toEqual(hare);
-      });
+      it.each(['Starting at 6th level', 'Beginning at 6th level', 'At 6th level', 'By 6th level'])(
+        'waits for the level: %s',
+        (lead) => {
+          expect(atLevel(5, [`${lead}, ${CLAUSE}`])).toEqual([]);
+          expect(atLevel(6, [`${lead}, ${CLAUSE}`])).toEqual(hare);
+        },
+      );
 
       it('holds back only the bonus that names the level', () => {
         const entries = [

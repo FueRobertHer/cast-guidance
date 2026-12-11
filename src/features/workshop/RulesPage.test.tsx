@@ -497,7 +497,9 @@ describe('the Rules page', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: /^Next: name it \(1 thing\)/ }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save rule pack' }));
     await screen.findByRole('dialog', { name: 'My table rules' }, { timeout: WAIT });
-    expect(((await writtenRow())?.json.spell as Json[]).map((e) => e.name)).toEqual([second.name]);
+    expect(((await writtenRow())?.json.spell as Json[] | undefined)?.map((e) => e.name)).toEqual([
+      second.name,
+    ]);
   });
 
   it('will not save a change removed in another tab since it was shown', async () => {
@@ -567,7 +569,7 @@ describe('the Rules page', () => {
     );
     const pack = await writtenRow();
     expect(pack?.fileName).toBe('lantern-coast-rules.json');
-    expect((pack?.json.spell as Json[]).map((e) => e.name)).toEqual([first.name]);
+    expect((pack?.json.spell as Json[] | undefined)?.map((e) => e.name)).toEqual([first.name]);
     // The done step says what was saved, though the change is removed since:
     // the sheet reads the changes again (the live query), and still says it.
     const reads = vi.spyOn(homebrewRepo, 'ownedSafe');

@@ -262,7 +262,10 @@ describe('a new pick’s id', () => {
     ]);
     press('Remove option Swimmer');
     press('Add an option');
-    expect((effects()[0]?.options as Json[]).map((o) => o.id)).toEqual(['option-1', 'option-3']);
+    expect((effects()[0]?.options as Json[] | undefined)?.map((o) => o.id)).toEqual([
+      'option-1',
+      'option-3',
+    ]);
     expect(problems(effects())).toEqual([]);
   });
 
@@ -295,7 +298,10 @@ describe('a new pick’s id', () => {
     pick('Pick: Asks for', 'option');
     press('Remove option Option 1');
     press('Add an option');
-    expect((effects()[0]?.options as Json[]).map((o) => o.label)).toEqual(['Option 2', 'Option 3']);
+    expect((effects()[0]?.options as Json[] | undefined)?.map((o) => o.label)).toEqual([
+      'Option 2',
+      'Option 3',
+    ]);
     expect(problems(effects())).toEqual([]);
   });
 
@@ -312,7 +318,10 @@ describe('a new pick’s id', () => {
       },
     ]);
     press('Add an option');
-    expect((effects()[0]?.options as Json[])[2]).toEqual({ id: 'option-3', label: 'Option 3' });
+    expect((effects()[0]?.options as Json[] | undefined)?.[2]).toEqual({
+      id: 'option-3',
+      label: 'Option 3',
+    });
     expect(problems(effects())).toEqual([]);
   });
 
@@ -742,7 +751,7 @@ describe('what each pick gives', () => {
     ]);
     fireEvent.change(screen.getByLabelText('Uses per rest: Name'), { target: { value: 'Charms' } });
     expect(effects()[1]?.gives).toEqual([{ ...cast, resourceKey: 'charms' }]);
-    expect((effects()[2]?.options as Json[])[0]?.gives).toEqual([
+    expect((effects()[2]?.options as Json[] | undefined)?.[0]?.gives).toEqual([
       { ...cast, resourceKey: 'charms' },
     ]);
     expect(effects()[3]?.always).toEqual([{ ...cast, spell: 'Light|PHB', resourceKey: 'charms' }]);

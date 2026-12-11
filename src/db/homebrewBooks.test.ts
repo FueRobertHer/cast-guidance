@@ -149,7 +149,7 @@ describe('bookParts', () => {
     const part = bookSubset({ _meta: BOOK._meta, feat: chain }, [
       { name: 'Step 0', source: 'FCEmber' },
     ]);
-    expect((part?.feat as unknown[]).length).toBe(2000);
+    expect((part?.feat as unknown[] | undefined)?.length).toBe(2000);
   });
 
   it('follows what a part needs into another book, and leaves books it does not need', () => {
@@ -184,7 +184,7 @@ describe('bookParts', () => {
     const part = bookSubset({ _meta: BOOK._meta, feat: many }, [
       { name: 'Echo 0', source: 'FCEmber' },
     ]);
-    expect((part?.feat as unknown[]).length).toBe(50_000);
+    expect((part?.feat as unknown[] | undefined)?.length).toBe(50_000);
   });
 
   it('takes an entry two copies of a book hold from the first copy only, as the app uses it', () => {

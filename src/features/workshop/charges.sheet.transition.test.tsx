@@ -252,7 +252,8 @@ describe('an item the Workshop wrote before its Charges section counted them', (
     press('Save');
     await waitFor(() => expect(notice()).toBe('Saved Wand of Old'), { timeout: WAIT });
     const saved = (await homebrewRepo.ownedSafe()).files.find((f) => f.id === file.id);
-    const [wand] = (saved?.json as { item: Array<Record<string, unknown>> }).item;
+    const [wand] =
+      (saved?.json as { item: Array<Record<string, unknown>> } | undefined)?.item ?? [];
     expect(wand?.castGuidance).toEqual({
       v: 1,
       effects: [

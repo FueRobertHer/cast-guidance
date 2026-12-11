@@ -132,7 +132,7 @@ describe('a stored change to the books', () => {
       doc.addedSpells = [{ spell: { name: 'Aid', source: 'XPHB' }, ability: 'wis', uses: 'long' }];
       const held = doc.addedSpells[0]?.spell as { name: string; source: string };
       const shown = findSpell(reg, held.name, held.source, '2024');
-      expect((shown?.entries as string[])[1]).toContain('increase by 10');
+      expect((shown?.entries as string[] | undefined)?.[1]).toContain('increase by 10');
       expect(shown?.level).toBe(2);
       const sheet = deriveSheet(doc, engineContextFor(reg));
       expect(sheet.grantedSpells.some((g) => g.name === 'Aid' && g.source === 'XPHB')).toBe(true);

@@ -55,7 +55,7 @@ async function saved(kind: string, name: string): Promise<Record<string, unknown
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(notice()).toBe(`Saved ${name}`), { timeout: WAIT });
   const [file] = (await homebrewRepo.ownedSafe()).files;
-  return (file?.json as Record<string, Array<Record<string, unknown>>>)[kind]?.[0];
+  return (file?.json as Record<string, Array<Record<string, unknown>>> | undefined)?.[kind]?.[0];
 }
 
 describe('the origin fields, from the Workshop page to the file and the sheet', () => {

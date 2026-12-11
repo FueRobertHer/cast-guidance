@@ -260,7 +260,7 @@ describe('a collection switched off on the device', () => {
     // Its copies read the book, as they would with the file on for the
     // device: no copy finds a change (E3).
     const copied = (r: EntityRegistry) =>
-      (r.get('spell', 'Kindly Aid', 'KIB')?.entries as string[])[1];
+      (r.get('spell', 'Kindly Aid', 'KIB')?.entries as string[] | undefined)?.[1];
     expect(copied(his)).toBe(AID_TEXT);
     expect(copied(his)).toBe(copied(deviceOn({ on: [kibbles()] })));
     expect(his.sourceCounts().get('KIB')).toBe(2);
@@ -285,7 +285,9 @@ describe('a collection switched off on the device', () => {
       id: 'osk',
       sourceSwitches: { on: ['KIB'], off: ['MyChanges'] },
     });
-    expect((both.get('spell', 'Kindly Aid', 'KIB')?.entries as string[])[1]).toBe(AID_TEXT);
+    expect((both.get('spell', 'Kindly Aid', 'KIB')?.entries as string[] | undefined)?.[1]).toBe(
+      AID_TEXT,
+    );
     expect(both.get('feat', 'Ogre’s Grip', 'KIB')).toBeDefined();
   });
 
