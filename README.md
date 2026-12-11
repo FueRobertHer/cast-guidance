@@ -89,11 +89,11 @@ are synthetic entities that only mimic the JSON schema. Homebrew files use the s
 Two pieces of game-related material do ship with the app: the book titles behind
 the source badges (`src/data5e/sourceNames.ts`) and 788 rows of hand-coded feature and
 item mechanics (`src/rules/cast-guidance/`, counted file by file in the content notice).
-The mirror itself republishes book text beyond the SRD. How all of this sits with Wizards
-of the Coast's policies is still under review; [`docs/content-notice.md`](docs/content-notice.md)
-is the draft notice, with the options and the open questions.
+The mirror itself republishes book text beyond the SRD. The owner has chosen to show SRD
+content by default, with the full data as a choice each user makes in Settings; that is
+being built. [`docs/content-notice.md`](docs/content-notice.md) is the notice, a draft
+until then, with the decisions so far.
 
-Draft wording, pending the owner's approval (see the checklist in the content notice):
 Cast Guidance is unofficial and is not affiliated with or endorsed by Wizards of the
 Coast. Dungeons & Dragons and D&D are trademarks of Wizards of the Coast LLC.
 

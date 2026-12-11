@@ -124,6 +124,13 @@ export interface PackageRecord {
   licenseText?: string;
   /** Its NOTICE file, trimmed (Apache-2.0 section 4(d) requires reproducing it). */
   noticeText?: string;
+  /**
+   * Its THIRD-PARTY-LICENSE file, trimmed: the licenses of code it derives
+   * from. Reproduced only for a package whose override asks for it
+   * (`thirdPartyCutBefore`), since such a file often also lists code that
+   * never ships.
+   */
+  thirdPartyText?: string;
 }
 
 /** The file system side, supplied by the CLI and faked in the tests. */
@@ -145,6 +152,12 @@ export interface Override {
   identifier?: string;
   /** Keeps the license text up to this line, for a file that also lists unrelated licenses. */
   cutBefore?: string;
+  /**
+   * Also reproduces the package's THIRD-PARTY-LICENSE up to this line: the
+   * licenses of the code its shipped part derives from, before the ones that
+   * cover what stays behind at build time.
+   */
+  thirdPartyCutBefore?: string;
 }
 
 export interface BuildFile {
@@ -178,6 +191,8 @@ export interface NoticeEntry {
   text: string;
   textSource?: string;
   noticeText?: string;
+  /** From `thirdPartyCutBefore`: the licenses of the code it derives from. */
+  derivedText?: string;
   shipsIn: ShipsIn[];
 }
 
@@ -422,7 +437,13 @@ export function parseOverrides(value: unknown): Record<string, Override> {
       throw new Error(`Override ${name} needs a \`reason\`.`);
     }
     const override: Override = { reason: raw.reason };
-    for (const field of ['text', 'source', 'identifier', 'cutBefore'] as const) {
+    for (const field of [
+      'text',
+      'source',
+      'identifier',
+      'cutBefore',
+      'thirdPartyCutBefore',
+    ] as const) {
       const fieldValue = raw[field];
       if (fieldValue === undefined) continue;
       if (typeof fieldValue !== 'string') {
@@ -486,6 +507,23 @@ export function buildNotices(
       continue;
     }
 
+    let derivedText: string | undefined;
+    if (override?.thirdPartyCutBefore !== undefined) {
+      const full = item.thirdPartyText?.replace(/\r\n?/g, '\n');
+      const at = full?.indexOf(override.thirdPartyCutBefore) ?? -1;
+      if (full === undefined || at < 0) {
+        errors.push(
+          `${label}: the override's thirdPartyCutBefore line is not in its THIRD-PARTY-LICENSE.`,
+        );
+        continue;
+      }
+      derivedText = full
+        .slice(0, at)
+        .trim()
+        .replace(/\n+-{3,}$/, '')
+        .trim();
+    }
+
     const noticeText = item.noticeText?.replace(/\r\n?/g, '\n').trim();
     entries.push({
       name: item.name,
@@ -494,6 +532,7 @@ export function buildNotices(
       text,
       ...(override?.text !== undefined ? { textSource: override.source } : {}),
       ...(noticeText ? { noticeText } : {}),
+      ...(derivedText ? { derivedText } : {}),
       shipsIn: [...item.shipsIn].sort(
         (a, b) => SHIPS_IN_ORDER.indexOf(a) - SHIPS_IN_ORDER.indexOf(b),
       ),
@@ -555,6 +594,14 @@ export function renderNotices(entries: NoticeEntry[]): string {
       );
     }
     lines.push('', block(entry.text));
+    if (entry.derivedText) {
+      lines.push(
+        '',
+        'Code it ships derives in part from other projects. Their licenses, from its THIRD-PARTY-LICENSE:',
+        '',
+        block(entry.derivedText),
+      );
+    }
     if (entry.noticeText) lines.push('', 'NOTICE:', '', block(entry.noticeText));
   }
   return `${lines.join('\n')}\n`;
