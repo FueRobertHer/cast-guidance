@@ -24,7 +24,6 @@ import { type CopyModWarning, type Entity, withReplaceBudget } from '@/data5e/co
 import { EntriesView } from '@/data5e/entries/renderEntries';
 import { useRegistryState, useTypePacks } from '@/data5e/hooks';
 import { type EntityRegistry, identityKey, stackChanges } from '@/data5e/normalize';
-import { invalidateRegistry } from '@/data5e/registry';
 import { sourceName } from '@/data5e/sourceNames';
 import { EntryClash, type EntryKey, type HomebrewFile, homebrewRepo } from '@/db/homebrewRepo';
 import { isRecord } from '@/engine/castGuidance';
@@ -311,7 +310,6 @@ function ChangeEditor({
     const before =
       fileId === undefined ? undefined : (await homebrewRepo.getSafe(fileId)).file?.json;
     const done = await write();
-    invalidateRegistry();
     // The write has landed: a failed read here only means Undo is not offered.
     const after = done.created
       ? undefined
@@ -418,7 +416,6 @@ function ChangeEditor({
         }
         await homebrewRepo.saveEditable(undo.fileId, undo.before);
       }
-      invalidateRegistry();
       if (undo.was.draft !== undefined) setDraft(undo.was.draft);
       setClean(undo.was.clean);
       setStored(undo.was.stored);

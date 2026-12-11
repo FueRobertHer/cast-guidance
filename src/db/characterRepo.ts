@@ -1,5 +1,4 @@
 import Dexie, { type ObservabilitySet } from 'dexie';
-import { invalidateRegistry } from '@/data5e/registry';
 import { packGuidance } from '@/data5e/rulePack';
 import { migrateCharacter } from '@/engine/migrate';
 import type { CharacterDoc } from '@/engine/types';
@@ -378,8 +377,6 @@ export const characterRepo = {
         return homebrewUpdated === 0 ? plan.summary : { ...plan.summary, homebrewUpdated };
       },
     );
-
-    if (homebrew.length > 0) invalidateRegistry();
     return summary;
   },
 

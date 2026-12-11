@@ -14,7 +14,6 @@
  *
  * Loaded on a move or a rename alone, never with the app.
  */
-import { invalidateRegistry } from '@/data5e/registry';
 import { packGuidance, packName } from '@/data5e/rulePack';
 import { addedSpellPoolKey } from '@/engine/effects/addedSpells';
 import { parseSpellRef } from '@/engine/effects/additionalSpells';
@@ -986,6 +985,5 @@ export async function moveEntries(req: MoveRequest): Promise<RepointReport> {
       return repointAll(moved, owned);
     },
   );
-  invalidateRegistry();
   return report;
 }

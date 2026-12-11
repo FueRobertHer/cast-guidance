@@ -16,7 +16,6 @@
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useId, useRef, useState } from 'react';
-import { invalidateRegistry } from '@/data5e/registry';
 import { isRulePack, packName, packRefusals, sharedFile } from '@/data5e/rulePack';
 import type { HomebrewFileRow } from '@/db/db';
 import { CHANGES_SOURCE, COLLECTION_ID_KEY, WORKSHOP_SOURCE } from '@/db/homebrewOrder';
@@ -141,9 +140,7 @@ export const packFileName = (name: string): string =>
  */
 export async function savePack(json: Record<string, unknown>, fileName: string) {
   const prepared = await homebrewRepo.prepare(json, fileName);
-  const landed = await homebrewRepo.commit(prepared);
-  invalidateRegistry();
-  return landed;
+  return homebrewRepo.commit(prepared);
 }
 
 /** Download a pack as it leaves this device. */

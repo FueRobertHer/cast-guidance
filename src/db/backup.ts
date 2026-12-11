@@ -1,4 +1,3 @@
-import { invalidateRegistry } from '@/data5e/registry';
 import { readPackLocal } from '@/data5e/rulePack';
 import { TABLE_RULES, type TableRuleChoices, type TableRuleId } from '@/engine/castGuidance';
 import { MigrationError, migrateCharacter } from '@/engine/migrate';
@@ -23,7 +22,12 @@ import { ONBOARDING_KEY, onboardingStore } from '@/stores/onboarding';
 import { setAppTableRule } from '@/stores/tableRules';
 import { partitionCharacterRows } from './characterRepo';
 import { db, type HomebrewFileRow, type SettingRow } from './db';
-import { partitionHomebrewRows, putHomebrewRow, withContent } from './homebrewRepo';
+import {
+  announceHomebrewWrite,
+  partitionHomebrewRows,
+  putHomebrewRow,
+  withContent,
+} from './homebrewRepo';
 import { DB_INSTANCE_KEY } from './lifecycle';
 
 /** Envelope format identifier for full-device backups. */
@@ -433,9 +437,9 @@ export function parseFullBackup(raw: unknown): ParsedFullBackup {
 }
 
 /**
- * Restore a validated full backup inside a single Dexie transaction, then
- * invalidate the in-memory data registry so restored homebrew and settings take
- * effect immediately.
+ * Restore a validated full backup inside a single Dexie transaction. Its
+ * homebrew writes are announced when it commits (`announceHomebrewWrite`), so
+ * the in-memory data registry rebuilds with the restored homebrew.
  *
  * - `merge`: upserts characters, homebrew, and user settings by key/id; keeps
  *   other existing local items intact.
@@ -473,6 +477,7 @@ export async function restoreFullBackup(
         await db.characterHistory.clear();
         await db.homebrewFiles.clear();
         await db.homebrewJson.clear();
+        announceHomebrewWrite();
         const existingKeys = await db.settings.toCollection().primaryKeys();
         const removable = existingKeys.filter((k) => !TRANSIENT_SETTING_KEYS.has(k));
         if (removable.length > 0) await db.settings.bulkDelete(removable);
@@ -493,6 +498,5 @@ export async function restoreFullBackup(
   );
 
   applyBackupLocalStorageSettings(localSettings, mode);
-  invalidateRegistry();
   return parsed.summary;
 }

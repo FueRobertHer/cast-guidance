@@ -124,7 +124,8 @@ them in order and says who may import whom; `src/architecture.test.ts` checks it
 - `src/styles/`: `themes.css` (each built-in theme sets every value in the vocabulary), `app.css`
   (maps them to utilities and holds what no theme changes) and `decor.css`.
 - `src/rules/`: the built-in rule sets, as JSON (`src/rules/cast-guidance/`).
-- `src/db/`: Dexie tables behind repo interfaces (cloud sync can slot in later).
+- `src/db/`: Dexie tables behind repo interfaces (cloud sync can slot in later). The repos
+  announce every homebrew write once committed (`src/db/changes.ts`), and the registry rebuilds on it.
 - `src/data5e/`: data download and cache, `_copy`/`_mod` resolution, entity registry,
   rules-version (2014/2024) filtering, search, `{@tag}` entry rendering, and the audit (`audit/`).
 - `src/convert/`: converters that turn other formats (Fight Club 5e XML, official data) into homebrew.

@@ -10,17 +10,14 @@ import { newCharacterDoc } from '@/engine/types';
 import { MAX_AVATAR_DATA_URL_BYTES } from '@/lib/avatar';
 import { ValidationError } from '@/lib/guards';
 import { appTableRules, setAppTableRule } from '@/stores/tableRules';
+import { onHomebrewChanged } from './changes';
 import { db, type HomebrewFileRow } from './db';
 import { homebrewRepo, putHomebrewRow } from './homebrewRepo';
 import { DB_INSTANCE_KEY } from './lifecycle';
 
-const registryMock = vi.hoisted(() => ({
-  invalidateRegistry: vi.fn(),
-}));
-
-vi.mock('@/data5e/registry', () => ({
-  invalidateRegistry: registryMock.invalidateRegistry,
-}));
+/** Every committed homebrew write, as the registry hears of it to rebuild. */
+const homebrewChanged = vi.fn();
+onHomebrewChanged(homebrewChanged);
 
 const { BACKUP_FORMAT, exportFullBackup, parseFullBackup, restoreFullBackup } = await import(
   './backup'
@@ -64,7 +61,7 @@ function memoryStorage(store: Map<string, string>): Storage {
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()));
-  registryMock.invalidateRegistry.mockClear();
+  homebrewChanged.mockClear();
 });
 
 afterEach(() => {
@@ -268,9 +265,11 @@ describe('restoreFullBackup', () => {
       settings: [{ key: 'sourcePolicy', value: { mode: 'only', sources: ['PHB'] } }],
     });
 
+    // The file put here first was announced too: only the restore counts.
+    homebrewChanged.mockClear();
     const summary = await restoreFullBackup(parsed, 'merge');
     expect(summary).toEqual({ characterCount: 2, homebrewCount: 1, settingCount: 1 });
-    expect(registryMock.invalidateRegistry).toHaveBeenCalledOnce();
+    expect(homebrewChanged).toHaveBeenCalledOnce();
 
     const chars = await db.characters.toArray();
     expect(chars.map((c) => `${c.id}:${c.name}`).sort()).toEqual([
@@ -325,8 +324,9 @@ describe('restoreFullBackup', () => {
       settings: [{ key: 'sourcePolicy', value: { mode: 'only', sources: ['XPHB'] } }],
     });
 
+    homebrewChanged.mockClear();
     await restoreFullBackup(parsed, 'replace');
-    expect(registryMock.invalidateRegistry).toHaveBeenCalledOnce();
+    expect(homebrewChanged).toHaveBeenCalledOnce();
 
     expect((await db.characters.toArray()).map((c) => c.id)).toEqual(['c-new']);
     expect(await db.characterHistory.count()).toBe(0);
@@ -355,7 +355,7 @@ describe('restoreFullBackup', () => {
     vi.spyOn(db.settings, 'bulkPut').mockRejectedValueOnce(new Error('disk full'));
 
     await expect(restoreFullBackup(parsed, 'merge')).rejects.toThrow('disk full');
-    expect(registryMock.invalidateRegistry).not.toHaveBeenCalled();
+    expect(homebrewChanged).not.toHaveBeenCalled();
     expect((await db.characters.toArray()).map((c) => c.id)).toEqual(['existing']);
     expect(await db.homebrewFiles.count()).toBe(0);
     expect(await db.homebrewJson.count()).toBe(0);

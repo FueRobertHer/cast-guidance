@@ -3,6 +3,7 @@
  * enabled homebrew, rebuilds when either set changes, and can force packs
  * to be present first.
  */
+import { onHomebrewChanged } from '@/db/changes';
 import { dataCacheRepo } from '@/db/dataCacheRepo';
 import { compareMergeOrder } from '@/db/homebrewOrder';
 import { type HomebrewFile, type HomebrewFileMeta, homebrewRepo } from '@/db/homebrewRepo';
@@ -475,8 +476,20 @@ export function registrySignature(): string {
   return currentSignature;
 }
 
-/** Force a rebuild on next access (after homebrew add/remove/toggle, or a repair). */
+/**
+ * Force a rebuild on next access. A homebrew write needs no call: the repos
+ * announce each one once committed, and the registry invalidates itself on
+ * that (below). What is left calling it is the data layer and its edges: a
+ * repair, a release installed, and tests.
+ */
 export function invalidateRegistry(): void {
   currentSignature = '';
   epoch++;
 }
+
+// Every committed homebrew write, wherever it came from: an add, a removal,
+// a switch, an edit, a pack's Apply to, a restore. Some leave the signature as
+// it was (a restore can bring a file under an id and revision this device has
+// already, with other content), so a write invalidates rather than waiting for
+// the signature to move.
+onHomebrewChanged(invalidateRegistry);

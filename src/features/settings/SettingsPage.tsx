@@ -19,7 +19,6 @@ import {
   updateToTag,
   verifyFullOffline,
 } from '@/data5e/loader';
-import { invalidateRegistry } from '@/data5e/registry';
 import { dataCacheRepo } from '@/db/dataCacheRepo';
 import { resetAppData } from '@/db/reset';
 import { usePersistentStorage } from '@/lib/persistentStorage';
@@ -467,8 +466,9 @@ export function Component() {
     setUpdating(true);
     setUpdateMsg(undefined);
     try {
+      // The registry needs no telling: the release is part of its signature,
+      // and the install has every consumer read again.
       await updateToTag(tag);
-      invalidateRegistry();
       const done = `Now on ${tag}. Characters re-derive automatically.`;
       setUpdateMsg({ text: done });
       // The line appears with its text, which a screen reader may not hear,

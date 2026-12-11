@@ -1,3 +1,4 @@
+import Dexie, { type Transaction } from 'dexie';
 import { type PackLocal, readPackLocal } from '@/data5e/rulePack';
 import { ENTRY_PARENT_KEYS, own } from '@/engine/castGuidance';
 import {
@@ -8,6 +9,7 @@ import {
   sha256Hex,
   withReadableEntries,
 } from '@/lib/guards';
+import { homebrewChanged } from './changes';
 import { db, type HomebrewFileRow, type HomebrewMetaRow } from './db';
 import { bookOf, mayBeOldWholeImport, oldWholeImports, splitBooks } from './homebrewBooks';
 import {
@@ -269,6 +271,26 @@ export async function withContent(rows: readonly HomebrewMetaRow[]): Promise<unk
 }
 
 /**
+ * Announce a write to the homebrew tables (`changes.ts`) once it is
+ * committed: when the outermost transaction it is part of completes, or now
+ * when there is none, since the write then committed on its own. Called after
+ * every write to those tables, here and in the backup's restore; any number of
+ * calls in one transaction announce it once.
+ *
+ * The outermost transaction, not the current one: a repo method called inside
+ * a caller's own transaction opens a nested one, which Dexie counts complete
+ * as soon as its own work is done, before anything is committed. A registry
+ * rebuilt then would read the rows from before the write.
+ */
+export function announceHomebrewWrite(): void {
+  let tx: Transaction | null | undefined = Dexie.currentTransaction;
+  while (tx?.parent) tx = tx.parent;
+  // One no longer active has settled already: there is nothing to wait for.
+  if (tx?.active) tx.on('complete', homebrewChanged);
+  else homebrewChanged();
+}
+
+/**
  * Write a whole file: its metadata to `homebrewFiles`, its content to
  * `homebrewJson`. The caller holds a transaction over both tables.
  */
@@ -280,6 +302,7 @@ export async function putHomebrewRow(
   if (how === 'add') await db.homebrewFiles.add(meta);
   else await db.homebrewFiles.put(meta);
   await db.homebrewJson.put({ id: row.id, json });
+  announceHomebrewWrite();
 }
 
 /** Newest import first; ties break on the id descending. */
@@ -315,6 +338,7 @@ export async function landHomebrewRow(
   for (const r of replaced) {
     await db.homebrewFiles.delete(r.id);
     await db.homebrewJson.delete(r.id);
+    announceHomebrewWrite();
   }
   const first = replaced[0];
   const pack = replaced.find((r) => r.pack !== undefined)?.pack ?? row.pack;
@@ -614,8 +638,10 @@ async function rewrite(id: string, next: Record<string, unknown>): Promise<boole
       row.counts = homebrewEntityCounts(json);
       row.rev = (row.rev ?? 0) + 1;
     });
-  if (count > 0) await db.homebrewJson.put({ id, json });
-  return count > 0;
+  if (count === 0) return false;
+  await db.homebrewJson.put({ id, json });
+  announceHomebrewWrite();
+  return true;
 }
 
 /**
@@ -651,6 +677,11 @@ async function ownedFile(id: string): Promise<HomebrewFile> {
   return file;
 }
 
+/**
+ * The stored homebrew. Every write announces itself once it is committed
+ * ({@link announceHomebrewWrite}), and the registry rebuilds on that, so a
+ * caller never has to.
+ */
 export const homebrewRepo = {
   /** Every stored homebrew file, newest first. */
   async listSafe(): Promise<HomebrewListResult> {
@@ -814,6 +845,7 @@ export const homebrewRepo = {
         for (const r of old) {
           await db.homebrewFiles.delete(r.id);
           await db.homebrewJson.delete(r.id);
+          announceHomebrewWrite();
           ids.delete(r.id);
         }
         replaced += old.length;
@@ -861,6 +893,7 @@ export const homebrewRepo = {
         },
         rev: (meta.rev ?? 0) + 1,
       });
+      announceHomebrewWrite();
     });
   },
 
@@ -871,6 +904,17 @@ export const homebrewRepo = {
     if ((await db.homebrewFiles.update(id, { enabled })) === 0) {
       throw new Error(`homebrew file ${id} no longer exists`);
     }
+    announceHomebrewWrite();
+  },
+
+  /**
+   * Turn several files on or off as one write: all of a collection's books,
+   * say. One that is no longer here refuses the lot, with nothing changed.
+   */
+  async setEnabledMany(ids: readonly string[], enabled: boolean): Promise<void> {
+    await db.transaction('rw', db.homebrewFiles, async () => {
+      for (const id of ids) await homebrewRepo.setEnabled(id, enabled);
+    });
   },
 
   async delete(id: string): Promise<void> {
@@ -882,6 +926,7 @@ export const homebrewRepo = {
     await db.transaction('rw', db.homebrewFiles, db.homebrewJson, async () => {
       await db.homebrewFiles.bulkDelete([...ids]);
       await db.homebrewJson.bulkDelete([...ids]);
+      announceHomebrewWrite();
     });
   },
 

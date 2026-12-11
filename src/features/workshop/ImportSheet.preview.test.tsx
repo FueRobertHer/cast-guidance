@@ -29,6 +29,10 @@ vi.mock('@/data5e/sourceFilter', () => ({ ensureSourcesVisible }));
 vi.mock('@/data5e/registry', async () => {
   const { EntityRegistry, mergeHomebrew } = await import('@/data5e/normalize');
   const { homebrewRepo } = await import('@/db/homebrewRepo');
+  // As the real registry does: the store announces each homebrew write once
+  // committed, and that is what invalidates it.
+  const { onHomebrewChanged } = await import('@/db/changes');
+  onHomebrewChanged(invalidateRegistry);
   return {
     invalidateRegistry,
     /** Official Fire Bolt, then every enabled file in the real merge order. */
