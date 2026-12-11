@@ -12,6 +12,7 @@
  * the effect does between them. An entry another one grants (a Potion of
  * Speed is Haste) builds from that one's parts rather than copying them.
  */
+import { singleDie } from '../../dice/expr';
 import { storedInPlay } from '../activeEffects';
 import { CAST_GUIDANCE_LIMITS, guidanceVersion, isRecord, own } from '../castGuidance';
 import type { Ability, ActiveEffect, EffectDuration, EffectPart } from '../types';
@@ -1338,9 +1339,7 @@ export function initialAnswers(entry: CatalogEntry): Record<string, string> {
 
 /** The least and most a roll like "2d10" can come to. */
 export function rollRange(dice: string): { min: number; max: number } {
-  const m = /^(\d*)d(\d+)$/i.exec(dice.trim());
-  const count = m?.[1] ? Number(m[1]) : 1;
-  const sides = m?.[2] ? Number(m[2]) : 1;
+  const { count, sides } = singleDie(dice.trim()) ?? { count: 1, sides: 1 };
   return { min: count, max: count * sides };
 }
 

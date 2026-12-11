@@ -37,6 +37,7 @@ import {
   newCharacterDoc,
   SKILLS,
 } from '@/engine/types';
+import { signed } from '@/lib/signed';
 import { errorText } from '@/stores/notices';
 import { Select } from '@/ui/Select';
 import { resolveStored } from './copyWriter';
@@ -317,7 +318,6 @@ const ABILITY_NAMES: Readonly<Record<Ability, string>> = {
   wis: 'Wisdom',
   cha: 'Charisma',
 };
-const signed = (n: number) => (n < 0 ? `−${Math.abs(n)}` : `+${n}`);
 const plain = (n: number) => String(n);
 const listed = (xs: readonly string[]) => (xs.length === 0 ? 'none' : xs.join(', '));
 const skillName = (key: string) =>

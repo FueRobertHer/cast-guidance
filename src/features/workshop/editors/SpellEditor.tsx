@@ -16,6 +16,7 @@ import { MAX_NESTING } from '@/data5e/entries/plainText';
 import { useTypePacks } from '@/data5e/hooks';
 import { editionOf } from '@/data5e/rulesVersion';
 import { tokenizeEntryText } from '@/data5e/tags';
+import { singleDie } from '@/dice/expr';
 import { storedInPlay } from '@/engine/activeEffects';
 import { isRecord } from '@/engine/castGuidance';
 import { SPELL_SCHOOLS } from '@/engine/spellQuery';
@@ -194,9 +195,10 @@ export function withStep(spell: Json, to: string): Json {
 
 /** A cantrip's dice by character level, from its 1st-level dice. */
 export function cantripLadder(dice: string, type?: string): Json {
-  const m = /^(\d+)d(\d+)$/.exec(dice);
-  const n = Number(m?.[1] ?? 1);
-  const d = m?.[2] ?? '6';
+  // Dice written with their count, `1d10`; anything else ladders a d6, as before.
+  const die = /^\d+d/.test(dice) ? singleDie(dice) : undefined;
+  const n = die?.count ?? 1;
+  const d = die?.sides ?? 6;
   return {
     label: type ? `${type} damage` : 'damage',
     scaling: { 1: `${n}d${d}`, 5: `${2 * n}d${d}`, 11: `${3 * n}d${d}`, 17: `${4 * n}d${d}` },

@@ -4,6 +4,7 @@
  * tiles, what a slot's level rolls, and what paying spends. The prompt is the one
  * a spell casts from ("Level at cast" A), so a smite picks its slot as Fireball does.
  */
+import { diceMod } from '@/dice/expr';
 import type { RollResult } from '@/dice/types';
 import type { DerivedSheet, PlayState, SlotDice, SlotPrice } from '@/engine/types';
 import type { HeldCast } from '@/stores/heldRoll';
@@ -176,11 +177,9 @@ export function hitDiceLeft(
     .sort((a, b) => Number(b.die.slice(1)) - Number(a.die.slice(1)));
 }
 
-const signed = (n: number) => `${n >= 0 ? '+' : ''}${String(n)}`;
-
 /** The roll a Hit Point Die heals by: the die, plus the Constitution modifier when the feature says so. */
 export function hitDieRoll(die: string, heals: 'roll' | 'rollPlusCon', conMod: number): string {
-  return heals === 'rollPlusCon' ? `1${die}${signed(conMod)}` : `1${die}`;
+  return heals === 'rollPlusCon' ? `1${die}${diceMod(conMod)}` : `1${die}`;
 }
 
 /** What paying with a Hit Point Die needs to know. */

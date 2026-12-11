@@ -1,3 +1,4 @@
+import { singleDie } from '../../dice/expr';
 import type { Collector } from '../effects/base';
 import { str } from '../effects/base';
 import { isWeapon, lookupItem, magicWorks, parseBonus, wornGear } from '../effects/item';
@@ -393,9 +394,11 @@ export function calcAttacks(
   return rows;
 }
 
-/** Average of an `NdM` expression, for picking the biggest unarmed die. */
+/**
+ * Average of an `NdM` expression, for picking the biggest unarmed die; 0 for
+ * anything else, a die written without its count (`d8`) included.
+ */
 function averageDice(expr: string): number {
-  const m = /^(\d+)d(\d+)$/.exec(expr);
-  if (m?.[1] === undefined || m[2] === undefined) return 0;
-  return (Number(m[1]) * (Number(m[2]) + 1)) / 2;
+  const die = /^\d+d/.test(expr) ? singleDie(expr) : undefined;
+  return die === undefined ? 0 : (die.count * (die.sides + 1)) / 2;
 }

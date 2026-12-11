@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
+import { diceMod } from '@/dice/expr';
 import { attacksAgainst, conditionMaxHp, conditionSpeed, d20Effects } from '@/engine/conditions';
 import { idleChargePools } from '@/engine/curated/itemCharges';
 import { defensesInForce, rollEffects } from '@/engine/playRules';
@@ -18,7 +19,6 @@ import { detectPlayStateOverages } from '@/features/sheet/playStateLimits';
 import { pricedRollEffects } from '@/features/sheet/rollPrice';
 import type { useSpellData } from '@/features/sheet/spellData';
 import { conditionWear, d20Ask, rollWear, type useIgnoreOnce } from '@/ui/d20Tests';
-import { fmt } from './fmt';
 
 /**
  * The numbers in force on the Play tab: what the effects and conditions in
@@ -185,7 +185,7 @@ export function inForce({
    * failure into a pass once concentration had already ended.
    */
   const concentrationAsk = (label: string) =>
-    d20Ask(`1d20${fmt(sheet.saves.con.total.value)}`, {
+    d20Ask(`1d20${diceMod(sheet.saves.con.total.value)}`, {
       label,
       effects: concentrationEffects,
       ignored: ignore.take('concentration', concentrationEffects),

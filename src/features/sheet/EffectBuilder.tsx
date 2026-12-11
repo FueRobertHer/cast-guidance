@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { countsAs } from '@/engine/activeEffects';
 import type { ActiveEffect, KeptEffect } from '@/engine/types';
 import { randomId } from '@/lib/randomId';
+import { signed } from '@/lib/signed';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { SegmentedControl } from '@/ui/SegmentedControl';
@@ -41,8 +42,6 @@ const ENDS: ReadonlyArray<{ value: DraftEnds; label: string }> = [
   { value: 'short', label: 'A short rest' },
   { value: 'long', label: 'A long rest' },
 ];
-
-const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
 /** Adds a value to a list, or takes it out when it is there. */
 const flip = <T,>(list: readonly T[], v: T): T[] =>

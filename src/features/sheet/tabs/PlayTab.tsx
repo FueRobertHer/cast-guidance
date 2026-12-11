@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { useOutletContext } from 'react-router';
+import { diceMod } from '@/dice/expr';
 import type { TableRuleId } from '@/engine/castGuidance';
 import { rollEffects } from '@/engine/playRules';
 import { RuleSheet } from '@/features/settings/RuleSheet';
@@ -51,7 +52,6 @@ import { CoreTiles } from './play/CoreTiles';
 import { casting } from './play/casting';
 import { hasCombatOptions } from './play/combatOptionCards';
 import { DeathSaves } from './play/DeathSaves';
-import { fmt } from './play/fmt';
 import { GrantedSpellsCard } from './play/GrantedSpellsCard';
 import { resourcePools } from './play/grantPools';
 import { HpCard } from './play/HpCard';
@@ -304,7 +304,7 @@ export function Component() {
     (promptOnly ? rollFrom : quickRollFrom)(
       from,
       () =>
-        d20Ask(`1d20${fmt(sheet.initiative.value)}`, {
+        d20Ask(`1d20${diceMod(sheet.initiative.value)}`, {
           label: 'Initiative',
           effects: initiativeEffects,
           ignored: ignore.take('initiative', initiativeEffects),

@@ -1,3 +1,4 @@
+import { diceMod } from '@/dice/expr';
 import { parseDice } from '@/dice/parse';
 import type { D20Test } from '@/engine/conditions';
 import { applyEffect } from '@/engine/effectLife';
@@ -14,7 +15,6 @@ import { pricedRollEffects } from '@/features/sheet/rollPrice';
 import { randomId } from '@/lib/randomId';
 import type { DocUpdater } from '@/stores/characterSession';
 import { d20Ask, effectLines, noteLines, type TurnExtra, type useIgnoreOnce } from '@/ui/d20Tests';
-import { fmt } from './fmt';
 import type { InForce } from './inForce';
 
 /** The sides of the first die a damage expression adds ("1d8+3" is 8), if it has one. */
@@ -83,7 +83,7 @@ export function attackRolls({
       claims: readonly TurnExtra[] = [],
     ) =>
     () =>
-      d20Ask(`1d20${fmt(modifier)}`, {
+      d20Ask(`1d20${diceMod(modifier)}`, {
         label,
         effects: attackEffects,
         ignored: ignore.take('attack', attackEffects),

@@ -1,6 +1,7 @@
 import { AlertTriangle, ChevronRight, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Entity } from '@/data5e/copyMod';
+import { diceMod } from '@/dice/expr';
 import { d20Effects } from '@/engine/conditions';
 import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
 import { rollEffects } from '@/engine/playRules';
@@ -58,9 +59,6 @@ import { findSpell, useSpellData } from './spellData';
 import { spellMeta, spellSaves } from './spellMeta';
 import { countPrepared, spellLimits } from './spellTrim';
 import { useConditionEntry } from './useConditionEntry';
-
-/** A modifier for a dice expression, whose parser reads a hyphen; on screen, see `signed`. */
-const fmt = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 
 type Granted = DerivedSheet['grantedSpells'][number];
 
@@ -313,7 +311,7 @@ function SlotSpellRow({
                 attackModifier === undefined
                   ? undefined
                   : {
-                      expr: `1d20${fmt(attackModifier)}`,
+                      expr: `1d20${diceMod(attackModifier)}`,
                       display: signed(attackModifier),
                       roller: ctx.rollAttack(
                         attackModifier,
@@ -442,7 +440,7 @@ function InnateSpellRow({
               attackModifier === undefined
                 ? undefined
                 : {
-                    expr: `1d20${fmt(attackModifier)}`,
+                    expr: `1d20${diceMod(attackModifier)}`,
                     display: signed(attackModifier),
                     roller: ctx.rollAttack(
                       attackModifier,
@@ -778,7 +776,7 @@ export function YourSpells({
       ability?: Ability,
     ) =>
     () =>
-      d20Ask(`1d20${fmt(modifier)}`, {
+      d20Ask(`1d20${diceMod(modifier)}`, {
         label,
         effects: attackEffects,
         ignored: ignore.take('attack', attackEffects),

@@ -1,3 +1,4 @@
+import { singleDie } from '../../dice/expr';
 import {
   type Ability,
   type CharacterDoc,
@@ -18,7 +19,7 @@ import { effectsOf } from './core';
 const SAME_POOL: Readonly<Record<string, string>> = { ki: 'focus', focus: 'ki' };
 
 /** A die's sides ("1d10" is 10), 0 for anything else. */
-const sides = (die: string) => Number(/^\d*d(\d+)$/.exec(die)?.[1] ?? 0);
+const sides = (die: string) => singleDie(die)?.sides ?? 0;
 
 /** What a sheet has to pay a spell slot or Hit Point Die cost with. */
 export interface SlotsAndDice {

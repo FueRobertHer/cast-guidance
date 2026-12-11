@@ -1,4 +1,4 @@
-import { parseDice } from '@/dice/parse';
+import { averageOf } from '@/dice/expr';
 import { countingEffects, readActiveEffects } from '@/engine/activeEffects';
 import type { ActiveCondition, ConditionImmunity, Edition } from '@/engine/conditions';
 import type { HpLimits, newTurn } from '@/engine/effectLife';
@@ -15,6 +15,7 @@ import type {
   SpellcastingBlock,
 } from '@/engine/types';
 import { DAMAGE_TYPES } from '@/engine/vocabulary';
+import { signed } from '@/lib/signed';
 import type { Notice } from '@/stores/notices';
 
 /**
@@ -40,7 +41,6 @@ export function andList(items: readonly string[]): string {
     : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
 }
 
-const signed = (n: number) => (n < 0 ? `−${Math.abs(n)}` : `+${n}`);
 const lower = (s: string) => s.trim().toLowerCase();
 
 /**
@@ -385,18 +385,6 @@ export function saveDcLoweredBy(
   return loweredBy(block.saveDc, builtSaveDc(block, built));
 }
 
-/** A dice expression's average, for telling a raised damage roll from a lowered one. */
-function average(expr: string): number | undefined {
-  try {
-    return parseDice(expr).terms.reduce(
-      (n, t) => n + t.sign * (t.kind === 'mod' ? t.value : (t.count * (t.sides + 1)) / 2),
-      0,
-    );
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * The damage bonuses an attack has that its row without effects lacks, split by
  * which way each pushes: Rage's +2 raises, a homebrew condition's -2 lowers.
@@ -430,8 +418,8 @@ export function attackLift(
   }
   const more = (a: string | undefined, b: string | undefined) => {
     if (a === undefined || b === undefined) return false;
-    const x = average(a);
-    const y = average(b);
+    const x = averageOf(a);
+    const y = averageOf(b);
     return x !== undefined && y !== undefined && x > y;
   };
   const damage = more(now.damage, before?.damage);
@@ -462,8 +450,8 @@ export function attackDrop(
 ): { hit: string[]; damage: string[]; versatile: string[] } {
   const less = (a: string | undefined, b: string | undefined) => {
     if (a === undefined || b === undefined) return false;
-    const x = average(a);
-    const y = average(b);
+    const x = averageOf(a);
+    const y = averageOf(b);
     return x !== undefined && y !== undefined && x < y;
   };
   const added = addedDamage(now, before).lowering;

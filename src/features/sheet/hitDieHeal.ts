@@ -5,6 +5,7 @@
  * the `restHeal` extras a short rest gives a creature that spent a die in it
  * (Song of Rest, Chef), their own and an ally's.
  */
+import { averageOf } from '@/dice/expr';
 import { cryptoRng, roll } from '@/dice/roll';
 import type { DiceRollDetail, RollResult } from '@/dice/types';
 import type { Edition } from '@/engine/conditions';
@@ -162,20 +163,12 @@ export interface RestExtra {
   beside?: string;
 }
 
-/** The average of dice like `1d8` or `2d6 + 1`, to keep the better of two extras of one group. */
-function average(dice: string): number {
-  let sum = 0;
-  for (const m of dice.replace(/\s+/g, '').matchAll(/([+-]?)(\d*)d(\d+)|([+-]?)(\d+)/g)) {
-    if (m[3] !== undefined) {
-      sum += (m[1] === '-' ? -1 : 1) * Number(m[2] || 1) * ((Number(m[3]) + 1) / 2);
-    } else if (m[5] !== undefined) sum += (m[4] === '-' ? -1 : 1) * Number(m[5]);
-  }
-  return sum;
-}
-
-/** What an extra is worth, at its dice's average. */
+/**
+ * What an extra is worth, at its dice's average (`1d8`, `2d6 + 1`), to keep
+ * the better of two extras of one group. Dice the roller refuses are worth 0.
+ */
 export const extraWorth = (x: Pick<RestExtra, 'dice' | 'amount'>): number =>
-  x.dice !== undefined ? average(x.dice) : (x.amount ?? 0);
+  x.dice !== undefined ? (averageOf(x.dice) ?? 0) : (x.amount ?? 0);
 
 /**
  * Heals other creatures give a short rest, which a sheet without them can
