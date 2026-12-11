@@ -254,12 +254,12 @@ export function rowSpells(
 
 /**
  * Where a copy of `original` finds the official one's built-in rows: under the
- * original's own `name|source`, then the official item it stands for (a copy
- * it copies, or a converted file's printing), which the copy is saved
- * `basedOn` (`basedOnKey`).
+ * original's own `name|source` (the book's name, where the registry shows the
+ * free rules'), then the official item it stands for (a copy it copies, or a
+ * converted file's printing), which the copy is saved `basedOn` (`basedOnKey`).
  */
 export function originalRefs(original: Json): EntityRef[] {
-  const own = { name: String(original.name), source: String(original.source) };
+  const own = { name: String(original.bookName ?? original.name), source: String(original.source) };
   const official = officialOf(original as DataEntity);
   return official === undefined || refUid(official) === refUid(own) ? [own] : [own, official];
 }

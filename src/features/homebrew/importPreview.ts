@@ -1163,8 +1163,9 @@ export function replacedRow(r: PackReplacement, below?: ReplacedBelow): PackRevi
 
 /**
  * Fields that say where an entry comes from, or that the app or the data adds
- * to index it, not what it does: never a difference. `bookEdition` is set on
- * the book's rows here and never written by a pack (`fingerprint.ts`).
+ * to index it, not what it does: never a difference. `bookEdition` and
+ * `bookName` are set on the book's rows here and never written by a pack
+ * (`fingerprint.ts`).
  */
 const UNCOMPARED = new Set([
   'name',
@@ -1172,6 +1173,7 @@ const UNCOMPARED = new Set([
   'page',
   'edition',
   'bookEdition',
+  'bookName',
   'otherSources',
   'additionalSources',
   'referenceSources',

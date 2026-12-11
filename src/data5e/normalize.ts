@@ -14,6 +14,7 @@ import {
   RULE_PACK_TYPE,
   RULE_SET_TYPE,
 } from '../engine/castGuidance';
+import { type ContentScope, isOpenContent, srdNameOf } from './contentScope';
 import {
   applyCopy,
   type CopyModWarning,
@@ -137,6 +138,15 @@ export class EntityRegistry {
   private readonly changed: ChangedEntry[] = [];
   /** Each changed entry's record, under its placed version and the entry below it. */
   private readonly changeIndex = new Map<Entity, ChangedEntry>();
+  /**
+   * The official entries the content scope hides (`contentScope.ts`), by type,
+   * and each by its uid. Outside `get` and `byType`, so no list, picker, search
+   * or sheet finds one; kept for a homebrew `_copy` of one (`copyTarget`), and
+   * so a screen can tell an entry outside the free rules from a missing one
+   * (`isShelved`).
+   */
+  private readonly shelf = new Map<EntityType, Entity[]>();
+  private readonly shelfIndex = new Map<EntityType, Map<string, Entity>>();
 
   /**
    * Every entry a change to the books stands over (ADR-002, D2), with both
@@ -182,8 +192,9 @@ export class EntityRegistry {
     if (list === undefined || at === -1) return;
     list[at] = record.placed;
     const idx = this.index.get(record.type);
-    const uid = uidOf(record.base);
-    if (idx?.get(uid) === record.base) idx.set(uid, record.placed);
+    for (const uid of [uidOf(record.base), ...aliasUids(record.base)]) {
+      if (idx?.get(uid) === record.base) idx.set(uid, record.placed);
+    }
   }
 
   /**
@@ -203,6 +214,12 @@ export class EntityRegistry {
     return this.officialCounts.get(type) ?? 0;
   }
 
+  /**
+   * List `entities` under `type`, and index each by its uid, then by the other
+   * name it goes by (`aliasUids`), so a reference by either name finds it
+   * whichever one the registry shows. An alias never takes a uid an entry
+   * already has.
+   */
   addAll(type: EntityType, entities: Entity[]): void {
     const list = this.types.get(type) ?? [];
     const idx = this.index.get(type) ?? new Map<string, Entity>();
@@ -211,8 +228,55 @@ export class EntityRegistry {
       const uid = uidOf(e);
       if (!idx.has(uid)) idx.set(uid, e);
     }
+    for (const e of entities) {
+      for (const alias of aliasUids(e)) if (!idx.has(alias)) idx.set(alias, e);
+    }
     this.types.set(type, list);
     this.index.set(type, idx);
+  }
+
+  /** Keep official entries of `type` the content scope hides; see `shelf`. */
+  shelve(type: EntityType, entities: readonly Entity[]): void {
+    if (entities.length === 0) return;
+    const list = this.shelf.get(type) ?? [];
+    const idx = this.shelfIndex.get(type) ?? new Map<string, Entity>();
+    for (const e of entities) {
+      list.push(e);
+      const uid = uidOf(e);
+      if (!idx.has(uid)) idx.set(uid, e);
+    }
+    this.shelf.set(type, list);
+    this.shelfIndex.set(type, idx);
+  }
+
+  /** Shelve what `from` shelved, so a view built from it hides the same entries. */
+  shelveFrom(from: EntityRegistry): void {
+    for (const [type, list] of from.shelf) this.shelve(type, list);
+  }
+
+  /** The entries of `type` the content scope hides, for the build's own reads. */
+  shelvedOf(type: EntityType): readonly Entity[] {
+    return this.shelf.get(type) ?? [];
+  }
+
+  /**
+   * Whether `name|source` is an official entry the content scope hides, and
+   * nothing the registry shows answers to it: an entry outside the free rules,
+   * where `get` finding nothing alone cannot tell it from a missing one.
+   */
+  isShelved(type: EntityType, name: string, source: string): boolean {
+    const uid = `${name}|${source}`.toLowerCase();
+    return this.index.get(type)?.has(uid) !== true && this.shelfIndex.get(type)?.has(uid) === true;
+  }
+
+  /**
+   * The official entry of `type` a homebrew `_copy` names by `uid` (lowercased
+   * `name|source`), past those listed under that uid: one by its other name
+   * (`aliasUids`), or one the content scope shelved, since a homebrew copy is
+   * never filtered. The merge alone reads it.
+   */
+  copyTarget(type: EntityType, uid: string): Entity | undefined {
+    return this.index.get(type)?.get(uid) ?? this.shelfIndex.get(type)?.get(uid);
   }
 
   byType(type: EntityType | typeof RULE_PACK_TYPE | typeof RULE_SET_TYPE): readonly Entity[] {
@@ -274,6 +338,43 @@ export class EntityRegistry {
     }
     return out;
   }
+}
+
+/**
+ * The other names an entry goes by, beside the one it shows: the book's, where
+ * the registry shows the free rules' (`bookName`), and the free rules', where
+ * it shows the book's (`srdNameOf`). A character keeps whichever name it was
+ * picked under, so both must find the entry in either scope.
+ */
+function otherNames(e: Entity): string[] {
+  const out: string[] = [];
+  for (const name of [e.bookName, srdNameOf(e)]) {
+    if (typeof name === 'string' && name !== e.name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/** `uidOf` under each of `otherNames`: what the index finds an entry by besides its uid. */
+function aliasUids(e: Entity): string[] {
+  if (typeof e.source !== 'string') return [];
+  return otherNames(e).map((name) => uidOf({ name, source: e.source }));
+}
+
+/** `identityKey` under each of `otherNames`: the identities a change may name the entry by. */
+function otherIdentityKeys(type: string, e: Entity): string[] {
+  return otherNames(e).map((name) => identityKey(type, { ...e, name }));
+}
+
+/**
+ * Show the name the free rules print an entry under (`srdNameOf`), keeping the
+ * book's as `bookName`: the book's names are what is not free to share. The
+ * built-in rules still find it by the book's (`itemRowKeys`).
+ */
+function showSrdName(e: Entity): void {
+  const srd = srdNameOf(e);
+  if (srd === undefined || srd === e.name) return;
+  e.bookName = e.name;
+  e.name = srd;
 }
 
 function entityArray(files: ReadonlyMap<string, unknown>, path: string, key: string): Entity[] {
@@ -345,7 +446,11 @@ const subclassLookup =
 function raceTraitsOf(reg: EntityRegistry, subrace: Entity): unknown[] | undefined {
   const { raceName, raceSource } = subrace;
   if (typeof raceName !== 'string' || typeof raceSource !== 'string') return undefined;
-  const entries = reg.get('race', raceName, raceSource)?.entries;
+  // A shelved race still has traits its subraces' versions are written against.
+  const race =
+    reg.get('race', raceName, raceSource) ??
+    reg.copyTarget('race', uidOf({ name: raceName, source: raceSource }));
+  const entries = race?.entries;
   return Array.isArray(entries) ? entries : undefined;
 }
 
@@ -355,9 +460,30 @@ function raceTraitsOf(reg: EntityRegistry, subrace: Entity): unknown[] | undefin
  * driver ignores it, the async one hands the event loop back there. One body,
  * so the two cannot drift.
  */
-function* normalizeSteps(files: ReadonlyMap<string, unknown>): Generator<void, EntityRegistry> {
+function* normalizeSteps(
+  files: ReadonlyMap<string, unknown>,
+  scope: ContentScope,
+): Generator<void, EntityRegistry> {
   const reg = new EntityRegistry();
   const warn = (w: CopyModWarning[]) => reg.warnings.push(...w);
+  /**
+   * Add a type's official entries, once their copies have resolved: under the
+   * free rules, those outside them go on the shelf, and those inside show the
+   * name the free rules give them. Every entry stands on its own flag, so a
+   * reference to one outside finds nothing, as a missing one does.
+   */
+  const place = (type: EntityType, entities: Entity[]): void => {
+    if (scope === 'full') {
+      reg.addAll(type, entities);
+      return;
+    }
+    const open: Entity[] = [];
+    const hidden: Entity[] = [];
+    for (const e of entities) (isOpenContent(type, e) ? open : hidden).push(e);
+    for (const e of open) showSrdName(e);
+    reg.addAll(type, open);
+    reg.shelve(type, hidden);
+  };
 
   const rulesBooks = booksMarkedOne(files);
   reg.rulesBooks = rulesBooks;
@@ -369,11 +495,11 @@ function* normalizeSteps(files: ReadonlyMap<string, unknown>): Generator<void, E
   warn(resolveCopies(subraces, subraceLookup(subraces), 'subrace'));
   yield;
   const raceVersions = races.flatMap((r) => expandVersions(r, reg.warnings));
-  reg.addAll('race', [...races, ...raceVersions]);
+  place('race', [...races, ...raceVersions]);
   const subraceVersions = subraces.flatMap((r) =>
     expandVersions(r, reg.warnings, raceTraitsOf(reg, r)),
   );
-  reg.addAll('subrace', [...subraces, ...subraceVersions]);
+  place('subrace', [...subraces, ...subraceVersions]);
 
   yield;
 
@@ -395,7 +521,7 @@ function* normalizeSteps(files: ReadonlyMap<string, unknown>): Generator<void, E
   for (const [type, path, key] of simple) {
     const list = entityArray(files, path, key);
     warn(resolveCopies(list, byNameSource(list), type));
-    reg.addAll(type, list);
+    place(type, list);
   }
 
   yield;
@@ -411,12 +537,12 @@ function* normalizeSteps(files: ReadonlyMap<string, unknown>): Generator<void, E
   yield;
   warn(resolveCopies(items, byNameSource(items, baseitems, itemGroups), 'item'));
   yield;
-  reg.addAll('baseitem', baseitems);
-  reg.addAll('itemProperty', itemProperties);
-  reg.addAll('itemType', itemTypes);
-  reg.addAll('item', items);
-  reg.addAll('itemGroup', itemGroups);
-  reg.addAll('magicvariant', magicvariants);
+  place('baseitem', baseitems);
+  place('itemProperty', itemProperties);
+  place('itemType', itemTypes);
+  place('item', items);
+  place('itemGroup', itemGroups);
+  place('magicvariant', magicvariants);
 
   yield;
 
@@ -435,10 +561,10 @@ function* normalizeSteps(files: ReadonlyMap<string, unknown>): Generator<void, E
   warn(resolveCopies(classes, byNameSource(classes), 'class'));
   yield;
   warn(resolveCopies(subclasses, subclassLookup(subclasses), 'subclass'));
-  reg.addAll('class', classes);
-  reg.addAll('subclass', subclasses);
-  reg.addAll('classFeature', classFeatures);
-  reg.addAll('subclassFeature', subclassFeatures);
+  place('class', classes);
+  place('subclass', subclasses);
+  place('classFeature', classFeatures);
+  place('subclassFeature', subclassFeatures);
 
   yield;
 
@@ -448,7 +574,7 @@ function* normalizeSteps(files: ReadonlyMap<string, unknown>): Generator<void, E
     if (!path.startsWith('spells/spells-')) continue;
     spells.push(...entityArray(files, path, 'spell'));
   }
-  reg.addAll('spell', spells);
+  place('spell', spells);
 
   yield;
 
@@ -456,8 +582,9 @@ function* normalizeSteps(files: ReadonlyMap<string, unknown>): Generator<void, E
   // so this reaches no row through a copy. Some older adventures copy bare XDMG
   // items and are still 2014 books, and homebrew, merged later, reads as it did
   // (`copyMod` drops the field on copy).
+  // The shelf too, so a homebrew copy of a shelved entry reads as one of the shown.
   for (const type of ENTITY_TYPES) {
-    for (const e of reg.byType(type)) {
+    for (const e of [...reg.byType(type), ...reg.shelvedOf(type)]) {
       if (e.edition === undefined && typeof e.source === 'string' && rulesBooks.has(e.source)) {
         e.bookEdition = 'one';
       }
@@ -466,8 +593,16 @@ function* normalizeSteps(files: ReadonlyMap<string, unknown>): Generator<void, E
   return reg;
 }
 
-export function normalizeDataset(files: ReadonlyMap<string, unknown>): EntityRegistry {
-  const steps = normalizeSteps(files);
+/** How `normalizeDataset` builds: `scope`, the official entries it shows (default every one). */
+export interface NormalizeOptions {
+  scope?: ContentScope;
+}
+
+export function normalizeDataset(
+  files: ReadonlyMap<string, unknown>,
+  { scope = 'full' }: NormalizeOptions = {},
+): EntityRegistry {
+  const steps = normalizeSteps(files, scope);
   for (;;) {
     const next = steps.next();
     if (next.done) return next.value;
@@ -483,8 +618,9 @@ export function normalizeDataset(files: ReadonlyMap<string, unknown>): EntityReg
 export async function normalizeDatasetYielding(
   files: ReadonlyMap<string, unknown>,
   yieldNow: () => Promise<void>,
+  { scope = 'full' }: NormalizeOptions = {},
 ): Promise<EntityRegistry> {
-  const steps = normalizeSteps(files);
+  const steps = normalizeSteps(files, scope);
   for (;;) {
     const next = steps.next();
     if (next.done) return next.value;
@@ -764,7 +900,7 @@ function needsLookOf(change: Entity, below: Entity): string[] {
 }
 
 /** Keys a change takes back from the entry it changes when it has none of its own. */
-const RESTORED = [...DELETE_ON_COPY, 'bookEdition'] as const;
+const RESTORED = [...DELETE_ON_COPY, 'bookEdition', 'bookName'] as const;
 
 /**
  * A change's guidance over the guidance of the entry below it: the parts the
@@ -824,7 +960,9 @@ function applyChange(
     if (guidance === undefined) delete working.castGuidance;
     else working.castGuidance = guidance;
   }
-  if (identityKey(type, working) !== identityKey(type, below)) {
+  // By either name the entry goes by: a change made under the other scope's.
+  const identity = identityKey(type, working);
+  if (identity !== identityKey(type, below) && !otherIdentityKeys(type, below).includes(identity)) {
     return leftOut('it no longer stands for the entry it changes');
   }
   const parents = Object.hasOwn(ENTRY_PARENT_KEYS, type) ? ENTRY_PARENT_KEYS[type] : undefined;
@@ -883,13 +1021,21 @@ function placeChanges(reg: EntityRegistry, type: EntityType, found: FoundChange[
     byIdentity.set(f.identity, list);
   }
   const below = new Map<string, Entity>();
-  for (const e of reg.byType(type)) {
-    const key = identityKey(type, e);
+  const take = (key: string, e: Entity) => {
     if (byIdentity.has(key) && !below.has(key)) below.set(key, e);
-  }
+  };
+  for (const e of reg.byType(type)) take(identityKey(type, e), e);
+  // Then by the other name each goes by, so a change made under the other
+  // scope's name still finds its entry, and never takes another's.
+  for (const e of reg.byType(type)) for (const key of otherIdentityKeys(type, e)) take(key, e);
+  let shelved: Set<string> | undefined;
   for (const [identity, changes] of byIdentity) {
     const base = below.get(identity);
     if (base === undefined) {
+      // A change is the entry it changes, so one to an entry the content scope
+      // hides is hidden with it, and comes back with it.
+      shelved ??= new Set(reg.shelvedOf(type).map((e) => identityKey(type, e)));
+      if (shelved.has(identity)) continue;
       for (const c of changes) {
         reg.warnings.push({
           entity: uidOf(c.entry),
@@ -1064,7 +1210,9 @@ function mergeHomebrewFiles(
         all,
         (copy, self) => {
           const uid = `${String(copy.name)}|${String(copy.source)}`.toLowerCase();
-          return fileOf.get(self)?.(uid) ?? official(uid) ?? everyFile(uid);
+          return (
+            fileOf.get(self)?.(uid) ?? official(uid) ?? reg.copyTarget(type, uid) ?? everyFile(uid)
+          );
         },
         `homebrew ${type}`,
       ),

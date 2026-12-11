@@ -128,6 +128,8 @@ function copyInto(view: EntityRegistry, from: EntityRegistry, back: Map<Entity, 
   for (const [t, list, official] of lists) {
     if (list.length > official) view.addAll(t, list.slice(official));
   }
+  // What the content scope hides stays hidden here, and in reach of a copy.
+  view.shelveFrom(from);
   for (const w of from.warnings) view.warnings.push(w);
   view.rulesBooks = from.rulesBooks;
   view.setRulePacks(from.byType(RULE_PACK_TYPE));
