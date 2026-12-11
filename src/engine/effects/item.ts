@@ -141,6 +141,23 @@ export function magicWorks(e: DataEntity, attuned: boolean): boolean {
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
 
+/** The kinds of worn tag that are defenses: damage, conditions and saves. */
+const DEFENSE_KINDS: ReadonlySet<string> = new Set([
+  'resist',
+  'immune',
+  'vulnerable',
+  'conditionImmune',
+  'saveBonus',
+]);
+
+/**
+ * Whether the data files the item as used up (`miscTags` holds `CNS`): a drug,
+ * a poison, food, a scroll, or a charm that crumbles once its charges are spent.
+ */
+function isConsumable(e: DataEntity): boolean {
+  return strings(e.miscTags).includes('CNS');
+}
+
 /**
  * What an equipped item's data tags and bonus fields give, once its magic works
  * (`magicWorks`), kind by kind in `WORN_TAG_KINDS` order: its defenses, its save
@@ -153,6 +170,10 @@ const strings = (v: unknown): string[] =>
  * official one's, which the row corrects; so does its `hitDieRoll`, which no
  * field of its own gives. Its defense tags stay its author's.
  * A potion's last a while once it is drunk, so it gives none while carried.
+ * The defenses of any other item the data files as used up (`isConsumable`)
+ * last a while after a dose too (Black Sap's, for hours), so its defense tags
+ * give none; a row still stands in for the kinds it replaces, and its bonuses
+ * count while it is held (a talisman's, until it crumbles).
  * `id` is its equipment entry's.
  */
 function readWornTags(col: Collector, e: DataEntity, id: string, origin: EffectOrigin): void {
@@ -161,6 +182,7 @@ function readWornTags(col: Collector, e: DataEntity, id: string, origin: EffectO
   const row = builtInRowsFor(col, 'wornTags', [key])?.[0];
   const official = entryKeys(e, key).slice(1);
   const copied = official.length === 0 ? undefined : builtInRowsFor(col, 'wornTags', official)?.[0];
+  const usedUp = isConsumable(e);
   for (const kind of WORN_TAG_KINDS) {
     const bonus = kind === 'attackBonus' || kind === 'damageBonus' || kind === 'spellDcBonus';
     // A copy holds the official item's bonus fields, which its row corrects, and
@@ -173,8 +195,8 @@ function readWornTags(col: Collector, e: DataEntity, id: string, origin: EffectO
           ? copied
           : undefined;
     if (standing !== undefined) emitKind(col, standing, kind, origin);
-    else if (kind === 'hitDieRoll') {
-      // No tag gives it: only a row does.
+    else if (kind === 'hitDieRoll' || (usedUp && DEFENSE_KINDS.has(kind))) {
+      // No tag gives it, nor a consumable's defense tags: only a row does.
     } else if (kind === 'conditionImmune') {
       for (const condition of strings(e.conditionImmune)) col.add({ kind, condition, origin });
     } else if (kind === 'saveBonus') {

@@ -223,6 +223,17 @@ describe('the built-in worn tag rows for bonus fields', () => {
     expect(own('HB')).toEqual([9]);
   });
 
+  it('give a consumable its bonuses while held: only its defenses wait on its use', () => {
+    // A talisman crumbles once its charges are spent, so the data files it as
+    // used up (`CNS`), and its +2 to spell attacks counts while it is held. This
+    // one's +5 fields reach the longsword as any item's do.
+    const talisman: DataEntity = { ...fixtureFor('charm of tests|tst'), miscTags: ['CNS'] };
+    const sword = (s: DerivedSheet) => s.attacks.find((a) => a.label === 'Longsword');
+    const held = sword(sheetWith(talisman, ['Warrior']));
+    expect(held?.toHit.parts.find((p) => p.label === talisman.name)?.amount).toBe(5);
+    expect(flat(held?.damage) - flat(sword(plain)?.damage)).toBe(5);
+  });
+
   for (const [key, given] of Object.entries(SPELLS)) {
     it(`give ${key}'s spell bonuses to the blocks its text says`, () => {
       const item = fixtureFor(key);

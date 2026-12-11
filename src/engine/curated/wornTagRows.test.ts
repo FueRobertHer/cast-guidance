@@ -15,10 +15,12 @@ import {
 
 /**
  * What each `wornTags` row gives in place of the data's tags, as the table
- * these rows came from (`ITEM_TAG_FIXES`) said it: a field given replaces that
- * tag, one left out keeps the data's. Written out here so that a row giving a
- * kind the real item has no tag of (a deck "nothing worn" on a kind its data
- * lacks), which no derive of the real data shows, is still pinned.
+ * these rows came from (`ITEM_TAG_FIXES`) said it, and as each item's text says
+ * for the rows added since (the tags game data v2.42.0 added): a field given
+ * replaces that tag, one left out keeps the data's. Written out here so that a
+ * row giving a kind the real item has no tag of (a deck "nothing worn" on a
+ * kind its data lacks), which no derive of the real data shows, is still
+ * pinned.
  */
 interface Given {
   resist?: string[];
@@ -32,16 +34,46 @@ const saves = (ability: Ability): Given => ({ save: { amount: 1, abilities: [abi
 const EXPECTED: Record<string, Given> = {
   'deck of many more things|bmt': NOTHING,
   'deck of wonder|bmt': NOTHING,
+  // Paint whose rune lasts 8 hours once painted: used up, though the data
+  // does not file it as a consumable.
+  'glowrune pigment|bgg': NOTHING,
   'muroosa balm|egw': NOTHING,
   'moon card|bmt': NOTHING,
-  'ghost step tattoo|tce': { conditionImmune: [] },
+  // Its defenses are rolled on its table at each long rest.
+  'the infernal machine of lum the mad|imr': NOTHING,
+  // Frightened immunity for 10 minutes after a Bonus Action, or in its area once destroyed.
+  'banner of the krig rune|skt': { conditionImmune: [] },
+  // Only while incorporeal, for a charge.
+  'ghost step tattoo|tce': { resist: [], conditionImmune: [] },
+  'gauntlets of rage|coa': { conditionImmune: [] },
   'ring of red fury|crcotn': { conditionImmune: [] },
   'rod of alertness|dmg': { save: null },
   'rod of alertness|xdmg': { save: null },
   'shield of the blazing dreadnought|bgg': { immune: [] },
   'nightbringer|mcv2dc': { immune: [] },
+  // Their immunity is switched on once a dawn: their resistance stands.
+  'armor of invulnerability|xdmg': { immune: [] },
+  'stormgirdle (dormant)|egw': { immune: [] },
+  'stormgirdle (awakened)|egw': { immune: [] },
+  'stormgirdle (exalted)|egw': { immune: [] },
+  // Only inside Maddgoth's castle.
+  "maddgoth's helm|wdmm": { immune: [] },
+  // Only for whoever wields the shield a scale becomes, for an hour.
+  'platinum scarf|ftd': { immune: [] },
+  // Only from the teeth implanted, each drawn at random.
+  'teeth of dahlver-nar|tce': { immune: [], vulnerable: [] },
   'mace of the black crown (awakened)|egw': { resist: ['poison'] },
   'mace of the black crown (dormant)|egw': { resist: [] },
+  // Until the start of the next turn, after a Metamagic option.
+  'elemental essence shard (earth)|tce': { resist: [] },
+  // Only in cloud form, once a dawn.
+  'nimbus coronet|bgg': { resist: [] },
+  // One damage type of its list, picked at dawn or at each long rest, as
+  // Nightbringer's immunity picked when attuning.
+  'staff of light and shadow|wow': { resist: [] },
+  'wyrmreaver gauntlets|bgg': { resist: [] },
+  // Necrotic while held; the rest only in its aura, once a dawn.
+  'staff of the spirit aegis|aud': { resist: ['necrotic'] },
   'netherese ring of protection|pabtso': { save: { amount: 1 } },
   'orcsplitter|pota': { conditionImmune: ['frightened'] },
   'periapt of proof against poison|xdmg': { conditionImmune: ['poisoned'] },
@@ -177,6 +209,67 @@ describe('the built-in worn tag rows', () => {
     const sheet = deriveSheet(wearing(potion), world([potion]));
     expect(sheet.saves.cha.total.value).toBe(0);
     expect(sheet.resists).toEqual([]);
+  });
+
+  /** No defense of any kind on the sheet, and no save bonus. */
+  const noDefense = (sheet: ReturnType<typeof deriveSheet>) => {
+    expect(sheet.resists).toEqual([]);
+    expect(sheet.immunities).toEqual([]);
+    expect(sheet.vulnerabilities).toEqual([]);
+    expect(sheet.conditionImmunities).toEqual([]);
+    for (const a of ABILITIES) expect(sheet.saves[a].total.value, a).toBe(0);
+  };
+
+  it('give a consumable no defense, whose effect lasts a while once it is used', () => {
+    // As game data v2.42.0 files Black Sap: a drug, tagged with what a dose does.
+    const sap: DataEntity = {
+      name: 'Black Sap',
+      source: 'EGW',
+      type: 'G',
+      rarity: 'none',
+      conditionImmune: ['charmed', 'frightened'],
+      miscTags: ['CNS'],
+    };
+    noDefense(deriveSheet(wearing(sap), world([sap])));
+    // Every kind of defense tag, on gear of any type the data files as used up.
+    for (const type of ['G', 'OTH', 'FD', undefined]) {
+      const item: DataEntity = {
+        name: 'Tonic of Tests',
+        source: 'TST',
+        ...(type === undefined ? {} : { type }),
+        ...EVERY_TAG,
+        miscTags: ['CNS'],
+      };
+      noDefense(deriveSheet(wearing(item), world([item])));
+    }
+  });
+
+  it('give a consumable what a row says in place of the kinds it replaces', () => {
+    const item: DataEntity = {
+      name: 'Tonic of Tests',
+      source: 'TST',
+      ...EVERY_TAG,
+      miscTags: ['CNS'],
+    };
+    const sets: DataEntity[] = [
+      {
+        type: RULE_SET_TYPE,
+        v: 1,
+        name: 'Test rules',
+        rows: [
+          {
+            part: 'wornTags',
+            keys: ['tonic of tests|tst'],
+            replaces: ['resist'],
+            effects: [{ kind: 'resist', damageType: 'fire' }],
+          },
+        ],
+      },
+    ];
+    const sheet = deriveSheet(wearing(item), world([item], sets));
+    expect(sheet.resists.map((r) => r.damageType)).toEqual(['fire']);
+    expect(sheet.immunities).toEqual([]);
+    expect(sheet.conditionImmunities).toEqual([]);
   });
 
   it('give each kind they replace only the effects of that kind, once', () => {
