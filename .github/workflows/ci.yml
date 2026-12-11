@@ -343,6 +343,16 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # continue-on-error leaves the webkit job green whatever happens, so a
+      # failure is raised as a warning: it shows on the PR's checks and the
+      # run's annotations, not only in this job's summary.
+      - name: Flag WebKit failures
+        if: always() && matrix.project == 'webkit' && steps.e2e.outcome == 'failure'
+        run: |
+          report=test-results/e2e.json
+          failed=$(jq -r '.stats.unexpected // "some"' "$report" 2>/dev/null || echo some)
+          echo "::warning title=WebKit E2E::${failed} test(s) failed. WebKit is not a gate yet; see this job's summary and the e2e-report-webkit artifact."
+
       - name: Upload E2E report
         if: always()
         uses: actions/upload-artifact@v7

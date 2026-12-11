@@ -35,8 +35,20 @@ async function watchTheme(page: Page): Promise<void> {
   });
 }
 
-const themesSeen = (page: Page) =>
-  page.evaluate(() => (window as unknown as { themes: string[] }).themes);
+/**
+ * Waits for a frame asked for now to be drawn. Playwright's checks read layout,
+ * not paint, and WebKit can lay a loaded page out before it draws its first
+ * frame, so a first-frame record read straight after them may not be there
+ * yet. Animation frame callbacks run in the order they were asked for, so once
+ * this one has run, an init script's from the start of the load has too.
+ */
+const frameDrawn = (page: Page) =>
+  page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
+const themesSeen = async (page: Page) => {
+  await frameDrawn(page);
+  return page.evaluate(() => (window as unknown as { themes: string[] }).themes);
+};
 
 async function expectTheme(page: Page, theme: keyof typeof BAR): Promise<void> {
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -159,8 +171,10 @@ async function watchFirstFrame(page: Page): Promise<void> {
   });
 }
 
-const firstFrame = (page: Page) =>
-  page.evaluate(() => (window as unknown as { firstFrame: unknown }).firstFrame);
+const firstFrame = async (page: Page) => {
+  await frameDrawn(page);
+  return page.evaluate(() => (window as unknown as { firstFrame: unknown }).firstFrame);
+};
 
 async function openSettings(page: Page, hash = ''): Promise<void> {
   await page.goto(`/settings${hash}`);
@@ -248,12 +262,17 @@ test.describe("themes of one's own", () => {
   test('shares a theme as a link that another page opens, and takes off the address', async ({
     page,
     context,
+    browserName,
   }) => {
     await openSettings(page);
     await importTheme(page, MIDNIGHT);
     await page.getByRole('button', { name: 'Try this theme' }).click();
     await page.locator('[data-theme-keep]').getByRole('button', { name: 'Keep' }).click();
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    // WebKit has no clipboard-write permission to grant (Playwright throws on
+    // it): there, a page may write to the clipboard during a click.
+    await context.grantPermissions(
+      browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write'],
+    );
     // No share sheet here, so the link goes to the clipboard.
     await page.evaluate(() => {
       (navigator as { share?: unknown }).share = undefined;
