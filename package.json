@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bench": "vitest bench --run --reporter=verbose",
     "test:coverage": "vitest run --coverage",
     "lint": "biome check src scripts tests-fixtures e2e playwright.config.ts pwa.manifest.ts",
     "lint:fix": "biome check --write src scripts tests-fixtures e2e playwright.config.ts pwa.manifest.ts",

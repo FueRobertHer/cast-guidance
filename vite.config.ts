@@ -170,6 +170,9 @@ export default defineConfig({
             lines: 96,
           },
     },
+    // `bun run bench` (`vitest bench`) runs only these. They are not in `include`
+    // above, so neither the unit tests nor coverage nor CI ever run them.
+    benchmark: { include: ['scripts/*.bench.ts'] },
     // No `passWithNoTests`: the suite has real tests, so a run that matches
     // zero files means test discovery broke and should fail loudly.
   },
