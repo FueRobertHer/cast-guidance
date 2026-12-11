@@ -1,7 +1,7 @@
 import { type ReactNode, type RefObject, useId, useState } from 'react';
 import type { TableRuleChoices } from '@/engine/castGuidance';
 import { endsAtRest } from '@/engine/effectLife';
-import { restTakes } from '@/engine/rules';
+import { restTakes } from '@/engine/tableRuleDefs';
 import type { ActiveEffect } from '@/engine/types';
 import { choiceTitle } from '@/features/settings/RuleSheet';
 import { Button } from '@/ui/Button';

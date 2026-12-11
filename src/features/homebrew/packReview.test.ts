@@ -8,13 +8,13 @@ import {
   type TableRuleId,
 } from '@/engine/castGuidance';
 import { tableRulesFor } from '@/engine/rules';
+import { TABLE_RULE_DEFS } from '@/engine/tableRuleDefs';
 import {
   describeConflict,
   describeIncomingConflict,
   type PackInPlay,
   packConflicts,
   packReview,
-  RULE_WORDS,
   targetWords,
 } from './importPreview';
 
@@ -214,7 +214,7 @@ describe('where packs disagree', () => {
           const played = tableRulesFor({ id: who, rulesVersion: '2024' }, ctx).rules;
           const theirs = clashes.filter((c) => (who === 'hild') === c.ids.includes(hilds.id));
           const clashOn = (id: TableRuleId) =>
-            theirs.find((c) => c.what === RULE_WORDS[id].name.toLowerCase());
+            theirs.find((c) => c.what === TABLE_RULE_DEFS[id].title.toLowerCase());
           for (const id of Object.keys(TABLE_RULES) as TableRuleId[]) {
             const clash = clashOn(id);
             const winner = order.find((p) => p.id === clash?.winnerId);

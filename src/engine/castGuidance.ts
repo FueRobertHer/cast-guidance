@@ -13,6 +13,7 @@
  * object, and keeps to the limits below: an imported file is hostile until
  * read.
  */
+import { TABLE_RULES, type TableRuleChoices, type TableRuleId } from './tableRuleDefs';
 import type {
   Ability,
   ActionBuyBack,
@@ -331,57 +332,10 @@ export interface StoredCue {
 // Table rules (D4)
 // ---------------------------------------------------------------------------
 
-/**
- * The table rules and their values, the as-written one first. One engine
- * function reads each (`rules.ts` resolves them). `hpEachLevel` takes the
- * per-character `hpMethod`'s values and `oneUseDice` the per-character field
- * of that name; the Rules board's other values are added after Phase 1's.
- */
-export const TABLE_RULES = {
-  /** Critical damage: double the dice, the dice's maximum plus a roll, or double the total. */
-  critDamage: ['doubleDice', 'maxPlusRoll', 'doubleTotal'],
-  /** Rests: standard, gritty (8 hours and 7 days), heroic (5 minutes and 1 hour). */
-  restLength: ['standard', 'gritty', 'heroic'],
-  /**
-   * Hit points each level after the first: the fixed amount, the roll, the
-   * die's maximum, or the roll but never under the fixed amount.
-   */
-  hpEachLevel: ['average', 'rolled', 'max', 'rolledAtLeastAverage'],
-  /**
-   * Hit points back on a long rest: all of them, half the maximum, or none
-   * (only what spending hit dice heals).
-   */
-  hpOnLongRest: ['all', 'half', 'hitDice'],
-  /** Flanking: off, advantage, or +2 to hit (offered on melee attacks). */
-  flanking: ['off', 'advantage', 'plusTwo'],
-  /** Guidance and Bardic Inspiration: offered after the roll, or before it. */
-  oneUseDice: ['after', 'before'],
-  /**
-   * Armor worn without training: Disadvantage on Strength and Dexterity rolls
-   * and no spellcasting, and in 2024 no AC from a shield, as written; or none
-   * of it, for a table that waives it (`calc/ac.ts`, `derive.ts`).
-   */
-  armorTraining: ['applied', 'off'],
-} as const;
-
-export type TableRuleId = keyof typeof TABLE_RULES;
-export type TableRuleChoices = { [K in TableRuleId]: (typeof TABLE_RULES)[K][number] };
-
-const firstOf = (): TableRuleChoices => ({
-  critDamage: 'doubleDice',
-  restLength: 'standard',
-  hpEachLevel: 'average',
-  hpOnLongRest: 'all',
-  flanking: 'off',
-  oneUseDice: 'after',
-  armorTraining: 'applied',
-});
-
-/** Each rule as written, per edition: what a character with no choice anywhere plays by. */
-export const AS_WRITTEN: Readonly<Record<'2014' | '2024', Readonly<TableRuleChoices>>> = {
-  '2014': firstOf(),
-  '2024': firstOf(),
-};
+// The rules, their values and the one as written are defined in
+// `tableRuleDefs.ts`, with each rule's storage key and words; readers of the
+// stored format import them from here.
+export { AS_WRITTEN, TABLE_RULES, type TableRuleChoices, type TableRuleId } from './tableRuleDefs';
 
 /** Table rules from a stored object: known ids with known values, the rest problems. */
 export function readTableRules(raw: unknown): {

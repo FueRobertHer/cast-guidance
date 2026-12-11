@@ -223,27 +223,3 @@ export function setOwnRule<K extends TableRuleId>(
   if (Object.keys(rules).length === 0) delete doc.tableRules;
   else doc.tableRules = rules as CharacterDoc['tableRules'];
 }
-
-/**
- * How long each rest takes under each rest length, in minutes: what a rest
- * ends of the effects in play (`effectLife.endsAtRest`), and its words.
- */
-export const REST_MINUTES: Readonly<
-  Record<TableRuleChoices['restLength'], Readonly<{ short: number; long: number }>>
-> = {
-  standard: { short: 60, long: 480 },
-  gritty: { short: 480, long: 7 * 24 * 60 },
-  heroic: { short: 5, long: 60 },
-};
-
-/** A rest's length in words, for the rest card: "1 hour", "8 hours", "7 days", "5 minutes". */
-export function restTakes(length: TableRuleChoices['restLength'], rest: 'short' | 'long'): string {
-  const minutes = REST_MINUTES[length][rest];
-  const [n, unit] =
-    minutes % 1440 === 0
-      ? [minutes / 1440, 'day']
-      : minutes % 60 === 0
-        ? [minutes / 60, 'hour']
-        : [minutes, 'minute'];
-  return `${n} ${unit}${n === 1 ? '' : 's'}`;
-}

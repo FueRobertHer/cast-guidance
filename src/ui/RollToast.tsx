@@ -36,8 +36,8 @@ import type {
   RollOffer,
   RollResult,
 } from '@/dice/types';
+import { TABLE_RULE_DEFS } from '@/engine/tableRuleDefs';
 import type { CharacterDoc } from '@/engine/types';
-import { RULE_WORDS } from '@/lib/docDiff';
 import { signed } from '@/lib/signed';
 import { announce } from '@/stores/announcer';
 import {
@@ -1060,7 +1060,8 @@ function RollResultToast({
   // Their own only when it is a value the app reads (a stored one it does not
   // know counts nothing), and only for the character who rolled, when the roll says.
   const ownValue = sheetDoc?.tableRules?.critDamage;
-  const ownCrit = ownValue !== undefined && Object.hasOwn(RULE_WORDS.critDamage, ownValue);
+  const ownCrit =
+    ownValue !== undefined && Object.hasOwn(TABLE_RULE_DEFS.critDamage.values, ownValue);
   const rolledBy = [current, ...joined].find((r) => r.meta?.attack !== undefined)?.meta?.attack?.by;
   const ruleRow = critRule !== undefined &&
     onRule !== undefined &&
@@ -1089,7 +1090,7 @@ function RollResultToast({
               ? `${sheetDoc.name.trim()}’s rule`
               : 'Their rule'
             : 'Rule'}
-          : {RULE_WORDS.critDamage[critRule]}
+          : {TABLE_RULE_DEFS.critDamage.values[critRule].words}
           <span className="font-normal text-ink-muted">· Change</span>
         </button>
       </div>

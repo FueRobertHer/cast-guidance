@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { TABLE_RULES, type TableRuleChoices, type TableRuleId } from '@/engine/castGuidance';
+import { TABLE_RULE_DEFS, TABLE_RULE_IDS } from '@/engine/tableRuleDefs';
 
 /**
  * The app's own table rules, chosen in Settings: one choice for the app, a
@@ -11,18 +12,8 @@ import { TABLE_RULES, type TableRuleChoices, type TableRuleId } from '@/engine/c
  */
 export type AppTableRules = Readonly<Partial<TableRuleChoices>>;
 
-/** Each rule's key. One-use dice keeps the key it had before the other rules came. */
-const KEYS: Readonly<Record<TableRuleId, string>> = {
-  critDamage: 'cast-guidance:table-rule:critDamage',
-  restLength: 'cast-guidance:table-rule:restLength',
-  hpEachLevel: 'cast-guidance:table-rule:hpEachLevel',
-  hpOnLongRest: 'cast-guidance:table-rule:hpOnLongRest',
-  flanking: 'cast-guidance:table-rule:flanking',
-  oneUseDice: 'cast-guidance:one-use-dice',
-  armorTraining: 'cast-guidance:table-rule:armorTraining',
-};
-
-const IDS = Object.keys(KEYS) as TableRuleId[];
+/** Each rule's key, as `engine/tableRuleDefs.ts` defines it. */
+const keyOf = (id: TableRuleId) => TABLE_RULE_DEFS[id].key;
 
 /** Choices this tab made that storage refused (blocked, or full): `null` is one taken back. */
 const unstored = new Map<TableRuleId, string | null>();
@@ -30,7 +21,7 @@ const unstored = new Map<TableRuleId, string | null>();
 function stored(id: TableRuleId): string | null {
   if (unstored.has(id)) return unstored.get(id) ?? null;
   try {
-    return localStorage.getItem(KEYS[id]);
+    return localStorage.getItem(keyOf(id));
   } catch {
     return null;
   }
@@ -42,7 +33,7 @@ let last: AppTableRules = EMPTY;
 /** The app's choices, read now: the same object while nothing changed. */
 export function appTableRules(): AppTableRules {
   const next: Record<string, string> = {};
-  for (const id of IDS) {
+  for (const id of TABLE_RULE_IDS) {
     const value = stored(id);
     // Anything else stored there (an older or newer value) plays as written.
     if (value !== null && (TABLE_RULES[id] as readonly string[]).includes(value)) {
@@ -50,7 +41,7 @@ export function appTableRules(): AppTableRules {
     }
   }
   const same =
-    IDS.every((id) => next[id] === last[id]) &&
+    TABLE_RULE_IDS.every((id) => next[id] === last[id]) &&
     Object.keys(next).length === Object.keys(last).length;
   if (!same) last = Object.keys(next).length === 0 ? EMPTY : next;
   return last;
@@ -67,8 +58,8 @@ export function setAppTableRule<K extends TableRuleId>(
   value: TableRuleChoices[K] | undefined,
 ): void {
   try {
-    if (value === undefined) localStorage.removeItem(KEYS[id]);
-    else localStorage.setItem(KEYS[id], value);
+    if (value === undefined) localStorage.removeItem(keyOf(id));
+    else localStorage.setItem(keyOf(id), value);
     unstored.delete(id);
   } catch {
     // Unremembered: this tab keeps it until it closes.
@@ -77,7 +68,7 @@ export function setAppTableRule<K extends TableRuleId>(
   for (const listener of listeners) listener();
 }
 
-const ours = new Set(Object.values(KEYS));
+const ours = new Set(TABLE_RULE_IDS.map(keyOf));
 
 /** Listen for the app's choices changing, here or in another tab. */
 export function subscribeTableRules(onChange: () => void): () => void {

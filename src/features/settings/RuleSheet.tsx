@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { useRegistry } from '@/data5e/hooks';
 import { TABLE_RULES, type TableRuleChoices, type TableRuleId } from '@/engine/castGuidance';
-import { appRulesFor, ownRule, restTakes, ruleSources, rulesFor, setOwnRule } from '@/engine/rules';
+import { appRulesFor, ownRule, ruleSources, rulesFor, setOwnRule } from '@/engine/rules';
+import { TABLE_RULE_DEFS, TABLE_RULE_IDS, tableRuleValue } from '@/engine/tableRuleDefs';
 import type { CharacterDoc, EngineContext } from '@/engine/types';
 import { ONE_USE_DICE_WHY } from '@/lib/oneUseDice';
 import type { DocUpdater } from '@/stores/characterSession';
@@ -12,96 +13,65 @@ import { Sheet } from '@/ui/sheet';
 import { OneUseDiceNotes } from './OneUseDiceSetting';
 
 /** The rules in the order the screens list them (the Rules board, A). */
-export const RULE_ORDER: readonly TableRuleId[] = [
-  'critDamage',
-  'restLength',
-  'hpEachLevel',
-  'hpOnLongRest',
-  'flanking',
-  'oneUseDice',
-  'armorTraining',
-];
+export const RULE_ORDER: readonly TableRuleId[] = TABLE_RULE_IDS;
 
 /** Each rule's title on its row and its sheet. */
-export const RULE_TITLES: Readonly<Record<TableRuleId, string>> = {
-  critDamage: 'Critical hits',
-  restLength: 'Rest length',
-  hpEachLevel: 'HP each level',
-  hpOnLongRest: 'HP on a long rest',
-  flanking: 'Flanking',
-  oneUseDice: 'Guidance and Bardic Inspiration',
-  armorTraining: 'Armor training',
-};
+export const RULE_TITLES: Readonly<Record<TableRuleId, string>> = Object.fromEntries(
+  TABLE_RULE_IDS.map((id) => [id, TABLE_RULE_DEFS[id].title]),
+) as Record<TableRuleId, string>;
 
+/** What a value means past its title, on the option sheet only. */
 interface Choice {
-  /** What it is, as its row says it. */
-  t: string;
   /** Where it comes from, or what it means at the table. */
   m: string;
   /** What it does to a real roll. */
   ex?: string;
 }
 
-const rests = (length: TableRuleChoices['restLength']) =>
-  `Short ${restTakes(length, 'short')}, long ${restTakes(length, 'long')}`;
-
 /** Every value of every rule, in words (the Rules board's option sheet). */
 const CHOICES: { readonly [K in TableRuleId]: Readonly<Record<TableRuleChoices[K], Choice>> } = {
   critDamage: {
-    doubleDice: { t: 'Double the dice', m: 'As written', ex: 'A 1d8 + 3 hit rolls 2d8 + 3' },
-    maxPlusRoll: {
-      t: 'Max the dice, then roll them',
-      m: 'A house rule',
-      ex: 'A 1d8 + 3 hit is 8 + 1d8 + 3',
-    },
-    doubleTotal: { t: 'Double the total', m: 'A house rule', ex: 'A 1d8 + 3 hit is (1d8 + 3) × 2' },
+    doubleDice: { m: 'As written', ex: 'A 1d8 + 3 hit rolls 2d8 + 3' },
+    maxPlusRoll: { m: 'A house rule', ex: 'A 1d8 + 3 hit is 8 + 1d8 + 3' },
+    doubleTotal: { m: 'A house rule', ex: 'A 1d8 + 3 hit is (1d8 + 3) × 2' },
   },
   restLength: {
-    standard: { t: rests('standard'), m: 'As written' },
-    gritty: { t: rests('gritty'), m: 'Slow healing, long journeys' },
-    heroic: { t: rests('heroic'), m: 'Fast recovery, more fights a day' },
+    standard: { m: 'As written' },
+    gritty: { m: 'Slow healing, long journeys' },
+    heroic: { m: 'Fast recovery, more fights a day' },
   },
   hpEachLevel: {
-    average: {
-      t: 'The fixed amount',
-      m: 'As written, unless a player rolls',
-      ex: 'A d10 class: 6 + Con',
-    },
-    rolled: { t: 'Roll each level', m: 'As written, the other way', ex: 'A d10 class: 1d10 + Con' },
-    max: { t: "The die's maximum", m: 'A house rule', ex: 'A d10 class: 10 + Con' },
-    rolledAtLeastAverage: {
-      t: 'Roll, never under the fixed amount',
-      m: 'A house rule',
-      ex: 'A d10 class: 1d10 + Con, at least 6',
-    },
+    average: { m: 'As written, unless a player rolls', ex: 'A d10 class: 6 + Con' },
+    rolled: { m: 'As written, the other way', ex: 'A d10 class: 1d10 + Con' },
+    max: { m: 'A house rule', ex: 'A d10 class: 10 + Con' },
+    rolledAtLeastAverage: { m: 'A house rule', ex: 'A d10 class: 1d10 + Con, at least 6' },
   },
   hpOnLongRest: {
-    all: { t: 'All of it', m: 'As written' },
-    half: { t: 'Half your maximum', m: 'Slower healing' },
-    hitDice: { t: 'None: spend hit dice to heal', m: 'Slowest healing' },
+    all: { m: 'As written' },
+    half: { m: 'Slower healing' },
+    hitDice: { m: 'Slowest healing' },
   },
   flanking: {
-    off: { t: 'Off', m: 'As written' },
-    advantage: { t: 'Advantage', m: "An optional rule in the 2014 Dungeon Master's Guide" },
-    plusTwo: { t: '+2 to hit', m: 'A house rule' },
+    off: { m: 'As written' },
+    advantage: { m: "An optional rule in the 2014 Dungeon Master's Guide" },
+    plusTwo: { m: 'A house rule' },
   },
   oneUseDice: {
-    after: { t: 'Offered after the roll too', m: ONE_USE_DICE_WHY.after },
-    before: { t: 'Named before the roll', m: ONE_USE_DICE_WHY.before },
+    after: { m: ONE_USE_DICE_WHY.after },
+    before: { m: ONE_USE_DICE_WHY.before },
   },
   armorTraining: {
     applied: {
-      t: 'Untrained armor has a cost',
       m: 'As written',
       ex: 'Disadvantage on Strength and Dexterity rolls, and no spells; a 2024 shield gives no AC',
     },
-    off: { t: 'Wear any armor freely', m: 'A house rule' },
+    off: { m: 'A house rule' },
   },
 };
 
 /** A rule's value as its row says it ("Double the dice"). */
 export function choiceTitle<K extends TableRuleId>(id: K, value: TableRuleChoices[K]): string {
-  return (CHOICES[id] as Readonly<Record<string, Choice>>)[value]?.t ?? String(value);
+  return tableRuleValue(id, value)?.title ?? String(value);
 }
 
 /** What each rule adds under its choices, said once. */
@@ -283,7 +253,7 @@ function RuleChoices({
                 className="mt-0.5 size-5 shrink-0 accent-ink"
               />
               <span className="flex min-w-0 flex-col">
-                <span className="text-body-strong">{c.t}</span>
+                <span className="text-body-strong">{choiceTitle(id, v)}</span>
                 <span className="text-caption text-ink-muted">{c.m}</span>
                 {c.ex !== undefined && (
                   <span className="text-caption text-ink-muted tabular-nums">{c.ex}</span>
