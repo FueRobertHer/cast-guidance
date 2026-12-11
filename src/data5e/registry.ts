@@ -8,6 +8,7 @@ import { dataCacheRepo } from '@/db/dataCacheRepo';
 import { compareMergeOrder } from '@/db/homebrewOrder';
 import { type HomebrewFile, type HomebrewFileMeta, homebrewRepo } from '@/db/homebrewRepo';
 import { singleFlight } from '@/lib/singleFlight';
+import { yieldToEventLoop } from '@/lib/yieldToEventLoop';
 import { attachBuiltInRules, loadBuiltInRules } from './builtInRules';
 import { getLandedCount, getRevision, subscribeLanded } from './landing';
 import {
@@ -18,7 +19,7 @@ import {
   noteRegistryBuilt,
   whenTagReady,
 } from './loader';
-import { type EntityRegistry, mergeHomebrew, normalizeDataset } from './normalize';
+import { type EntityRegistry, mergeHomebrew, normalizeDatasetYielding } from './normalize';
 import type { PackId } from './packs';
 import { setDeviceOffFiles } from './registryView';
 import type { PackLocal } from './rulePack';
@@ -295,7 +296,10 @@ async function rebuild({
   );
   let reg: EntityRegistry;
   try {
-    reg = normalizeDataset(files);
+    // Waits between its steps, so the build is several short tasks. An
+    // invalidation landing in one of those waits is the one a file read can
+    // meet: the epoch check below discards it as the current registry.
+    reg = await normalizeDatasetYielding(files, yieldToEventLoop);
   } catch (err) {
     // A release just installed that cannot even be built goes back to the
     // one it replaced, and the caller gets that release's registry instead of
