@@ -72,7 +72,8 @@ describe('an AC worked out another way, from the Workshop to a sheet', () => {
     await waitFor(() => expect(notice()).toBe('Saved Bark Charm'), { timeout: WAIT });
 
     const [file] = (await homebrewRepo.ownedSafe()).files;
-    const [charm] = (file?.json as { item: Array<Record<string, unknown>> }).item;
+    const [charm] =
+      (file?.json as { item: Array<Record<string, unknown>> } | undefined)?.item ?? [];
     expect(charm?.castGuidance).toEqual({
       v: 1,
       effects: [{ kind: 'acFormula', base: 12, addAbilities: ['dex', 'con'], dexMax: 2 }],

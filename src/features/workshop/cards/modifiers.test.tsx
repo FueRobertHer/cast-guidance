@@ -81,11 +81,12 @@ const atMoment = (e: Eff) =>
 describe('the modifiers each card offers', () => {
   // What a kind may take is asked of a whole one: the reader says only the first
   // field it refuses, so a card still being filled in would hide the rest.
-  it.each(
-    SPECS.map((s) => [s.add, s] as const),
-  )('%s has a whole one the reader takes', (_, spec) => {
-    expect(problems(spec.sample?.() ?? spec.make())).toEqual([]);
-  });
+  it.each(SPECS.map((s) => [s.add, s] as const))(
+    '%s has a whole one the reader takes',
+    (_, spec) => {
+      expect(problems(spec.sample?.() ?? spec.make())).toEqual([]);
+    },
+  );
 
   it.each(SPECS.map((s) => [s.add, s] as const))('%s offers what the reader takes', (_, spec) => {
     const made = spec.make();
@@ -837,52 +838,55 @@ describe('a feat written with Counts when, on a sheet', () => {
   it.each([
     [4, 1],
     [6, 2],
-  ])('puts a number grown by level on at the level the character is (level %i: %i)', (levels, ac) => {
-    const castGuidance = {
-      v: 1,
-      moments: [
+  ])(
+    'puts a number grown by level on at the level the character is (level %i: %i)',
+    (levels, ac) => {
+      const castGuidance = {
+        v: 1,
+        moments: [
+          {
+            at: 'zeroHp',
+            do: [
+              {
+                kind: 'addEffect',
+                name: 'Fury Feat',
+                effects: [{ kind: 'acBonus', amount: { byLevel: { 1: 1, 5: 2 } } }],
+              },
+            ],
+          },
+        ],
+      };
+      const entity = {
+        name: 'Fury Feat',
+        source: 'HB',
+        entries: ['Fury.'],
+        castGuidance,
+      } as DataEntity;
+      const d = newCharacterDoc('hero', 'Hero', 'test');
+      d.classes = [
         {
-          at: 'zeroHp',
-          do: [
-            {
-              kind: 'addEffect',
-              name: 'Fury Feat',
-              effects: [{ kind: 'acBonus', amount: { byLevel: { 1: 1, 5: 2 } } }],
-            },
-          ],
+          ref: { name: 'Warrior', source: 'TST' },
+          levels,
+          hp: Array.from({ length: levels }, () => 'avg' as const),
         },
-      ],
-    };
-    const entity = {
-      name: 'Fury Feat',
-      source: 'HB',
-      entries: ['Fury.'],
-      castGuidance,
-    } as DataEntity;
-    const d = newCharacterDoc('hero', 'Hero', 'test');
-    d.classes = [
-      {
-        ref: { name: 'Warrior', source: 'TST' },
-        levels,
-        hp: Array.from({ length: levels }, () => 'avg' as const),
-      },
-    ];
-    d.play.hpInitialized = true;
-    d.play.currentHp = 20;
-    d.feats = [{ ref: { name: 'Fury Feat', source: 'HB' }, instanceId: 'f0' }];
-    const sheet = deriveSheet(d, world({ feat: [entity] }));
-    expect(sheet.warnings.filter((w) => w.startsWith('Fury Feat'))).toEqual([]);
-    const p = d.play;
-    const change = knockedOut(p, {
-      maxHp: sheet.maxHp.value,
-      edition: '2024',
-      moments: sheet.moments,
-    });
-    expect(JSON.stringify(change)).not.toContain('cannot hold it');
-    expect(p.activeEffects?.map((e) => [e.name, e.parts])).toEqual([
-      ['Fury Feat', [{ kind: 'acBonus', amount: ac }]],
-    ]);
-  });
+      ];
+      d.play.hpInitialized = true;
+      d.play.currentHp = 20;
+      d.feats = [{ ref: { name: 'Fury Feat', source: 'HB' }, instanceId: 'f0' }];
+      const sheet = deriveSheet(d, world({ feat: [entity] }));
+      expect(sheet.warnings.filter((w) => w.startsWith('Fury Feat'))).toEqual([]);
+      const p = d.play;
+      const change = knockedOut(p, {
+        maxHp: sheet.maxHp.value,
+        edition: '2024',
+        moments: sheet.moments,
+      });
+      expect(JSON.stringify(change)).not.toContain('cannot hold it');
+      expect(p.activeEffects?.map((e) => [e.name, e.parts])).toEqual([
+        ['Fury Feat', [{ kind: 'acBonus', amount: ac }]],
+      ]);
+    },
+  );
 
   it('puts both on when two cards count at the same moment', () => {
     const guidance = featWith({

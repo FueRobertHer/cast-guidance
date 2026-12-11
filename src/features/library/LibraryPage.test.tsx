@@ -943,7 +943,9 @@ describe('filtering a section (Gemini 44)', () => {
     // book's after the rest under More books.
     const options = within(screen.getByRole('combobox', { name: 'Class' })).getAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual(['Any class', 'Fighter', 'Wizard', 'Mage']);
-    expect((options[3]?.parentElement as HTMLOptGroupElement).label).toBe('More books');
+    expect((options[3]?.parentElement as HTMLOptGroupElement | undefined)?.label).toBe(
+      'More books',
+    );
   });
 
   it('says when the filters leave nothing', () => {

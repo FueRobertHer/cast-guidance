@@ -660,48 +660,51 @@ describe('2024 Wizard Scholar Expertise & Level 3 Savant free spells', () => {
     ['Abjurer', 'Abjuration Savant', 'A'],
     ['Diviner', 'Divination Savant', 'D'],
     ['Illusionist', 'Illusion Savant', 'I'],
-  ] as const)('prompts 2024 %s at level 3 for 2 free level 1–2 Wizard %s spells', (subName, featureName, schoolCode) => {
-    const sub = { name: subName, source: 'XPHB' };
-    const pickId = `subclass:${subName.toLowerCase()}|xphb:pick-savant`;
-    // Not at level 2.
-    expect(prompt(derive(build(WIZARD_2024, 2, { subclass: sub })), pickId)).toBeUndefined();
+  ] as const)(
+    'prompts 2024 %s at level 3 for 2 free level 1–2 Wizard %s spells',
+    (subName, featureName, schoolCode) => {
+      const sub = { name: subName, source: 'XPHB' };
+      const pickId = `subclass:${subName.toLowerCase()}|xphb:pick-savant`;
+      // Not at level 2.
+      expect(prompt(derive(build(WIZARD_2024, 2, { subclass: sub })), pickId)).toBeUndefined();
 
-    const open = derive(build(WIZARD_2024, 3, { subclass: sub }));
-    const p = prompt(open, pickId);
-    expect(p).toMatchObject({
-      kind: 'spell',
-      count: 2,
-      label: `${featureName}: 2 free spells (levels 1–2)`,
-      spellQuery: { levels: [1, 2], classes: ['Wizard'], schools: [schoolCode] },
-    });
+      const open = derive(build(WIZARD_2024, 3, { subclass: sub }));
+      const p = prompt(open, pickId);
+      expect(p).toMatchObject({
+        kind: 'spell',
+        count: 2,
+        label: `${featureName}: 2 free spells (levels 1–2)`,
+        spellQuery: { levels: [1, 2], classes: ['Wizard'], schools: [schoolCode] },
+      });
 
-    // Picking two spells grants them to the Wizard using INT and spell slots.
-    const picked = derive(
-      build(WIZARD_2024, 3, {
-        subclass: sub,
-        choices: { [pickId]: ['Magic Missile|XPHB', 'Scorching Ray|XPHB'] },
-      }),
-    );
-    expect(prompt(picked, pickId)).toBeUndefined();
-    expect(picked.grantedSpells).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          name: 'Magic Missile',
-          source: 'XPHB',
-          ability: 'int',
-          usage: 'prepared',
-          origin: featureName,
+      // Picking two spells grants them to the Wizard using INT and spell slots.
+      const picked = derive(
+        build(WIZARD_2024, 3, {
+          subclass: sub,
+          choices: { [pickId]: ['Magic Missile|XPHB', 'Scorching Ray|XPHB'] },
         }),
-        expect.objectContaining({
-          name: 'Scorching Ray',
-          source: 'XPHB',
-          ability: 'int',
-          usage: 'prepared',
-          origin: featureName,
-        }),
-      ]),
-    );
-  });
+      );
+      expect(prompt(picked, pickId)).toBeUndefined();
+      expect(picked.grantedSpells).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: 'Magic Missile',
+            source: 'XPHB',
+            ability: 'int',
+            usage: 'prepared',
+            origin: featureName,
+          }),
+          expect.objectContaining({
+            name: 'Scorching Ray',
+            source: 'XPHB',
+            ability: 'int',
+            usage: 'prepared',
+            origin: featureName,
+          }),
+        ]),
+      );
+    },
+  );
 
   it('does not add a Savant spell picker to 2014 PHB School of Evocation', () => {
     const sheet = derive(

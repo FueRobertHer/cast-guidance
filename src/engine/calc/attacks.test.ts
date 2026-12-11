@@ -230,7 +230,9 @@ describe('calcAttacks', () => {
   it('holds back the riders of a weapon that asks for attunement until it is attuned', () => {
     const d = docWith('Bound Flame Sword');
     expect(row(attacks(d, abilities(3, 1)), 'Bound Flame Sword')?.extraDamage).toEqual([]);
-    d.equipment[0]!.attuned = true;
+    const sword = d.equipment[0];
+    if (sword === undefined) throw new Error('the doc has no sword');
+    sword.attuned = true;
     expect(row(attacks(d, abilities(3, 1)), 'Bound Flame Sword')?.extraDamage).toEqual([
       { dice: '2d6', damageType: 'fire' },
     ]);

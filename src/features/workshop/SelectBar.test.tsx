@@ -484,7 +484,7 @@ describe('select mode on Yours', () => {
     expect(await content(tide)).toEqual(kept.tide);
     expect((await content(reef)).item).toEqual([]);
     const harbor = (await homebrewRepo.ownedSafe()).files.find((f) => f.sourceIds[0] === 'HR');
-    expect((harbor?.json.item as Row[]).map((i) => `${i.name}|${i.source}`)).toEqual([
+    expect((harbor?.json.item as Row[] | undefined)?.map((i) => `${i.name}|${i.source}`)).toEqual([
       'Rope|HR',
       'Shell|HR',
     ]);

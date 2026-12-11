@@ -132,13 +132,13 @@ describe('hostile input', () => {
     expect(json.race as unknown[]).toHaveLength(1);
   });
 
-  it.each([
-    'constructor',
-    '__proto__',
-  ])('treats a <%s> element as unknown, not a converter', (name) => {
-    const { report } = convert(`<compendium><${name}><name>X</name></${name}></compendium>`);
-    expect(report.warnings).toEqual([`1 <${name}> element left out: not part of this format.`]);
-  });
+  it.each(['constructor', '__proto__'])(
+    'treats a <%s> element as unknown, not a converter',
+    (name) => {
+      const { report } = convert(`<compendium><${name}><name>X</name></${name}></compendium>`);
+      expect(report.warnings).toEqual([`1 <${name}> element left out: not part of this format.`]);
+    },
+  );
 
   it.each(['constructor', '__proto__'])('does not read %s as a spell school', (school) => {
     const s = firstSpell(spell(`<school>${school}</school>`));
@@ -159,7 +159,9 @@ describe('hostile input', () => {
       `<compendium><spell><name>${name}</name><level>0</level><classes>Artificer Infusions</classes><text>Source: Tasha's Cauldron of Everything p. 1</text></spell></compendium>`,
     );
     const option = (json.optionalfeature as Record<string, unknown>[])[0];
-    expect((option?.printingOf as string[])[0]?.endsWith(' (Level 1)|TCE')).toBe(true);
+    expect((option?.printingOf as string[] | undefined)?.[0]?.endsWith(' (Level 1)|TCE')).toBe(
+      true,
+    );
   });
 
   it('passes an unknown damage type code through, uppercased like every code', () => {
@@ -333,7 +335,7 @@ describe('choices read from prose', () => {
     });
     const { json } = convert(race(lines.join(' '), 1));
     const [r] = json.race as Record<string, unknown>[];
-    expect((r?.resist as unknown[]).length).toBeGreaterThan(1000);
+    expect((r?.resist as unknown[] | undefined)?.length).toBeGreaterThan(1000);
   });
 });
 
@@ -536,7 +538,7 @@ describe('a class', () => {
     const xml = `<compendium><class><name>Ash Knight</name><hd>10</hd><autolevel level="1"><feature><name>Swift</name><text>${words}</text>${mods}</feature></autolevel></class></compendium>`;
     const { json } = convert(xml);
     const swift = (json.classFeature as Record<string, unknown>[])[0];
-    expect((swift?.castGuidance as { effects: unknown[] }).effects).toHaveLength(
+    expect((swift?.castGuidance as { effects: unknown[] } | undefined)?.effects).toHaveLength(
       CAST_GUIDANCE_LIMITS.effectsPerEntry,
     );
   });

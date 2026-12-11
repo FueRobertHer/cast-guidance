@@ -350,7 +350,9 @@ describe('the boot-time update check', () => {
     await expect(inFlight).resolves.toEqual({ item: [{ name: 'OLD' }] });
 
     const staged = await db.dataFiles.get(`v2.33.0:items.json`);
-    expect((staged?.json as { item: Array<{ name: string }> }).item).toEqual([{ name: 'NEW' }]);
+    expect((staged?.json as { item: Array<{ name: string }> } | undefined)?.item).toEqual([
+      { name: 'NEW' },
+    ]);
   });
 
   it('does not let a slow release list hold up a fresh install', async () => {

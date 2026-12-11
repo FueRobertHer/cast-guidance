@@ -251,7 +251,7 @@ describe('writeSubclass', () => {
       ref('Smite of Protection', 15),
     ]);
     const holder = written.owned.find((f) => f.name === 'Oath of Devotion');
-    expect((holder?._copy as Json)._mod).toEqual({
+    expect((holder?._copy as Json | undefined)?._mod).toEqual({
       entries: [
         {
           mode: 'removeArr',

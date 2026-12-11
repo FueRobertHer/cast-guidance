@@ -58,20 +58,22 @@ describe('pwa manifest icons', () => {
     }
   });
 
-  it.each(
-    icons.map((icon) => [icon.src, icon] as const),
-  )('%s exists under public/', (src, icon) => {
-    expect(existsSync(path.join(PUBLIC, src)), `public/${src}`).toBe(true);
-    const ext = path.extname(src);
-    expect(icon.type).toBe(ext === '.png' ? 'image/png' : ext === '.svg' ? 'image/svg+xml' : '?');
-  });
+  it.each(icons.map((icon) => [icon.src, icon] as const))(
+    '%s exists under public/',
+    (src, icon) => {
+      expect(existsSync(path.join(PUBLIC, src)), `public/${src}`).toBe(true);
+      const ext = path.extname(src);
+      expect(icon.type).toBe(ext === '.png' ? 'image/png' : ext === '.svg' ? 'image/svg+xml' : '?');
+    },
+  );
 
-  it.each(
-    pngs.map((icon) => [icon.src, icon] as const),
-  )('%s is the size its entry declares', (src, icon) => {
-    const header = readPngHeader(path.join(PUBLIC, src));
-    expect(`${header.width}x${header.height}`).toBe(icon.sizes);
-  });
+  it.each(pngs.map((icon) => [icon.src, icon] as const))(
+    '%s is the size its entry declares',
+    (src, icon) => {
+      const header = readPngHeader(path.join(PUBLIC, src));
+      expect(`${header.width}x${header.height}`).toBe(icon.sizes);
+    },
+  );
 
   it('fills maskable icons edge to edge (no alpha channel)', () => {
     const maskable = pngs.filter((icon) => purposes(icon).includes('maskable'));

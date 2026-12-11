@@ -508,32 +508,34 @@ describe('locked origin feats (2024 Sage / Acolyte / Guide Magic Initiate)', () 
     ['Sage', 'sage|xphb', 'magic initiate; wizard|xphb', 'Wizard Spells', 'Wizard'],
     ['Acolyte', 'acolyte|xphb', 'magic initiate; cleric|xphb', 'Cleric Spells', 'Cleric'],
     ['Guide', 'guide|xphb', 'magic initiate; druid|xphb', 'Druid Spells', 'Druid'],
-  ] as const)('pre-binds %s’s %s without asking for Cleric/Druid/Wizard branch', (bgLabel, bgUid, featKey, expectedBranch, expectedClass) => {
-    const doc = newCharacterDoc('c', 'H', 't');
-    const col = new Collector(doc, ctx);
-    const origin = { label: bgLabel, uid: bgUid, type: 'background' as const };
-    readFeatGrants(col, [{ [featKey]: true }], origin, `background:${bgUid}`, bgUid);
+  ] as const)(
+    'pre-binds %s’s %s without asking for Cleric/Druid/Wizard branch',
+    (bgLabel, bgUid, featKey, expectedBranch, expectedClass) => {
+      const doc = newCharacterDoc('c', 'H', 't');
+      const col = new Collector(doc, ctx);
+      const origin = { label: bgLabel, uid: bgUid, type: 'background' as const };
+      readFeatGrants(col, [{ [featKey]: true }], origin, `background:${bgUid}`, bgUid);
 
-    // No branch picker — jumps straight to spellcasting ability for the locked branch.
-    expect(col.pending.map((p) => p.id)).toEqual([
-      `feat:magic initiate|xphb:${bgUid}:ability:b:${expectedBranch.toLowerCase()}:0`,
-    ]);
-    // No redundant fallback "locked to" note once bound automatically.
-    expect(col.effects.some((e) => e.kind === 'note')).toBe(false);
-    // Feature card reflects the locked branch.
-    expect(col.features.map((f) => f.name)).toContain(`Magic Initiate (${expectedBranch})`);
+      // No branch picker — jumps straight to spellcasting ability for the locked branch.
+      expect(col.pending.map((p) => p.id)).toEqual([
+        `feat:magic initiate|xphb:${bgUid}:ability:b:${expectedBranch.toLowerCase()}:0`,
+      ]);
+      // No redundant fallback "locked to" note once bound automatically.
+      expect(col.effects.some((e) => e.kind === 'note')).toBe(false);
+      // Feature card reflects the locked branch.
+      expect(col.features.map((f) => f.name)).toContain(`Magic Initiate (${expectedBranch})`);
 
-    // Once ability is picked, Wizard/Cleric/Druid spell picks surface immediately.
-    doc.choices[`feat:magic initiate|xphb:${bgUid}:ability:b:${expectedBranch.toLowerCase()}:0`] = [
-      'int',
-    ];
-    const col2 = new Collector(doc, ctx);
-    readFeatGrants(col2, [{ [featKey]: true }], origin, `background:${bgUid}`, bgUid);
-    expect(col2.pending.map((p) => p.spellQuery?.classes)).toEqual([
-      [expectedClass],
-      [expectedClass],
-    ]);
-  });
+      // Once ability is picked, Wizard/Cleric/Druid spell picks surface immediately.
+      doc.choices[`feat:magic initiate|xphb:${bgUid}:ability:b:${expectedBranch.toLowerCase()}:0`] =
+        ['int'];
+      const col2 = new Collector(doc, ctx);
+      readFeatGrants(col2, [{ [featKey]: true }], origin, `background:${bgUid}`, bgUid);
+      expect(col2.pending.map((p) => p.spellQuery?.classes)).toEqual([
+        [expectedClass],
+        [expectedClass],
+      ]);
+    },
+  );
 
   it('still asks for branch when a second repeatable instance has no lock', () => {
     const doc = newCharacterDoc('c', 'H', 't');

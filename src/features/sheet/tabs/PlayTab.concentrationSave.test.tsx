@@ -224,22 +224,25 @@ describe('a concentration save after a hit', () => {
   it.each([
     ['the same button', 'Damage 1 hit point', 'DC 10'],
     ['another button', 'Damage 5 hit points', 'DC 10'],
-  ])('owes every hit its save when a third lands before the second’s is asked (%s)', async (_, third, dc) => {
-    await renderSheet(concentrating());
-    const one = button('Damage 1 hit point');
-    const last = button(third);
-    // The first two saves roll as the next hit lands; the third waits.
-    nextFaces(20, 20);
-    fireEvent.click(one);
-    fireEvent.click(one);
-    fireEvent.click(last);
-    expect(saves()).toHaveLength(2);
-    await waitFor(() => expect(held()?.ask?.label).toBe(`Concentration save (${dc})`));
-    // Nothing asked a tick late takes its place.
-    await act(() => new Promise((r) => setTimeout(r, 20)));
-    expect(saves()).toHaveLength(2);
-    expect(held()?.from).toBe(last);
-  });
+  ])(
+    'owes every hit its save when a third lands before the second’s is asked (%s)',
+    async (_, third, dc) => {
+      await renderSheet(concentrating());
+      const one = button('Damage 1 hit point');
+      const last = button(third);
+      // The first two saves roll as the next hit lands; the third waits.
+      nextFaces(20, 20);
+      fireEvent.click(one);
+      fireEvent.click(one);
+      fireEvent.click(last);
+      expect(saves()).toHaveLength(2);
+      await waitFor(() => expect(held()?.ask?.label).toBe(`Concentration save (${dc})`));
+      // Nothing asked a tick late takes its place.
+      await act(() => new Promise((r) => setTimeout(r, 20)));
+      expect(saves()).toHaveLength(2);
+      expect(held()?.from).toBe(last);
+    },
+  );
 
   it('does not offer the next hit’s save a die the waiting one spent', async () => {
     const doc = concentrating();
