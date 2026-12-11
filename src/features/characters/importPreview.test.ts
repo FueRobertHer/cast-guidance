@@ -169,7 +169,7 @@ describe('previewCharacterImport', () => {
     expect(downloading.missingSources).toEqual([]);
     expect(downloading.notDownloadedSources.sort()).toEqual(['gone', 'hb']);
     expect(downloading.notes).toEqual([
-      expect.stringContaining('Not all game data is on this device yet'),
+      expect.stringContaining('Some game data has not downloaded yet'),
     ]);
 
     const none = previewCharacterImport({

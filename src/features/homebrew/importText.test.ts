@@ -110,7 +110,7 @@ describe('parseImportText', () => {
       'a.xml',
     );
     expect(parsed.conversion?.warnings).toEqual([
-      'Not all game data is on this device yet, so entries it does not have yet were converted as well.',
+      'Some game data has not downloaded yet, so entries it does not have yet were converted as well.',
     ]);
   });
 

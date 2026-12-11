@@ -48,6 +48,12 @@ const NON_CONNECT_ORIGINS: Record<string, string> = {
     'pasted homebrew page URLs; homebrewUrl.ts rewrites them to raw.githubusercontent.com, never fetched',
   'https://gist.github.com':
     'pasted gist URLs; homebrewUrl.ts rewrites them to gist.githubusercontent.com, never fetched',
+  'https://dnd.wizards.com':
+    "the SRD 5.1 attribution's address (settings/attribution.ts), shown as text, never fetched",
+  'https://www.dndbeyond.com':
+    "the SRD 5.2.1 attribution's address (settings/attribution.ts), shown as text, never fetched",
+  'https://creativecommons.org':
+    'the CC BY 4.0 license address in both SRD attributions (settings/attribution.ts), shown as text, never fetched',
 };
 
 interface HeaderRule {

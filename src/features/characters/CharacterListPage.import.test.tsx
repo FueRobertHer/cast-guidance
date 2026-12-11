@@ -277,10 +277,10 @@ describe('character import preview', () => {
 
     const dialog = await findDialog('Import Brin?');
     expect(dialog.textContent).toContain(
-      'Later is not found yet. Not all game data is on this device yet, so it may arrive with the rest.',
+      'Later is not found yet. Some game data has not downloaded yet, so it may arrive with the rest.',
     );
     expect(dialog.textContent).toContain(
-      'Not all game data is on this device yet, so some sources may only be missing for now.',
+      'Some game data has not downloaded yet, so some sources may only be missing for now.',
     );
     expect(dialog.textContent).not.toContain('is not on this device');
     expect(dialog.textContent).not.toContain('downloading');

@@ -352,7 +352,7 @@ describe('previewHomebrewImport', () => {
       { official: official({ spell: ['Fire Bolt|PHB'] }, false) },
     );
     expect(partial.notes).toEqual([
-      expect.stringContaining('Not all game data is on this device yet'),
+      expect.stringContaining('Some game data has not downloaded yet'),
     ]);
   });
 
@@ -1074,7 +1074,7 @@ describe('a rule pack’s replaces in the preview (ADR-002, D2)', () => {
     ]);
     // Before every book is here, an entry found nowhere may be in one still to come.
     expect(lands({ official: book(false), existing: [] })[2]).toBe(
-      "Not found yet: not all game data is on this device, so it may replace the book's once the rest is",
+      "Not found yet: some game data has not downloaded, so it may replace the book's once the rest is",
     );
     // A collection that is off, another pack's own change, or the player's
     // Changes to the books is nothing to land over: none of them is content.

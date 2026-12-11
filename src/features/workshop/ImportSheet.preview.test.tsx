@@ -382,10 +382,10 @@ describe('the Import sheet preview', () => {
 
       const dialog = await findDialog('Import "needs.json"?');
       expect(dialog.textContent).toContain(
-        'XYZ is not found yet. Not all game data is on this device yet, so it may arrive with the rest.',
+        'XYZ is not found yet. Some game data has not downloaded yet, so it may arrive with the rest.',
       );
       expect(dialog.textContent).toContain(
-        'Not all game data is on this device yet, so clashes with official content may be incomplete.',
+        'Some game data has not downloaded yet, so clashes with official content may be incomplete.',
       );
       expect(dialog.textContent).not.toContain('is not on this device');
       expect(dialog.textContent).not.toContain('downloading');

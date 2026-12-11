@@ -79,20 +79,39 @@ for how the harness works, debugging, and writing specs.
 
 ## Game data & copyright
 
-**This repository contains no compendium.** On a fresh install the app downloads the
-5etools dataset at runtime from the community mirror (via CDN): the newest release
-compatible with the build, with the build's `DATA_TAG` as the fallback. It
-caches the data in the browser's IndexedDB, entirely on the user's device. Test fixtures
-are synthetic entities that only mimic the JSON schema. Homebrew files use the standard
+**This repository contains no compendium.** On a fresh install the app downloads a
+release of the 5etools dataset at runtime (via CDN; the content notice says from where):
+the newest release compatible with the build, with the build's `DATA_TAG` as the
+fallback. It caches the data in the browser's IndexedDB, entirely on the user's device,
+and by default shows only the free rules: the SRD 5.1 and SRD 5.2 content in it. All
+game data, from many published books, shows only once a user turns it on in Settings and
+confirms; the choice stays on that device and no backup carries it. Test fixtures are
+synthetic entities that only mimic the JSON schema. Homebrew files use the standard
 5etools homebrew format.
 
 Two pieces of game-related material do ship with the app: the book titles behind
 the source badges (`src/data5e/sourceNames.ts`) and 788 rows of hand-coded feature and
 item mechanics (`src/rules/cast-guidance/`, counted file by file in the content notice).
-The mirror itself republishes book text beyond the SRD. The app shows SRD content by
-default, with the full data as a choice each user makes in Settings.
-[`docs/content-notice.md`](docs/content-notice.md) is the notice, a draft until the SRD
-attribution is added, with the decisions so far.
+[`docs/content-notice.md`](docs/content-notice.md) is the content policy and the record
+of the owner's decisions; one question is still with counsel.
+
+The free rules are credited as each SRD asks (`src/features/settings/attribution.ts`;
+Settings' About shows the same):
+
+> This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”)
+> by Wizards of the Coast LLC and available at
+> https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed
+> under the Creative Commons Attribution 4.0 International License available at
+> https://creativecommons.org/licenses/by/4.0/legalcode.
+
+> This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by
+> Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is
+> licensed under the Creative Commons Attribution 4.0 International License, available
+> at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+With all game data on, About adds: "With all game data on, this device also shows
+content from other published books. That content is not under this license and belongs
+to its publishers."
 
 Cast Guidance is unofficial and is not affiliated with or endorsed by Wizards of the
 Coast. Dungeons & Dragons and D&D are trademarks of Wizards of the Coast LLC.
@@ -156,7 +175,7 @@ recomputed on read and individually overridable.
 - [`docs/a11y-audit.md`](docs/a11y-audit.md): the accessibility audit and its findings.
 - [`docs/pwa-device-validation.md`](docs/pwa-device-validation.md): the checklist for validating the installed PWA on real devices.
 - [`docs/data-audit.md`](docs/data-audit.md): the data audit, the prose judge and the reprint classification.
-- [`docs/content-notice.md`](docs/content-notice.md): DRAFT content and attribution notice for the owner's legal review: where game data comes from, what ships, and the options.
+- [`docs/content-notice.md`](docs/content-notice.md): the content policy and SRD attribution: where game data comes from, what ships, what the free rules are, how all game data is offered, and the owner's checklist (one question still with counsel).
 - [`docs/adr/`](docs/adr): design records, with the decision, the options weighed and the build status: [ADR-001](docs/adr/ADR-001-homebrew-workshop.md) (the homebrew Workshop, table rules and rule packs), [ADR-002](docs/adr/ADR-002-one-workshop.md) (One Workshop), [DS-001](docs/adr/DS-001-design-system.md) (the design system) and the [Play tab plan](docs/adr/play-tab-plan.md).
 - [`e2e/README.md`](e2e/README.md): the E2E harness, projects, debugging, and the spec table.
 - [`FUTURE_WORK.md`](FUTURE_WORK.md): the product principle, what is next, and

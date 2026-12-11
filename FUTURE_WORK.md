@@ -38,7 +38,7 @@ without preventing house rules or intentional overrides.
 ## Release quality (P1)
 
 - [#107](https://github.com/FueRobertHer/cast-guidance/issues/107): install and update on real iOS and Android devices
-- [#111](https://github.com/FueRobertHer/cast-guidance/issues/111): the owner's content, licensing and attribution decisions
+- [#111](https://github.com/FueRobertHer/cast-guidance/issues/111): the content policy has shipped (`docs/content-notice.md`); what remains is the question with counsel, whether offering all game data as an explicit choice is acceptable, and the owner's check of the two SRD statements against the PDFs
 - [#114](https://github.com/FueRobertHer/cast-guidance/issues/114): manual assistive-technology passes
 - [#600](https://github.com/FueRobertHer/cast-guidance/issues/600): touch targets on the screens not measured yet
 
