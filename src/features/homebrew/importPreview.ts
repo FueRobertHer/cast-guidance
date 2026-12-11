@@ -57,6 +57,7 @@ import {
 } from '@/engine/effects/mechanics';
 import { readPackMoments } from '@/engine/moments';
 import { appRulesFor, ruleSources } from '@/engine/rules';
+import { TABLE_RULE_DEFS, tableRuleValue } from '@/engine/tableRuleDefs';
 import type { CharacterDoc, DataEntity } from '@/engine/types';
 import {
   collectCharacterRefs,
@@ -973,63 +974,12 @@ export function describeCollision(c: EntityCollision): string {
 // Rule packs (H8): what a pack holds, before it goes on and from the Rules page
 // ---------------------------------------------------------------------------
 
-/** Each table rule and its values, worded as the Rules board words them. */
-export const RULE_WORDS: {
-  readonly [K in TableRuleId]: {
-    name: string;
-    values: Readonly<Record<(typeof TABLE_RULES)[K][number], string>>;
-  };
-} = {
-  critDamage: {
-    name: 'Critical hits',
-    values: {
-      doubleDice: 'Double the dice',
-      maxPlusRoll: 'Max the dice, then roll them',
-      doubleTotal: 'Double the total',
-    },
-  },
-  restLength: {
-    name: 'Rest length',
-    values: {
-      standard: 'Short 1 hour, long 8 hours',
-      gritty: 'Short 8 hours, long 7 days',
-      heroic: 'Short 5 minutes, long 1 hour',
-    },
-  },
-  hpEachLevel: {
-    name: 'HP each level',
-    values: {
-      average: 'Always the fixed amount',
-      rolled: 'Always roll',
-      max: 'Always the maximum',
-      rolledAtLeastAverage: 'Roll, never under the fixed amount',
-    },
-  },
-  hpOnLongRest: {
-    name: 'HP on a long rest',
-    values: {
-      all: 'All of it',
-      half: 'Half your maximum',
-      hitDice: 'None, spend hit dice to heal',
-    },
-  },
-  flanking: {
-    name: 'Flanking',
-    values: { off: 'Off', advantage: 'Advantage', plusTwo: '+2 to hit' },
-  },
-  oneUseDice: {
-    name: 'Guidance and Bardic Inspiration',
-    values: { after: 'Offered after the roll', before: 'Named before the roll' },
-  },
-  armorTraining: {
-    name: 'Armor training',
-    values: { applied: 'Untrained armor has a cost', off: 'Wear any armor freely' },
-  },
+/** A table rule's name and a value of it, as a pack's review words them. */
+const ruleName = (id: TableRuleId) => TABLE_RULE_DEFS[id].title;
+const ruleValue = (id: TableRuleId, value: string) => {
+  const words = tableRuleValue(id, value);
+  return words === undefined ? value : (words.inReview ?? words.title);
 };
-
-const ruleName = (id: TableRuleId) => RULE_WORDS[id].name;
-const ruleValue = (id: TableRuleId, value: string) =>
-  (RULE_WORDS[id].values as Record<string, string>)[value] ?? value;
 
 /** One line of a review section: what it is about, then what it does. */
 export interface PackReviewRow {

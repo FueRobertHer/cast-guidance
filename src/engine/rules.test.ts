@@ -4,8 +4,6 @@ import {
   appRulesFor,
   asWritten,
   ownRule,
-  REST_MINUTES,
-  restTakes,
   ruleSources,
   rulesFor,
   setOwnRule,
@@ -13,6 +11,7 @@ import {
   sheetRulesField,
   tableRulesFor,
 } from './rules';
+import { REST_MINUTES, restTakes } from './tableRuleDefs';
 import { type CharacterDoc, type DataEntity, type EngineContext, newCharacterDoc } from './types';
 
 const hero = (edition: '2014' | '2024' = '2014', build?: (d: CharacterDoc) => void) => {

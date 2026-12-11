@@ -7,8 +7,13 @@
  * restore preview (current → snapshot) and an undo (now → before).
  */
 import { characterSourceList, characterSourceSwitches, sourceName } from '@/data5e/sourceNames';
-import type { TableRuleChoices, TableRuleId } from '@/engine/castGuidance';
 import { addedSpellsOf } from '@/engine/effects/addedSpells';
+import {
+  TABLE_RULE_DEFS,
+  TABLE_RULE_IDS,
+  type TableRuleId,
+  tableRuleValue,
+} from '@/engine/tableRuleDefs';
 import {
   ABILITIES,
   type ActiveEffect,
@@ -368,46 +373,15 @@ export function effectChanges(
   return out;
 }
 
-/** Each table rule's name, as history and the rule screens say it. */
-export const RULE_NAMES: Readonly<Record<TableRuleId, string>> = {
-  critDamage: 'Critical hits',
-  restLength: 'Rest length',
-  hpEachLevel: 'HP each level',
-  hpOnLongRest: 'HP on a long rest',
-  flanking: 'Flanking',
-  oneUseDice: 'One-use dice',
-  armorTraining: 'Armor training',
-};
-
-/** Each value of each table rule in a few words, lower case. */
-export const RULE_WORDS: {
-  readonly [K in TableRuleId]: Readonly<Record<TableRuleChoices[K], string>>;
-} = {
-  critDamage: {
-    doubleDice: 'double the dice',
-    maxPlusRoll: 'max the dice, then roll',
-    doubleTotal: 'double the total',
-  },
-  restLength: { standard: 'standard', gritty: 'gritty', heroic: 'heroic' },
-  hpEachLevel: {
-    average: 'the fixed amount',
-    rolled: 'rolled',
-    max: 'the maximum',
-    rolledAtLeastAverage: 'rolled, at least the fixed amount',
-  },
-  hpOnLongRest: { all: 'all of it', half: 'half the maximum', hitDice: 'none, hit dice heal' },
-  flanking: { off: 'off', advantage: 'advantage', plusTwo: '+2 to hit' },
-  oneUseDice: { after: 'after the roll', before: 'before the roll' },
-  armorTraining: { applied: 'untrained armor has a cost', off: 'wear any armor freely' },
-};
+/** Each table rule's name, as history says it. */
+export const RULE_NAMES: Readonly<Record<TableRuleId, string>> = Object.fromEntries(
+  TABLE_RULE_IDS.map((id) => [id, TABLE_RULE_DEFS[id].inHistory ?? TABLE_RULE_DEFS[id].title]),
+) as Record<TableRuleId, string>;
 
 /** A character's own choice of a rule in words, or that the app's holds (absent). */
 export function ruleWords(id: TableRuleId, value: unknown): string {
   if (value === undefined) return 'as in Settings';
-  const words: Readonly<Record<string, string>> = RULE_WORDS[id];
-  return typeof value === 'string' && Object.hasOwn(words, value)
-    ? (words[value] as string)
-    : String(value);
+  return tableRuleValue(id, value)?.words ?? String(value);
 }
 
 /** When a character's one-use dice are offered, in words: its own rule, or the app's. */
@@ -431,9 +405,11 @@ export function ownRuleChanges(
 ): Array<{ id: TableRuleId; from: string; to: string }> {
   const a = ownRules(from);
   const b = ownRules(to);
-  return (Object.keys(RULE_NAMES) as TableRuleId[])
-    .filter((id) => a[id] !== b[id])
-    .map((id) => ({ id, from: ruleWords(id, a[id]), to: ruleWords(id, b[id]) }));
+  return TABLE_RULE_IDS.filter((id) => a[id] !== b[id]).map((id) => ({
+    id,
+    from: ruleWords(id, a[id]),
+    to: ruleWords(id, b[id]),
+  }));
 }
 
 /** Whether a character uses optional class features, in words. Absent is off. */

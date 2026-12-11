@@ -2,6 +2,7 @@ import { invalidateRegistry } from '@/data5e/registry';
 import { readPackLocal } from '@/data5e/rulePack';
 import { TABLE_RULES, type TableRuleChoices, type TableRuleId } from '@/engine/castGuidance';
 import { MigrationError, migrateCharacter } from '@/engine/migrate';
+import { TABLE_RULE_DEFS, TABLE_RULE_IDS } from '@/engine/tableRuleDefs';
 import type { CharacterDoc } from '@/engine/types';
 import { CONDITION_MOTION_KEY, setAnimateConditions } from '@/lib/conditionMotion';
 import {
@@ -63,20 +64,18 @@ const TRANSIENT_SETTING_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Each table rule's key, read from the rules' one definition, so a rule added
+ * there is carried too.
+ */
+const TABLE_RULE_KEY_TO_ID: Readonly<Record<string, TableRuleId>> = Object.fromEntries(
+  TABLE_RULE_IDS.map((id) => [TABLE_RULE_DEFS[id].key, id]),
+);
+
+/**
  * User preferences stored in `localStorage` under `cast-guidance:` keys
  * (excluding transient session/cache keys like the save journal, creator draft,
  * and one-time offline notice).
  */
-const TABLE_RULE_KEY_TO_ID: Readonly<Record<string, TableRuleId>> = {
-  'cast-guidance:table-rule:critDamage': 'critDamage',
-  'cast-guidance:table-rule:restLength': 'restLength',
-  'cast-guidance:table-rule:hpEachLevel': 'hpEachLevel',
-  'cast-guidance:table-rule:hpOnLongRest': 'hpOnLongRest',
-  'cast-guidance:table-rule:flanking': 'flanking',
-  'cast-guidance:one-use-dice': 'oneUseDice',
-  'cast-guidance:table-rule:armorTraining': 'armorTraining',
-};
-
 const BACKUP_LOCAL_STORAGE_KEYS: ReadonlySet<string> = new Set([
   THEME_KEY,
   CONDITION_MOTION_KEY,

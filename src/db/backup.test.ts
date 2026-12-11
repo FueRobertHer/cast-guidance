@@ -1,8 +1,15 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  TABLE_RULE_DEFS,
+  TABLE_RULE_IDS,
+  TABLE_RULES,
+  type TableRuleChoices,
+} from '@/engine/tableRuleDefs';
 import { newCharacterDoc } from '@/engine/types';
 import { MAX_AVATAR_DATA_URL_BYTES } from '@/lib/avatar';
 import { ValidationError } from '@/lib/guards';
+import { appTableRules, setAppTableRule } from '@/stores/tableRules';
 import { db, type HomebrewFileRow } from './db';
 import { homebrewRepo, putHomebrewRow } from './homebrewRepo';
 import { DB_INSTANCE_KEY } from './lifecycle';
@@ -38,6 +45,20 @@ function makeHomebrew(
     counts: { spell: 1 },
     addedAt: 1_700_000_000_000,
     ...extra,
+  };
+}
+
+/** A `localStorage` over `store`, for a test to put in place of the real one. */
+function memoryStorage(store: Map<string, string>): Storage {
+  return {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (k: string) => store.get(k) ?? null,
+    key: (i: number) => [...store.keys()][i] ?? null,
+    removeItem: (k: string) => void store.delete(k),
+    setItem: (k: string, v: string) => void store.set(k, v),
   };
 }
 
@@ -346,16 +367,7 @@ describe('restoreFullBackup', () => {
       ['cast-guidance:table-rule:critDamage', 'maxPlusRoll'],
       ['cast-guidance:save-journal', 'transient-do-not-export'],
     ]);
-    const mockStorage: Storage = {
-      get length() {
-        return store.size;
-      },
-      clear: () => store.clear(),
-      getItem: (k: string) => store.get(k) ?? null,
-      key: (i: number) => [...store.keys()][i] ?? null,
-      removeItem: (k: string) => void store.delete(k),
-      setItem: (k: string, v: string) => void store.set(k, v),
-    };
+    const mockStorage = memoryStorage(store);
     const originalStorage = globalThis.localStorage;
     Object.defineProperty(globalThis, 'localStorage', {
       value: mockStorage,
@@ -391,6 +403,45 @@ describe('restoreFullBackup', () => {
           writable: true,
         });
       }
+    }
+  });
+});
+
+describe('table rules in a backup', () => {
+  // Every rule there is, each on a value other than as written, so a rule the
+  // backup leaves out cannot pass by being unset on both sides.
+  const chosen: Record<string, string> = {};
+  for (const id of TABLE_RULE_IDS) {
+    const value = (TABLE_RULES[id] as readonly string[]).find(
+      (v) => v !== TABLE_RULE_DEFS[id].asWritten,
+    );
+    if (value !== undefined) chosen[id] = value;
+  }
+
+  it('has a value other than as written for every rule, each under a key of its own', () => {
+    expect(Object.keys(chosen)).toEqual(TABLE_RULE_IDS);
+    const keys = TABLE_RULE_IDS.map((id) => TABLE_RULE_DEFS[id].key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it.each(['merge', 'replace'] as const)('carries every rule out and back (%s)', async (mode) => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', memoryStorage(store));
+    try {
+      for (const id of TABLE_RULE_IDS) {
+        setAppTableRule(id, chosen[id] as TableRuleChoices[typeof id]);
+      }
+      expect(appTableRules()).toEqual(chosen);
+
+      const exported = await exportFullBackup();
+      // A device with none of them: a new one, or this one cleared.
+      store.clear();
+      expect(appTableRules()).toEqual({});
+
+      await restoreFullBackup(parseFullBackup(JSON.parse(JSON.stringify(exported))), mode);
+      expect(appTableRules()).toEqual(chosen);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

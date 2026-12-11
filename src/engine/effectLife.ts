@@ -47,7 +47,7 @@ import {
   reportIsEmpty,
   scopeFor,
 } from './moments';
-import { REST_MINUTES } from './rules';
+import { REST_MINUTES } from './tableRuleDefs';
 import type { ActiveEffect, PlayState } from './types';
 
 type RestLength = keyof typeof REST_MINUTES;

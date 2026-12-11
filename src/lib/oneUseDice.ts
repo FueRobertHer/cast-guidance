@@ -1,3 +1,4 @@
+import { TABLE_RULE_DEFS } from '@/engine/tableRuleDefs';
 import { appTableRules, setAppTableRule } from '@/stores/tableRules';
 
 /**
@@ -16,7 +17,7 @@ import { appTableRules, setAppTableRule } from '@/stores/tableRules';
  */
 export type OneUseDice = 'after' | 'before';
 
-export const ONE_USE_DICE_KEY = 'cast-guidance:one-use-dice';
+export const ONE_USE_DICE_KEY = TABLE_RULE_DEFS.oneUseDice.key;
 
 /** What each choice means, as the buffs canvas words it (Dice, the Settings mock). */
 export const ONE_USE_DICE_WHY: Record<OneUseDice, string> = {
