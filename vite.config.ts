@@ -157,16 +157,17 @@ export default defineConfig({
       // Bootstrap, ambient types, and test files aren't meaningful to cover.
       exclude: ['src/main.tsx', 'src/vite-env.d.ts', 'src/**/*.d.ts', 'src/**/*.test.{ts,tsx}'],
       // A ratchet, not a target: each floor is one point under the measured
-      // total rounded down (87.79 / 79.37 / 82.94 / 89.48 at the last
-      // measure), so `test:coverage` fails when coverage falls. Raise them as
-      // coverage grows; do not use `autoUpdate`, which rewrites this file.
+      // total rounded down (95.56 / 89.28 / 95.34 / 97.08 in CI's merged
+      // coverage, 2026-12-11), so `test:coverage` fails when coverage falls.
+      // Raise them as coverage grows; do not use `autoUpdate`, which rewrites
+      // this file.
       thresholds: collectOnly
         ? undefined
         : {
-            statements: 86,
-            branches: 78,
-            functions: 81,
-            lines: 88,
+            statements: 94,
+            branches: 88,
+            functions: 94,
+            lines: 96,
           },
     },
     // No `passWithNoTests`: the suite has real tests, so a run that matches
