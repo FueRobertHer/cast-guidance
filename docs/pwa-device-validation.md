@@ -43,14 +43,19 @@ newest deployment of its branch:
    `Settings (C)`, so you can tell which build is running. Push each one only
    when its step says so.
 5. **Build D, broken** (for the failed update): a build whose new service
-   worker cannot install. Override the Vercel build command for the branch to
-   `bun run build && rm dist/assets/LibraryPage-*.js` and push. `sw.js` still
+   worker cannot install. Change something visible again (`Settings (D)`):
+   with no source change, D's `sw.js` is byte for byte the same as C's, so the
+   phone sees no new version and the check proves nothing. Then set the build
+   command for this branch alone by adding
+   `"buildCommand": "bun run build && rm dist/assets/LibraryPage-*.js"` to the
+   branch's `vercel.json` (the project setting would change every
+   deployment), and push. `sw.js` still
    lists that chunk, and because `vercel.json` rewrites every path outside
    `assets/` to `index.html`, only a file under `assets/` really answers 404;
    the precache request fails and the new worker goes redundant, as the
    `v2-broken` E2E variant does. (Deleting `favicon.svg`, say, would not break
    anything: the rewrite answers it with `index.html` and a 200.)
-6. **Build E, fixed** (for recovery): restore the normal build command and
+6. **Build E, fixed** (for recovery): remove that `buildCommand` line and
    push again with another visible change (`Settings (E)`).
 
 Delete the branch and restore Deployment Protection when the run is done.
@@ -89,7 +94,12 @@ earlier ones leave.
 ### 3. Offline reload
 
 - [ ] Open the app online once more and let Settings show "Offline
-      compendium: Ready".
+      compendium: Ready" and "Offline app: Ready to open offline". The update
+      checks below mean nothing until the second line says so: before that,
+      the app loads from the network on every launch, so a new build shows up
+      at once and a broken one breaks it. If it reads "Could not install
+      (reload to try again)" even after a reload, check first that Deployment
+      Protection is off (step 1 of the setup).
 - [ ] Kill the app, turn on airplane mode, launch from the icon. The roster
       opens.
 - [ ] Still offline, open a character sheet, the Library (a list and an entry)
@@ -100,7 +110,8 @@ earlier ones leave.
 
 ### 4. Deferred update
 
-- [ ] Deploy build B. Online, kill and relaunch the app.
+- [ ] Confirm Settings still shows "Offline app: Ready to open offline", then
+      deploy build B. Online, kill and relaunch the app.
 - [ ] "A new version of the app is ready." appears. Tap **Later**. The toast
       goes, and the app keeps working on build A as you move between screens
       (Settings heading unchanged, no prompt).
@@ -155,17 +166,27 @@ earlier ones leave.
 
 Result is pass, fail (with an issue link) or n/a (with a reason).
 
+A row with no result is a check still to run on that device. Add a row per
+check for each new device.
+
 | Date | Tester | Device | OS | Browser | Check | Result | Notes |
 |---|---|---|---|---|---|---|---|
-| | | | | | 1. Install | | |
-| | | | | | 2. Icon and launch | | |
-| | | | | | 3. Offline reload | | |
-| | | | | | 4. Deferred update | | |
-| | | | | | 5. Apply update | | |
-| | | | | | 6. Failed update | | |
-| | | | | | 7. Recovery | | |
-| | | | | | 8. Storage | | |
-| | | | | | 9. Theme | | |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 1. Install | pass | Installed to the home screen; Settings reached "Offline app: Ready to open offline". |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 2. Icon and launch | | Not run yet. |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 3. Offline reload | | Offline launches with the Library working passed in checks 6 and 7; creating a character offline not run yet. |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 4. Deferred update | pass | |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 5. Apply update | pass | |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 6. Failed update | pass | Stayed on the last good build, online and offline, with no prompt. |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 7. Recovery | pass | Prompt, Update, data intact, opens offline. |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 8. Storage | | Game data 8.8 MB, browser storage 8.0 MB of 10 GB, persistent storage "Protected". The few days without opening check is still to run. |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 9. Theme | | Not run yet. |
+
+The 2026-12-12 Android run: the first pass through builds A to D proved
+nothing. The phone had no offline copy installed yet, so every launch loaded
+from the network, and the first build D had no visible change, so its
+`sw.js` matched C's. The setup steps above now guard against both. The
+update checks were rerun from a fresh install, with builds named F to I
+standing in for B to E.
 
 ## Changing the icons
 
