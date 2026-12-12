@@ -529,7 +529,7 @@ export function Component() {
     // readable. On a wide screen the contents list takes the space beside it.
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 pt-5 pb-4 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,42rem)_11rem] lg:content-start lg:justify-center lg:gap-x-12">
       <header className="flex items-center justify-between lg:col-start-1">
-        <h1 className="font-display text-title-page">Settings (F)</h1>
+        <h1 className="font-display text-title-page">Settings (G)</h1>
       </header>
 
       <OnThisPage />
