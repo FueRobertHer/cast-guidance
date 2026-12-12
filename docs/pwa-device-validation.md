@@ -43,14 +43,19 @@ newest deployment of its branch:
    `Settings (C)`, so you can tell which build is running. Push each one only
    when its step says so.
 5. **Build D, broken** (for the failed update): a build whose new service
-   worker cannot install. Override the Vercel build command for the branch to
-   `bun run build && rm dist/assets/LibraryPage-*.js` and push. `sw.js` still
+   worker cannot install. Change something visible again (`Settings (D)`):
+   with no source change, D's `sw.js` is byte for byte the same as C's, so the
+   phone sees no new version and the check proves nothing. Then set the build
+   command for this branch alone by adding
+   `"buildCommand": "bun run build && rm dist/assets/LibraryPage-*.js"` to the
+   branch's `vercel.json` (the project setting would change every
+   deployment), and push. `sw.js` still
    lists that chunk, and because `vercel.json` rewrites every path outside
    `assets/` to `index.html`, only a file under `assets/` really answers 404;
    the precache request fails and the new worker goes redundant, as the
    `v2-broken` E2E variant does. (Deleting `favicon.svg`, say, would not break
    anything: the rewrite answers it with `index.html` and a 200.)
-6. **Build E, fixed** (for recovery): restore the normal build command and
+6. **Build E, fixed** (for recovery): remove that `buildCommand` line and
    push again with another visible change (`Settings (E)`).
 
 Delete the branch and restore Deployment Protection when the run is done.
@@ -89,7 +94,12 @@ earlier ones leave.
 ### 3. Offline reload
 
 - [ ] Open the app online once more and let Settings show "Offline
-      compendium: Ready".
+      compendium: Ready" and "Offline app: Ready to open offline". The update
+      checks below mean nothing until the second line says so: before that,
+      the app loads from the network on every launch, so a new build shows up
+      at once and a broken one breaks it. If it reads "Could not install
+      (reload to try again)" even after a reload, check first that Deployment
+      Protection is off (step 1 of the setup).
 - [ ] Kill the app, turn on airplane mode, launch from the icon. The roster
       opens.
 - [ ] Still offline, open a character sheet, the Library (a list and an entry)
@@ -100,7 +110,8 @@ earlier ones leave.
 
 ### 4. Deferred update
 
-- [ ] Deploy build B. Online, kill and relaunch the app.
+- [ ] Confirm Settings still shows "Offline app: Ready to open offline", then
+      deploy build B. Online, kill and relaunch the app.
 - [ ] "A new version of the app is ready." appears. Tap **Later**. The toast
       goes, and the app keeps working on build A as you move between screens
       (Settings heading unchanged, no prompt).
