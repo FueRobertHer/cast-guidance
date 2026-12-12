@@ -166,17 +166,27 @@ earlier ones leave.
 
 Result is pass, fail (with an issue link) or n/a (with a reason).
 
+A row with no result is a check still to run on that device. Add a row per
+check for each new device.
+
 | Date | Tester | Device | OS | Browser | Check | Result | Notes |
 |---|---|---|---|---|---|---|---|
-| | | | | | 1. Install | | |
-| | | | | | 2. Icon and launch | | |
-| | | | | | 3. Offline reload | | |
-| | | | | | 4. Deferred update | | |
-| | | | | | 5. Apply update | | |
-| | | | | | 6. Failed update | | |
-| | | | | | 7. Recovery | | |
-| | | | | | 8. Storage | | |
-| | | | | | 9. Theme | | |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 1. Install | pass | Installed to the home screen; Settings reached "Offline app: Ready to open offline". |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 2. Icon and launch | | Not run yet. |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 3. Offline reload | | Offline launches with the Library working passed in checks 6 and 7; creating a character offline not run yet. |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 4. Deferred update | pass | |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 5. Apply update | pass | |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 6. Failed update | pass | Stayed on the last good build, online and offline, with no prompt. |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 7. Recovery | pass | Prompt, Update, data intact, opens offline. |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 8. Storage | | Game data 8.8 MB, browser storage 8.0 MB of 10 GB, persistent storage "Protected". The few days without opening check is still to run. |
+| 2026-12-12 | Owner | Android phone | Android 17 | Home screen app | 9. Theme | | Not run yet. |
+
+The 2026-12-12 Android run: the first pass through builds A to D proved
+nothing. The phone had no offline copy installed yet, so every launch loaded
+from the network, and the first build D had no visible change, so its
+`sw.js` matched C's. The setup steps above now guard against both. The
+update checks were rerun from a fresh install, with builds named F to I
+standing in for B to E.
 
 ## Changing the icons
 
