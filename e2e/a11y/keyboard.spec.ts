@@ -938,6 +938,125 @@ test.describe('keyboard: pages', () => {
     await expect(heading).toHaveCount(0);
   });
 
+  // A Play card's heading sticks under the sheet header while any of the card
+  // is in view, and leaves with the card's foot, so a long card folds from
+  // wherever it is read. Focus in the card clears the stuck heading as well
+  // as the header (2.4.11), and a fold from a stuck heading leaves it where
+  // it was, focused, rather than at the card's top far above.
+  for (const [text, css] of [
+    ['default text', ''],
+    ['text at 200%', 'html { font-size: 200% !important; }'],
+  ] as const) {
+    test(`the Play tab, ${text}: a card's heading sticks while the card is in view, and folds from there`, async ({
+      page,
+    }) => {
+      await gotoRosterSettled(page);
+      const id = await importCaster(
+        page,
+        Array.from({ length: 40 }, (_, i) => ({
+          name: `Long Page Spell ${i + 1}`,
+          source: 'E2EC',
+        })),
+      );
+      await gotoSheetTab(page, id, 'Play');
+      if (css !== '') await page.addStyleTag({ content: css });
+      await animationsSettled(page);
+      const header = page.getByRole('banner');
+      const section = page.locator('#play-spellcasting');
+      const row = section.locator('[data-play-heading]');
+      const fold = row.locator('h2 > button');
+      // Viewport coordinates.
+      const box = (target: Locator) =>
+        target.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom };
+        });
+      const headerBottom = (await box(header)).bottom;
+      const scrollY = () => page.evaluate(() => window.scrollY);
+      // Scrolls so the card's top is `by` px above the header's foot.
+      const scrollPast = async (by: number) => {
+        const y = Math.round((await box(section)).top + (await scrollY()) - headerBottom + by);
+        await page.evaluate((to) => window.scrollTo(0, to), y);
+        await expect.poll(scrollY).toBe(y);
+      };
+
+      // Partway down the card: the heading sits at the header's foot.
+      await scrollPast(600);
+      // Within 1px: the sticky top is the header's whole-pixel offsetHeight.
+      expect(
+        Math.abs((await box(row)).top - headerBottom),
+        `${text}: stuck at the header's foot`,
+      ).toBeLessThanOrEqual(1);
+      await expect(fold).toBeInViewport();
+
+      // Shift+Tab up through the spells, from one tucked under the stuck
+      // heading: each one focused is scrolled clear of it.
+      const spell = section.getByRole('button', { name: 'Long Page Spell 30', exact: true });
+      // The spell's top 5px under the heading's top, at the header's foot.
+      await scrollPast((await box(spell)).top - (await box(section)).top - 5);
+      expect((await box(spell)).top, `${text}: the spell starts under the heading`).toBeLessThan(
+        (await box(row)).bottom,
+      );
+      const from = await scrollY();
+      await spell.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+      for (let i = 0; i < 12; i++) {
+        await page.keyboard.press('Shift+Tab');
+        await expectFocusShown(page);
+        const focused = await page.evaluate(
+          () => document.activeElement?.getBoundingClientRect().top ?? 0,
+        );
+        const rowBottom = (await box(row)).bottom;
+        if (await row.evaluate((el) => !el.contains(document.activeElement))) {
+          expect(
+            focused,
+            `${text}: Shift+Tab x${i + 1}, ${await describeFocus(page)} clears the heading`,
+          ).toBeGreaterThanOrEqual(rowBottom - 1);
+        }
+      }
+      expect(await scrollY(), `${text}: Shift+Tab scrolled the page up`).toBeLessThan(from);
+      // A spell partly in sight, its top under the heading, focused as a
+      // script or a click does: scrolled down clear of the heading, where
+      // the header's scroll padding alone would leave it as it is.
+      const tucked = section.getByRole('button', { name: 'Long Page Spell 20', exact: true });
+      await scrollPast((await box(tucked)).top - (await box(section)).top - 5);
+      expect((await box(tucked)).top, `${text}: spell 20 starts under the heading`).toBeLessThan(
+        (await box(row)).bottom,
+      );
+      await tucked.focus();
+      expect(
+        (await box(tucked)).top,
+        `${text}: spell 20, focused, clears the heading`,
+      ).toBeGreaterThanOrEqual((await box(row)).bottom - 1);
+
+      // At the card's foot the heading leaves with it. Spellcasting is the last
+      // card, so the page gets room below for its foot to pass the header.
+      await page.addStyleTag({ content: 'main { padding-bottom: 200vh !important; }' });
+      const { bottom } = await box(section);
+      await scrollPast(bottom - (await box(section)).top - 4);
+      expect((await box(row)).top, `${text}: gone up with the card's foot`).toBeLessThan(
+        headerBottom,
+      );
+
+      // Folded from partway down: the heading stays put, focused and in view.
+      await scrollPast(600);
+      const stuckAt = (await box(row)).top;
+      await fold.focus();
+      await page.keyboard.press('Enter');
+      await expect(fold).toHaveAttribute('aria-expanded', 'false');
+      await expect(fold).toBeFocused();
+      await expect(fold).toBeInViewport();
+      expect(
+        Math.abs((await box(row)).top - stuckAt),
+        `${text}: the folded heading stays put`,
+      ).toBeLessThanOrEqual(1);
+      await expectFocusShown(page);
+      // And opened again, from where it is now.
+      await page.keyboard.press('Enter');
+      await expect(fold).toHaveAttribute('aria-expanded', 'true');
+      await expect(fold).toBeInViewport();
+    });
+  }
+
   // Build's change bar and Items' Undo bar stick under the header, and the
   // page's top scroll padding counts them too, so their own controls sit
   // inside it. A focus that scrolls (an Undo offer taking focus as the row it

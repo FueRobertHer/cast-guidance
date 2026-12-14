@@ -1,5 +1,13 @@
 import { ArrowDown, ArrowUp, ChevronDown } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { type PlaySectionId, setSectionCollapsed, useCollapsedSections } from '@/lib/playPrefs';
 import { announce } from '@/stores/announcer';
 import { buttonClass } from '@/ui/Button';
@@ -47,6 +55,24 @@ export const PlayReorderContext = createContext<PlayReorder | null>(null);
  *
  * Its `<section>` carries the DOM id `play-<id>` (`playPartId`), which the
  * jump strip finds it by and links to (PlayQuickJump).
+ *
+ * The heading row sticks under the sheet header while any of its card is in
+ * view, and leaves with the card's foot (the section is its containing
+ * block), so a long card can be folded from wherever it is read. The
+ * button's 8px reach is the row's own padding, so the row's page colour
+ * covers it as the card passes beneath; below, 1px short, so a card's 1px
+ * outer edge (the contrast theme's shadow) is not drawn over. Two things
+ * plain sticky does not do are done here:
+ *
+ * - A fold from a stuck heading would leave it far above the screen, as the
+ *   card's top is. The page moves by what the heading moved, so it stays
+ *   under the finger, the next card just below it.
+ * - Focus in the body clears the stuck row as well as the header
+ *   (A11Y-003, WCAG 2.4.11): the row's measured height is the body's
+ *   controls' top scroll margin (`--play-heading-h` on the section), and
+ *   the page's scroll padding adds the header's.
+ *
+ * A heading too tall for the screen (`headingSticks`) stays in the flow.
  */
 export function PlaySection({
   charId,
@@ -67,15 +93,23 @@ export function PlaySection({
   const folded = useCollapsedSections(charId).has(id);
   const reorder = useContext(PlayReorderContext);
   const bodyId = useId();
+  const row = useStuckRow(folded);
   return (
-    <section id={playPartId(id)} className={`flex flex-col gap-2 ${PLAY_PART}`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 px-1">
+    <section ref={row.section} id={playPartId(id)} className={`flex flex-col gap-2 ${PLAY_PART}`}>
+      <div
+        ref={row.row}
+        data-play-heading=""
+        className="sticky top-(--sheet-header-h,0px) z-10 -mt-2 -mb-[calc(0.5rem-1px)] flex flex-wrap items-center justify-between gap-x-2 gap-y-2 bg-bg px-1 pt-2 pb-[calc(0.5rem-1px)] data-unstuck:static"
+      >
         <h2 className="grow text-heading">
           <button
             type="button"
             aria-expanded={!folded}
             aria-controls={bodyId}
-            onClick={() => setSectionCollapsed(charId, id, !folded)}
+            onClick={() => {
+              row.keepInPlace();
+              setSectionCollapsed(charId, id, !folded);
+            }}
             className="-my-2 flex min-h-tap w-full flex-wrap items-center gap-x-2 py-2 text-left"
           >
             <ChevronDown
@@ -101,11 +135,87 @@ export function PlaySection({
         {aside}
         {reorder !== null && <MoveButtons id={id} title={title} reorder={reorder} />}
       </div>
-      <div id={bodyId} hidden={folded} className="flex flex-col gap-1.5">
+      <div
+        id={bodyId}
+        hidden={folded}
+        className="flex flex-col gap-1.5 [&_*]:scroll-mt-(--play-heading-h,0px)"
+      >
         {children}
       </div>
     </section>
   );
+}
+
+const HEADING_H = '--play-heading-h';
+
+/**
+ * Whether a heading row `row` px tall may stick: only while it takes no more
+ * than a third of the screen below the sheet header (`headerFoot`, 0 where
+ * the header scrolls away). With text at 200% on a 320 by 640 phone the header
+ * is about 300px and Spellcasting's heading, its badges wrapped below its
+ * name, 200px: stuck, they left about 80px of the card above the tab bar.
+ * The other headings, 88px there, still stick.
+ */
+export function headingSticks(row: number, viewport: number, headerFoot: number): boolean {
+  return row <= (viewport - headerFoot) / 3;
+}
+
+/**
+ * The sticky heading row's helpers (see PlaySection). It measures the row,
+ * and either lets it stick and publishes its height on the section for the
+ * body's scroll margin, or, too tall for the screen (`headingSticks`), marks
+ * it `data-unstuck`, which keeps it in the page's flow, with no margin.
+ * Measured again as the row, the header or the window changes size.
+ * `keepInPlace`, called just before a fold, scrolls the page by however far
+ * the fold then moves the row on screen. A row not stuck does not move, so
+ * the page stays put; a stuck one would jump to the card's top, far above.
+ */
+function useStuckRow(folded: boolean) {
+  const [section, setSection] = useState<HTMLElement | null>(null);
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (section === null || row === null) return;
+    const header = document.querySelector<HTMLElement>('[data-sheet-header]');
+    // Read from the header itself, as stickyColumn.ts does: it scrolls away
+    // on a short screen.
+    const headerFoot = () =>
+      header !== null && getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0;
+    const measure = () => {
+      const height = row.offsetHeight;
+      const sticks = headingSticks(height, window.innerHeight, headerFoot());
+      if (sticks) delete row.dataset.unstuck;
+      else row.dataset.unstuck = '';
+      section.style.setProperty(HEADING_H, `${sticks ? height : 0}px`);
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(row);
+    if (header !== null) observer?.observe(header);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+      section.style.removeProperty(HEADING_H);
+      delete row.dataset.unstuck;
+    };
+  }, [section, row]);
+  // Where the row was on screen as the fold was asked for, until it is drawn.
+  const before = useRef<number | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a fold is the trigger
+  useLayoutEffect(() => {
+    const top = before.current;
+    before.current = null;
+    if (top === null || row === null) return;
+    const moved = row.getBoundingClientRect().top - top;
+    if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: 'instant' });
+  }, [folded]);
+  return {
+    section: setSection,
+    row: setRow,
+    keepInPlace: () => {
+      before.current = row?.getBoundingClientRect().top ?? null;
+    },
+  };
 }
 
 const MOVE = buttonClass({ variant: 'ghost', size: 'icon' });
