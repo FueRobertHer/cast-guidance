@@ -6,45 +6,44 @@ Cast Guidance's own code is released under the MIT License; see [LICENSE](LICENS
 
 The production build ships code and fonts from the open source packages below: the app bundle, the search worker, the service worker and the stylesheet. Their license texts and NOTICE files follow, reproduced as each package publishes them. This file lists only what the build ships, not every dependency in package.json, and it covers code and fonts only, not game data, which the app downloads at runtime (see [docs/content-notice.md](docs/content-notice.md)).
 
-59 packages.
+58 packages.
 
 | Package | Version | License | Ships in |
 | --- | --- | --- | --- |
-| @fontsource-variable/inter | 5.3.1 | OFL-1.1 | app |
+| @fontsource-variable/inter | 5.3.2 | OFL-1.1 | app |
 | @fontsource/alegreya | 5.3.1 | OFL-1.1 | app |
 | @fontsource/atkinson-hyperlegible-next | 5.3.1 | OFL-1.1 | app |
 | @fontsource/cinzel | 5.3.1 | OFL-1.1 | app |
 | @fontsource/eb-garamond | 5.3.1 | OFL-1.1 | app |
-| @fontsource/fraunces | 5.3.1 | OFL-1.1 | app |
+| @fontsource/fraunces | 5.3.2 | OFL-1.1 | app |
 | @fontsource/im-fell-english | 5.3.1 | OFL-1.1 | app |
 | @fontsource/jetbrains-mono | 5.3.1 | OFL-1.1 | app |
 | @fontsource/lexend | 5.3.1 | OFL-1.1 | app |
 | @fontsource/literata | 5.3.1 | OFL-1.1 | app |
 | @fontsource/opendyslexic | 5.3.1 | OFL-1.1 | app |
-| @radix-ui/primitive | 1.1.4 | MIT | app |
-| @radix-ui/react-compose-refs | 1.1.3 | MIT | app |
-| @radix-ui/react-context | 1.1.4 | MIT | app |
-| @radix-ui/react-dialog | 1.1.18 | MIT | app |
-| @radix-ui/react-dismissable-layer | 1.1.14 | MIT | app |
-| @radix-ui/react-focus-guards | 1.1.4 | MIT | app |
-| @radix-ui/react-focus-scope | 1.1.11 | MIT | app |
-| @radix-ui/react-id | 1.1.2 | MIT | app |
-| @radix-ui/react-portal | 1.1.13 | MIT | app |
-| @radix-ui/react-presence | 1.1.6 | MIT | app |
-| @radix-ui/react-primitive | 2.1.7 | MIT | app |
-| @radix-ui/react-slot | 1.3.0 | MIT | app |
-| @radix-ui/react-use-callback-ref | 1.1.2 | MIT | app |
-| @radix-ui/react-use-controllable-state | 1.2.3 | MIT | app |
-| @radix-ui/react-use-effect-event | 0.0.3 | MIT | app |
-| @radix-ui/react-use-layout-effect | 1.1.2 | MIT | app |
-| @tanstack/react-virtual | 3.14.34 | MIT | app |
-| @tanstack/virtual-core | 3.20.0 | MIT | app |
+| @radix-ui/react-compose-refs | 1.1.7 | MIT | app |
+| @radix-ui/react-context | 1.3.2 | MIT | app |
+| @radix-ui/react-dialog | 1.3.4 | MIT | app |
+| @radix-ui/react-dismissable-layer | 1.2.4 | MIT | app |
+| @radix-ui/react-focus-guards | 1.2.2 | MIT | app |
+| @radix-ui/react-focus-scope | 1.3.4 | MIT | app |
+| @radix-ui/react-id | 1.1.6 | MIT | app |
+| @radix-ui/react-portal | 1.2.3 | MIT | app |
+| @radix-ui/react-presence | 1.1.13 | MIT | app |
+| @radix-ui/react-primitive | 2.2.3 | MIT | app |
+| @radix-ui/react-slot | 1.5.3 | MIT | app |
+| @radix-ui/react-use-callback-ref | 1.1.7 | MIT | app |
+| @radix-ui/react-use-controllable-state | 1.3.3 | MIT | app |
+| @radix-ui/react-use-effect-event | 0.0.7 | MIT | app |
+| @radix-ui/react-use-layout-effect | 1.1.6 | MIT | app |
+| @radix-ui/utils | 0.0.5 | MIT | app |
+| @tanstack/react-virtual | 3.15.0 | MIT | app |
+| @tanstack/virtual-core | 3.21.0 | MIT | app |
 | @trickfilm400/rollup-plugin-off-main-thread | 3.0.0-pre1 | Apache-2.0 | service worker |
-| aria-hidden | 1.2.6 | MIT | app |
 | dexie | 4.4.7 | Apache-2.0 | app |
 | dexie-react-hooks | 4.4.0 | Apache-2.0 | app |
 | get-nonce | 1.0.1 | MIT | app |
-| lucide-react | 1.89.0 | ISC | app |
+| lucide-react | 1.91.0 | ISC | app |
 | minisearch | 7.2.0 | MIT | worker |
 | react | 19.3.1 | MIT | app |
 | react-dom | 19.3.1 | MIT | app |
@@ -55,11 +54,11 @@ The production build ships code and fonts from the open source packages below: t
 | rolldown | 1.4.0 | MIT | app |
 | scheduler | 0.28.0 | MIT | app |
 | tailwindcss | 4.3.5 | MIT | stylesheet |
-| tslib | 2.8.1 | 0BSD | app |
+| tslib | 2.9.1 | 0BSD | app |
 | use-callback-ref | 1.3.3 | MIT | app |
 | use-sidecar | 1.1.3 | MIT | app |
 | vaul | 1.1.2 | MIT | app |
-| vite | 8.4.2 | MIT | app |
+| vite | 8.4.3 | MIT | app |
 | vite-plugin-pwa | 2.0.0 | MIT | app |
 | workbox-build | 7.4.1 | MIT | service worker |
 | workbox-core | 7.4.1 | MIT | service worker |
@@ -70,7 +69,7 @@ The production build ships code and fonts from the open source packages below: t
 | workbox-window | 7.4.1 | MIT | app |
 | zustand | 5.1.0 | MIT | app |
 
-## @fontsource-variable/inter 5.3.1
+## @fontsource-variable/inter 5.3.2
 
 License: OFL-1.1
 
@@ -570,7 +569,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @fontsource/fraunces 5.3.1
+## @fontsource/fraunces 5.3.2
 
 License: OFL-1.1
 
@@ -1171,7 +1170,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## @radix-ui/primitive 1.1.4
+## @radix-ui/react-compose-refs 1.1.7
 
 License: MIT
 
@@ -1199,7 +1198,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-compose-refs 1.1.3
+## @radix-ui/react-context 1.3.2
 
 License: MIT
 
@@ -1227,7 +1226,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-context 1.1.4
+## @radix-ui/react-dialog 1.3.4
 
 License: MIT
 
@@ -1255,7 +1254,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-dialog 1.1.18
+## @radix-ui/react-dismissable-layer 1.2.4
 
 License: MIT
 
@@ -1283,7 +1282,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-dismissable-layer 1.1.14
+## @radix-ui/react-focus-guards 1.2.2
 
 License: MIT
 
@@ -1311,7 +1310,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-focus-guards 1.1.4
+## @radix-ui/react-focus-scope 1.3.4
 
 License: MIT
 
@@ -1339,7 +1338,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-focus-scope 1.1.11
+## @radix-ui/react-id 1.1.6
 
 License: MIT
 
@@ -1367,7 +1366,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-id 1.1.2
+## @radix-ui/react-portal 1.2.3
 
 License: MIT
 
@@ -1395,7 +1394,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-portal 1.1.13
+## @radix-ui/react-presence 1.1.13
 
 License: MIT
 
@@ -1423,7 +1422,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-presence 1.1.6
+## @radix-ui/react-primitive 2.2.3
 
 License: MIT
 
@@ -1451,7 +1450,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-primitive 2.1.7
+## @radix-ui/react-slot 1.5.3
 
 License: MIT
 
@@ -1479,7 +1478,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-slot 1.3.0
+## @radix-ui/react-use-callback-ref 1.1.7
 
 License: MIT
 
@@ -1507,7 +1506,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-use-callback-ref 1.1.2
+## @radix-ui/react-use-controllable-state 1.3.3
 
 License: MIT
 
@@ -1535,7 +1534,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-use-controllable-state 1.2.3
+## @radix-ui/react-use-effect-event 0.0.7
 
 License: MIT
 
@@ -1563,7 +1562,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-use-effect-event 0.0.3
+## @radix-ui/react-use-layout-effect 1.1.6
 
 License: MIT
 
@@ -1591,7 +1590,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @radix-ui/react-use-layout-effect 1.1.2
+## @radix-ui/utils 0.0.5
 
 License: MIT
 
@@ -1619,7 +1618,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @tanstack/react-virtual 3.14.34
+## @tanstack/react-virtual 3.15.0
 
 License: MIT
 
@@ -1647,7 +1646,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @tanstack/virtual-core 3.20.0
+## @tanstack/virtual-core 3.21.0
 
 License: MIT
 
@@ -1881,34 +1880,6 @@ Apache License
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
-```
-
-## aria-hidden 1.2.6
-
-License: MIT
-
-```text
-MIT License
-
-Copyright (c) 2017 Anton Korzunov
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ## dexie 4.4.7
@@ -2375,7 +2346,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## lucide-react 1.89.0
+## lucide-react 1.91.0
 
 License: ISC
 
@@ -2735,7 +2706,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## tslib 2.8.1
+## tslib 2.9.1
 
 License: 0BSD
 
@@ -2826,7 +2797,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## vite 8.4.2
+## vite 8.4.3
 
 License: MIT
 
