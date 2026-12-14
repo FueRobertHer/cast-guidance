@@ -127,32 +127,62 @@ async function expectFloor(page: Page): Promise<void> {
 /**
  * Each of `locator`'s elements whose box overlaps another shown control's, by
  * both names, so two targets never share a point a finger could press. The
- * page's fixed and sticky bars float over whatever scrolls under them, so
- * their controls are left out.
+ * page's fixed and sticky bars float over whatever scrolls under them, so a
+ * control in one is left out, unless the target is in the same bar: a Play
+ * card's heading row (sticky) is measured against its own Move buttons. The
+ * page is first scrolled to its top, where no Play heading is stuck over its
+ * card (checked), so the headings are measured against their cards' controls
+ * where they are laid out.
  */
-function overlaps(locator: Locator): Promise<string[]> {
+async function overlaps(locator: Locator): Promise<string[]> {
+  const page = locator.page();
+  // Again on each try, read two frames later: a smooth scroll still running
+  // (reorder mode's, to its banner) carries on to its end after a jump.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(done));
+        return window.scrollY;
+      }),
+    )
+    .toBe(0);
+  const displaced = await page.evaluate(
+    () =>
+      [...document.querySelectorAll<HTMLElement>('[data-play-heading]')].filter((row) => {
+        const section = row.parentElement;
+        if (section === null) return false;
+        const natural =
+          section.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(row).marginTop);
+        return Math.abs(row.getBoundingClientRect().top - natural) > 0.5;
+      }).length,
+  );
+  expect(displaced, 'Play headings stuck at the top of the page').toBe(0);
   return locator.evaluateAll((targets) => {
     const name = (el: Element) =>
       (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    // The fixed or sticky box a control floats in, if any.
+    const bar = (el: Element) => {
+      for (let up: Element | null = el; up !== null; up = up.parentElement) {
+        if (['fixed', 'sticky'].includes(getComputedStyle(up).position)) return up;
+      }
+      return null;
+    };
     const controls = [
       ...document.querySelectorAll<HTMLElement>(
         'button, a[href], summary, [role="button"], input, select, textarea',
       ),
     ].filter((el) => {
       const r = el.getBoundingClientRect();
-      if (r.width <= 1 || r.height <= 1 || !el.checkVisibility({ visibilityProperty: true })) {
-        return false;
-      }
-      for (let up: Element | null = el; up !== null; up = up.parentElement) {
-        if (['fixed', 'sticky'].includes(getComputedStyle(up).position)) return false;
-      }
-      return true;
+      return r.width > 1 && r.height > 1 && el.checkVisibility({ visibilityProperty: true });
     });
     const found: string[] = [];
     for (const t of targets) {
       const a = t.getBoundingClientRect();
       for (const c of controls) {
         if (c === t || t.contains(c) || c.contains(t)) continue;
+        const floats = bar(c);
+        if (floats !== null && !floats.contains(t)) continue;
         const b = c.getBoundingClientRect();
         const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
