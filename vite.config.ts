@@ -108,6 +108,8 @@ export default defineConfig({
     // up test copies under `.claude/worktrees/`, which import the root `src`
     // through the `@/` alias and skew both the test count and coverage.
     include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'e2e/a11y/*.test.ts'],
+    // Keeps jsdom as the tests expect (no animations, no matchMedia); the file says why.
+    setupFiles: ['tests-fixtures/jsdomSetup.ts'],
     // One timeout for every test, the sheet-harness files included (54 of them
     // once set their own 60 s). The slowest single test on CI is about 5.7 s
     // (a full run, coverage on) and about 2.7 s in the harness files run alone
