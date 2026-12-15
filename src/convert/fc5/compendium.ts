@@ -36,6 +36,7 @@
  * JSON and a second import is caught as a duplicate.
  */
 import type { RulesVersion } from '../../data5e/rulesVersion';
+import { CAST_GUIDANCE_VERSION } from '../../engine/castGuidance';
 import {
   type ConversionReport,
   type ConversionResult,
@@ -92,6 +93,7 @@ import { nameVariants } from './renames';
 import { classListsField, convertSpell, readClasses } from './spell';
 import { readSpellGrants, type SpellBlock, spellsKept } from './spellGrants';
 import {
+  type AbilityKey,
   abilityKey,
   type Entry,
   entryName,
@@ -141,7 +143,7 @@ const spellKey = (name: string) => name.toLowerCase().replace(/[‘’]/g, "'");
 export const FC5_FORMAT = 'fc5-compendium';
 export const FC5_FORMAT_NAME = 'Fight Club 5e';
 /** Bump when the same file would convert differently, so old imports can be told apart. */
-export const FC5_CONVERTER_VERSION = 28;
+export const FC5_CONVERTER_VERSION = 29;
 
 const CONVERTERS: Record<string, (el: XmlElement, ctx: Fc5Context) => Fc5Result> = {
   spell: convertSpell,
@@ -189,6 +191,8 @@ const WHY = {
   ritual: 'a ritual-only copy of a spell in the file',
   choice: 'a copy per choice of a feat, and the copies are one feat with the choice here',
   choiceWhole: 'a copy per choice of a feat the file has whole',
+  choiceProficient:
+    'a copy per choice of a feat for a character already proficient, which the feat with the choice covers in its text',
   unbound: 'its class is in your game data, but the converter cannot tell which class it is',
   noClass:
     'it adds to a class this file does not have and your game data has no class of that name',
@@ -371,11 +375,150 @@ interface Converted {
   result: Extract<Fc5Result, { kind: ConvertedKind }>;
 }
 
+/** The abilities' names, in the order a sentence lists them. */
+const ABILITY_NAMES: readonly (readonly [AbilityKey, string])[] = [
+  ['str', 'Strength'],
+  ['dex', 'Dexterity'],
+  ['con', 'Constitution'],
+  ['int', 'Intelligence'],
+  ['wis', 'Wisdom'],
+  ['cha', 'Charisma'],
+];
+
+/** "Strength or Dexterity", "Strength, Dexterity, or Constitution". */
+function abilityList(keys: readonly string[]): string {
+  const names = ABILITY_NAMES.filter(([k]) => keys.includes(k)).map(([, n]) => n);
+  if (names.length <= 2) return names.join(' or ');
+  return `${names.slice(0, -1).join(', ')}, or ${names.at(-1) ?? ''}`;
+}
+
+/**
+ * The text of copies per choice that differ only where each names its own
+ * ability (`Increase your Strength score by 1`, `... your Dexterity score`),
+ * as one text naming the choice: the first such place lists the abilities
+ * ("Increase your Strength or Dexterity score by 1"), a later one after
+ * "with" or "in" says "the chosen ability" ("saving throw proficiency with
+ * the chosen ability"), any other lists them again ("your Strength or
+ * Dexterity modifier"). Undefined where the copies differ in anything else.
+ */
+function abilityText(entities: readonly Record<string, unknown>[], keys: readonly string[]) {
+  const split = (e: Record<string, unknown>) => JSON.stringify(e.entries ?? null).split(/(\W+)/);
+  const tokens = entities.map(split);
+  const first = tokens[0];
+  if (first === undefined || tokens.some((t) => t.length !== first.length)) return undefined;
+  const nameOf = (key: string | undefined) => ABILITY_NAMES.find(([k]) => k === key)?.[1];
+  const list = abilityList(keys);
+  const out = [...first];
+  let found = 0;
+  for (let i = 0; i < first.length; i++) {
+    const word = first[i];
+    if (tokens.every((t) => t[i] === word)) continue;
+    // Each copy names its own ability here, all capitalized or all not.
+    const upper = tokens.every((t, j) => t[i] === nameOf(keys[j]));
+    const lower = tokens.every((t, j) => t[i] === nameOf(keys[j])?.toLowerCase());
+    if (!upper && !lower) return undefined;
+    // "with Strength." ends its phrase; "in Strength saving throws" does not.
+    const before = (first[i - 2] ?? '').toLowerCase();
+    // Words split on non-words: a space alone before the next token is a word following.
+    const ends = !/^\s+$/.test(first[i + 1] ?? '');
+    const text =
+      found > 0 && ends && (before === 'with' || before === 'in') ? 'the chosen ability' : list;
+    out[i] = lower ? text.toLowerCase() : text;
+    found += 1;
+  }
+  return found === 0 ? undefined : (JSON.parse(out.join('')) as unknown);
+}
+
+/**
+ * The copies of a feat for a character already proficient (`Squat Nimbleness
+ * (Dexterity + Acrobatics (Proficient))`), each beside a copy of the same
+ * choice without the mark, which they repeat for one who has the skill: the
+ * feat's text gives the expertise. None when fewer than two copies are left.
+ */
+function proficientCopies<T>(group: readonly T[], choice: (c: T) => string): Set<T> {
+  const marked = /\s*\((?:proficient|expertise)\)$/i;
+  const plain = new Set(group.map(choice).filter((c) => !marked.test(c)));
+  const out = new Set(
+    group.filter((c) => marked.test(choice(c)) && plain.has(choice(c).replace(marked, ''))),
+  );
+  return group.length - out.size >= 2 ? out : new Set();
+}
+
+type Effect = Record<string, unknown>;
+
+/**
+ * The copies' `castGuidance` as one: the effects every copy has, and where
+ * each copy gives a saving throw proficiency in its own ability (`Resilient
+ * (Strength)`), a pick of the save from the abilities the choice offers.
+ * What any copy has beyond that is lost, and said (`lost`).
+ */
+function mergeGuidance(
+  entities: readonly Record<string, unknown>[],
+  keys: readonly string[] | undefined,
+): { guidance?: Record<string, unknown>; lost: boolean } {
+  const read = entities.map((e) => {
+    const cg = (e.castGuidance ?? {}) as { effects?: Effect[]; drop?: { kind: string }[] };
+    return { effects: cg.effects ?? [], drop: (cg.drop ?? []).map((d) => d.kind) };
+  });
+  // Each copy's save in its own ability, taken out of what it gives.
+  const saves =
+    keys !== undefined &&
+    read.every(({ effects }, i) =>
+      effects.some((x) => x.kind === 'saveProf' && x.ability === keys[i]),
+    );
+  const rest = read.map(({ effects }, i) =>
+    saves ? effects.filter((x) => !(x.kind === 'saveProf' && x.ability === keys?.[i])) : effects,
+  );
+  const json = rest.map((effects) => new Set(effects.map((x) => JSON.stringify(x))));
+  const common = (rest[0] ?? []).filter((x) => json.every((set) => set.has(JSON.stringify(x))));
+  const lost = rest.some((effects) => effects.length !== common.length);
+  const effects: Effect[] = [...common];
+  if (saves && keys !== undefined) {
+    effects.push({
+      kind: 'pick',
+      id: 'save',
+      ask: 'save',
+      from: [...new Set(keys)],
+      gives: [{ kind: 'saveProf', ability: '{pick}' }],
+    });
+  }
+  // A kind left out of what the feat inherits only where its effects are kept.
+  const lostKinds = new Set(
+    rest
+      .flat()
+      .filter((x) => !json.every((set) => set.has(JSON.stringify(x))))
+      .map((x) => String(x.kind)),
+  );
+  const drop = (read[0]?.drop ?? []).filter(
+    (k) => !lostKinds.has(k) && read.every((r) => r.drop.includes(k)),
+  );
+  if (effects.length === 0 && drop.length === 0) return { lost };
+  return {
+    guidance: {
+      v: CAST_GUIDANCE_VERSION,
+      ...(effects.length > 0 && { effects }),
+      ...(drop.length > 0 && { drop: drop.map((kind) => ({ kind })) }),
+    },
+    lost,
+  };
+}
+
+/** One skill a copy gives outright (`[{ deception: true }]`), or undefined. */
+function oneSkill(e: Record<string, unknown>): string | undefined {
+  const lists = e.skillProficiencies;
+  if (!Array.isArray(lists) || lists.length !== 1) return undefined;
+  const only = lists[0] as Record<string, unknown>;
+  const keys = Object.keys(only);
+  return keys.length === 1 && only[keys[0] ?? ''] === true ? keys[0] : undefined;
+}
+
 /**
  * Feats the file splits per choice, for the homebrew ones: `Dragon Fear
  * (Charisma)`, `Dragon Fear (Strength)` from one book are one feat, `Dragon
- * Fear`, with an ability choice built from all of them. What else differs
- * between the copies (a skill, the text) is kept from the first, and said.
+ * Fear`, with an ability choice built from all of them; a skill per copy is
+ * a choice of skill, a saving throw in each copy's ability a pick of one,
+ * and text that names each copy's ability names the choice. What else
+ * differs between the copies is kept from the first, and said.
  */
 function mergeChoices(group: readonly Converted[], base: string): Converted {
   const first = group[0] as Converted;
@@ -397,6 +540,8 @@ function mergeChoices(group: readonly Converted[], base: string): Converted {
   const sameJson = (key: string) =>
     entities.every((e) => JSON.stringify(e[key]) === JSON.stringify(entities[0]?.[key]));
   const from = [...new Set(fixed.map((f) => f?.key))];
+  // Each copy's ability, where the copies are a choice between them.
+  let abilityKeys: string[] | undefined;
   if (
     from.length > 1 &&
     fixed.every((f) => f !== undefined) &&
@@ -404,9 +549,22 @@ function mergeChoices(group: readonly Converted[], base: string): Converted {
   ) {
     const amount = fixed[0]?.amount ?? 1;
     merged.ability = [{ choose: amount === 1 ? { from } : { from, amount } }];
+    abilityKeys = fixed.map((f) => f?.key ?? '');
   } else if (!sameJson('ability')) {
     delete merged.ability;
     reasons.push('its ability choice is kept as text');
+  } else {
+    // Every copy offers the same choice, and each is named for one of its
+    // abilities (`Gift of the Gem Dragon (Wisdom)`): that is the copy's.
+    const choose = (merged.ability as { choose?: { from?: unknown } }[] | undefined)?.[0]?.choose;
+    const offered = Array.isArray(choose?.from) ? (choose.from as string[]) : [];
+    const named = choices.map((c) => abilityKey(c));
+    if (
+      named.every((k) => k !== undefined && offered.includes(k)) &&
+      new Set(named).size === named.length
+    ) {
+      abilityKeys = named as string[];
+    }
   }
 
   // A block of spells per copy is a choice between them, named as the copy's
@@ -421,11 +579,29 @@ function mergeChoices(group: readonly Converted[], base: string): Converted {
       ? blocks.map((b, i) => ({ name: `${choices[i]} Spells`, ...b }))
       : undefined;
 
+  // A skill per copy is a choice between them (`Boon of the Jorogumo (Deception)`).
+  const skills = entities.map(oneSkill);
+  const skillChoice =
+    !sameJson('skillProficiencies') && skills.every((k) => k !== undefined)
+      ? [{ choose: { from: [...new Set(skills)] } }]
+      : undefined;
+
   const differs: string[] = [];
   const keys = new Set(entities.flatMap((e) => Object.keys(e)));
   for (const key of keys) {
     if (key === 'name' || key === 'ability' || key === 'entries' || key === 'page') continue;
     if (key === 'additionalSpells' && spellsPerChoice !== undefined) continue;
+    if (key === 'skillProficiencies' && skillChoice !== undefined) {
+      merged.skillProficiencies = skillChoice;
+      continue;
+    }
+    if (key === 'castGuidance' && !sameJson(key)) {
+      const { guidance, lost } = mergeGuidance(entities, abilityKeys);
+      if (guidance === undefined) delete merged.castGuidance;
+      else merged.castGuidance = guidance;
+      if (lost) differs.push(key);
+      continue;
+    }
     if (!sameJson(key)) {
       delete merged[key];
       differs.push(key);
@@ -434,7 +610,11 @@ function mergeChoices(group: readonly Converted[], base: string): Converted {
   if (differs.length > 0) {
     reasons.push(`what differs per choice (${choices.join(', ')}) is kept as text`);
   }
-  if (!sameJson('entries')) reasons.push('the copies per choice differ in text; the first is kept');
+  if (!sameJson('entries')) {
+    const text = abilityKeys === undefined ? undefined : abilityText(entities, abilityKeys);
+    if (text === undefined) reasons.push('the copies per choice differ in text; the first is kept');
+    else merged.entries = text;
+  }
   if (spellsPerChoice !== undefined) merged.additionalSpells = spellsPerChoice;
   // Spells any copy left as text, said once of the merged feat.
   const kept = [spellsKept(true), spellsKept(false)];
@@ -908,6 +1088,17 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
       if (group === undefined) groups.set(key, [c]);
       else group.push(c);
     }
+    // A copy for one already proficient is left out where its plain copy is there.
+    const proficient = new Set<Converted>();
+    for (const [key, group] of groups) {
+      const marked = proficientCopies(group, (c) => choiceOf(c)?.inner ?? '');
+      if (marked.size === 0) continue;
+      for (const c of marked) proficient.add(c);
+      groups.set(
+        key,
+        group.filter((c) => !marked.has(c)),
+      );
+    }
     for (const c of feats) {
       const choice = choiceOf(c);
       const key = choice === undefined ? undefined : featKey(choice.base, c);
@@ -921,6 +1112,9 @@ export function fc5Converter(opts: ConvertOptions): Fc5Converter {
       } else if (group[0] === c) {
         decided.set(c.at, mergeChoices(group, choice.base));
         addFeatSource(featSources, choice.base, c.result.placement.source.json);
+      } else if (proficient.has(c)) {
+        featNotes.set(c.at, () => leave(c, 'duplicate', WHY.choiceProficient));
+        decided.set(c.at, undefined);
       } else {
         featNotes.set(c.at, () => leave(c, 'duplicate', WHY.choice));
         decided.set(c.at, undefined);

@@ -448,6 +448,21 @@ describe('knownSpellName', () => {
     expect(knownSpellName('treeheal', index)).toBe('tree heal');
   });
 
+  it('reads an ampersand as "and", and drops a footnote star', () => {
+    const named = indexOf({
+      'create food and water': 3,
+      'protection from evil and good': 1,
+      heroism: 1,
+      'earthen uppercut': 1,
+    });
+    expect(knownSpellName('create food & water', named)).toBe('create food and water');
+    expect(knownSpellName('protection from evil & good', named)).toBe(
+      'protection from evil and good',
+    );
+    expect(knownSpellName('heroism *', named)).toBe('heroism');
+    expect(knownSpellName('earthen uppercut*', named)).toBe('earthen uppercut');
+  });
+
   it('finds none for a name the index lacks in every form, or a lone book tag', () => {
     expect(knownSpellName('another', index)).toBeUndefined();
     expect(knownSpellName('xge', index)).toBeUndefined();
@@ -547,5 +562,278 @@ describe('readSpellGrants, names checked against the index', () => {
     });
     const listed = rows.replace('1 | False Life', '1 - False Life');
     expect(feat(listed).blocks).toEqual([{ expanded: { s5: ['greater restoration'] } }]);
+  });
+});
+
+describe('readSpellGrants, names the files write loosely', () => {
+  const index = indexOf({
+    'toll the dead': 0,
+    'spare the dying': 0,
+    message: 0,
+    'earthen uppercut': 1,
+    sanctuary: 1,
+    heroism: 1,
+    resistance: 0,
+    'create food and water': 3,
+    'fog cloud': 1,
+    'shocking grasp': 0,
+    'gust of wind': 2,
+    'sleet storm': 3,
+    'commune with nature': 5,
+    'find the path': 6,
+    'ice knife': 1,
+    'flame blade': 2,
+    augury: 2,
+    'detect thoughts': 2,
+    'ray of frost': 0,
+    light: 0,
+    mending: 0,
+    prestidigitation: 0,
+    'detect magic': 1,
+  });
+
+  it('reads a spell whose name holds "the", which no clause does', () => {
+    expect(
+      race(
+        ['You know the toll the dead cantrip. Charisma is your spellcasting ability for it.'],
+        index,
+      ),
+    ).toEqual({
+      blocks: [{ ability: 'cha', known: { 1: ['toll the dead#c'] } }],
+      unread: false,
+    });
+    expect(
+      race(
+        ['You know the Spare the Dying cantrip. Charisma is your spellcasting ability for it.'],
+        index,
+      ).blocks,
+    ).toEqual([{ ability: 'cha', known: { 1: ['spare the dying#c'] } }]);
+  });
+
+  it('reads the kind before the name: "the cantrip message"', () => {
+    expect(
+      race(
+        [
+          'You know the cantrip message. Intelligence is your spellcasting ability when casting it.',
+        ],
+        index,
+      ),
+    ).toEqual({
+      blocks: [{ ability: 'int', known: { 1: ['message#c'] } }],
+      unread: false,
+    });
+  });
+
+  it('drops a footnote star after a name, in a sentence or a table row', () => {
+    expect(
+      race(
+        [
+          'You can cast the earthen uppercut* and sanctuary spells with this trait. Once you cast either of these spells with this trait, you can’t cast that spell with it again until you finish a long rest.',
+        ],
+        index,
+      ).blocks,
+    ).toEqual([{ innate: { 1: { daily: { '1e': ['earthen uppercut', 'sanctuary'] } } } }]);
+    expect(
+      race(
+        [
+          'You know the Resistance* cantrip. When you reach 3rd level, you can cast Heroism * as a 2nd-level spell once with this trait, and you regain the ability to do so when you finish a long rest.',
+        ],
+        index,
+      ).blocks,
+    ).toEqual([{ known: { 1: ['resistance#c'] }, innate: { 3: { daily: { 1: ['heroism#2'] } } } }]);
+    const rows = [
+      'For you, the spells on the Grove Spells table are added to the spell list of your spellcasting class.',
+      '3rd | create food & water, heroism *',
+    ].join('\n');
+    expect(feat(rows, index).blocks).toEqual([
+      { expanded: { s3: ['create food and water', 'heroism'] } },
+    ]);
+  });
+
+  it('reads a pick of a school: "one necromancy cantrip of your choice"', () => {
+    expect(
+      race(
+        [
+          'You know one necromancy cantrip of your choice. At 5th level, you learn an additional necromancy cantrip of your choice. Wisdom is your spellcasting ability for it.',
+        ],
+        index,
+      ),
+    ).toEqual({
+      blocks: [
+        {
+          ability: 'wis',
+          known: { 1: [{ choose: 'level=0|school=N' }], 5: [{ choose: 'level=0|school=N' }] },
+        },
+      ],
+      unread: false,
+    });
+    expect(
+      race(
+        [
+          'At 5th level, you learn a 2nd-level abjuration spell of your choice and can cast it once with this trait.',
+        ],
+        index,
+      ).blocks,
+    ).toEqual([{ innate: { 5: [{ choose: 'level=2|school=A' }] } }]);
+    // A cantrip with no school stays a pick of any.
+    expect(
+      race(['You know one cantrip of your choice from the wizard spell list.']).blocks,
+    ).toEqual([{ known: { 1: [{ choose: 'level=0|class=Wizard' }] } }]);
+  });
+
+  it('reads spells listed under "the following spells", gated by the line before', () => {
+    const text = [
+      'You gain the ability to innately cast spells and cantrips, using Intelligence as your spellcasting ability. Once you cast a given spell this way, you must finish a long rest before you can cast it innately again.',
+      'Least Dragonmark:',
+      'When you first take this feat, you gain the least dragonmark. You learn the following spells: fog cloud, shocking grasp',
+      'Lesser Dragonmark:',
+      'At 5th level and higher, your mark becomes more potent, improving to lesser dragonmark. You learn the following spell: gust of wind',
+      'Greater Dragonmark:',
+      'At 9th level and higher, your mark’s power increases again. You learn the following spell: sleet storm',
+    ].join('\n');
+    expect(feat(text, index)).toEqual({
+      blocks: [
+        {
+          ability: 'int',
+          known: { _: ['shocking grasp#c'] },
+          innate: {
+            _: { daily: { 1: ['fog cloud'] } },
+            5: { daily: { 1: ['gust of wind'] } },
+            9: { daily: { 1: ['sleet storm'] } },
+          },
+        },
+      ],
+      unread: false,
+    });
+  });
+
+  it('reads a list set down a line to a spell, and stops at the first line that is not one', () => {
+    const text = [
+      'You gain the ability to innately cast spells. Once you cast a given spell this way, you must finish a long rest before you can cast it again.',
+      'When you first take this feat, you learn the following spells:',
+      'Fog Cloud',
+      'Shocking Grasp',
+      'Lesser Dragonmark:',
+      'At 5th level and higher, your mark becomes more potent. You learn the following spell:',
+      'Gust of Wind',
+    ].join('\n');
+    expect(feat(text, index)).toEqual({
+      blocks: [
+        {
+          known: { _: ['shocking grasp#c'] },
+          innate: { _: { daily: { 1: ['fog cloud'] } }, 5: { daily: { 1: ['gust of wind'] } } },
+        },
+      ],
+      unread: false,
+    });
+  });
+
+  it('does not carry a level to a line after one that is not a tier', () => {
+    const text = [
+      'At 5th level, you gain extra attack.',
+      'You learn the following spell: gust of wind',
+    ].join('\n');
+    expect(feat(text, index).blocks).toEqual([{ innate: { _: ['gust of wind'] } }]);
+  });
+
+  it('casts one of two spells joined by "or" on one use, and each of two joined by "and" on its own', () => {
+    expect(
+      feat(
+        'You can cast the commune with nature or find the path spell without expending a spell slot. Once you do so, you can’t cast either spell in this way again until you finish a long rest.',
+        index,
+      ).blocks,
+    ).toEqual([{ innate: { _: { daily: { 1: ['commune with nature', 'find the path'] } } } }]);
+    expect(
+      feat(
+        'You learn the fog cloud and gust of wind spells. Once you cast either, you can’t cast that spell again until you finish a long rest.',
+        index,
+      ).blocks,
+    ).toEqual([{ innate: { _: { daily: { '1e': ['fog cloud', 'gust of wind'] } } } }]);
+  });
+
+  it('keeps "or" a pick when no use is counted, or the use is another spell’s', () => {
+    expect(feat('You learn the fog cloud or gust of wind spell.', index).blocks).toEqual([
+      { innate: { _: [{ choose: { from: ['fog cloud', 'gust of wind'] } }] } },
+    ]);
+    const shared = [
+      'You can cast the fog cloud spell once. You regain the ability to do so when you finish a long rest.',
+      'You can also cast the commune with nature or find the path spell once. You regain the ability to do so when you finish a long rest.',
+    ].join(' ');
+    expect(feat(shared, index).blocks).toEqual([
+      {
+        innate: {
+          _: {
+            daily: {
+              1: ['fog cloud', { choose: { from: ['commune with nature', 'find the path'] } }],
+            },
+          },
+        },
+      },
+    ]);
+  });
+
+  it('reads "respectively" over names written with their frame', () => {
+    expect(
+      race(
+        [
+          'When you reach character levels 3 and 5, you learn the Ice Knife spell and the Flame Blade spell, respectively. You can cast each once without a spell slot, and you regain the ability to cast these spells in this way when you finish a Long Rest.',
+        ],
+        index,
+      ).blocks,
+    ).toEqual([
+      { innate: { 3: { daily: { 1: ['ice knife'] } }, 5: { daily: { 1: ['flame blade'] } } } },
+    ]);
+  });
+
+  it('reads "learn and cast" as a grant', () => {
+    expect(
+      feat('At 5th level, you also learn and cast the augury spell with this feat.', index).blocks,
+    ).toEqual([{ innate: { 5: ['augury'] } }]);
+  });
+
+  it('offers a number of the following cantrips', () => {
+    const { blocks } = feat(
+      'You learn two of the following cantrips of your choice: light, mending, or prestidigitation.',
+      index,
+    );
+    expect(blocks).toEqual([
+      {
+        known: {
+          _: [{ choose: { from: ['light#c', 'mending#c', 'prestidigitation#c'] }, count: 2 }],
+        },
+      },
+    ]);
+  });
+
+  it('is not left unread by a name said again, or by a fallback for a known cantrip', () => {
+    expect(
+      feat(
+        'You learn the prestidigitation and detect magic spells. You can cast detect magic once without expending a spell slot, and you regain the ability to do so when you finish a long rest.',
+        index,
+      ),
+    ).toEqual({
+      blocks: [
+        { known: { _: ['prestidigitation#c'] }, innate: { _: { daily: { 1: ['detect magic'] } } } },
+      ],
+      unread: false,
+    });
+    expect(
+      feat(
+        'You learn the Ray of Frost cantrip. If you already know it, you learn a different Wizard cantrip of your choice.',
+        index,
+      ),
+    ).toEqual({ blocks: [{ known: { _: ['ray of frost#c'] } }], unread: false });
+  });
+
+  it('says one spell once when two traits both say it', () => {
+    expect(
+      race(
+        [
+          'You know the Message cantrip. Intelligence is your spellcasting ability for it.',
+          'You know the cantrip message. Intelligence is your spellcasting ability when casting it.',
+        ],
+        index,
+      ).blocks,
+    ).toEqual([{ ability: 'int', known: { 1: ['message#c'] } }]);
   });
 });

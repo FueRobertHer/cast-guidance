@@ -1462,7 +1462,7 @@ describe('subclasses', () => {
     });
 
     it('says a table of spells it cannot read is kept as text', () => {
-      const { subs } = subclassesOf(oath(`3rd ${dash} sanctuary or deathwatch`));
+      const { subs } = subclassesOf(oath(`3rd ${dash} a spell of your choice`));
       expect(subs[0]?.entity.additionalSpells).toEqual([{ prepared: { 7: ['fireball'] } }]);
       expect(subs[0]?.reasons).toEqual(['some of its spells are kept as text']);
     });
@@ -1585,5 +1585,129 @@ describe('convertClassAdditions', () => {
       `<class>${level(3, `${feature('Martial Archetype: Ash Guard', 'x', opt)}${feature('Ash Ward (Ash Guard)', 'x', opt)}`)}</class>`,
     );
     expect(convertClassAdditions(el, fc5Context(FILE))).toEqual({ skip: 'it has no name' });
+  });
+});
+
+describe('convertClass, what Fight Club writes loosely', () => {
+  const opt = ' optional="YES"';
+  const BOUND: ClassBinding = { className: 'Ember Knight', classSource: SOURCE };
+  const knight = (inner: string) => `<name>Ember Knight</name><hd>10</hd>${inner}`;
+  const subclassesOf = (body: string) => {
+    const result = converted(body);
+    return { result, subs: result.subclasses?.(BOUND) ?? [] };
+  };
+  const counter = (name: string, value: string, reset = 'L', of = '') =>
+    `<counter><name>${name}</name><value>${value}</value>${reset === '' ? '' : `<reset>${reset}</reset>`}${of === '' ? '' : `<subclass>${of}</subclass>`}</counter>`;
+  const poolNames = (entity: Record<string, unknown> | undefined) => {
+    const g = entity?.castGuidance as { effects?: { label: string }[] } | undefined;
+    return g?.effects?.map((e) => e.label) ?? [];
+  };
+  const IMPROVED = feature(
+    'Improved Extra Attack (HB)',
+    'This feature replaces the Extra Attack feature.\nYou can attack three times.',
+    opt,
+  );
+
+  it('makes a choice that says it replaces a feature the class has a variant of that feature', () => {
+    const { entity, parts, reasons } = converted(
+      knight(
+        `${level(5, `${feature('Extra Attack', 'You attack twice.')}${IMPROVED}`)}${level(11, IMPROVED)}`,
+      ),
+    );
+    expect(entity.classFeatures).toEqual([
+      `Extra Attack|Ember Knight|${SOURCE}|5`,
+      `Improved Extra Attack (HB)|Ember Knight|${SOURCE}|5`,
+    ]);
+    const variants = (parts ?? []).filter((p) => p.entity.isClassFeatureVariant === true);
+    expect(variants.map((p) => [p.kind, p.entity.name, p.entity.level])).toEqual([
+      ['classFeature', 'Improved Extra Attack (HB)', 5],
+    ]);
+    expect(reasons).toEqual([]);
+  });
+
+  it('leaves a choice that replaces a feature the class does not have as an option', () => {
+    const { parts, reasons } = converted(knight(level(5, IMPROVED)));
+    expect((parts ?? []).some((p) => p.entity.isClassFeatureVariant === true)).toBe(false);
+    expect(reasons).toEqual([
+      "its optional features that are no list's options (Improved Extra Attack (HB)) are not converted",
+    ]);
+  });
+
+  it("says nothing of a choice that only names the subclass's feature at its level", () => {
+    const { result } = subclassesOf(
+      knight(`
+        ${level(3, `${feature('Ember Path', 'You choose a path.')}${feature('Ember Path: Ash Guard', 'Guards.', opt)}${feature('Ash Ward (Ash Guard)', 'You ward.', opt)}`)}
+        ${level(6, `${feature('Ember Path Feature', 'At 6th level, you gain a feature granted to you by your Ember Path.', opt)}${feature('Ember Lore', 'You know old things.', opt)}`)}
+      `),
+    );
+    expect(result.reasons).toEqual([
+      "its optional features that are no list's options (Ember Lore) are not converted",
+    ]);
+  });
+
+  it("takes a subclass's feature once, its own first, when the file repeats it without the book tag", () => {
+    const { result, subs } = subclassesOf(
+      knight(`
+        ${level(3, `${feature('Ash Rites (Ash Guard)', 'A stray copy.', opt)}${feature('Ash Sight (Ash Guard)', 'Only here.', opt)}`)}
+        ${level(3, `${feature('Ember Path', 'You choose a path.')}${feature('Ember Path: Ash Guard (HB)', 'Guards.', opt)}${feature('Ash Tenets (Ash Guard (HB))', 'Tenets.', opt)}${feature('Ash Rites (Ash Guard (HB))', 'Rites.', opt)}`)}
+      `),
+    );
+    expect(subs.map((s) => s.name)).toEqual(['Ash Guard']);
+    expect(subs[0]?.parts?.map((p) => [p.entity.name, p.entity.entries])).toEqual([
+      ['Ash Guard', ['Guards.']],
+      ['Ash Tenets', ['Tenets.']],
+      ['Ash Rites', ['Rites.']],
+      ['Ash Sight', ['Only here.']],
+    ]);
+    expect(result.reasons).toEqual([]);
+  });
+
+  it("gives a subclass a counter that names it without its book's tag, when only one could be it", () => {
+    const { result, subs } = subclassesOf(
+      knight(
+        level(
+          3,
+          `${feature('Ember Path')}${feature('Ember Path: Ash Guard (HB) (Legacy)', 'x', opt)}${feature('Ash Ward (Ash Guard (HB) (Legacy))', 'x', opt)}${counter('Ash', '2', 'L', 'Ash Guard (Legacy)')}`,
+        ),
+      ),
+    );
+    expect(result.reasons).toEqual([]);
+    expect(poolNames(subs[0]?.entity)).toEqual(['Ash']);
+  });
+
+  it('keeps a counter two subclasses could own as one for a subclass it does not have', () => {
+    const { result, subs } = subclassesOf(
+      knight(
+        level(
+          3,
+          `${feature('Ember Path')}${feature('Ember Path: Ash Guard (HB)', 'x', opt)}${feature('Ash Ward (Ash Guard (HB))', 'x', opt)}${feature('Ember Path: Ash Guard (Grim Hollow)', 'x', opt)}${feature('Ash Cut (Ash Guard (Grim Hollow))', 'x', opt)}${counter('Ash', '2', 'L', 'Ash Guard (Legacy)')}`,
+        ),
+      ),
+    );
+    expect(result.reasons).toEqual([
+      'its counters for a subclass it does not have (Ash) are not converted',
+    ]);
+    expect(subs.map((s) => poolNames(s.entity))).toEqual([[], []]);
+  });
+
+  it('reads spells prepared from a Spells Prepared counter where no table gives them', () => {
+    const { entity, reasons } = converted(`
+      <name>Ash Mage</name><hd>6</hd><spellAbility>Intelligence</spellAbility>${fullSlots()}
+      ${level(1, `${feature('Spellcasting', 'You cast spells.')}${counter('Spells Prepared', '4')}`)}
+      ${level(5, counter('Spells Prepared', '9'))}
+    `);
+    expect(entity.preparedSpellsProgression).toEqual([4, 4, 4, 4, ...Array<number>(16).fill(9)]);
+    expect(entity.spellsKnownProgression).toBeUndefined();
+    expect(entity.castGuidance).toBeUndefined();
+    expect(reasons).toEqual([]);
+  });
+
+  it("says nothing of a printing's count of spells, which the official class has", () => {
+    const { reasons } = converted(`
+      <name>Ash Mage</name><hd>6</hd><spellAbility>Intelligence</spellAbility>
+      <trait><name>Ash Mage</name><text>Mages.\nSource: Player's Handbook (2014) p. 1</text></trait>
+      ${fullSlots()}${level(1, feature('Spellcasting', 'You cast spells.'))}
+    `);
+    expect(reasons).not.toContain('how many spells it knows or prepares is kept as text');
   });
 });

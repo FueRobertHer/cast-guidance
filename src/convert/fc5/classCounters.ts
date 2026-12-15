@@ -13,7 +13,9 @@
  * back whole on a short rest from that level.
  *
  * A counter with no rest (`Spells Known`) is a number the class tracks, not
- * uses: the class's spells known are read from it, and any other is reported.
+ * uses: the class's spells known are read from it, its spells prepared from a
+ * `Spells Prepared` counter (with a rest or none, which Fight Club writes it
+ * with), and any other is reported.
  * So is one whose name says it counts (`Eldritch Invocations Known`), and one
  * whose number the converter cannot read.
  */
@@ -71,6 +73,7 @@ export function addCounterRow(into: Map<string, FileCounter>, name: string, row:
 /** Names Fight Club gives a number it tracks, not uses: `Infusions Known`, `Dice Size`, `Ritual Level`. */
 const COUNTS = /\b(?:known|prepared)\b|\bsize$|\blevel$/i;
 const SPELLS_KNOWN = /^spells known$/i;
+const SPELLS_PREPARED = /^spells prepared$/i;
 /** A character outside printable ASCII (`я`, `é`), which a slug drops. */
 const OUTSIDE_ASCII = /[^ -~]/;
 
@@ -181,6 +184,8 @@ export interface CounterPools {
   pools: Set<string>;
   /** Its spells known at each level, from a `Spells Known` counter. */
   spellsKnown?: number[];
+  /** Its spells prepared at each level, from a `Spells Prepared` counter. */
+  spellsPrepared?: number[];
   reasons: string[];
 }
 
@@ -199,6 +204,7 @@ export function counterPools(counters: Iterable<FileCounter>): CounterPools {
   const restChanges: string[] = [];
   const unknownRest: string[] = [];
   let spellsKnown: number[] | undefined;
+  let spellsPrepared: number[] | undefined;
   for (const c of counters) {
     const resets = [...c.rows]
       .sort((a, b) => a.level - b.level)
@@ -208,6 +214,11 @@ export function counterPools(counters: Iterable<FileCounter>): CounterPools {
       if (values.every((v) => v === undefined || NUMBER.test(v))) {
         spellsKnown = values.map((v) => (v === undefined ? 0 : Number(v)));
       } else unread.push(c.name);
+      continue;
+    }
+    // A count of spells prepared, whatever rest the file gives it: nothing spends it.
+    if (SPELLS_PREPARED.test(c.name) && values.every((v) => v === undefined || NUMBER.test(v))) {
+      spellsPrepared = values.map((v) => (v === undefined ? 0 : Number(v)));
       continue;
     }
     if (resets.length === 0 || COUNTS.test(c.name)) {
@@ -275,6 +286,7 @@ export function counterPools(counters: Iterable<FileCounter>): CounterPools {
     ...(effects.length > 0 && { castGuidance: { v: CAST_GUIDANCE_VERSION, effects } }),
     pools,
     ...(spellsKnown !== undefined && { spellsKnown }),
+    ...(spellsPrepared !== undefined && { spellsPrepared }),
     reasons,
   };
 }

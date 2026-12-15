@@ -59,6 +59,8 @@ const UNITS: Record<string, string> = {
   actions: 'action',
   'bonus action': 'bonus',
   'bonus actions': 'bonus',
+  // Fight Club files write "1 bonus" for a bonus action.
+  bonus: 'bonus',
   reaction: 'reaction',
   reactions: 'reaction',
   minute: 'minute',
@@ -74,11 +76,11 @@ export function parseTime(raw: string): Record<string, unknown>[] | undefined {
   const out: Record<string, unknown>[] = [];
   // "1 action or 8 hours" is two times; "…when you or a creature…" is one condition.
   const alternatives = raw.split(
-    /\s+or\s+(?=(?:\d+\s+)?(?:bonus action|action|reaction|minute|hour|round)s?\b)/i,
+    /\s+or\s+(?=(?:\d+\s+)?(?:bonus action|bonus|action|reaction|minute|hour|round)s?\b)/i,
   );
   for (const part of alternatives) {
     const m =
-      /^(\d+)?\s*(bonus actions?|actions?|reactions?|minutes?|hours?|rounds?)\b\s*,?\s*(.*)$/i.exec(
+      /^(\d+)?\s*(bonus actions?|bonus|actions?|reactions?|minutes?|hours?|rounds?)\b\s*,?\s*(.*)$/i.exec(
         part.trim(),
       );
     if (m === null) return undefined;
@@ -94,14 +96,46 @@ export function parseTime(raw: string): Record<string, unknown>[] | undefined {
 
 const SHAPES = ['cone', 'cube', 'cylinder', 'emanation', 'hemisphere', 'line', 'radius', 'sphere'];
 
-/** "90 feet", "Self", "Touch", "Self (15-foot cone)", "Self (10-foot-radius sphere)", "1 mile". */
+/** "Varies", "Special, see text", "same plane of existence as caster": a range the spell's text decides. */
+const SPECIAL_RANGE =
+  /^(?:special|varies)\b|^same (?:place|plane) of existence as (?:the )?caster$|^self \(varies\)$/;
+
+/**
+ * The area a "Self" range names, written many ways: "15-foot cone",
+ * "10-foot-radius sphere", "15-foot radius, 15 feet high", "5-foot-radius,
+ * 10-foot-high cylinder", "10-foot-radius, 5-foot-wide ring". The first
+ * distance is the reach; the shape is the last shape word, a radius when it
+ * has no words. Undefined when it does not open on a distance, or names a
+ * shape this does not know.
+ */
+function selfArea(inner: string): Record<string, unknown> | undefined {
+  const m = /^(\d+)[- ](foot|feet|ft\.?|miles?)\b(.*)$/.exec(inner.trim());
+  if (m === null) return undefined;
+  const words = (m[3] ?? '').match(/[a-z]+/g) ?? [];
+  const shapes = words.filter((w) => SHAPES.includes(w));
+  // "Self (10 feet)" is a radius; "Self (5-foot blob)" is a shape this does not know.
+  if (words.length > 0 && shapes.length === 0) return undefined;
+  const shape = shapes[shapes.length - 1] ?? 'radius';
+  const unit = (m[2] ?? '').startsWith('mile') ? 'miles' : 'feet';
+  return { type: shape, distance: { type: unit, amount: Number(m[1]) } };
+}
+
+/**
+ * "90 feet", "Self", "Touch", "Self (15-foot cone)", "Self (10-foot-radius
+ * sphere)", "1 mile", "90 feet (20-foot-radius sphere)" (the reach, the area
+ * in the text), "Self (15-foot radius, 15 feet high)", "Varies".
+ */
 export function parseRange(raw: string): Record<string, unknown> | undefined {
-  const text = raw.trim().toLowerCase();
+  const text = raw.trim().toLowerCase().replace(/\s+/g, ' ');
   for (const kind of ['self', 'touch', 'sight', 'unlimited']) {
     if (text === kind) return { type: 'point', distance: { type: kind } };
   }
-  if (text === 'special') return { type: 'special' };
-  const point = /^(\d+)\s*(feet|foot|ft\.?|miles?)$/.exec(text);
+  if (SPECIAL_RANGE.test(text)) return { type: 'special' };
+  if (/^(?:half|1\/2)(?: a)? mile$/.test(text)) {
+    return { type: 'point', distance: { type: 'feet', amount: 2640 } };
+  }
+  // Any area after the reach is in the spell's text, not the range: "90 feet (20-foot-radius sphere)".
+  const point = /^(\d+)\s*(feet|foot|ft\.?|miles?)(?: \(.*\))?$/.exec(text);
   if (point !== null) {
     const miles = (point[2] ?? '').startsWith('mile');
     return {
@@ -109,27 +143,37 @@ export function parseRange(raw: string): Record<string, unknown> | undefined {
       distance: { type: miles ? 'miles' : 'feet', amount: Number(point[1]) },
     };
   }
-  const area = /^self\s*\((\d+)[- ](foot|feet|ft\.?|miles?)(?:[- ]radius)?[- ]?([a-z]+)?\)$/.exec(
-    text,
-  );
-  if (area !== null) {
-    const shape = area[3] ?? 'radius';
-    if (!SHAPES.includes(shape)) return undefined;
-    const unit = (area[2] ?? '').startsWith('mile') ? 'miles' : 'feet';
-    return { type: shape, distance: { type: unit, amount: Number(area[1]) } };
-  }
+  // "Self (15-foot cone)", also unclosed ("Self (15-foot cone") as a file may write it.
+  const self = /^self\s*\((.*?)\)?$/.exec(text);
+  if (self !== null) return selfArea(self[1] ?? '');
+  // "15-foot cone": the area alone, which a spell of no reach has.
+  if (/^\d+[- ](?:foot|feet|ft\.?)[- ][a-z]+$/.test(text)) return selfArea(text);
   return undefined;
 }
 
-/** "V, S, M (a pinch of salt, which the spell consumes)". */
+/**
+ * "V, S, M (a pinch of salt, which the spell consumes)". A comma a file leaves
+ * out ("V, S M (...)") and a line break inside the material text are read as
+ * they were meant.
+ */
 export function parseComponents(raw: string): Record<string, unknown> | undefined {
   const parts: string[] = [];
   let depth = 0;
   let current = '';
-  for (const ch of raw) {
+  const text = raw.replace(/\s+/g, ' ');
+  for (let at = 0; at < text.length; at += 1) {
+    const ch = text.charAt(at);
     if (ch === '(') depth += 1;
     if (ch === ')') depth = Math.max(0, depth - 1);
-    if (ch === ',' && depth === 0) {
+    // "V, S M (...)": a bare letter, then another component's letter.
+    const missing =
+      ch === ' ' &&
+      depth === 0 &&
+      current.length <= 2 &&
+      /^[VSM]$/i.test(current.trim()) &&
+      /^[VSM]$/i.test(text.charAt(at + 1)) &&
+      !/[a-z]/i.test(text.charAt(at + 2));
+    if ((ch === ',' && depth === 0) || missing) {
       parts.push(current.trim());
       current = '';
     } else current += ch;
@@ -157,19 +201,59 @@ const DURATION_UNITS: Record<string, string> = {
   year: 'year',
 };
 
-/** "Instantaneous", "Concentration, up to 1 minute", "8 hours", "Until dispelled or triggered". */
-export function parseDuration(raw: string): Record<string, unknown>[] | undefined {
-  const text = raw.trim().toLowerCase().replace(/\.$/, '');
-  if (text === 'instantaneous' || text === 'instant') return [{ type: 'instant' }];
-  if (text === 'special') return [{ type: 'special' }];
-  if (text === 'permanent') return [{ type: 'permanent' }];
-  const until = /^until (dispelled|triggered)(?: or (dispelled|triggered))?$/.exec(text);
+/**
+ * The typos Fight Club files carry in a duration: "Instantenous", "up to l
+ * minute" (a lowercase L for the 1), "I hour" (a capital I), "up 1 hour".
+ */
+function tidyDuration(raw: string): string {
+  return (
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .replace(/\.$/, '')
+      .replace(/\binstantenous\b/, 'instantaneous')
+      .replace(/\b[li](?= (?:round|minute|hour|day|week|year)s?\b)/, '1')
+      .replace(/\bup (?=\d)/, 'up to ')
+      // "(see below)", ", see text": the spell's text says more, which stays there.
+      .replace(/[,;]? ?\(?see (?:text|below|above|description)\)?$/, '')
+      .trim()
+  );
+}
+
+/** One duration as the data writes it, and whether the words say more than it does. */
+interface OneDuration {
+  duration: Record<string, unknown>;
+  /** The words carry something the duration cannot ("until cured"), so they stay in the text. */
+  lossy: boolean;
+}
+
+function oneDuration(text: string): OneDuration | undefined {
+  const exact = (duration: Record<string, unknown>): OneDuration => ({ duration, lossy: false });
+  if (text === 'instantaneous' || text === 'instant') return exact({ type: 'instant' });
+  if (text === 'special' || text === 'varies') return exact({ type: 'special' });
+  if (text === 'permanent') return exact({ type: 'permanent' });
+  // "Concentration" alone has no limit to read, but the spell is a concentration one.
+  if (/^concentration(?:, (?:special|varies))?$/.test(text)) {
+    return exact({ type: 'special', concentration: true });
+  }
+  const until =
+    /^(concentration, )?until (dispelled|triggered)(?: or (dispelled|triggered))?$/.exec(text);
   if (until !== null) {
-    const ends = [until[1], until[2]]
+    const ends = [until[2], until[3]]
       .filter((e): e is string => e !== undefined)
       .map((e) => (e === 'dispelled' ? 'dispel' : 'trigger'));
-    return [{ type: 'permanent', ends }];
+    return exact({
+      type: 'permanent',
+      ends,
+      ...(until[1] === undefined ? {} : { concentration: true }),
+    });
   }
+  // Ends the way the data can say (dispel), and a second way it cannot.
+  if (text === 'until dispelled or destroyed') {
+    return { duration: { type: 'permanent', ends: ['dispel'] }, lossy: true };
+  }
+  if (text === 'until cured') return { duration: { type: 'permanent' }, lossy: true };
   const timed =
     /^(concentration,?\s*)?(?:up to\s+)?(\d+)\s+(round|minute|hour|day|week|year)s?$/.exec(text);
   if (timed !== null) {
@@ -180,9 +264,33 @@ export function parseDuration(raw: string): Record<string, unknown>[] | undefine
       duration: { type: unit, amount: Number(timed[2]) },
     };
     if (timed[1] !== undefined) duration.concentration = true;
-    return [duration];
+    return exact(duration);
   }
   return undefined;
+}
+
+/**
+ * "Instantaneous", "Concentration, up to 1 minute", "8 hours", "Until dispelled
+ * or triggered", and the two durations of "Instantaneous, 1 hour" and
+ * "Instantaneous or 1 hour (see below)". Undefined for a duration this does not
+ * read ("1 turn": the data has no such unit).
+ */
+function readDuration(
+  raw: string,
+): { duration: Record<string, unknown>[]; lossy: boolean } | undefined {
+  const text = tidyDuration(raw);
+  const both = /^(instantaneous|instant)(?:, | or |; )(.+)$/.exec(text);
+  if (both !== null) {
+    const later = oneDuration(both[2] ?? '');
+    if (later === undefined) return undefined;
+    return { duration: [{ type: 'instant' }, later.duration], lossy: later.lossy };
+  }
+  const one = oneDuration(text);
+  return one === undefined ? undefined : { duration: [one.duration], lossy: one.lossy };
+}
+
+export function parseDuration(raw: string): Record<string, unknown>[] | undefined {
+  return readDuration(raw)?.duration;
 }
 
 interface ClassLists {
@@ -575,12 +683,20 @@ export function convertSpell(el: XmlElement, ctx: Fc5Context): Fc5Result {
   const rawComponents = childText(el, 'components');
   const components = rawComponents === undefined ? undefined : parseComponents(rawComponents);
   if (components !== undefined) spell.components = components;
-  else if (rawComponents !== undefined) unread('Components', rawComponents);
+  // "None" says the spell has no components, as a missing field does.
+  else if (rawComponents !== undefined && !/^none\.?$/i.test(rawComponents.trim())) {
+    unread('Components', rawComponents);
+  }
 
   const rawDuration = childText(el, 'duration');
-  const duration = parseDuration(rawDuration ?? '');
-  if (duration !== undefined) spell.duration = duration;
-  else {
+  const duration = readDuration(rawDuration ?? '');
+  if (duration !== undefined) {
+    spell.duration = duration.duration;
+    // "Until cured" is permanent here; the words stay where the sheet shows them.
+    if (duration.lossy && rawDuration !== undefined) {
+      lead.push(`{@b Duration:} ${inlineText(rawDuration)}`);
+    }
+  } else {
     spell.duration = [{ type: 'special' }];
     unread('Duration', rawDuration);
   }

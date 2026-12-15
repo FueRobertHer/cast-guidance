@@ -70,6 +70,26 @@ describe('isClassOption', () => {
     ).toBe(false);
   });
 
+  it('is an entry with no list whose name opens with an official list', () => {
+    const bare = (name: string, rest = '<level>0</level>') =>
+      isClassOption(option(`<name>${name}</name>${rest}`));
+    expect(bare('Invocation: Ember Sight (HB)')).toBe(true);
+    expect(bare('Eldritch Invocation: Ember Sight')).toBe(true);
+    expect(bare('Metamagic: Ember Spell', '<level>1</level><classes></classes>')).toBe(true);
+    expect(bare('Maneuver: Ember Feint')).toBe(true);
+    expect(bare('Infusion: Ember Blade')).toBe(true);
+    expect(bare('Arcane Shot: Ember Arrow')).toBe(true);
+  });
+
+  it('is not an entry with no list and no official prefix, a school, or a higher level', () => {
+    const bare = (name: string, rest = '<level>0</level>') =>
+      isClassOption(option(`<name>${name}</name>${rest}`));
+    expect(bare('Ember Sight')).toBe(false);
+    expect(bare('Rite: Ember Sight')).toBe(false);
+    expect(bare('Invocation: Ember Sight', '<level>0</level><school>EV</school>')).toBe(false);
+    expect(bare('Invocation: Ember Sight', '<level>2</level>')).toBe(false);
+  });
+
   it('is not a starred copy of a spell, on whatever list', () => {
     expect(
       isClassOption(
@@ -326,6 +346,40 @@ describe('convertClassOption', () => {
     );
     if ('skip' in result) throw new Error(result.skip);
     expect(result.entity).toMatchObject({ name: 'Ember Sight', featureType: ['EI'] });
+  });
+
+  it('puts an option with no list on the official list its name opens with', () => {
+    const typeOf = (name: string) => {
+      const result = convertClassOption(
+        option(`<name>${name}</name><level>0</level><text>It works.</text>`),
+        ctx,
+      );
+      if ('skip' in result) throw new Error(result.skip);
+      return [result.entity.name, result.entity.featureType];
+    };
+    expect(typeOf('Invocation: Ember Sight (HB)')).toEqual(['Ember Sight', ['EI']]);
+    expect(typeOf('Eldritch Invocation: Ember Sight')).toEqual(['Ember Sight', ['EI']]);
+    expect(typeOf('Metamagic: Ember Spell')).toEqual(['Ember Spell', ['MM']]);
+    expect(typeOf('Maneuver: Ember Feint')).toEqual(['Ember Feint', ['MV:B']]);
+    expect(typeOf('Infusion: Ember Blade')).toEqual(['Ember Blade', ['AI']]);
+    expect(typeOf('Arcane Shot: Ember Arrow')).toEqual(['Ember Arrow', ['AS']]);
+  });
+
+  it("reads a classless option's level prerequisite as its list's class", () => {
+    const result = convertClassOption(
+      option(
+        '<name>Invocation: Ember Sight (HB)</name><level>0</level><text>Prerequisite: 5th level\nYou see through smoke.</text>',
+      ),
+      ctx,
+    );
+    if ('skip' in result) throw new Error(result.skip);
+    expect(result.entity).toMatchObject({
+      name: 'Ember Sight',
+      featureType: ['EI'],
+      prerequisite: [{ level: { level: 5, class: { name: 'Warlock', visible: true } } }],
+      entries: ['You see through smoke.'],
+    });
+    expect(isOnOfficialList(result.entity)).toBe(true);
   });
 
   it('keeps an option on another list whole, with the list as its feature type', () => {

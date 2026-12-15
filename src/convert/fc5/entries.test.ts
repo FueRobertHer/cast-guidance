@@ -196,7 +196,7 @@ describe('feats', () => {
       ).toEqual([{ wis: 1 }]);
     });
 
-    it('prefers ability score modifiers to prose, and keeps other modifiers as text', () => {
+    it('prefers ability score modifiers to prose, reads the others as effects, and keeps the rest as text', () => {
       const result = done(
         convertFeat(
           parseXml(`<feat>
@@ -205,6 +205,7 @@ describe('feats', () => {
             <modifier category="ability score">Constitution +1</modifier>
             <modifier category="ability score">Charisma score +1</modifier>
             <modifier category="bonus">initiative +5</modifier>
+            <modifier category="bonus">luck +2</modifier>
             <text>Increase your Strength score by 1.</text>
           </feat>`),
           ctx,
@@ -215,7 +216,12 @@ describe('feats', () => {
       expect(result.entity.category).toBeUndefined();
       expect(result.entity.prerequisite).toEqual([{ ability: [{ con: 13 }] }]);
       expect(result.entity.ability).toEqual([{ con: 1, cha: 1 }]);
-      expect(result.reasons).toEqual(['the modifier "initiative +5" is kept as text']);
+      expect(result.entity.castGuidance).toEqual({
+        v: 1,
+        effects: [{ kind: 'initiativeBonus', amount: 5 }],
+        drop: [{ kind: 'initiativeBonus' }],
+      });
+      expect(result.reasons).toEqual(['the modifier "luck +2" is kept as text']);
     });
 
     it('reads the edition and the book from a Source line', () => {
@@ -309,7 +315,7 @@ describe('feats', () => {
 
 describe('backgrounds', () => {
   describe('readSkills', () => {
-    it('reads "A, B, or C" and "A or B" as one choice, and stops at a phrase', () => {
+    it('reads "A, B, or C" and "A or B" as one choice, and a skill plus a choice of two', () => {
       expect(readSkills('Arcana, History, or Religion')).toEqual({
         entry: { choose: { from: ['arcana', 'history', 'religion'] } },
         rest: [],
@@ -319,8 +325,8 @@ describe('backgrounds', () => {
         rest: [],
       });
       expect(readSkills('Nature, plus your choice of Arcana or Survival')).toEqual({
-        entry: { nature: true },
-        rest: ['plus your choice of Arcana or Survival'],
+        entry: { nature: true, choose: { from: ['arcana', 'survival'] } },
+        rest: [],
       });
     });
   });

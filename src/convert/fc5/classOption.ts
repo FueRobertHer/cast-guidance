@@ -61,6 +61,38 @@ const OFFICIAL_LISTS: Record<string, OfficialList> = {
   'fighter (rune knight)': { featureType: 'RN', className: 'Fighter' },
 };
 
+/**
+ * The official lists an option's name prefix names, for an option whose
+ * `<classes>` names none (`Invocation: Cloak of the Raven (HB)` with no
+ * classes): the prefix is the list's, as Fight Club names its official options.
+ */
+const OFFICIAL_PREFIXES: Record<string, OfficialList> = {
+  invocation: { featureType: 'EI', className: 'Warlock' },
+  'eldritch invocation': { featureType: 'EI', className: 'Warlock' },
+  metamagic: { featureType: 'MM', className: 'Sorcerer' },
+  maneuver: { featureType: 'MV:B', className: 'Fighter' },
+  infusion: { featureType: 'AI', className: 'Artificer' },
+  'arcane shot': { featureType: 'AS', className: 'Fighter' },
+};
+
+/** The official list a classless option's name prefix names, or undefined. */
+function prefixList(name: string): OfficialList | undefined {
+  const prefix = /^([^:]{1,40}): \S/.exec(name)?.[1];
+  return prefix === undefined ? undefined : own(OFFICIAL_PREFIXES, prefix.trim().toLowerCase());
+}
+
+/**
+ * Whether an entry is an option that names no list: no `<classes>` (or an
+ * empty one), level 0 or 1, no school of magic, and a name an official list's
+ * prefix opens. A spell that lost its school keeps its lists, or no prefix.
+ */
+function isClasslessOption(el: XmlElement, name: string): boolean {
+  if ((childText(el, 'classes') ?? '').trim() !== '') return false;
+  if ((childText(el, 'school') ?? '').trim() !== '') return false;
+  const level = Number(childText(el, 'level') ?? 0);
+  return (level === 0 || level === 1) && prefixList(name) !== undefined;
+}
+
 /** Split at commas outside brackets: `A (x, y), B` is `A (x, y)` and `B`. */
 function topLevelParts(text: string): string[] {
   const parts: string[] = [];
@@ -129,15 +161,17 @@ function isOptionList(key: string, listNamed: boolean): boolean {
  * Enhanced Defense`, `Elemental Discipline: Breath of Winter`), and one named
  * for its list (`Splicer Augment: Amphibious`). One at a higher level is an
  * option only as {@link isRankedOption} has it. A starred copy of a spell
- * (`Burning Hands*`) is never one.
+ * (`Burning Hands*`) is never one. Nor is one with no `<classes>`, unless its
+ * name's prefix names an official list ({@link isClasslessOption}).
  */
 export function isClassOption(el: XmlElement): boolean {
   if (el.name !== 'spell') return false;
+  const name = splitName(childText(el, 'name') ?? '').name;
+  if (name.endsWith('*')) return false;
+  if (isClasslessOption(el, name)) return true;
   const classes = childText(el, 'classes');
   if (classes === undefined) return false;
   const level = Number(childText(el, 'level') ?? 0);
-  const name = splitName(childText(el, 'name') ?? '').name;
-  if (name.endsWith('*')) return false;
   const listNamed = /^[^:]{1,40}: \S/.test(name);
   const keys = topLevelParts(classes).map(listKey);
   if (keys.length === 0 || !keys.every((key) => isOptionList(key, listNamed))) return false;
@@ -343,6 +377,14 @@ export function convertClassOption(el: XmlElement, ctx: Fc5Context): Fc5Result {
   }
 
   const named = entryName(rawName);
+  // An option on no list: the list its name's prefix names.
+  if (lists.length === 0 && isClasslessOption(el, splitName(rawName).name)) {
+    const known = prefixList(splitName(rawName).name);
+    if (known !== undefined) {
+      official.push(known);
+      types.add(known.featureType);
+    }
+  }
   const name = official.length > 0 ? withoutPrefix(named.name) : named.name;
 
   // Prerequisites have a field of their own, as on an official option.
