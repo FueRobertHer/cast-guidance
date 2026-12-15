@@ -4,6 +4,7 @@ import type { DevicePref } from '@/lib/devicePref';
 import { showSavesPref } from '@/lib/playPrefs';
 import { quickRollPref } from '@/lib/quickRoll';
 import { setThemeChoice, THEME_KEY, type ThemeChoice } from '@/lib/theme';
+import { rememberWeaponModePref } from '@/lib/weaponModePref';
 import { ONBOARDING_KEY, onboardingStore } from './onboarding';
 import { tableRulePrefs } from './tableRules';
 
@@ -78,6 +79,7 @@ export const BACKED_UP_PREFS: readonly BackedUpPref[] = [
   restoring(conditionMotionPref),
   onboardingPref,
   restoring(quickRollPref),
+  restoring(rememberWeaponModePref),
   // One setting for every character.
   restoring(showSavesPref),
   // A value the rule does not have is left alone, as one from a newer build.

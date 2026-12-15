@@ -286,21 +286,19 @@ describe('attackDrop', () => {
   const row = (over: Partial<AttackRow>): AttackRow =>
     ({ toHit: value(5), damage: '1d8+3', extraDamage: [], ...over }) as AttackRow;
 
-  it('names what lowered the hit and both damage rolls', () => {
-    const before = row({ versatileDamage: '1d10+3', damageFrom: ['Dueling'] });
+  it('names what lowered the hit and the damage', () => {
+    const before = row({ damageFrom: ['Dueling'] });
     const now = row({
       toHit: value(3, [['Shaken', -2]]),
       damage: '1d8+1',
-      versatileDamage: '1d10+1',
       damageFrom: ['Dueling', 'Shaken'],
       damageAgainst: ['Shaken'],
     });
     expect(attackDrop(now, before)).toEqual({
       hit: ['Shaken'],
       damage: ['Shaken'],
-      versatile: ['Shaken'],
     });
-    expect(attackLift(now, before)).toMatchObject({ hit: false, damage: false, versatile: false });
+    expect(attackLift(now, before)).toMatchObject({ hit: false, damage: false });
   });
 
   it('names only the bonuses that pushed each way when a buff and a debuff meet', () => {
@@ -316,12 +314,10 @@ describe('attackDrop', () => {
     expect(attackDrop(row({ damage: '1d8+5' }), row({}))).toEqual({
       hit: [],
       damage: [],
-      versatile: [],
     });
     expect(attackDrop(row({ toHit: value(1) }), undefined)).toEqual({
       hit: [],
       damage: [],
-      versatile: [],
     });
   });
 });
@@ -373,16 +369,14 @@ describe('attackLift', () => {
   const row = (over: Partial<AttackRow>): AttackRow =>
     ({ toHit: value(5), damage: '1d8+3', extraDamage: [], ...over }) as AttackRow;
 
-  it('rings the hit, both damage rolls and a rider an effect added, naming the new bonus', () => {
+  it('rings the hit, the damage and a rider an effect added, naming the new bonus', () => {
     const before = row({
-      versatileDamage: '1d10+3',
       damageFrom: ['Dueling'],
       extraDamage: [{ dice: '1d6', damageType: 'fire' }],
     });
     const now = row({
       toHit: value(6),
       damage: '1d8+5',
-      versatileDamage: '1d10+5',
       damageFrom: ['Dueling', 'Rage'],
       extraDamage: [
         { dice: '1d6', damageType: 'fire' },
@@ -392,7 +386,6 @@ describe('attackLift', () => {
     expect(attackLift(now, before)).toEqual({
       hit: true,
       damage: true,
-      versatile: true,
       damageBy: ['Rage'],
       riders: [false, true],
     });
@@ -421,7 +414,6 @@ describe('attackLift', () => {
     expect(attackLift(row({ toHit: value(9) }), undefined)).toEqual({
       hit: false,
       damage: false,
-      versatile: false,
       damageBy: [],
       riders: [],
     });

@@ -3,13 +3,17 @@ import { parseDice } from '@/dice/parse';
 import { roll } from '@/dice/roll';
 import type { RollKind, RollResult } from '@/dice/types';
 import { quickRollFrom, useQuickRollHold } from '@/lib/quickRoll';
+import type { WeaponMode } from '@/lib/weaponModePref';
 import {
   attackInPlay,
   castFrom,
   type DamageAsk,
   damageFrom,
+  type FollowUp,
   type HeldCast,
+  type HeldWeapon,
   rollFrom,
+  type WeaponModeOption,
   withDice,
 } from '@/stores/heldRoll';
 import { ChipFace, type ChipWear, TOTAL_MS } from './ChipFace';
@@ -66,6 +70,14 @@ export interface RollChipProps {
    */
   nextAttack?: (() => string | undefined) | undefined;
   /**
+   * An attack chip's weapon with more than one way to attack (one-handed,
+   * two-handed, thrown) or an off hand: the prompt's mode control and Off-hand
+   * claim. A tap starts on `start()` (the next attack of the Attack action on
+   * the mode the last was rolled in), and `at` gives the roll and its damage
+   * in each, in place of `roller` and `damageAfter`.
+   */
+  weapon?: RollChipWeapon | undefined;
+  /**
    * In running text: sized by the line, as WCAG 2.5.8 allows a target in a
    * sentence. Otherwise (a row of controls) the chip is at least 24 by 24.
    * Marked `data-inline-target`, the one exemption the E2E size check allows.
@@ -120,6 +132,17 @@ export interface RollChipProps {
    * the whole label, its name and its log text.
    */
   breakAfter?: string | undefined;
+}
+
+/** An attack chip's ways to attack (`RollChipProps.weapon`). */
+export interface RollChipWeapon {
+  options: readonly WeaponModeOption[];
+  start: () => WeaponMode;
+  at: (
+    mode: WeaponMode,
+    offHand: boolean,
+  ) => { roller: () => D20Ask; damageAfter: NonNullable<RollChipProps['damageAfter']> };
+  picked?: ((mode: WeaponMode) => void) | undefined;
 }
 
 /** Can this be rolled? Free text (a custom attack's damage) cannot. */
@@ -213,6 +236,7 @@ export function RollChip({
   cast,
   damagePrompt,
   nextAttack,
+  weapon,
   muted = false,
   title,
   breakAfter,
@@ -254,9 +278,20 @@ export function RollChip({
   const isPlainD20 =
     cast === undefined &&
     damagePrompt === undefined &&
-    (roller !== undefined || (variant === 'd20' && PLAIN_D20.test(expr)));
+    (roller !== undefined || weapon !== undefined || (variant === 'd20' && PLAIN_D20.test(expr)));
+  /** What a hit offers: `after`'s damage, rolled as its chip rolls it, or its prompt. */
+  const afterHitOf = (after: RollChipProps['damageAfter']): FollowUp | undefined =>
+    after === undefined || !isDice(after.expr)
+      ? undefined
+      : {
+          expr: after.expr,
+          go: () =>
+            rollFrom(null, () => chipRoll(after.expr, after.label, 'damage', after.withAttack)),
+          ask: after.ask,
+        };
   const onRoll = (event: MouseEvent<HTMLButtonElement>) => open(event.currentTarget);
-  const open = (from: HTMLElement | null, promptOnly = false) => {
+  /** `carry`: the mode the attack before this one was rolled in (the next attack). */
+  const open = (from: HTMLElement | null, promptOnly = false, carry?: WeaponMode) => {
     // A spell with no d20 waits in the prompt with its ways to cast.
     if (cast !== undefined && roller === undefined) {
       castFrom(from, cast(), landed, { face });
@@ -267,10 +302,31 @@ export function RollChip({
       damageFrom(from, damagePrompt, landed, { face, of: withAttack?.of, label });
       return;
     }
+    const mode =
+      weapon === undefined
+        ? undefined
+        : carry !== undefined && weapon.options.some((o) => o.value === carry)
+          ? carry
+          : weapon.start();
+    const inMode = weapon === undefined || mode === undefined ? undefined : weapon.at(mode, false);
+    const rollNow = inMode?.roller ?? roller;
+    const afterHit = afterHitOf(inMode?.damageAfter ?? damageAfter);
+    const held: HeldWeapon | undefined =
+      weapon === undefined || mode === undefined
+        ? undefined
+        : {
+            options: weapon.options,
+            mode,
+            build: (m, offHand) => {
+              const at = weapon.at(m, offHand);
+              return { ask: at.roller(), afterHit: afterHitOf(at.damageAfter) };
+            },
+            picked: weapon.picked,
+          };
     (promptOnly ? rollFrom : quickRollFrom)(
       from,
       () =>
-        roller?.() ??
+        rollNow?.() ??
         (variant === 'd20' && PLAIN_D20.test(expr)
           ? d20Ask(expr, { label: label ?? expr })
           : chipRoll(expr, label, variant, withAttack)),
@@ -281,26 +337,22 @@ export function RollChip({
         ...(variant === 'damage' && withAttack !== undefined
           ? { joins: { label: label ?? 'Damage', of: withAttack.of } }
           : {}),
-        ...(damageAfter === undefined || !isDice(damageAfter.expr)
-          ? {}
-          : {
-              afterHit: {
-                expr: damageAfter.expr,
-                go: () =>
-                  rollFrom(null, () =>
-                    chipRoll(damageAfter.expr, damageAfter.label, 'damage', damageAfter.withAttack),
-                  ),
-                ask: damageAfter.ask,
-              },
-            }),
+        ...(afterHit === undefined ? {} : { afterHit }),
+        ...(held === undefined ? {} : { weapon: held }),
         ...(nextAttack === undefined
           ? {}
           : {
               next: () => {
                 const words = nextAttack();
+                // The next attack is made the way this one was, in the main hand.
+                const was = weapon === undefined ? undefined : attackInPlay()?.weaponMode;
                 return words === undefined
                   ? undefined
-                  : { words, go: () => open(button.current?.isConnected ? button.current : null) };
+                  : {
+                      words,
+                      go: () =>
+                        open(button.current?.isConnected ? button.current : null, false, was),
+                    };
               },
             }),
       },

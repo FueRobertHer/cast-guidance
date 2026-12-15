@@ -12,6 +12,7 @@ import {
 import type { OfferPay, RollEffects } from '@/engine/playRules';
 import type { Ability } from '@/engine/types';
 import { signed } from '@/lib/signed';
+import type { WeaponMode } from '@/lib/weaponModePref';
 import { namedFirst, whenLanded } from '@/stores/heldRoll';
 import { rollOffersStore } from '@/stores/rollOffers';
 import { type ChipLook, type ChipWear, isChipLook } from '@/ui/ChipFace';
@@ -177,6 +178,19 @@ export interface TurnExtra {
   paid?: () => boolean;
   /** It holds for this roll alone, not the rest of the turn. */
   thisRoll?: boolean;
+  /**
+   * How the attack is made, not a buff (Off-hand, Opportunity attack): the
+   * prompt draws it as a neutral context pill, `icon` beside it while off,
+   * ink and a tick while on. Absent, it is a buff's green pill (Bless, Reckless).
+   */
+  variant?: 'context';
+  icon?: 'swords' | 'zap';
+  /** The words after its name ("bonus action", "Nick"), in place of "this roll". */
+  tag?: string;
+  /** What declaring it takes back: another way to make the attack that cannot hold with it. */
+  excludes?: readonly string[];
+  /** Declared, the attack is made in the off hand (`meta.attack.offHand`), which its damage reads. */
+  offHand?: true;
 }
 
 /**
@@ -319,9 +333,15 @@ export function d20Ask(
     thisTurn?: readonly TurnExtra[];
     /**
      * An attack roll: the character's id, the attack's name, and the lowest
-     * natural that crits (20 unless an effect lowers it).
+     * natural that crits (20 unless an effect lowers it). A weapon's carries
+     * the way it attacks (`weaponMode`), which its damage reads.
      */
-    attack?: { by: string; of: string; critFrom?: number | undefined };
+    attack?: {
+      by: string;
+      of: string;
+      critFrom?: number | undefined;
+      weaponMode?: WeaponMode | undefined;
+    };
   },
 ): D20Ask {
   const extras: readonly TurnExtra[] = [
@@ -545,6 +565,7 @@ export function d20Ask(
       const claimed = extras
         .filter((t, i) => choice?.declared?.[i] === true && t.thisRoll === true)
         .map((t) => t.source);
+      const offHand = extras.some((t, i) => choice?.declared?.[i] === true && t.offHand === true);
       return {
         ...result,
         meta: {
@@ -559,6 +580,8 @@ export function d20Ask(
                   crit,
                   ...(critFrom < 20 ? { critFrom } : {}),
                   ...(claimed.length > 0 ? { claimed } : {}),
+                  ...(attack.weaponMode === undefined ? {} : { weaponMode: attack.weaponMode }),
+                  ...(offHand ? { offHand: true as const } : {}),
                 },
               }),
           ...(cue === '' ? {} : { cue }),

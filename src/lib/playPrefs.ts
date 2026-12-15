@@ -27,7 +27,8 @@ export const showSavesPref = devicePref<boolean>({
   fallback: false,
 });
 
-const PLAY_PREFIX = 'cast-guidance:play:';
+/** Where every per-character Play key starts, which a deleted character's keys are cleared by. */
+export const PLAY_PREFIX = 'cast-guidance:play:';
 
 /**
  * Every Play key for one character starts with this. The id is encoded, so an

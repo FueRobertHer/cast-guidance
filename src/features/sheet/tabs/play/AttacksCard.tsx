@@ -19,7 +19,7 @@ export function AttacksCard() {
     built,
     force: { limits, attackChipWear, limitWarning },
     rolls: { rollAttack, attackDamage, weaponTest, extraCritDice, attackCue },
-    turn: { powerClaims, markAttack, nextAttack, riderLift, weaponDamage },
+    turn: { powerClaims, markAttack, nextAttack, riderLift, weaponDamage, weaponChip },
   } = usePlay();
   return (
     <PlaySection
@@ -65,9 +65,9 @@ export function AttacksCard() {
                 })()}
                 <div className={`text-caption text-ink-muted ${NAME}`}>{attackSubtitle(a)}</div>
               </div>
-              {/* Drops under the name rather than squeezing it: a versatile
-                    weapon with a damage rider carries four chips, which is one
-                    more than a narrow phone fits on a line. */}
+              {/* Drops under the name rather than squeezing it on a narrow
+                    phone. A weapon with more than one way to attack (two hands,
+                    thrown) picks it in the prompts, so it has two chips too. */}
               <div className={`${ROW_ACTIONS} gap-1.5`}>
                 <RollChip
                   expr={d20Expr(a.toHit.value)}
@@ -84,18 +84,14 @@ export function AttacksCard() {
                   wear={attackChipWear}
                   raisedBy={lift.hit ? raisedBy(a.toHit, before?.toHit) : []}
                   loweredBy={drop.hit}
-                  onRolled={() => markAttack(a.label)}
+                  onRolled={() => markAttack(a.label, a)}
                   damageAfter={{
                     expr: a.damage,
                     label: damageLabel(a.label, a.damageType),
                     withAttack: attackDamage(a.label, extraCritDice(a, a.damage)),
-                    ask: weaponDamage(
-                      a,
-                      a.damage,
-                      damageLabel(a.label, a.damageType),
-                      a.extraDamage,
-                    ),
+                    ask: weaponDamage(a),
                   }}
+                  weapon={weaponChip(a)}
                   nextAttack={nextAttack}
                 />
                 {/* Damage asks first (the damage prompt): the riders roll
@@ -110,32 +106,8 @@ export function AttacksCard() {
                   raisedBy={[...(lift.damage ? lift.damageBy : []), ...riderLift(a, lift.riders)]}
                   loweredBy={drop.damage}
                   withAttack={attackDamage(a.label, extraCritDice(a, a.damage))}
-                  damagePrompt={weaponDamage(
-                    a,
-                    a.damage,
-                    damageLabel(a.label, a.damageType),
-                    a.extraDamage,
-                  )}
+                  damagePrompt={weaponDamage(a)}
                 />
-                {a.versatileDamage !== undefined && (
-                  <RollChip
-                    expr={a.versatileDamage}
-                    label={`${damageLabel(a.label, a.damageType)} (two-handed)`}
-                    variant="damage"
-                    raisedBy={[
-                      ...(lift.versatile ? lift.damageBy : []),
-                      ...riderLift(a, lift.riders),
-                    ]}
-                    loweredBy={drop.versatile}
-                    withAttack={attackDamage(a.label, extraCritDice(a, a.versatileDamage))}
-                    damagePrompt={weaponDamage(
-                      a,
-                      a.versatileDamage,
-                      `${damageLabel(a.label, a.damageType)} (two-handed)`,
-                      a.extraDamage,
-                    )}
-                  />
-                )}
               </div>
             </div>
           );

@@ -751,6 +751,12 @@ export type EffectInput = {
   /**
    * Weapon damage; `ability` limits it to attacks made with it (Rage:
    * Strength), `weapon`, `weaponsOnly` and `weapons` as for `attackBonus`.
+   * `scope` is the weapon's kind (a dagger is a melee weapon, thrown or not);
+   * `attackScope` is the attack's: a thrown dagger makes a ranged attack, so
+   * 2014 Rage (`attackScope: 'melee'`) drops on it. `thrownOnly`: only on an
+   * attack that throws the weapon, and only with a damage die of its own
+   * (Thrown Weapon Fighting, never a net). `oneHandedOnly`: only with the
+   * weapon in one hand, never two-handed or in the off hand (Dueling).
    */
   | {
       kind: 'damageBonus';
@@ -760,6 +766,9 @@ export type EffectInput = {
       weapon?: string;
       weaponsOnly?: boolean;
       weapons?: string[];
+      attackScope?: 'melee' | 'ranged';
+      thrownOnly?: boolean;
+      oneHandedOnly?: boolean;
     }
   /**
    * A die of extra damage on every weapon hit, rolled apart (Enlarge), or on
@@ -1278,12 +1287,47 @@ export interface NotCounted {
   countedFrom: string;
 }
 
+/**
+ * A weapon's damage one way it attacks: its dice and modifiers, and what adds
+ * to them beyond the ability and the weapon's own bonus (`AttackRow`'s
+ * `damageFrom` and `damageAgainst`).
+ */
+export interface AttackDamage {
+  damage: string;
+  damageFrom?: string[];
+  damageAgainst?: string[];
+}
+
+/**
+ * A weapon's damage in the off hand (two-weapon fighting): no positive
+ * ability modifier, and nothing that needs the weapon alone in one hand
+ * (Dueling). `withAbility` keeps the modifier, for a character whose feature
+ * adds it back (Two-Weapon Fighting, 2024 Crossbow Expert with a light crossbow).
+ */
+export interface OffHandDamage extends AttackDamage {
+  withAbility: AttackDamage;
+}
+
 export interface AttackRow {
   label: string;
   toHit: DerivedValue;
+  /** One-handed, or the weapon's only way: a ranged weapon's shot, a two-handed weapon's swing. */
   damage: string;
   damageType?: string;
+  /** Two-handed, a versatile weapon's: `twoHanded.damage`, kept for the readers that show it. */
   versatileDamage?: string;
+  /** A versatile weapon's own dice one-handed and two-handed ("1d8", "1d10"). */
+  versatileDice?: { oneHanded: string; twoHanded: string };
+  /** Two-handed, a versatile weapon's: its larger die, without what needs one hand (Dueling). */
+  twoHanded?: AttackDamage;
+  /**
+   * Thrown, a melee weapon's with the thrown property: a ranged attack, so
+   * what reaches only melee attacks drops (2014 Rage) and what reaches only
+   * thrown ones adds (Thrown Weapon Fighting).
+   */
+  thrown?: AttackDamage;
+  /** In the off hand, a carried weapon's that is not two-handed: one-handed, and thrown when it can be. */
+  offHand?: { oneHanded: OffHandDamage; thrown?: OffHandDamage };
   /** What adds to the damage beyond the ability and the weapon's own bonus (Rage), when anything does. */
   damageFrom?: string[];
   /** Those of `damageFrom` whose bonuses come to less than zero (a homebrew condition's -2), when any do. */

@@ -196,6 +196,15 @@ describe('damageHeadline', () => {
     );
   });
 
+  it('keeps a trailing weapon mode suffix after damage', () => {
+    expect(damageHeadline({ ...slashing(), label: 'Longsword slashing damage (two-handed)' })).toBe(
+      'Longsword damage (two-handed)',
+    );
+    expect(
+      damageHeadline({ ...slashing(), label: 'Dagger piercing damage (thrown, off hand)' }),
+    ).toBe('Dagger damage (thrown, off hand)');
+  });
+
   it('keeps a label with no type it knows as it is', () => {
     expect(damageHeadline({ ...slashing(), label: 'Longsword damage' })).toBe('Longsword damage');
     expect(damageHeadline({ ...slashing(), label: 'Shadow Blade' })).toBe('Shadow Blade');

@@ -45,6 +45,7 @@ import { ContentAttribution } from './ContentAttribution';
 import { GameContentSetting } from './GameContentSetting';
 import { houseRulesWords, useAppRules } from './HouseRulesSection';
 import { QuickRollSwitch } from './QuickRollSwitch';
+import { RememberWeaponModeSwitch } from './RememberWeaponModeSwitch';
 import { booksShownWords, useBooksShown } from './SourcesSection';
 import { ThemeFiles } from './ThemeFiles';
 import { ThemePicker } from './ThemePicker';
@@ -324,8 +325,11 @@ function RulesAndContent() {
         own on its Build tab. The books decide what you pick from and what the Library and search
         show.
       </p>
-      <div className={cardClass}>
+      <div className={`${cardClass} flex flex-col gap-4`}>
         <QuickRollSwitch />
+        <div className="-mx-4 border-line border-t px-4 pt-4">
+          <RememberWeaponModeSwitch />
+        </div>
       </div>
     </section>
   );

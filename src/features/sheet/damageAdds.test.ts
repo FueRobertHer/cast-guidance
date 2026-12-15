@@ -89,8 +89,13 @@ describe('weaponNeed', () => {
     expect(weaponNeed('The attack must use a finesse or a ranged weapon.')).toBe('finesseOrRanged');
   });
 
-  it('needs a melee weapon', () => {
-    expect(weaponNeed('When you hit a creature with a melee weapon attack')).toBe('melee');
+  it('needs a melee attack for a "melee weapon attack", which a throw is not', () => {
+    expect(weaponNeed('When you hit a creature with a melee weapon attack')).toBe('meleeAttack');
+    expect(weaponNeed('When you hit with a melee attack')).toBe('meleeAttack');
+  });
+
+  it("needs a melee weapon for 2024's 'Melee weapon', which a thrown one still is", () => {
+    expect(weaponNeed('when you hit a target with a Melee weapon')).toBe('meleeWeapon');
   });
 
   it('needs any weapon for a generic weapon attack', () => {
@@ -323,14 +328,14 @@ describe('hitSpell cast as you hit', () => {
       how: 'cast',
       every: false,
       on: false,
-      need: 'melee',
+      need: 'meleeWeapon',
       dice: '1d6',
       damageType: 'fire',
     });
   });
 
   it('still reads it as cast while running', () => {
-    expect(hitSpell(searing2024, true)).toMatchObject({ how: 'cast', need: 'melee' });
+    expect(hitSpell(searing2024, true)).toMatchObject({ how: 'cast', need: 'meleeWeapon' });
   });
 
   it('reads the 2024 Divine Smite with its d8 against a Fiend or Undead', () => {
@@ -399,7 +404,7 @@ describe('hitSpell while concentrating', () => {
       how: 'running',
       every: false,
       on: false,
-      need: 'melee',
+      need: 'meleeAttack',
       dice: '1d6',
       damageType: 'fire',
     });

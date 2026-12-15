@@ -86,7 +86,10 @@ const VALID: Record<ActivePartKind, (p: Raw) => boolean> = {
     optAbility(p.ability) &&
     optStr(p.weapon) &&
     optBool(p.weaponsOnly) &&
-    optWeapons(p.weapons),
+    optWeapons(p.weapons) &&
+    (p.attackScope === undefined || oneOf('melee', 'ranged')(p.attackScope)) &&
+    optBool(p.thrownOnly) &&
+    optBool(p.oneHandedOnly),
   damageDie: (p) =>
     isScope(p.scope) &&
     isDice(p.dice) &&
@@ -144,7 +147,17 @@ const FIELDS: Record<ActivePartKind, readonly string[]> = {
   conditionImmune: ['condition', 'note'],
   critRange: ['min'],
   cue: ['tone', 'text'],
-  damageBonus: ['scope', 'amount', 'ability', 'weapon', 'weaponsOnly', 'weapons'],
+  damageBonus: [
+    'scope',
+    'amount',
+    'ability',
+    'weapon',
+    'weaponsOnly',
+    'weapons',
+    'attackScope',
+    'thrownOnly',
+    'oneHandedOnly',
+  ],
   damageDie: ['scope', 'dice', 'damageType', 'weapon', 'weaponsOnly'],
   extraAction: ['label', 'note', 'economy'],
   immune: ['damageType', 'note'],

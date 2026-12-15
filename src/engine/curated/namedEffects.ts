@@ -34,7 +34,8 @@ export function rageHeavyArmor(edition: Edition): string {
 
 /**
  * Rage, for a barbarian of this level. 2014: Strength melee weapon attacks
- * (an Unarmed Strike is one), for a minute, ending early if you are knocked
+ * (an Unarmed Strike is one, a thrown handaxe's ranged attack is not), for a
+ * minute, ending early if you are knocked
  * unconscious. 2024: any attack made with Strength, a thrown weapon too, for
  * up to 10 minutes as you keep it going, ending early if you are
  * Incapacitated. Both only out of heavy armor, which the sheet warns of
@@ -43,12 +44,16 @@ export function rageHeavyArmor(edition: Edition): string {
 export function rageEffect(id: string, level: number, edition: Edition): ActiveEffect {
   const parts: EffectPart[] = [
     { kind: 'rollAdvantage', mode: 'adv', on: { rolls: ['check', 'save'], abilities: ['str'] } },
-    {
-      kind: 'damageBonus',
-      scope: edition === '2024' ? 'all' : 'melee',
-      amount: rageDamage(level),
-      ability: 'str',
-    },
+    // 2014 asks for a melee weapon attack: a thrown handaxe's is ranged, so it gets none.
+    edition === '2024'
+      ? { kind: 'damageBonus', scope: 'all', amount: rageDamage(level), ability: 'str' }
+      : {
+          kind: 'damageBonus',
+          scope: 'melee',
+          attackScope: 'melee',
+          amount: rageDamage(level),
+          ability: 'str',
+        },
     { kind: 'resist', damageType: 'bludgeoning' },
     { kind: 'resist', damageType: 'piercing' },
     { kind: 'resist', damageType: 'slashing' },

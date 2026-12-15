@@ -65,14 +65,23 @@ export function riderLabel(r: DamageRider): string {
 /**
  * The muted line under a weapon's name. Riders lead, because a second damage
  * type changes how you resolve the hit, while "finesse, light" only changes how
- * you got there.
+ * you got there. A versatile weapon names its two-handed die there
+ * ("versatile (1d10)"), since the prompts pick the grip rather than a chip.
  */
 export function attackSubtitle(a: {
   extraDamage: readonly DamageRider[];
   properties: readonly string[];
-  range?: string;
+  range?: string | undefined;
+  versatileDice?: { twoHanded: string } | undefined;
 }): string {
-  return [a.extraDamage.map(riderLabel).join(' '), a.properties.join(', '), a.range ?? '']
+  const twoHanded = a.versatileDice?.twoHanded;
+  const versatile = twoHanded === undefined ? undefined : `versatile (${twoHanded})`;
+  const named = a.properties.map((p) =>
+    versatile !== undefined && p.toLowerCase() === 'versatile' ? versatile : p,
+  );
+  const properties =
+    versatile === undefined || named.includes(versatile) ? named : [...named, versatile];
+  return [a.extraDamage.map(riderLabel).join(' '), properties.join(', '), a.range ?? '']
     .filter((s) => s !== '')
     .join(' · ');
 }

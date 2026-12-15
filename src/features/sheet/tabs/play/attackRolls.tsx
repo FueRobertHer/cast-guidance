@@ -8,6 +8,7 @@ import { recklessStart } from '@/features/sheet/namedStarts';
 import { RollEffectCue } from '@/features/sheet/RollEffectCue';
 import { pricedRollEffects } from '@/features/sheet/rollPrice';
 import { randomId } from '@/lib/randomId';
+import type { WeaponMode } from '@/lib/weaponModePref';
 import { capabilityKey, collectCapabilityCards, weaponCritFrom } from '@/play/combatCapabilities';
 import type { DocUpdater } from '@/stores/characterSession';
 import { d20Ask, effectLines, noteLines, type TurnExtra, type useIgnoreOnce } from '@/ui/d20Tests';
@@ -77,6 +78,7 @@ export function attackRolls({
       test: D20Test,
       of: string,
       claims: readonly TurnExtra[] = [],
+      weaponMode?: WeaponMode,
     ) =>
     () =>
       d20Ask(d20Expr(modifier), {
@@ -93,6 +95,7 @@ export function attackRolls({
             sheet.critRange?.min ?? 20,
             test.kind === 'attack' && test.attack === 'weapon' ? critFrom : 20,
           ),
+          ...(weaponMode === undefined ? {} : { weaponMode }),
         },
       });
   /** Damage that goes with the attack `of`, or with any of this character's attacks. */
@@ -101,19 +104,27 @@ export function attackRolls({
     ...(of === undefined ? {} : { of }),
     ...(critDice === undefined ? {} : { critDice }),
   });
-  /** What a weapon row's attack is, as an effect's filter reads it. */
-  const weaponTest = (a: AttackRow): D20Test => ({
+  /**
+   * What a weapon row's attack is, as an effect's filter reads it: a melee
+   * weapon thrown (`mode`) makes a ranged attack (no 2014 Reckless Attack,
+   * no flanking).
+   */
+  const weaponTest = (a: AttackRow, mode: WeaponMode = '1h'): D20Test => ({
     kind: 'attack',
     attack: 'weapon',
-    ...(a.ranged === undefined ? {} : { range: a.ranged ? 'ranged' : 'melee' }),
+    ...(a.ranged === undefined && mode !== 'thrown'
+      ? {}
+      : { range: mode === 'thrown' || a.ranged === true ? 'ranged' : 'melee' }),
     ...(a.ability === undefined ? {} : { ability: a.ability }),
   });
   /**
    * The extra crit dice for a carried melee weapon's damage `expr`, of its first
-   * die: one for Savage Attacks, and one for each Brutal Critical card.
+   * die: one for Savage Attacks, and one for each Brutal Critical card. Both
+   * want a melee attack, so a thrown one (`mode`) gets none.
    */
-  const extraCritDice = (a: AttackRow, expr: string) => {
+  const extraCritDice = (a: AttackRow, expr: string, mode: WeaponMode = '1h') => {
     const count = (savage ? 1 : 0) + brutal;
+    if (mode === 'thrown' || a.ranged === true) return undefined;
     if (count === 0 || a.ranged !== false || a.weaponId === undefined) return undefined;
     const sides = firstDieSides(expr);
     const source = [savage ? 'Savage Attacks' : '', brutal > 0 ? 'Brutal Critical' : '']

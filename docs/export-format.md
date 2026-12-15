@@ -175,9 +175,10 @@ different envelope from the character export, with its own version
 - **What it holds.** Every character (without its `revision`), every homebrew
   collection, the settings kept in the database, and the preferences kept in
   `localStorage`: the theme choice, the condition-motion switch, the onboarding
-  state, Quick Roll, the Play saves strip and each table rule. Only a theme
-  choice of `system`, `light` or `dark` is restored; themes people made, and
-  which Play sections a character has folded, stay on their device.
+  state, Quick Roll, Remember weapon mode, the Play saves strip and each table
+  rule. Only a theme choice of `system`, `light` or `dark` is restored; themes
+  people made, which Play sections a character has folded, and the mode each
+  weapon was last used in stay on their device.
 - **What it leaves out.** The device's database id and the cached dataset state
   (`dbInstance`, `dataTag`, `dataTagRollback`, `dataTagRejected`,
   `dataTagList`), the game content the device shows (`contentScope`: the free

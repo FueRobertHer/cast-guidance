@@ -40,9 +40,11 @@ describe('the named effects', () => {
 
   it('give Rage its edition: melee only and a minute in 2014, any Strength attack for 10 in 2024', () => {
     const old = rageEffect('r', 16, '2014');
+    // A melee weapon's melee attack alone: a thrown one's is a ranged attack.
     expect(old.parts).toContainEqual({
       kind: 'damageBonus',
       scope: 'melee',
+      attackScope: 'melee',
       amount: 4,
       ability: 'str',
     });

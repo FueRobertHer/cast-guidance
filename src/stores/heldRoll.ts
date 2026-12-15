@@ -1,6 +1,7 @@
 import { createStore } from 'zustand/vanilla';
 import { roll } from '@/dice/roll';
 import type { RollOffer, RollResult } from '@/dice/types';
+import type { WeaponMode } from '@/lib/weaponModePref';
 import type { ChipWear } from '@/ui/ChipFace';
 import type { D20Ask, RollMode, TurnExtra } from '@/ui/d20Tests';
 import { announce } from './announcer';
@@ -135,6 +136,57 @@ export interface FollowUp {
 }
 
 /**
+ * One segment of a weapon's mode control: "One-handed (d8)", "Thrown · 20/60
+ * ft.". `name` is what a screen reader says, starting with the label.
+ */
+export interface WeaponModeOption {
+  value: WeaponMode;
+  label: string;
+  name?: string | undefined;
+}
+
+/**
+ * The roll prompt in one weapon mode: the d20 test (its label and what
+ * reaches it change with the attack's range), the chip's look, and what a hit
+ * offers (the mode's damage).
+ */
+export interface WeaponPromptBuild {
+  ask: D20Ask;
+  face?: RollFace | undefined;
+  afterHit?: FollowUp | undefined;
+}
+
+/**
+ * A weapon's ways to attack in the roll prompt (`rollFrom`'s `weapon`): the
+ * segments, the one picked, and the prompt rebuilt in a mode with Off-hand
+ * claimed or not. With fewer than two options the prompt shows no control.
+ */
+export interface HeldWeapon {
+  options: readonly WeaponModeOption[];
+  mode: WeaponMode;
+  build: (mode: WeaponMode, offHand: boolean) => WeaponPromptBuild;
+  /** A mode picked: kept for the weapon while "Remember weapon mode" is on. */
+  picked?: ((mode: WeaponMode) => void) | undefined;
+}
+
+/**
+ * A weapon's ways to attack in the damage prompt (`DamageAsk`'s `weapon`):
+ * the segments, the mode and Off-hand as they stand, whether Off-hand is
+ * offered in each mode, and the damage rebuilt for another.
+ */
+export interface DamageWeapon {
+  options: readonly WeaponModeOption[];
+  mode: WeaponMode;
+  offHand: boolean;
+  /** Off-hand can be claimed in this mode (never two-handed); absent, never. */
+  offHandIn?: ((mode: WeaponMode) => boolean) | undefined;
+  /** What Off-hand says beside its name ("bonus action", "Nick"). */
+  offHandTag?: string | undefined;
+  build: (mode: WeaponMode, offHand: boolean) => DamageAsk;
+  picked?: ((mode: WeaponMode) => void) | undefined;
+}
+
+/**
  * The next attack of the Attack action (Extra Attack), offered once an attack
  * misses or its damage lands: what the button says, and the prompt it opens.
  */
@@ -247,6 +299,8 @@ export interface DamageAsk {
    * it marks.
    */
   reroll?: { source: string; pay: () => void; used?: boolean | undefined } | undefined;
+  /** A weapon's ways to attack: the prompt's mode control and Off-hand, and the damage in each. */
+  weapon?: DamageWeapon | undefined;
 }
 
 /** A roll made and not yet landed: what the control does then, and what making it put off. */
@@ -296,6 +350,8 @@ export interface HeldRoll {
   afterHit: FollowUp | undefined;
   /** The next attack of the Attack action, offered if this attack misses. */
   next?: (() => NextAttack | undefined) | undefined;
+  /** A weapon's ways to attack, which the prompt's mode control picks between. */
+  weapon?: HeldWeapon | undefined;
   /**
    * A damage prompt waiting (`damageFrom`): the weapon's damage and its
    * extras, which of them are on (`hitOn`). A slot-paid extra put on brings its
@@ -448,6 +504,7 @@ export function rollFrom(
     joins,
     cast,
     next,
+    weapon,
   }: {
     face?: RollFace;
     afterHit?: FollowUp;
@@ -457,6 +514,8 @@ export function rollFrom(
     joins?: { label: string; of?: string | undefined } | undefined;
     /** The spell an attack casts (a spell attack): its ways to cast join the prompt. */
     cast?: HeldCast | undefined;
+    /** A weapon's ways to attack: the prompt offers them, and rebuilds in the one picked. */
+    weapon?: HeldWeapon | undefined;
   } = {},
 ): void {
   const { held } = heldRollStore.getState();
@@ -493,6 +552,7 @@ export function rollFrom(
         damage: [],
         afterHit,
         next,
+        ...(weapon === undefined ? {} : { weapon }),
         hit: null,
         hitOn: [],
       },
@@ -901,11 +961,163 @@ export function nameHeldDie(index: number): void {
 export function declareHeld(index: number): void {
   const { held } = heldRollStore.getState();
   const ask = held?.ask;
-  if (held === null || ask === null || ask === undefined || ask.thisTurn[index] === undefined)
-    return;
+  const extra = ask?.thisTurn[index];
+  if (held === null || ask === null || ask === undefined || extra === undefined) return;
   const declared = [...held.declared];
-  declared[index] = !declared[index];
-  heldRollStore.setState({ held: { ...held, declared, mode: ask.presetFor({ declared }) } });
+  const on = declared[index] !== true;
+  declared[index] = on;
+  // Declared, it takes back a way of making the attack that cannot hold with it
+  // (Off-hand and an opportunity attack).
+  if (on && extra.excludes !== undefined) {
+    ask.thisTurn.forEach((t, i) => {
+      if (extra.excludes?.includes(t.source) === true) declared[i] = false;
+    });
+  }
+  const prevPreset = ask.presetFor({ declared: held.declared });
+  const chosen = held.mode !== prevPreset;
+  const { weapon } = held;
+  const offHand = offHandOf(ask, declared);
+  if (weapon !== undefined && offHand !== offHandOf(ask, held.declared)) {
+    // The off hand changes what a hit deals: the prompt is rebuilt for it,
+    // keeping a roll mode picked by hand when the claim itself brings no mode.
+    const rebuilt = rebuildHeld(held, weapon, weapon.mode, offHand, declared);
+    const now = rebuilt.ask ?? ask;
+    const nextPreset = now.presetFor({ declared: rebuilt.declared });
+    const mode = chosen && extra.mode === undefined ? held.mode : nextPreset;
+    heldRollStore.setState({ held: { ...rebuilt, mode } });
+    return;
+  }
+  const nextPreset = ask.presetFor({ declared });
+  const mode = chosen && nextPreset === prevPreset ? held.mode : nextPreset;
+  heldRollStore.setState({ held: { ...held, declared, mode } });
+}
+
+/** Whether what `declared` claims makes the attack in the off hand. */
+function offHandOf(ask: D20Ask, declared: readonly boolean[]): boolean {
+  return ask.thisTurn.some((t, i) => declared[i] === true && t.offHand === true);
+}
+
+/**
+ * Each of `after`'s flags, from the item of `before` with the same key (a
+ * choice made carries to the same die or claim in a rebuilt prompt), else
+ * `fallback`: the places shift as a claim comes or goes with the mode.
+ */
+function carried<T>(
+  before: readonly T[],
+  flags: readonly boolean[],
+  after: readonly T[],
+  key: (x: T) => string,
+  fallback: (x: T) => boolean,
+): boolean[] {
+  return after.map((x) => {
+    const i = before.findIndex((y) => key(y) === key(x));
+    return i === -1 ? fallback(x) : flags[i] === true;
+  });
+}
+
+/**
+ * The waiting attack rebuilt for its weapon's `mode` and Off-hand: its d20
+ * test, header and what a hit offers. The choices made carry over by what
+ * they are (`declaredNow` for the claims), and one gone with the mode (an
+ * opportunity attack, thrown) goes. A mode picked by hand stays; one the sheet
+ * set follows what reaches the new attack. Built inside `made`, so what making
+ * it puts off ("Ignore once" spent) waits for the roll to land, in place of
+ * what the last build put off. The seq stays: the prompt keeps its focus.
+ */
+function rebuildHeld(
+  held: HeldRoll,
+  weapon: HeldWeapon,
+  mode: WeaponMode,
+  offHand: boolean,
+  declaredNow: readonly boolean[],
+): HeldRoll {
+  const old = held.ask;
+  if (old === null) return held;
+  const { value, effects } = made(() => weapon.build(mode, offHand));
+  const { ask } = value;
+  const source = (x: { source: string }) => x.source;
+  const declared = carried(old.thisTurn, declaredNow, ask.thisTurn, source, () => false);
+  const told = held.foretold === null ? undefined : old.foretold[held.foretold];
+  const at =
+    told === undefined
+      ? -1
+      : ask.foretold.findIndex((f) => f.source === told.source && f.v === told.v);
+  const chosen = held.mode !== old.presetFor({ declared: held.declared });
+  return {
+    ...held,
+    ask,
+    effects,
+    weapon: { ...weapon, mode },
+    face: value.face ?? held.face,
+    afterHit: value.afterHit,
+    rollsIn: carried(old.rollsIn, held.rollsIn, ask.rollsIn, source, () => true),
+    named: carried(old.once, held.named, ask.once, source, () => false),
+    declared,
+    foretold: at === -1 ? null : at,
+    mode: chosen ? held.mode : ask.presetFor({ declared }),
+  };
+}
+
+/**
+ * Picks the waiting attack's weapon mode (two-handed, thrown): the prompt is
+ * rebuilt for it, and the mode kept for the weapon when the setting says.
+ */
+export function setHeldWeaponMode(mode: WeaponMode): void {
+  const { held } = heldRollStore.getState();
+  const weapon = held?.weapon;
+  if (held === null || held.ask === null || weapon === undefined || weapon.mode === mode) return;
+  if (!weapon.options.some((o) => o.value === mode)) return;
+  const offHand = offHandOf(held.ask, held.declared);
+  heldRollStore.setState({ held: rebuildHeld(held, weapon, mode, offHand, held.declared) });
+  weapon.picked?.(mode);
+}
+
+/**
+ * The waiting damage rebuilt for its weapon's `mode` and Off-hand: its dice,
+ * what is in them, the crit's extra dice and the extras that reach that way.
+ * An extra still offered stays as it was put; a new one starts as its kind
+ * does. A spell slot's tiles stay only while the extra they pay for is on.
+ */
+function rebuildDamage(held: HeldRoll, hit: DamageAsk, mode: WeaponMode, offHand: boolean): void {
+  const weapon = hit.weapon;
+  if (weapon === undefined) return;
+  const built = weapon.build(mode, offHand);
+  const next: DamageAsk = {
+    ...built,
+    ...(hit.after === undefined ? {} : { after: hit.after }),
+    ...(hit.next === undefined ? {} : { next: hit.next }),
+  };
+  const hitOn = carried(hit.extras, held.hitOn, next.extras, (x) => x.key, startsOn);
+  const slotOn = next.extras.some((x, i) => hitOn[i] === true && x.slot !== undefined);
+  heldRollStore.setState({
+    held: {
+      ...held,
+      hit: next,
+      hitOn,
+      ...(slotOn ? {} : { cast: undefined, picked: null }),
+    },
+  });
+}
+
+/** Picks the waiting damage's weapon mode, and keeps it for the weapon when the setting says. */
+export function setHeldDamageMode(mode: WeaponMode): void {
+  const { held } = heldRollStore.getState();
+  const hit = held?.hit;
+  const weapon = hit?.weapon;
+  if (held === null || hit === null || hit === undefined || weapon === undefined) return;
+  if (weapon.mode === mode || !weapon.options.some((o) => o.value === mode)) return;
+  rebuildDamage(held, hit, mode, weapon.offHand && weapon.offHandIn?.(mode) === true);
+  weapon.picked?.(mode);
+}
+
+/** Claims the waiting damage for an off-hand attack, or takes it back. */
+export function toggleHeldOffHand(): void {
+  const { held } = heldRollStore.getState();
+  const hit = held?.hit;
+  const weapon = hit?.weapon;
+  if (held === null || hit === null || hit === undefined || weapon === undefined) return;
+  if (!weapon.offHand && weapon.offHandIn?.(weapon.mode) !== true) return;
+  rebuildDamage(held, hit, weapon.mode, !weapon.offHand);
 }
 
 /**
