@@ -46,6 +46,26 @@ export default defineConfig({
           (chunk.facadeModuleId ?? '').replaceAll('\\', '/').startsWith(RULES_DIR)
             ? 'assets/rule-set-[name]-[hash].js'
             : 'assets/[name]-[hash].js',
+        // Stable core runtime libraries live in their own chunk so deploys that
+        // only touch app code leave their hash unchanged and Workbox skips
+        // re-downloading them. Lazy-only packages stay out so initial JS does
+        // not grow.
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|dexie|dexie-react-hooks|zustand)[\\/]/,
+              priority: 1,
+            },
+            {
+              // Keep the rest of the initial boot graph in the entry chunk
+              // instead of fragmenting shared modules into tiny modulepreloads.
+              name: 'index',
+              tags: ['$initial'],
+              priority: 0,
+            },
+          ],
+        },
       },
     },
   },

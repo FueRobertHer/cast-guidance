@@ -1,6 +1,7 @@
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { RefreshCw } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { installSwUpdateChecks } from '@/lib/swUpdateCheck';
 import { announce } from '@/stores/announcer';
 import { swStatusStore } from '@/stores/swStatus';
 import { Banner, BannerAction, BannerDismiss } from './Banner';
@@ -21,6 +22,22 @@ export const PWA_UPDATE_TEXT = 'A new version of the app is ready.';
  * version starts waiting, under the key it shares with the data update offer.
  */
 export function PwaUpdateToast() {
+  const mountedRef = useRef(true);
+  const registrationRef = useRef<ServiceWorkerRegistration | undefined>(undefined);
+  const releaseChecksRef = useRef<(() => void) | undefined>(undefined);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    if (registrationRef.current && !releaseChecksRef.current) {
+      releaseChecksRef.current = installSwUpdateChecks(registrationRef.current);
+    }
+    return () => {
+      mountedRef.current = false;
+      releaseChecksRef.current?.();
+      releaseChecksRef.current = undefined;
+    };
+  }, []);
+
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
@@ -29,6 +46,11 @@ export function PwaUpdateToast() {
     // earlier visit, so an active one in the registration is the answer.
     onRegisteredSW: (_url, registration) => {
       if (registration?.active) swStatusStore.getState().markReady();
+      registrationRef.current = registration;
+      if (registration && mountedRef.current) {
+        releaseChecksRef.current?.();
+        releaseChecksRef.current = installSwUpdateChecks(registration);
+      }
     },
     // The first install finishing, which is when the shell is cached.
     onOfflineReady: () => swStatusStore.getState().markReady(),

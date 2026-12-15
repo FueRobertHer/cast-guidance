@@ -21,6 +21,7 @@ vi.mock('virtual:pwa-register/react', () => ({
   },
 }));
 
+import { SW_UPDATE_THROTTLE_MS } from '@/lib/swUpdateCheck';
 import { DEDUPE_MS, getAnnouncerState, resetAnnouncer } from '@/stores/announcer';
 import { swStatusStore } from '@/stores/swStatus';
 import { PWA_UPDATE_TEXT, PwaUpdateToast } from './PwaUpdateToast';
@@ -62,6 +63,48 @@ describe('PwaUpdateToast service worker status', () => {
     options.onOfflineReady?.();
     options.onRegisterError?.(new Error('update check failed'));
     expect(swStatusStore.getState().state).toBe('ready');
+  });
+
+  it('installs update checks on registration and tears them down on unmount', async () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<PwaUpdateToast />);
+    const update = vi.fn(() => Promise.resolve());
+    captured.options?.onRegisteredSW?.('/sw.js', {
+      active: {},
+      installing: null,
+      waiting: null,
+      update,
+    } as unknown as ServiceWorkerRegistration);
+
+    vi.advanceTimersByTime(SW_UPDATE_THROTTLE_MS);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(update).toHaveBeenCalledTimes(1);
+    // Flush microtasks so inFlight clears before verifying unmount teardown.
+    await vi.advanceTimersByTimeAsync(0);
+
+    unmount();
+    await vi.advanceTimersByTimeAsync(SW_UPDATE_THROTTLE_MS);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a registration callback that arrives after unmount', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<PwaUpdateToast />);
+    const onRegisteredSW = captured.options?.onRegisteredSW;
+    unmount();
+
+    const update = vi.fn(() => Promise.resolve());
+    onRegisteredSW?.('/sw.js', {
+      active: {},
+      installing: null,
+      waiting: null,
+      update,
+    } as unknown as ServiceWorkerRegistration);
+
+    vi.advanceTimersByTime(SW_UPDATE_THROTTLE_MS);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(update).not.toHaveBeenCalled();
   });
 });
 
