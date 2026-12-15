@@ -102,6 +102,31 @@ test.describe('service worker updates', () => {
     expect((await swState(page)).waiting).toBeNull();
   });
 
+  test('foreground: returning to the app detects a new build without reloading', async ({
+    page,
+    server,
+  }) => {
+    await controlledByV1(page);
+    // Wait for onRegisteredSW (which marks the shell ready and installs the
+    // visibilitychange listener) before advancing the clock.
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await expect(page.getByText('Ready to open offline')).toBeVisible();
+    await page.getByRole('link', { name: 'Characters' }).click();
+    await expect(rosterHeading(page)).toBeVisible();
+
+    await page.clock.install();
+
+    server.setVariant('v2');
+    await page.clock.fastForward(61_000);
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    await expect(updateToast(page)).toBeVisible();
+    await applyUpdate(page);
+    expect(await shellBuild(page)).toBe('v2');
+  });
+
   test('broken: a build that fails to install changes nothing, and a later good one applies', async ({
     page,
     server,

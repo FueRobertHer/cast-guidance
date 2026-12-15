@@ -60,11 +60,13 @@ newest deployment of its branch:
 
 Delete the branch and restore Deployment Protection when the run is done.
 
-The app checks for a new version only when it loads: there is no periodic
-`registration.update()`, so bringing an open app back to the foreground shows
-nothing new. Every update step below therefore kills the app (swipe it away)
-and relaunches it from its icon, online. A standalone app also has no reload
-control (and pull to refresh is off), so a relaunch is the only reload.
+The app checks for a new version on load, when it returns to the foreground or
+comes back online (at most once a minute), and every 30 minutes while it stays
+open and visible. Returning to an open app after a minute therefore finds a new
+deploy without a reload. The steps below still kill and relaunch the app where
+noted (a standalone app has no reload control and pull to refresh is off, and
+check 4 needs every window closed so the waiting worker can take over on its
+own).
 
 ## Checklist
 
