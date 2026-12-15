@@ -449,6 +449,72 @@ test.describe('touch target sizes', () => {
     await expectFloor(page);
   });
 
+  // A card's heading sticks under the sheet header (#636), so it is a layer
+  // above the page; scrolling up from below, it still passes under the tab
+  // bar, which stays whole and takes the tap.
+  test("Play's card headings pass under the tab bar", async ({ page }) => {
+    await gotoRosterSettled(page);
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-under-tabs';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+    await gotoRoster(page);
+    await importCharacterFile(page, file);
+    await answerImportPreview(page, previewTitle);
+    await gotoSheetTab(page, id, 'Play');
+    await expect(page.locator('[data-play-heading]').first()).toBeVisible();
+    await animationsSettled(page);
+
+    const rows = await page.locator('[data-play-heading]').count();
+    expect(rows, 'card headings').toBeGreaterThan(2);
+    const over: string[] = [];
+    let measured = 0;
+    for (let i = 0; i < rows; i++) {
+      // The row's top 4px into the tab bar, with the page scrolled to put it there.
+      const hit = await page.evaluate(async (n) => {
+        const nav = document.querySelector('nav[aria-label="Character sheet"]');
+        const row = document.querySelectorAll<HTMLElement>('[data-play-heading]')[n];
+        if (nav === null || row === undefined) throw new Error('No tab bar or heading');
+        const top = nav.getBoundingClientRect().top + 4;
+        window.scrollBy({ top: row.getBoundingClientRect().top - top, behavior: 'instant' });
+        for (let f = 0; f < 2; f++) await new Promise((done) => requestAnimationFrame(done));
+        const box = row.getBoundingClientRect();
+        if (Math.abs(box.top - top) > 0.5) return null;
+        const at = document.elementFromPoint(box.left + box.width / 2, top + 2);
+        return { name: row.textContent?.trim() ?? '', covered: at !== null && nav.contains(at) };
+      }, i);
+      if (hit === null) continue;
+      measured++;
+      if (!hit.covered) over.push(hit.name);
+    }
+    expect(measured, 'headings that could be scrolled to the tab bar').toBeGreaterThan(1);
+    expect(over, 'a heading drawn over the tab bar').toEqual([]);
+
+    // Still over its own card: a chip's raised number (chipFace.css) scrolled
+    // under the stuck heading is hidden by it, not drawn through it. Room
+    // below the page, so the card can scroll up far enough for its row to stick.
+    await page.addStyleTag({ content: 'main { padding-bottom: 200vh !important; }' });
+    const under = await page.evaluate(async () => {
+      const num = document.querySelector<HTMLElement>('section:has(> [data-play-heading]) .cx-num');
+      const row = num
+        ?.closest('section')
+        ?.querySelector<HTMLElement>(':scope > [data-play-heading]');
+      if (num == null || row == null) throw new Error('No chip in a Play card');
+      // The chip's middle moved to the stuck row's middle.
+      // Where the row sticks: its own `top`, the sheet header's height.
+      const header = Number.parseFloat(getComputedStyle(row).top);
+      const target = header + row.getBoundingClientRect().height / 2;
+      const box = num.getBoundingClientRect();
+      window.scrollBy({ top: box.top + box.height / 2 - target, behavior: 'instant' });
+      for (let f = 0; f < 2; f++) await new Promise((done) => requestAnimationFrame(done));
+      const stuck = Math.abs(row.getBoundingClientRect().top - header) < 1;
+      const now = num.getBoundingClientRect();
+      const at = document.elementFromPoint(now.left + now.width / 2, now.top + now.height / 2);
+      return { stuck, hidden: at !== null && row.contains(at) };
+    });
+    expect(under, 'a chip under the stuck heading').toEqual({ stuck: true, hidden: true });
+  });
+
   // Plan PR 17: reorder mode's Move up and Move down on every card, and the
   // banner's Reset order and Done, are 44px targets over no other control,
   // before and after a move, on a phone and at 320px with text at 200%.

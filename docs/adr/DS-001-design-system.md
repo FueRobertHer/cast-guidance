@@ -52,7 +52,7 @@ Each name as the code writes it, what it is in the design system, and where it i
 | Iconography, Icons | Brand book, Iconography, and the Icons asset group (the d20 and the ritual mark) | `src/ui/D20Icon.tsx`, `src/ui/RitualIcon.tsx`, `src/ui/EconomyIcon.tsx` |
 | OptionCard | Component: one of a set of exclusive choices | `src/features/creator/CreatorPage.tsx`, `src/features/creator/ChoicePromptRenderer.tsx`, `src/ui/EntityCardList.tsx` |
 | Pips, "Pips README" | Component: a row of limited uses; on Play, spell slots in a compact grid | `src/ui/Pips.tsx`; Play's slot grid in `src/features/sheet/SpellSlots.tsx` |
-| PlaySection | Component: a Play card that folds from its heading, the jump strip and reorder mode | `src/features/sheet/tabs/play/PlaySection.tsx`, `PlayQuickJump.tsx`, `ReorderBanner.tsx` |
+| PlaySection | Component: a Play card that folds from its heading, which sticks while the card is in view, the jump strip and reorder mode | `src/features/sheet/tabs/play/PlaySection.tsx`, `PlayQuickJump.tsx`, `ReorderBanner.tsx` |
 | RollChip | Component: a number you tap to roll | `src/ui/RollChip.tsx`, `src/ui/ChipFace.tsx` |
 | RollToast | Component: the roll result, and the roll prompt in its place | `src/ui/RollToast.tsx`, `src/ui/RollDetail.tsx` |
 | SaveStrip | Component: the six saving throws on Play, off until turned on | `src/features/sheet/tabs/play/QuickSavesCard.tsx`, `src/features/sheet/SaveChips.tsx` |

@@ -61,8 +61,12 @@ export const PlayReorderContext = createContext<PlayReorder | null>(null);
  * block), so a long card can be folded from wherever it is read. The
  * button's 8px reach is the row's own padding, so the row's page colour
  * covers it as the card passes beneath; below, 1px short, so a card's 1px
- * outer edge (the contrast theme's shadow) is not drawn over. Two things
- * plain sticky does not do are done here:
+ * outer edge (the contrast theme's shadow) is not drawn over. The row is
+ * one layer up (`z-1`), and the body is a layer of its own (`isolate`), so a
+ * chip's raised parts (chipFace.css, lift.css) stay under the row. That
+ * keeps the row below the sheet's tab bar (`z-10`), which comes before the
+ * page in the DOM: a row any higher is drawn over the bar as it scrolls past.
+ * Two things plain sticky does not do are done here:
  *
  * - A fold from a stuck heading would leave it far above the screen, as the
  *   card's top is. The page moves by what the heading moved, so it stays
@@ -99,7 +103,7 @@ export function PlaySection({
       <div
         ref={row.row}
         data-play-heading=""
-        className="sticky top-(--sheet-header-h,0px) z-10 -mt-2 -mb-[calc(0.5rem-1px)] flex flex-wrap items-center justify-between gap-x-2 gap-y-2 bg-bg px-1 pt-2 pb-[calc(0.5rem-1px)] data-unstuck:static"
+        className="sticky top-(--sheet-header-h,0px) z-1 -mt-2 -mb-[calc(0.5rem-1px)] flex flex-wrap items-center justify-between gap-x-2 gap-y-2 bg-bg px-1 pt-2 pb-[calc(0.5rem-1px)] data-unstuck:static"
       >
         <h2 className="grow text-heading">
           <button
@@ -138,7 +142,7 @@ export function PlaySection({
       <div
         id={bodyId}
         hidden={folded}
-        className="flex flex-col gap-1.5 [&_*]:scroll-mt-(--play-heading-h,0px)"
+        className="isolate flex flex-col gap-1.5 [&_*]:scroll-mt-(--play-heading-h,0px)"
       >
         {children}
       </div>
