@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { engineContextFor } from '../../data5e/engineAdapter';
 import { mergeHomebrew, normalizeDataset } from '../../data5e/normalize';
 import { deriveSheet } from '../../engine/derive';
+import { readMechanics } from '../../engine/effects/mechanics';
 import { newCharacterDoc } from '../../engine/types';
 import { officialChecks, officialKeys } from '../official';
 import {
@@ -237,8 +238,8 @@ describe('convertFc5Compendium', () => {
       const { report } = convert(`
         <item>
           <name>Ember Ring</name><type>RG</type>
-          <modifier category="bonus">initiative +2</modifier>
-          <modifier category="bonus">initiative +2</modifier>
+          <modifier category="bonus">luck +2</modifier>
+          <modifier category="bonus">luck +2</modifier>
         </item>
       `);
       expect(report.converted).toEqual({ item: 1 });
@@ -247,7 +248,7 @@ describe('convertFc5Compendium', () => {
           kind: 'item',
           name: 'Ember Ring',
           status: 'partial',
-          reasons: ['the bonus "initiative +2" is kept as text'],
+          reasons: ['the bonus "luck +2" is kept as text'],
         },
       ]);
       expect(notesWith(report, 'partial')).toHaveLength(1);
@@ -1638,5 +1639,215 @@ describe('official subrace deduplication and book cleanup', () => {
     expect(spells.map((s) => s.name)).toEqual(['Ember Bolt', 'Ember Wave']);
     expect(spells[0]?.source).toBe(spells[1]?.source);
     expect((json._meta as { sources: unknown[] }).sources).toHaveLength(1);
+  });
+});
+
+describe('copies per choice of a feat, merged', () => {
+  const mod = (category: string, text: string) =>
+    `<modifier category="${category}">${text}</modifier>`;
+  const ABILITIES = ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'];
+
+  it("makes a saving throw in each copy's ability a pick, read on a sheet", () => {
+    const copy = (ability: string) => `<feat><name>Ember Resolve (${ability})</name>
+      <proficiency>${ability}</proficiency>
+      <text>Ability Score Increase. Increase your ${ability} score by 1, to a maximum of 20.</text>
+      <text>Saving Throw Proficiency. You gain saving throw proficiency with ${ability}.</text>
+      ${mod('ability score', `${ability.toLowerCase()} +1`)}</feat>`;
+    const { json, report } = convert(ABILITIES.map(copy).join(''));
+    const [merged] = list(json, 'feat');
+    expect(list(json, 'feat')).toHaveLength(1);
+    expect(merged?.name).toBe('Ember Resolve');
+    const from = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+    expect(merged?.ability).toEqual([{ choose: { from } }]);
+    expect(merged?.castGuidance).toEqual({
+      v: 1,
+      effects: [
+        {
+          kind: 'pick',
+          id: 'save',
+          ask: 'save',
+          from,
+          gives: [{ kind: 'saveProf', ability: '{pick}' }],
+        },
+      ],
+    });
+    const read = readMechanics(merged?.castGuidance);
+    expect(read.problems).toEqual([]);
+    // The text names the choice: a list where it raises a score, "the chosen
+    // ability" where it gives the save.
+    expect(merged?.entries).toEqual([
+      {
+        type: 'entries',
+        name: 'Ability Score Increase',
+        entries: [
+          'Increase your Strength, Dexterity, Constitution, Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.',
+        ],
+      },
+      {
+        type: 'entries',
+        name: 'Saving Throw Proficiency',
+        entries: ['You gain saving throw proficiency with the chosen ability.'],
+      },
+    ]);
+    expect(notesWith(report, 'partial')).toEqual([]);
+    expect(notesWith(report, 'duplicate')).toHaveLength(5);
+
+    const reg = normalizeDataset(new Map());
+    mergeHomebrew(reg, new Map([['ember', json]]));
+    const doc = newCharacterDoc('e', 'E', 'v2.41.0');
+    doc.feats = [{ ref: { name: 'Ember Resolve', source: SOURCE }, instanceId: 'r1' }];
+    const open = deriveSheet(doc, engineContextFor(reg));
+    const pick = open.pending.find((p) => p.label.includes('saving throw'));
+    expect(pick?.options.map((o) => o.id)).toEqual(from);
+    if (pick === undefined) throw new Error('no save pick');
+    doc.choices = { [pick.id]: ['con'] };
+    const sheet = deriveSheet(doc, engineContextFor(reg));
+    expect(sheet.saves.con.prof).toBe(true);
+    expect(sheet.saves.str.prof).toBe(false);
+  });
+
+  it("names the choice in text that differs only by each copy's ability", () => {
+    const copy = (ability: string) =>
+      `<feat><name>Ember Grip (${ability})</name><text>Increase your ${ability} score by 1. Your ${ability.toLowerCase()} grip is firm, using your ${ability} modifier.</text>${mod('ability score', `${ability.toLowerCase()} +1`)}</feat>`;
+    const { json, report } = convert(['Strength', 'Dexterity', 'Constitution'].map(copy).join(''));
+    expect(list(json, 'feat')[0]?.entries).toEqual([
+      'Increase your Strength, Dexterity, or Constitution score by 1. Your strength, dexterity, or constitution grip is firm, using your Strength, Dexterity, or Constitution modifier.',
+    ]);
+    expect(report.notes.flatMap((n) => n.reasons)).not.toContain(
+      'the copies per choice differ in text; the first is kept',
+    );
+    // Two abilities read "A or B", in the order a sentence lists them.
+    const two = convert(['Dexterity', 'Strength'].map(copy).join(''));
+    expect(String(list(two.json, 'feat')[0]?.entries)).toContain(
+      'Increase your Strength or Dexterity score by 1.',
+    );
+  });
+
+  it('names the choice where every copy offers it and is named for one of its abilities', () => {
+    const copy = (ability: string) =>
+      `<feat><name>Ember Gem (${ability})</name><text>Increase your Intelligence, Wisdom, or Charisma score by 1.</text><text>The DC equals 8 + your proficiency bonus + ${ability}.</text>${mod('ability score', `${ability.toLowerCase()} +1`)}</feat>`;
+    const { json, report } = convert(['Intelligence', 'Wisdom', 'Charisma'].map(copy).join(''));
+    const [merged] = list(json, 'feat');
+    expect(merged?.ability).toEqual([{ choose: { from: ['int', 'wis', 'cha'] } }]);
+    expect(merged?.entries).toEqual([
+      'Increase your Intelligence, Wisdom, or Charisma score by 1.',
+      'The DC equals 8 + your proficiency bonus + Intelligence, Wisdom, or Charisma.',
+    ]);
+    expect(notesWith(report, 'partial')).toEqual([]);
+  });
+
+  it('still says when the copies differ in more than their ability', () => {
+    const { json, report } = convert(
+      `<feat><name>Ember Grip (Strength)</name><text>Increase your Strength score by 1. Hold fast.</text>${mod('ability score', 'strength +1')}</feat>` +
+        `<feat><name>Ember Grip (Dexterity)</name><text>Increase your Dexterity score by 1. Let go.</text>${mod('ability score', 'dexterity +1')}</feat>`,
+    );
+    expect(list(json, 'feat')[0]?.entries).toEqual([
+      'Increase your Strength score by 1. Hold fast.',
+    ]);
+    expect(report.notes.find((n) => n.name === 'Ember Grip')?.reasons).toEqual([
+      'the copies per choice differ in text; the first is kept',
+    ]);
+    // A copy whose text names another copy's ability is not its own choice.
+    const swapped = convert(
+      `<feat><name>Ember Grip (Strength)</name><text>Increase your Dexterity score by 1.</text>${mod('ability score', 'strength +1')}</feat>` +
+        `<feat><name>Ember Grip (Dexterity)</name><text>Increase your Strength score by 1.</text>${mod('ability score', 'dexterity +1')}</feat>`,
+    );
+    expect(swapped.report.notes.find((n) => n.name === 'Ember Grip')?.reasons).toEqual([
+      'the copies per choice differ in text; the first is kept',
+    ]);
+  });
+
+  it('makes a skill per copy a choice of skill', () => {
+    const copy = (skill: string) =>
+      `<feat><name>Ember Boon (${skill})</name><proficiency>${skill}</proficiency><text>You gain proficiency in one skill of your choice: Deception or Persuasion.</text></feat>`;
+    const { json, report } = convert(`${copy('Deception')}${copy('Persuasion')}`);
+    expect(list(json, 'feat').map((f) => [f.name, f.skillProficiencies])).toEqual([
+      ['Ember Boon', [{ choose: { from: ['deception', 'persuasion'] } }]],
+    ]);
+    expect(notesWith(report, 'partial')).toEqual([]);
+  });
+
+  it("keeps the effects every copy has, and says what only some copies' tags give", () => {
+    const copy = (ability: string, extra: string) =>
+      `<feat><name>Ember Dash (${ability})</name><text>Your speed increases by 10 feet. You gain a +1 bonus to initiative.</text>${mod('ability score', `${ability.toLowerCase()} +1`)}${mod('bonus', 'speed +10')}${extra}</feat>`;
+    const { json, report } = convert(
+      `${copy('Dexterity', mod('bonus', 'initiative +1'))}${copy('Constitution', '')}`,
+    );
+    const [merged] = list(json, 'feat');
+    expect(merged?.castGuidance).toEqual({
+      v: 1,
+      effects: [{ kind: 'speedBonus', amount: 10 }],
+      drop: [{ kind: 'speedBonus' }],
+    });
+    expect(readMechanics(merged?.castGuidance).problems).toEqual([]);
+    expect(report.notes.find((n) => n.name === 'Ember Dash')?.reasons).toEqual([
+      'what differs per choice (Dexterity, Constitution) is kept as text',
+    ]);
+  });
+
+  it('leaves out the copies for one already proficient beside their plain copies', () => {
+    const text =
+      'Increase your Strength or Dexterity score by 1. Increase your walking speed by 5 feet. You gain proficiency in the Acrobatics or Athletics skill (your choice). If you are already proficient in the skill, your proficiency bonus is doubled for any check you make with it.';
+    const copy = (ability: string, skill: string, proficient: boolean) =>
+      `<feat><name>Ember Squat (${ability} + ${skill}${proficient ? ' (Proficient)' : ''})</name>${
+        proficient ? '' : `<proficiency>${skill}</proficiency>`
+      }<text>${text}</text>${mod('ability score', `${ability.toLowerCase()} +1`)}${mod('bonus', 'speed +5')}${
+        proficient ? mod('skill', `${skill.toLowerCase()} +%0`) : ''
+      }</feat>`;
+    const copies = ['Strength', 'Dexterity'].flatMap((a) =>
+      ['Acrobatics', 'Athletics'].flatMap((s) => [copy(a, s, true), copy(a, s, false)]),
+    );
+    const { json, report } = convert(copies.join(''));
+    expect(list(json, 'feat')).toHaveLength(1);
+    const [merged] = list(json, 'feat');
+    expect(merged?.name).toBe('Ember Squat');
+    expect(merged?.ability).toEqual([{ choose: { from: ['str', 'dex'] } }]);
+    expect(merged?.skillProficiencies).toEqual([{ choose: { from: ['acrobatics', 'athletics'] } }]);
+    expect(merged?.expertise).toBeUndefined();
+    expect(merged?.castGuidance).toEqual({
+      v: 1,
+      effects: [{ kind: 'speedBonus', amount: 5 }],
+      drop: [{ kind: 'speedBonus' }],
+    });
+    expect(notesWith(report, 'partial')).toEqual([]);
+    const why = (n: { reasons: string[] }) => n.reasons[0];
+    expect(notesWith(report, 'duplicate').map(why).sort()).toEqual([
+      'a copy per choice of a feat for a character already proficient, which the feat with the choice covers in its text',
+      'a copy per choice of a feat for a character already proficient, which the feat with the choice covers in its text',
+      'a copy per choice of a feat for a character already proficient, which the feat with the choice covers in its text',
+      'a copy per choice of a feat for a character already proficient, which the feat with the choice covers in its text',
+      'a copy per choice of a feat, and the copies are one feat with the choice here',
+      'a copy per choice of a feat, and the copies are one feat with the choice here',
+      'a copy per choice of a feat, and the copies are one feat with the choice here',
+    ]);
+  });
+
+  it('lists the choice after "in" or "with" where a noun follows', () => {
+    const copy = (ability: string) =>
+      `<feat><name>Ember Ward (${ability})</name><text>Increase your ${ability} score by 1. You gain proficiency in ${ability} saving throws.</text>${mod('ability score', `${ability.toLowerCase()} +1`)}</feat>`;
+    const { json } = convert(['Strength', 'Dexterity'].map(copy).join(''));
+    expect(list(json, 'feat')[0]?.entries).toEqual([
+      'Increase your Strength or Dexterity score by 1. You gain proficiency in Strength or Dexterity saving throws.',
+    ]);
+  });
+
+  it('leaves out of what it inherits only the kinds whose effects it keeps', () => {
+    const copy = (ability: string, speed: number) =>
+      `<feat><name>Ember Rush (${ability})</name><text>Your speed increases by ${speed} feet.</text>${mod('ability score', `${ability.toLowerCase()} +1`)}${mod('bonus', `speed +${speed}`)}</feat>`;
+    const { json, report } = convert(`${copy('Strength', 5)}${copy('Dexterity', 10)}`);
+    expect(list(json, 'feat')[0]?.castGuidance).toBeUndefined();
+    expect(report.notes.find((n) => n.name === 'Ember Rush')?.reasons).toContain(
+      'what differs per choice (Strength, Dexterity) is kept as text',
+    );
+  });
+
+  it('keeps an ability choice its tags and its words disagree on as text', () => {
+    const copy = (ability: string) =>
+      `<feat><name>Ember Bulwark (${ability})</name><text>Increase your Constitution or Charisma score by 1.</text>${mod('ability score', `${ability.toLowerCase()} +1`)}</feat>`;
+    const { json, report } = convert(['Intelligence', 'Charisma'].map(copy).join(''));
+    expect(list(json, 'feat')[0]?.ability).toBeUndefined();
+    expect(report.notes.find((n) => n.name === 'Ember Bulwark')?.reasons).toEqual([
+      'its ability choice is kept as text',
+    ]);
   });
 });

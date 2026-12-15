@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { LANGUAGE_OPTIONS } from '../../engine/effects/readers';
 import {
   abilityKey,
   addGrant,
   defenseSentence,
+  EXOTIC_LANGUAGES,
   entryName,
   inlineText,
   lastGroup,
@@ -375,7 +377,92 @@ describe('readLanguages', () => {
     });
   });
 
+  it('reads a standard language the file asks for in its own words', () => {
+    for (const line of [
+      'Choose one standard language.',
+      'Choose one standard.',
+      'Any one common language',
+      "One language of your choice, typically your adopted parents' language (if any)",
+      'Choose one (Abyssal recommended)',
+    ]) {
+      expect(readLanguages(line)).toEqual({ anyStandard: 1 });
+    }
+    expect(readLanguages('Choose two standard languages')).toEqual({ anyStandard: 2 });
+    expect(
+      readLanguages(
+        'Choose any two languages. (If applicable, at least one should be one you spoke.)',
+      ),
+    ).toEqual({ anyStandard: 2 });
+    expect(readLanguages('Sylvan and one other common language')).toEqual({
+      sylvan: true,
+      anyStandard: 1,
+    });
+  });
+
+  it("reads a standard language and an exotic one, from the engine's exotic list", () => {
+    expect(readLanguages('Choose one standard and one exotic.')).toEqual({
+      anyStandard: 1,
+      choose: { from: [...EXOTIC_LANGUAGES] },
+    });
+    expect(EXOTIC_LANGUAGES).toHaveLength(8);
+    const offered = LANGUAGE_OPTIONS.map((o) => o.id.toLowerCase());
+    for (const name of EXOTIC_LANGUAGES) expect(offered).toContain(name);
+    // A language the engine offers as standard is not exotic.
+    expect(EXOTIC_LANGUAGES).not.toContain('common');
+  });
+
+  it('reads a standard language and one from a list', () => {
+    expect(
+      readLanguages('Choose one standard and one of: Abyssal, Celestial, or Infernal.'),
+    ).toEqual({
+      anyStandard: 1,
+      choose: { from: ['abyssal', 'celestial', 'infernal'] },
+    });
+    expect(
+      readLanguages(
+        'Choose two, one of which must be Abyssal, Celestial, Deep Speech, or Draconic',
+      ),
+    ).toEqual({
+      anyStandard: 1,
+      choose: { from: ['abyssal', 'celestial', 'deep speech', 'draconic'] },
+    });
+  });
+
+  it('reads one exotic language, from the list the line gives or from every exotic one', () => {
+    expect(
+      readLanguages('Choose one exotic language (Abyssal, Celestial, Deep Speech, or Draconic)'),
+    ).toEqual({ choose: { from: ['abyssal', 'celestial', 'deep speech', 'draconic'] } });
+    expect(readLanguages('Choose one exotic language')).toEqual({
+      choose: { from: [...EXOTIC_LANGUAGES] },
+    });
+  });
+
+  it('reads a pick from a short list, and what comes before it', () => {
+    expect(readLanguages('One of the following: Abyssal, Celestial, Infernal')).toEqual({
+      choose: { from: ['abyssal', 'celestial', 'infernal'] },
+    });
+    expect(
+      readLanguages('Choose one between Deep Speech, Infernal and Sylvan, reflecting the cult'),
+    ).toEqual({ choose: { from: ['deep speech', 'infernal', 'sylvan'] } });
+    expect(
+      readLanguages(
+        'Common, one of your choice between Deep Speech and Primordial, often used in your work.',
+      ),
+    ).toEqual({ common: true, choose: { from: ['deep speech', 'primordial'] } });
+  });
+
+  it('reads the language a line names past a note on its dialects or its speaking', () => {
+    expect(
+      readLanguages(
+        'Primordial (Aquan, Auran, Ignan, or Terran, depending on the elemental affinity of your tribe)',
+      ),
+    ).toEqual({ primordial: true });
+    expect(readLanguages('You can speak as well as understand Auran')).toEqual({ auran: true });
+  });
+
   it('gives up on any other kind of choice or wording', () => {
+    expect(readLanguages('Choose one exotic language or two standard ones')).toBeUndefined();
+    expect(readLanguages('Choose one standard and one of: the tongues of hell')).toBeUndefined();
     expect(readLanguages('Choose Ignan or Aquan')).toBeUndefined();
     expect(readLanguages('Common, 3 more')).toBeUndefined();
     expect(readLanguages('One racial language')).toBeUndefined();
@@ -494,10 +581,91 @@ describe('readTools', () => {
     expect(
       readTools("One type of artistic artisan's tools and one musical instrument"),
     ).toBeUndefined();
+    expect(readTools('Torture tools (SGttEH Page 156)')).toBeUndefined();
+    expect(readTools('Choose one (see below)')).toBeUndefined();
+  });
+
+  it('reads a tool and a pick from a list of kinds', () => {
+    expect(readTools("Disguise kit, and one type of artisan's tools or gaming set")).toEqual({
+      'disguise kit': true,
+      choose: { from: ["artisan's tools", 'gaming set'] },
+    });
+  });
+
+  it('reads any tool, with or without a lead-in or advice', () => {
+    for (const line of [
+      'Choose one tool proficiency.',
+      'One tool or instrument proficiency.',
+      'Choose one (Province Affinity table tool recommended)',
+    ]) {
+      expect(readTools(line)).toEqual({ any: 1 });
+    }
+  });
+
+  it('reads a kind of tool in the words backgrounds use', () => {
+    expect(readTools("You gain proficiency in an Artisan's Tool of your choice.")).toEqual({
+      anyArtisansTool: 1,
+    });
+    expect(readTools("You gain proficiency in three Artisan's Tools of your choice.")).toEqual({
+      anyArtisansTool: 3,
+    });
+    expect(readTools("Your choice of an artisan's tool")).toEqual({ anyArtisansTool: 1 });
+    expect(readTools('Your choice of a musical instrument')).toEqual({ anyMusicalInstrument: 1 });
+    expect(readTools("One artisan's tools set of your choice")).toEqual({ anyArtisansTool: 1 });
+    expect(readTools("Cook's utensils, one other set of artisan's tools")).toEqual({
+      "cook's utensils": true,
+      anyArtisansTool: 1,
+    });
     expect(
-      readTools("Disguise kit, and one type of artisan's tools or gaming set"),
-    ).toBeUndefined();
-    expect(readTools('Vehicles (water, land)')).toBeUndefined();
+      readTools(
+        "One type of artisan's tools related to your investigative methods (e.g., alchemist's supplies for analyzing samples, or a forgery kit for examining documents)",
+      ),
+    ).toEqual({ anyArtisansTool: 1 });
+  });
+
+  it('reads a tool the file says it is proficient with', () => {
+    expect(readTools("You are proficient with Cook's Utensils")).toEqual({
+      "cook's utensils": true,
+    });
+  });
+
+  it('reads either of two tools and a pick of two from nine', () => {
+    expect(readTools("Either calligrapher's supplies or alchemist's supplies")).toEqual({
+      choose: { from: ["calligrapher's supplies", "alchemist's supplies"] },
+    });
+    expect(
+      readTools(
+        "Choose two from Alchemist's Supplies, Brewer's Supplies, Carpenter's Tools, Herbalism Kit, and Poisoner's Kit",
+      ),
+    ).toEqual({
+      choose: {
+        from: [
+          "alchemist's supplies",
+          "brewer's supplies",
+          "carpenter's tools",
+          'herbalism kit',
+          "poisoner's kit",
+        ],
+        count: 2,
+      },
+    });
+  });
+
+  it('reads both vehicles of "Vehicles (water, land)"', () => {
+    expect(readTools('Vehicles (water, land)')).toEqual({
+      'vehicles (water)': true,
+      'vehicles (land)': true,
+    });
+    expect(readTools("Navigator's tools, vehicles (water)")).toEqual({
+      "navigator's tools": true,
+      'vehicles (water)': true,
+    });
+  });
+
+  it('reads a type of wind instrument as a choice of the five', () => {
+    expect(readTools('One type of wind Musical Instrument')).toEqual({
+      choose: { from: ['bagpipes', 'flute', 'horn', 'pan flute', 'shawm'] },
+    });
   });
 });
 
@@ -533,6 +701,24 @@ describe('readWeapons', () => {
     expect(readWeapons('Two martial weapons of your choice', '2014')).toEqual({
       choose: { fromFilter: 'type=martial weapon|miscellaneous=mundane', count: 2 },
     });
+  });
+
+  it('reads a choice of simple or martial weapons as either', () => {
+    const either = 'type=simple weapon;martial weapon|miscellaneous=mundane';
+    expect(readWeapons('One simple or martial weapon of your choice', '2014')).toEqual({
+      choose: { fromFilter: either, count: 1 },
+    });
+    expect(readWeapons('Two martial or simple weapons of your choice', '2024')).toEqual({
+      choose: { fromFilter: either, count: 2 },
+    });
+    expect(readWeapons('a weapon of your choice', '2014')).toEqual({
+      choose: { fromFilter: either, count: 1 },
+    });
+    // Both named the same: one category.
+    expect(readWeapons('One martial or martial weapon of your choice', '2014')).toEqual({
+      choose: { fromFilter: 'type=martial weapon|miscellaneous=mundane', count: 1 },
+    });
+    expect(readWeapons('One simple or exotic weapon of your choice', '2014')).toBeUndefined();
   });
 
   it('reads improvised weapons and firearms as their 5etools keys', () => {

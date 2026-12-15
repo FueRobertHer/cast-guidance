@@ -212,12 +212,18 @@ describe('readFeatureSpells', () => {
       table('Spell Level', [['1st', 'comprehend languages, identify']]),
     ]);
     expect(byLevel).toEqual({ unread: true });
-    // A pick of two in a cell.
-    const pick = read(3, [
+    // A cell that names no spell.
+    const none = read(3, [
       'You gain oath spells at the paladin levels listed.',
-      table('Paladin Level', [['3rd', 'sanctuary or deathwatch']]),
+      table('Paladin Level', [['3rd', 'a spell of your choice']]),
     ]);
-    expect(pick).toEqual({ unread: true });
+    expect(none).toEqual({ unread: true });
+    // A pick of two in a cell, on a list that is learned, not always prepared.
+    const learned = read(3, [
+      'You learn additional spells when you reach certain levels in this class, as shown in the table.',
+      table('Ranger Level', [['3rd', 'sanctuary or deathwatch']]),
+    ]);
+    expect(learned).toEqual({ unread: true });
   });
 
   it('keeps create or destroy water whole, a spell named with or', () => {
@@ -311,7 +317,7 @@ describe('readFeatureSpells', () => {
     const got = read(3, [
       'You always have the spells listed prepared.',
       table('Druid Level', [['3', 'blur']], 'Arid Land'),
-      table('Druid Level', [['3', 'fog cloud or sleet storm']], 'Polar Land'),
+      table('Druid Level', [['3', 'a spell of your choice']], 'Polar Land'),
     ]);
     expect(got).toEqual({ unread: true });
   });
@@ -424,21 +430,48 @@ describe('readFeatureSpells', () => {
       expect(twice).toEqual({ unread: true });
     });
 
-    it('keeps as text a table of columns the words before it pick none of: a lunar sorcerer learns them all', () => {
+    it('gives every column of a table the words say is learned, a phase that picks a free cast after it: a lunar sorcerer learns them all', () => {
+      const lunar = (...rows: string[][]) => [
+        'You learn additional spells when you reach certain levels in this class, as shown on the Lunar Spells table.',
+        columns(
+          ['Sorcerer Level', 'Full Moon Spells', 'New Moon Spells', 'Crescent Moon Spells'],
+          rows,
+        ),
+        'Whenever you finish a long rest, you can choose what lunar phase manifests its power through your magic.',
+      ];
       const got = read(
         1,
-        [
-          'You learn additional spells when you reach certain levels in this class, as shown on the Lunar Spells table.',
-          columns(
-            ['Sorcerer Level', 'Full Moon Spells', 'New Moon Spells', 'Crescent Moon Spells'],
-            [['1st', 'shield', 'ray of sickness', 'color spray']],
-          ),
-          'Whenever you finish a long rest, you can choose what lunar phase manifests its power through your magic.',
-        ],
+        lunar(
+          ['1st', 'shield', 'ray of sickness', 'color spray'],
+          ['3rd', 'goodberry', 'blight', 'entangle'],
+        ),
         true,
         index,
       );
-      expect(got).toEqual({ unread: true });
+      // One block, learned at the levels of the table: no phase is a branch.
+      expect(got).toEqual({
+        blocks: [
+          {
+            known: {
+              1: ['shield', 'ray of sickness', 'color spray'],
+              3: ['goodberry', 'blight', 'entangle'],
+            },
+          },
+        ],
+        unread: false,
+      });
+      // Words that do not say the table is the one learned leave it as text.
+      const said = lunar(['1st', 'shield', 'ray of sickness', 'color spray']);
+      said[0] = 'You learn additional spells when you reach certain levels in this class.';
+      expect(read(1, said, true, index)).toEqual({ unread: true });
+      // A column that names no spell the data has is not read, as with a pick.
+      const unknown = read(
+        1,
+        lunar(['1st', 'shield', 'harvest moonglow', 'color spray']),
+        true,
+        index,
+      );
+      expect(unknown).toEqual({ unread: true });
     });
 
     it('keeps as text a column that names no spell the data has, or a pick in a cell', () => {
@@ -787,6 +820,415 @@ describe('readFeatureSpells', () => {
   });
 });
 
+describe('subclass spell tables the files write loosely', () => {
+  const spells = new Set([
+    'sanctuary',
+    'deathwatch',
+    'longstrider',
+    'create food and water',
+    'protection from evil and good',
+    'heroism',
+    'bless',
+    'locate animals or plants',
+    'cure wounds',
+    'bane',
+    'knock',
+    'comprehend languages',
+    'sacred flame',
+    'compelled duel',
+    'searing smite',
+    'fog cloud',
+    'detect thoughts',
+  ]);
+  const index: SpellIndex = { level: (n) => (spells.has(n) ? 1 : undefined) };
+  const oathWords = 'You gain oath spells at the paladin levels listed in the table.';
+
+  describe('an ampersand and a footnote star', () => {
+    it("reads `&` as `and` in a table's spell and in a line's", () => {
+      const got = read(
+        3,
+        [
+          oathWords,
+          table('Paladin Level', [
+            ['3rd', 'protection from evil & good, sanctuary'],
+            ['5th', 'create food & water'],
+          ]),
+        ],
+        true,
+        index,
+      );
+      expect(got).toEqual({
+        blocks: [
+          {
+            prepared: {
+              3: ['protection from evil and good', 'sanctuary'],
+              5: ['create food and water'],
+            },
+          },
+        ],
+        unread: false,
+      });
+      const lines = read(3, [oathWords, `3rd ${DASH} create food & water, bless`], true, index);
+      expect(lines.blocks).toEqual([{ prepared: { 3: ['create food and water', 'bless'] } }]);
+      // Without data to check against, the name is as the table says it.
+      expect(read(3, [oathWords, `3rd ${DASH} create food&water`]).blocks).toEqual([
+        { prepared: { 3: ['create food and water'] } },
+      ]);
+    });
+
+    it('drops a star after a name, with a space before it or none', () => {
+      const got = read(
+        3,
+        [
+          oathWords,
+          table('Paladin Level', [
+            ['3rd', 'Heroism *, Deathwatch*'],
+            ['5th', 'Sanctuary\u2020'],
+          ]),
+        ],
+        true,
+        index,
+      );
+      expect(got.blocks).toEqual([
+        { prepared: { 3: ['heroism', 'deathwatch'], 5: ['sanctuary'] } },
+      ]);
+      expect(got.unread).toBe(false);
+    });
+  });
+
+  describe('a pick between spells in a cell', () => {
+    it("reads `a or b` as a pick of one of them, on a list that is always prepared: a hospitaler's oath", () => {
+      const got = read(
+        3,
+        [
+          oathWords,
+          table('Paladin Level', [
+            ['3rd', 'Longstrider, Sanctuary or Deathwatch*'],
+            ['13th', 'Bless or Heroism*, Bane or Fog Cloud*'],
+          ]),
+        ],
+        true,
+        index,
+      );
+      expect(got).toEqual({
+        blocks: [
+          {
+            prepared: {
+              3: ['longstrider', { choose: { from: ['sanctuary', 'deathwatch'] } }],
+              13: [
+                { choose: { from: ['bless', 'heroism'] } },
+                { choose: { from: ['bane', 'fog cloud'] } },
+              ],
+            },
+          },
+        ],
+        unread: false,
+      });
+    });
+
+    it('keeps a spell the data names with `or` whole, and reads up to four to pick from', () => {
+      const whole = read(
+        3,
+        [oathWords, table('Paladin Level', [['5th', 'locate animals or plants, bless']])],
+        true,
+        index,
+      );
+      expect(whole.blocks).toEqual([{ prepared: { 5: ['locate animals or plants', 'bless'] } }]);
+      const four = read(3, [oathWords, `3rd ${DASH} bless or bane or heroism or sanctuary`]);
+      expect(four.blocks).toEqual([
+        { prepared: { 3: [{ choose: { from: ['bless', 'bane', 'heroism', 'sanctuary'] } }] } },
+      ]);
+      const five = read(3, [
+        oathWords,
+        `3rd ${DASH} bless or bane or heroism or sanctuary or knock`,
+      ]);
+      expect(five).toEqual({ unread: true });
+    });
+
+    it('keeps a pick as text when the data has none of its spells, or the list is not prepared', () => {
+      const none = read(
+        3,
+        [oathWords, table('Paladin Level', [['3rd', 'wind at back or calm winds']])],
+        true,
+        index,
+      );
+      expect(none).toEqual({ unread: true });
+      // One of them the data has is enough: the other may be from a book it lacks.
+      const some = read(
+        3,
+        [oathWords, table('Paladin Level', [['3rd', 'sanctuary or pocket cave']])],
+        true,
+        index,
+      );
+      expect(some.blocks).toEqual([
+        { prepared: { 3: [{ choose: { from: ['sanctuary', 'pocket cave'] } }] } },
+      ]);
+      const expanded = read(
+        1,
+        [
+          'The following spells are added to the warlock spell list for you.',
+          table('Spell Level', [['1st', 'bane or bless']]),
+        ],
+        true,
+        index,
+      );
+      expect(expanded).toEqual({ unread: true });
+    });
+  });
+
+  describe('a table headed `Spell Level`', () => {
+    const learned =
+      'You learn additional spells when you reach certain levels in this class, as shown on the Lorehold Spells table.';
+    const mage = table('Spell Level', [
+      ['Cantrip', 'Sacred Flame'],
+      ['1st', 'Comprehend Languages'],
+      ['3rd', 'knock, bless'],
+      ['5th', 'detect thoughts'],
+      ['9th', 'bane'],
+    ]);
+
+    it("reads a Strixhaven mage's rows as class levels, its cantrip at the level the feature is gained", () => {
+      const got = read(2, [learned, mage], true, index);
+      expect(got).toEqual({
+        blocks: [
+          {
+            known: {
+              1: ['comprehend languages'],
+              2: ['sacred flame#c'],
+              3: ['knock', 'bless'],
+              5: ['detect thoughts'],
+              9: ['bane'],
+            },
+          },
+        ],
+        unread: false,
+      });
+      // At another class level of the feature the cantrip moves with it.
+      expect(read(3, [learned, mage], true, index).blocks).toEqual([
+        {
+          known: {
+            1: ['comprehend languages'],
+            3: ['sacred flame#c', 'knock', 'bless'],
+            5: ['detect thoughts'],
+            9: ['bane'],
+          },
+        },
+      ]);
+    });
+
+    it("reads a file's typo in the cantrip row, and learns a cantrip beside spells the druid has prepared", () => {
+      const typo = table('Spell Level', [
+        ['Canrip', 'Sacred Flame'],
+        ['3rd', 'knock'],
+        ['9th', 'bane'],
+      ]);
+      const words = `${learned} If you are a druid, you always have the spells prepared.`;
+      const got = read(2, [words, typo], true, index);
+      expect(got.blocks).toEqual([{ known: { 2: ['sacred flame#c'], 3: ['knock'], 9: ['bane'] } }]);
+      expect(got.unread).toBe(false);
+    });
+
+    it("reads an always prepared list's odd rows past 5th as class levels", () => {
+      const got = read(
+        3,
+        [
+          'You always have certain spells prepared after you reach particular levels in this class.',
+          table('Spell Level', [
+            ['3rd', 'bless'],
+            ['5th', 'bane'],
+            ['9th', 'knock'],
+            ['13th', 'heroism'],
+          ]),
+        ],
+        true,
+        index,
+      );
+      expect(got.blocks).toEqual([
+        { prepared: { 3: ['bless'], 5: ['bane'], 9: ['knock'], 13: ['heroism'] } },
+      ]);
+    });
+
+    it('keeps a cantrip row of an always prepared list as text', () => {
+      const got = read(
+        3,
+        [
+          'You always have these spells prepared.',
+          table('Spell Level', [
+            ['Cantrip', 'Sacred Flame'],
+            ['9th', 'knock'],
+          ]),
+        ],
+        true,
+        index,
+      );
+      expect(got).toEqual({ unread: true });
+    });
+
+    const byLevel = table('Spell Level', [
+      ['1st', 'bless, bane'],
+      ['2nd', 'knock'],
+      ['3rd', 'heroism'],
+      ['4th', 'sanctuary'],
+      ['5th', 'detect thoughts'],
+    ]);
+    const necromancer =
+      "When you choose this ambition at 3rd level, you learn additional spells as noted in the table below. Each of these spells counts as a necromancer spell for you, but doesn't count against the number of necromancer spells you know.";
+
+    it('keeps spell levels as text until the class says where its slots open them', () => {
+      expect(read(3, [necromancer, byLevel], true, index)).toEqual({ unread: true });
+      expect(
+        readFeatureSpells([{ level: 3, entries: [necromancer, byLevel] }], {
+          tables: true,
+          index,
+          progression: 'something else',
+        }),
+      ).toEqual({ unread: true });
+    });
+
+    it('opens each spell level at the class level its slots table does', () => {
+      const at = (progression: string) =>
+        readFeatureSpells([{ level: 3, entries: [necromancer, byLevel] }], {
+          tables: true,
+          index,
+          progression,
+        });
+      const spellsOf = (progression: string) => at(progression).blocks?.[0]?.known;
+      const all = {
+        1: ['bless', 'bane'],
+        2: ['knock'],
+        3: ['heroism'],
+        4: ['sanctuary'],
+        5: ['detect thoughts'],
+      };
+      const keyed = (gates: number[]) =>
+        Object.fromEntries(gates.map((g, i) => [g, all[(i + 1) as 1 | 2 | 3 | 4 | 5]]));
+      expect(spellsOf('full')).toEqual(keyed([1, 3, 5, 7, 9]));
+      expect(spellsOf('pact')).toEqual(keyed([1, 3, 5, 7, 9]));
+      expect(spellsOf('artificer')).toEqual(keyed([1, 5, 9, 13, 17]));
+      expect(spellsOf('1/2')).toEqual(keyed([2, 5, 9, 13, 17]));
+      expect(at('full').unread).toBe(false);
+      // A third caster has no 5th-level slots: the row cannot be placed.
+      expect(at('1/3')).toEqual({ unread: true });
+    });
+
+    it('keeps a cantrip row, with the class known, at the level the feature is gained', () => {
+      const got = readFeatureSpells(
+        [
+          {
+            level: 3,
+            entries: [
+              necromancer,
+              table('Spell Level', [
+                ['Cantrip', 'sacred flame'],
+                ['1st', 'bless'],
+              ]),
+            ],
+          },
+        ],
+        { tables: true, index, progression: 'full' },
+      );
+      expect(got.blocks).toEqual([{ known: { 1: ['bless'], 3: ['sacred flame#c'] } }]);
+    });
+  });
+
+  describe("words that say a table's spells are the class's to pick from", () => {
+    const rows: [string, string][] = [
+      ['1st', 'bless'],
+      ['2nd', 'knock'],
+    ];
+
+    it('reads a list in addition to the class list, or spells that count as the class spells, as expanded', () => {
+      const addition = read(
+        1,
+        [
+          'You can select the spell from the following list of spells, in addition to the sorcerer spell list.',
+          table('Spell Level', rows),
+        ],
+        true,
+        index,
+      );
+      expect(addition.blocks).toEqual([{ expanded: { s1: ['bless'], s2: ['knock'] } }]);
+      const counts = read(
+        2,
+        [
+          'The spells in the Biomancy Spells table below count as wizard spells for you. Each time you gain a wizard level, the spells you add to your spellbook can be chosen from the Biomancy spells below.',
+          table('Spell Level', rows),
+        ],
+        true,
+        index,
+      );
+      expect(counts.blocks).toEqual([{ expanded: { s1: ['bless'], s2: ['knock'] } }]);
+    });
+
+    it('reads spells that count as the class spells but are learned as learned, not expanded', () => {
+      const got = readFeatureSpells(
+        [
+          {
+            level: 3,
+            entries: [
+              "You learn additional spells as shown. Each counts as a wizard spell for you, but doesn't count against the number you know.",
+              table('Spell Level', rows),
+            ],
+          },
+        ],
+        { tables: true, index, progression: 'full' },
+      );
+      expect(got.blocks).toEqual([{ known: { 1: ['bless'], 3: ['knock'] } }]);
+    });
+  });
+
+  describe("a subclass's table with no words of its own", () => {
+    const mistveil = (caption = 'Mistveil Conclave Spells') =>
+      table(
+        'Ranger Level',
+        [
+          ['3rd', 'fog cloud'],
+          ['5th', 'bless'],
+        ],
+        caption,
+      );
+
+    it("reads a class level table of spells as always prepared, its first row at the feature's level", () => {
+      expect(read(3, [mistveil()], true, index).blocks).toEqual([
+        { prepared: { 3: ['fog cloud'], 5: ['bless'] } },
+      ]);
+    });
+
+    it('keeps it as text when it is no table of spells by the class, the feature, a pick or the data', () => {
+      // Its first row is not at the level the feature is gained.
+      expect(read(4, [mistveil()], true, index)).toEqual({ unread: true });
+      // A caption that does not say spells.
+      expect(read(3, [mistveil('Mistveil Conclave')], true, index)).toEqual({ unread: true });
+      // A bare level.
+      const bare = table('Level', [['3rd', 'fog cloud']], 'Mistveil Conclave Spells');
+      expect(read(3, [bare], true, index)).toEqual({ unread: true });
+      // Words that offer a pick.
+      expect(read(3, ['Choose a spell from the table.', mistveil()], true, index)).toEqual({
+        unread: true,
+      });
+      // Names the data does not have: no table of spells it can tell, so nothing to say.
+      const odd = table('Ranger Level', [['3rd', 'nonsense spell']], 'Conclave Spells');
+      expect(read(3, [odd], true, index)).toEqual({ unread: false });
+      expect(read(3, [mistveil()], true)).toEqual({ unread: false });
+    });
+
+    it('does not take a list of potions with one spell name for a table of spells', () => {
+      const potions = [
+        'You can produce magic potions, expending a spell slot to transform water.',
+        `1st ${DASH} Climbing, growth, or healing`,
+        `2nd ${DASH} Mind reading or greater healing`,
+        `3rd ${DASH} Invisibility, superior healing, or water breathing`,
+      ];
+      const spellsOf = new Set(['invisibility']);
+      const data: SpellIndex = { level: (n) => (spellsOf.has(n) ? 2 : undefined) };
+      expect(read(2, potions, true, data)).toEqual({ unread: false });
+      // A table most of whose names are spells, told no section, is still said to be kept.
+      const menu = ['The table lists effects.', `1st ${DASH} bless, bane`, `2nd ${DASH} knock`];
+      expect(read(2, menu, true, index)).toEqual({ unread: true });
+    });
+  });
+});
+
 describe('subclass spells on the sheet', () => {
   /** A full caster with one subclass, these features at its first level, as a sheet at `levels`. */
   const sheetOf = (
@@ -839,6 +1281,20 @@ describe('subclass spells on the sheet', () => {
       '<feature optional="YES"><name>Expanded Spell List (The Ember Fool)</name><text>The Ember Fool lets you choose from an expanded list of spells when you learn a warlock spell. The following spells are added to the warlock spell list for you.</text><text>Fool Spells:</text><text>Warlock Level | Spells</text><text>3rd | disguise self, rope trick</text><text>5th | blink</text><text>9th | mislead</text></feature>';
     expect(expandedAt(table, 3)).toEqual(['disguise self', 'rope trick']);
     expect(expandedAt(table, 5)).toEqual(['disguise self', 'rope trick', 'blink']);
+  });
+
+  it('offers the pick of a cell that names two spells, and prepares the one taken', () => {
+    const spell = (name: string) =>
+      `<spell><name>${name}</name><level>1</level><school>EV</school><classes>Wizard</classes><text>A spell.</text></spell>`;
+    const spells = ['Bless', 'Sanctuary', 'Deathwatch'].map(spell).join('');
+    const feature = `<feature optional="YES"><name>Fool Spells (The Ember Fool)</name><text>You always have the listed spells prepared.</text><text>1st ${DASH} bless, sanctuary or deathwatch</text></feature>`;
+    const open = sheetOf(feature, 1, {}, spells);
+    const pick = open.pending.find((p) => p.label.includes('Spell'));
+    expect(pick?.options.map((o) => o.label)).toEqual(['Sanctuary', 'Deathwatch']);
+    const taken = sheetOf(feature, 1, { [String(pick?.id)]: ['deathwatch'] }, spells);
+    expect(taken.pending.some((p) => p.id === pick?.id)).toBe(false);
+    const prepared = taken.grantedSpells.filter((g) => g.usage === 'prepared').map((g) => g.name);
+    expect(prepared.sort()).toEqual(['bless', 'deathwatch']);
   });
 
   it("offers a patron's expanded list of the element picked, beside the one every element has", () => {

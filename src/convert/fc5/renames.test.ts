@@ -12,6 +12,30 @@ describe('nameVariants', () => {
     expect(names).toContain('Emberkin, Grey');
   });
 
+  it('reads both names of an entry with two and a bracket after them', () => {
+    const names = nameVariants('race', 'Emberkin, Ashen / Grey (Cinderlands)', []);
+    expect(names).toContain('Emberkin, Ashen (Cinderlands)');
+    expect(names).toContain('Emberkin, Grey (Cinderlands)');
+    expect(names).toContain('Emberkin, Ashen');
+    expect(names).toContain('Emberkin, Grey');
+    expect(names).toContain('Emberkin (Cinderlands; Ashen)');
+    // No name cut mid-bracket.
+    expect(names.filter((n) => n.includes(')') && !n.includes('('))).toEqual([]);
+  });
+
+  it('reads both names of an entry with two inside a bracket', () => {
+    const names = nameVariants('race', 'Emberkin (Ashen / Grey)', []);
+    expect(names).toContain('Emberkin (Ashen)');
+    expect(names).toContain('Emberkin (Grey)');
+    expect(names).toContain('Grey Emberkin');
+  });
+
+  it('reads both names of a race named for its ancestry', () => {
+    const names = nameVariants('race', 'Half-Emberkin, Ashen / Grey Ancestry', []);
+    expect(names).toContain('Half-Emberkin, Ashen');
+    expect(names).toContain('Half-Emberkin, Grey');
+  });
+
   it('turns a list name around', () => {
     const names = nameVariants('race', 'Emberkin, Ashen', []);
     expect(names).toContain('Ashen Emberkin');

@@ -26,11 +26,12 @@ function alternatives(name: string): string[] {
   if (slash === -1) return [];
   const before = name.slice(0, slash);
   const after = name.slice(slash + 3);
-  // The first name runs back to a comma or bracket, the second on to one.
+  // The first name runs back to a comma or bracket, the second on to one, or
+  // to the bracket that follows it (`Elf, Drow / Dark (Zendikar)`).
   const comma = before.lastIndexOf(', ');
   const start = Math.max(comma === -1 ? 0 : comma + 2, before.lastIndexOf('(') + 1);
   let end = after.length;
-  for (const stop of [',', ')']) {
+  for (const stop of [',', ')', ' (']) {
     const at = after.indexOf(stop);
     if (at !== -1 && at < end) end = at;
   }
