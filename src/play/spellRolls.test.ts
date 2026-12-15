@@ -887,6 +887,45 @@ describe('spellRollActions with what the character adds to the damage', () => {
     ]);
   });
 
+  it('leaves a one-roll bonus off a spell of several attack rolls, and keeps an each-roll one', () => {
+    const scorchingRay: Entity = {
+      name: 'Scorching Ray',
+      level: 2,
+      spellAttack: ['R'],
+      entries: [
+        'You hurl three fiery rays. Make a ranged spell attack for each ray. On a hit, the target takes {@damage 2d6} Fire damage.',
+      ],
+      entriesHigherLevel: ['You create one additional ray for each spell slot level above 2.'],
+    };
+    const exprs = (damageBonuses: Array<{ amount: number; oneRoll?: boolean }>, slotLevel = 2) =>
+      spellRollActions(scorchingRay, { characterLevel: 5, slotLevel, damageBonuses }).map(
+        (r) => r.expr,
+      );
+    // Empowered Evocation's +3 would land on every ray: it is offered once per cast instead.
+    expect(exprs([{ amount: 3, oneRoll: true }])).toEqual(['2d6']);
+    expect(exprs([{ amount: 3, oneRoll: true }], 3)).toEqual(['2d6']);
+    expect(exprs([{ amount: 2 }, { amount: 3, oneRoll: true }])).toEqual(['2d6+2']);
+  });
+
+  it('keeps Agonizing Blast on each beam, and a one-roll bonus while it is one beam', () => {
+    const eldritchBlast: Entity = {
+      name: 'Eldritch Blast',
+      level: 0,
+      spellAttack: ['R'],
+      entries: [
+        'Make a ranged spell attack against the target. On a hit, the target takes {@damage 1d10} force damage.',
+        'The spell creates more than one beam when you reach higher levels: two beams at 5th level, three beams at 11th level, and four beams at 17th level. Make a separate attack roll for each beam.',
+      ],
+    };
+    const exprs = (characterLevel: number) =>
+      spellRollActions(eldritchBlast, {
+        characterLevel,
+        damageBonuses: [{ amount: 3 }, { amount: 2, oneRoll: true }],
+      }).map((r) => r.expr);
+    expect(exprs(4)).toEqual(['1d10+5']);
+    expect(exprs(5)).toEqual(['1d10+3']);
+  });
+
   it('adds it to each outcome of a cantrip, at its tier', () => {
     const tollTheDead: Entity = {
       name: 'Toll the Dead',

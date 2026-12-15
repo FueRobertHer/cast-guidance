@@ -44,6 +44,7 @@ import { ConditionMotionSwitch } from './ConditionMotionSwitch';
 import { ContentAttribution } from './ContentAttribution';
 import { GameContentSetting } from './GameContentSetting';
 import { houseRulesWords, useAppRules } from './HouseRulesSection';
+import { MultiAttackSwitch } from './MultiAttackSwitch';
 import { QuickRollSwitch } from './QuickRollSwitch';
 import { RememberWeaponModeSwitch } from './RememberWeaponModeSwitch';
 import { booksShownWords, useBooksShown } from './SourcesSection';
@@ -329,6 +330,9 @@ function RulesAndContent() {
         <QuickRollSwitch />
         <div className="-mx-4 border-line border-t px-4 pt-4">
           <RememberWeaponModeSwitch />
+        </div>
+        <div className="-mx-4 border-line border-t px-4 pt-4">
+          <MultiAttackSwitch />
         </div>
       </div>
     </section>

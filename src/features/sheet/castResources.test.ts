@@ -489,6 +489,54 @@ describe('upcastEffectSummary (GAME-001 preview)', () => {
     expect(upcastEffectSummary(magicMissile, 5, 3)).toBeUndefined(); // upcast: no misleading die
   });
 
+  it('says how many rays a spell of several attack rolls makes, and the dice of each', () => {
+    const scorchingRay = {
+      name: 'Scorching Ray',
+      source: 'xphb',
+      level: 2,
+      spellAttack: ['R'],
+      entries: [
+        'You hurl three fiery rays. Make a ranged spell attack for each ray. On a hit, the target takes {@damage 2d6} Fire damage.',
+      ],
+      entriesHigherLevel: [
+        { entries: ['You create one additional ray for each spell slot level above 2.'] },
+      ],
+    } as unknown as Entity;
+    expect(upcastEffectSummary(scorchingRay, 5, 2)).toBe('3 rays, 2d6 each');
+    expect(upcastEffectSummary(scorchingRay, 5, 3)).toBe('4 rays, 2d6 each');
+    expect(upcastEffectSummary(scorchingRay, 7, 4)).toBe('5 rays, 2d6 each');
+  });
+
+  it('counts Eldritch Blast beams from 5th level, and shows one beam as its dice', () => {
+    const eldritchBlast = {
+      name: 'Eldritch Blast',
+      source: 'phb',
+      level: 0,
+      spellAttack: ['R'],
+      entries: [
+        'Make a ranged spell attack against the target. On a hit, the target takes {@damage 1d10} force damage.',
+        'The spell creates more than one beam when you reach higher levels: two beams at 5th level, three beams at 11th level, and four beams at 17th level. Make a separate attack roll for each beam.',
+      ],
+    } as unknown as Entity;
+    expect(upcastEffectSummary(eldritchBlast, 1, 0)).toBe('1d10');
+    expect(upcastEffectSummary(eldritchBlast, 5, 0)).toBe('2 beams, 1d10 each');
+    expect(upcastEffectSummary(eldritchBlast, 11, 0)).toBe('3 beams, 1d10 each');
+    expect(upcastEffectSummary(eldritchBlast, 17, 0)).toBe('4 beams, 1d10 each');
+  });
+
+  it('says up to how many targets Steel Wind Strike attacks', () => {
+    const steelWindStrike = {
+      name: 'Steel Wind Strike',
+      source: 'xge',
+      level: 5,
+      spellAttack: ['M'],
+      entries: [
+        'Choose up to five creatures you can see within range. Make a melee spell attack against each target. On a hit, a target takes {@damage 6d10} force damage.',
+      ],
+    } as unknown as Entity;
+    expect(upcastEffectSummary(steelWindStrike, 9, 5)).toBe('up to 5 targets, 6d10 each');
+  });
+
   it('previews scaling healing dice too', () => {
     const cureWounds = {
       name: 'Cure Wounds',

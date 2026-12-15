@@ -19,7 +19,7 @@ export function AttacksCard() {
     built,
     force: { limits, attackChipWear, limitWarning },
     rolls: { rollAttack, attackDamage, weaponTest, extraCritDice, attackCue },
-    turn: { powerClaims, markAttack, nextAttack, riderLift, weaponDamage, weaponChip },
+    turn: { powerClaims, markAttack, attackBatch, nextAttack, riderLift, weaponDamage, weaponChip },
   } = usePlay();
   return (
     <PlaySection
@@ -93,6 +93,7 @@ export function AttacksCard() {
                   }}
                   weapon={weaponChip(a)}
                   nextAttack={nextAttack}
+                  batch={attackBatch(a)}
                 />
                 {/* Damage asks first (the damage prompt): the riders roll
                       in there, each type apart, since a target immune to fire

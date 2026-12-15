@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react';
+import { clearCharVolleys } from '@/stores/attackVolley';
 import { type Notice, notify } from '@/stores/notices';
 import { Button } from '@/ui/Button';
 import { EconomyIcon } from '@/ui/EconomyIcon';
@@ -29,6 +30,8 @@ export function TurnCard() {
             update((d) => {
               said = startNewTurn(d, hpNow);
             }, 'New turn');
+            // A volley's later rolls were this turn's: a new turn ends them.
+            clearCharVolleys(doc.id);
             if (said !== null) notify(said);
           }}
           className="-my-1 -mr-1 ml-auto"

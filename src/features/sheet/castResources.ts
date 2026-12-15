@@ -8,6 +8,7 @@ import type {
   PlayState,
   SpellcastingBlock,
 } from '@/engine/types';
+import { formatAttackCount, spellAttackPlan } from '@/play/spellAttacks';
 import { spellRollActions } from '@/play/spellRolls';
 import type { DocUpdater } from '@/stores/characterSession';
 import { notify } from '@/stores/notices';
@@ -589,8 +590,9 @@ export function castNote(resource: CastResource | undefined, ctx: CastContext): 
  * Ice Knife "1d10 / 3d6" (the cold die scales). Ability modifiers are left out:
  * the dice are the point. Returns undefined when there's nothing rolled, and
  * crucially also for an upcast whose dice are unchanged from the base level
- * (e.g. Magic Missile / Scorching Ray add darts/rays, not dice), so the preview
- * never implies a bigger die that upcasting doesn't actually grant.
+ * (e.g. Magic Missile adds darts, not dice), so the preview never implies a
+ * bigger die that upcasting doesn't actually grant. A spell of several attack
+ * rolls says how many instead ("4 rays, 2d6 each").
  */
 export function upcastEffectSummary(
   entity: Entity | undefined,
@@ -600,6 +602,12 @@ export function upcastEffectSummary(
   const rollExprs = (level: number) =>
     spellRollActions(entity, { characterLevel, slotLevel: level }).map((a) => a.expr);
   const atSlot = rollExprs(slotLevel);
+  // A spell of several attack rolls says how many, and the dice of each.
+  const plan = spellAttackPlan(entity, { characterLevel, slotLevel });
+  if (plan !== undefined) {
+    const count = formatAttackCount(plan.count, plan.unit, plan.upTo);
+    return atSlot.length > 0 ? `${count}, ${atSlot.join(' / ')} each` : count;
+  }
   if (atSlot.length === 0) return undefined;
   const baseLevel = typeof entity?.level === 'number' ? entity.level : slotLevel;
   if (slotLevel > baseLevel && atSlot.join('+') === rollExprs(baseLevel).join('+')) {

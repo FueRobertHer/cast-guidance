@@ -75,9 +75,6 @@ without preventing house rules or intentional overrides.
     `PLAY_NOT_DERIVED`, with its own tripwire, would take them out.
   - A cold registry rebuild still runs item and subclass copy resolution as
     one stretch of about 110 ms on this container (`bun run bench`).
-- The precache line is at 98% of its budget. The next PR that grows it
-  either finds bytes to drop or raises the line under the rule in
-  `CLAUDE.md`.
 - WebKit E2E is green on `main` but not a gate. Once it has stayed green,
   delete `continue-on-error` on its E2E step in `ci.yml`.
 - Branch protection on `main` is off, waiting on the owner: require `checks`,

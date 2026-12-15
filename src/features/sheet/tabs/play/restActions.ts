@@ -13,6 +13,7 @@ import {
 import { recoverSlots, restWith, spendHitDie } from '@/features/sheet/rest';
 import type { useSpellData } from '@/features/sheet/spellData';
 import { andList, conditionsInForce, withMoments } from '@/play/effectsInPlay';
+import { clearCharVolleys } from '@/stores/attackVolley';
 import type { DocUpdater } from '@/stores/characterSession';
 import { type Notice, notify } from '@/stores/notices';
 import { rollLogStore } from '@/stores/rollLog';
@@ -116,6 +117,8 @@ export function restActions({
       },
       rest === 'short' ? 'Short rest' : 'Long rest',
     );
+    // A rest ends any rays or strikes still to roll.
+    clearCharVolleys(doc.id);
     if (currentAfterRest > 0) cancelHeldDeathSave();
     const restored = done?.restored ?? [];
     const ended = done?.change.ended ?? [];

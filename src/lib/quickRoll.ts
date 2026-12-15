@@ -8,11 +8,13 @@ import {
   isD20Ask,
   type Landed,
   rollFrom,
+  rollHeld,
 } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
 import type { D20Ask } from '@/ui/d20Tests';
 import { devicePref } from './devicePref';
+import { isMultiAttackBatch } from './multiAttackPref';
 import { QUICK_ROLL_KEY, quickRollStoredOn } from './quickRollKey';
 
 /**
@@ -80,6 +82,19 @@ export function quickRollFrom(
     rollFrom(from, make, onLanded, options);
     return;
   }
+  // A cantrip's beams with "all at once" on: every beam rolls with the tap,
+  // into the hit picker. A weapon's attacks never do: a tap is one attack.
+  const batch = options?.batch;
+  if (
+    batch?.quick === true &&
+    batch.blockedReason === undefined &&
+    isMultiAttackBatch() &&
+    (batch.max?.(null) ?? 1) > 1
+  ) {
+    rollFrom(from, make, onLanded, { ...options, silent: true });
+    if (heldRollStore.getState().held?.from === from) rollHeld();
+    return;
+  }
   let wasAsk = false;
   const quickMake = (): RollResult => {
     const value = make();
@@ -121,7 +136,9 @@ export function quickRollFrom(
     }
     const next = options?.next?.();
     if (next !== undefined) {
-      followUpStore.setState({ next: { id: rollId, words: next.words, go: next.go, from } });
+      followUpStore.setState({
+        next: { id: rollId, words: next.words, go: next.go, from, label: next.label },
+      });
     }
   };
   rollFrom(from, quickMake, quickLanded, options);

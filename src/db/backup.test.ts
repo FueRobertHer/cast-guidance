@@ -455,6 +455,7 @@ describe('every backed-up preference in a backup', () => {
     'cast-guidance:onboarding': JSON.stringify({ v: 1, dismissedAt: '2026-01-01T00:00:00.000Z' }),
     'cast-guidance:quick-roll': '1',
     'cast-guidance:remember-weapon-mode': '1',
+    'cast-guidance:multi-attack-batch': '1',
     'cast-guidance:saves-on-play': '1',
   };
   for (const id of TABLE_RULE_IDS) {

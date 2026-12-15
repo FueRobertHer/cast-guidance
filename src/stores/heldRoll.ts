@@ -1,6 +1,7 @@
 import { createStore } from 'zustand/vanilla';
 import { roll } from '@/dice/roll';
 import type { RollOffer, RollResult } from '@/dice/types';
+import { isMultiAttackBatch } from '@/lib/multiAttackPref';
 import type { WeaponMode } from '@/lib/weaponModePref';
 import type { ChipWear } from '@/ui/ChipFace';
 import type { D20Ask, RollMode, TurnExtra } from '@/ui/d20Tests';
@@ -121,7 +122,98 @@ export interface HeldCast {
   line: (id: string | null) => string | undefined;
   /** Spends what the tile says and marks the cast. */
   cast: (id: string | null) => void;
+  /**
+   * The attack rolls one cast makes at the tile's level, when more than one
+   * (Scorching Ray's rays): Roll says which this is, and the note that the
+   * tile pays for them all.
+   */
+  attackCount?: ((id: string | null) => AttackCount | undefined) | undefined;
+  /**
+   * What the spell's damage prompt offers beside its dice, asked as it opens
+   * (Empowered Evocation, once a cast of several attack rolls).
+   */
+  damageExtras?: (() => readonly DamageExtra[]) | undefined;
 }
+
+/** How many attack rolls a cast makes (`HeldCast.attackCount`), and what each is for. */
+export interface AttackCount {
+  count: number;
+  /** Singular: `ray`, `beam`, `target`. */
+  unit: string;
+  /** The count is a most: the player may stop short. */
+  upTo?: true | undefined;
+  /** The level the tile casts at, which every later roll's damage keeps. */
+  slotLevel: number;
+  /** Why its rolls cannot be rolled all at once (one roll settles them all). */
+  batchBlocked?: string | undefined;
+  /** Each roll is against another target (Steel Wind Strike). */
+  distinctTargets?: true | undefined;
+}
+
+/**
+ * Attacks of one roll that may be rolled all at once (`rollFrom`'s `batch`):
+ * a spell's rays, an Attack action's attacks left, Flurry of Blows' strikes.
+ */
+export interface RollBatch {
+  /** How many at the tile picked; absent, the cast's own count (`attackCount`). */
+  max?: ((picked: string | null) => number) | undefined;
+  /** Singular: `ray`, `attack`, `strike`. */
+  unit: string;
+  /** The count is a most, and the player sets it (Steel Wind Strike's targets). */
+  upTo?: true | undefined;
+  /** Each roll is against another target, so there is no one total to add up. */
+  distinctTargets?: true | undefined;
+  /** Why it is never rolled all at once (one natural 1 settles every dart). */
+  blockedReason?: string | undefined;
+  /** Quick Roll may roll them all at once with a tap (a cantrip's beams). */
+  quick?: true | undefined;
+  /** In place of `onLanded`, once for the batch: what the attacks mark and spend. */
+  onBatchLanded?: ((count: number, rolls: readonly RollResult[]) => void) | undefined;
+}
+
+/** One attack of a batch, as the hit picker and its damage take it. */
+export interface BatchHit {
+  roll: RollResult;
+  /** Its place in the batch, from 1: "Ray 2". */
+  n: number;
+  crit: boolean;
+}
+
+/** A batch shown on the toast: its attacks to pick hits from, or the damage the hits dealt. */
+export type BatchResult = {
+  seq: number;
+  /** The roll log's `seq` as it landed: a roll after it lets the batch go. */
+  logSeq: number;
+  label: string;
+  unit: string;
+  distinct: boolean;
+  from: HTMLElement | null;
+  next?: (() => NextAttack | undefined) | undefined;
+} & (
+  | {
+      kind: 'hits';
+      rolls: readonly RollResult[];
+      /** The damage a hit deals, asked as one hit's is. */
+      damage?: (() => DamageAsk) | undefined;
+      /** Which hits were picked when the damage prompt opened, kept on Cancel. */
+      picked?: readonly boolean[] | undefined;
+    }
+  | {
+      kind: 'damage';
+      groups: ReadonlyArray<{ n: number; crit: boolean; rolls: RollResult[] }>;
+      /** A once-a-turn reroll of one hit's weapon dice (2014 Savage Attacker). */
+      reroll?:
+        | {
+            source: string;
+            used?: boolean | undefined;
+            terms: number;
+            total: number;
+            weapon: () => RollResult;
+            pay: () => void;
+          }
+        | undefined;
+    }
+);
 
 /** What a hit offers after it lands: its damage, rolled as the damage chip would. */
 export interface FollowUp {
@@ -194,6 +286,8 @@ export interface NextAttack {
   /** "Attack 2 of 2". */
   words: string;
   go: () => void;
+  /** What the button calls it: "Next ray", "Next strike". Absent: "Next attack". */
+  label?: string | undefined;
 }
 
 /**
@@ -249,6 +343,12 @@ export interface DamageExtra {
   best?: boolean | undefined;
   /** Takes the player's own extra off the weapon for good. */
   remove?: (() => void) | undefined;
+  /**
+   * Which hits of a batch it rides on: each (`hit`, a rider), the first alone
+   * (`first`: a coating's next hit, a once-per-cast bonus), or one, a crit when
+   * there is one (`turn`: once a turn, paid). Absent: `turn` when it pays, else `hit`.
+   */
+  per?: 'hit' | 'first' | 'turn' | undefined;
 }
 
 /** What the player types into the damage prompt to add (a poison, an arrow's extra). */
@@ -359,6 +459,12 @@ export interface HeldRoll {
    */
   hit: DamageAsk | null;
   hitOn: boolean[];
+  /** Attacks that may be rolled all at once, whether they will, and how many of up to. */
+  batch?: RollBatch | undefined;
+  batchOn?: boolean | undefined;
+  batchCount?: number | undefined;
+  /** The hits of a batch the waiting damage is for (`hit`), each rolled on its own. */
+  batchHits?: readonly BatchHit[] | undefined;
   /**
    * Damage tapped while this attack waits, which asks once it lands as a hit
    * (or rolls with it at once, when there is nothing to choose).
@@ -376,17 +482,25 @@ export interface HeldRoll {
     | undefined;
 }
 
-export const heldRollStore = createStore<{ held: HeldRoll | null; seq: number }>(() => ({
-  held: null,
-  seq: 0,
-}));
+export const heldRollStore = createStore<{
+  held: HeldRoll | null;
+  seq: number;
+  /** Attacks rolled all at once, or their damage, on the toast. */
+  batch?: BatchResult | null;
+}>(() => ({ held: null, seq: 0, batch: null }));
 
 /** The damage a hit just landed offers, until it is rolled or another roll offers its own. */
 export const followUpStore = createStore<{
   /** `from`: the attack's control, where focus goes back once the damage is rolled. */
   offer: { id: string; expr: string; go: () => void; from: HTMLElement | null } | null;
   /** The next attack of the Attack action, offered on the roll `id` (a miss, or the damage). */
-  next?: { id: string; words: string; go: () => void; from: HTMLElement | null } | null;
+  next?: {
+    id: string;
+    words: string;
+    go: () => void;
+    from: HTMLElement | null;
+    label?: string | undefined;
+  } | null;
   /**
    * A reroll of the weapon's dice the roll `id` offers (2014 Savage Attacker):
    * on the damage `target`, itself or shown under its attack. Its first
@@ -505,6 +619,8 @@ export function rollFrom(
     cast,
     next,
     weapon,
+    batch,
+    silent,
   }: {
     face?: RollFace;
     afterHit?: FollowUp;
@@ -516,6 +632,10 @@ export function rollFrom(
     cast?: HeldCast | undefined;
     /** A weapon's ways to attack: the prompt offers them, and rebuilds in the one picked. */
     weapon?: HeldWeapon | undefined;
+    /** Attacks that may be rolled all at once with this one (`RollBatch`). */
+    batch?: RollBatch | undefined;
+    /** Rolled at once in the same turn (Quick Roll batch), so skip the waiting prompt speech. */
+    silent?: true | undefined;
   } = {},
 ): void {
   const { held } = heldRollStore.getState();
@@ -553,16 +673,19 @@ export function rollFrom(
         afterHit,
         next,
         ...(weapon === undefined ? {} : { weapon }),
+        ...(batch === undefined ? {} : { batch, batchOn: isMultiAttackBatch() }),
         hit: null,
         hitOn: [],
       },
     }));
-    const why = value.cueFor(value.preset);
-    const cost = cast === undefined ? '' : ` ${cast.note(cast.picked)}`;
-    announce(`${value.label}${why === '' ? '' : `. ${why}`}.${cost} Choose, then Roll.`, {
-      key: 'roll',
-      repeat: true,
-    });
+    if (silent !== true) {
+      const why = value.cueFor(value.preset);
+      const cost = cast === undefined ? '' : ` ${cast.note(cast.picked)}`;
+      announce(`${value.label}${why === '' ? '' : `. ${why}`}.${cost} Choose, then Roll.`, {
+        key: 'roll',
+        repeat: true,
+      });
+    }
     return;
   }
   // Landing lets the waiting roll go (the log's listener below).
@@ -791,7 +914,7 @@ export function withDice(
  * with the attack `withRoll` when it rolled with one.
  */
 /** The weapon's own damage: its dice twice on a crit, the crit's own dice after (Savage Attacks). */
-function weaponRoll(hit: DamageAsk): RollResult {
+export function weaponRoll(hit: DamageAsk): RollResult {
   const r = roll(hit.expr, {
     label: hit.label,
     kind: 'damage',
@@ -802,7 +925,7 @@ function weaponRoll(hit: DamageAsk): RollResult {
     : r;
 }
 
-function rollDamage(
+export function rollDamage(
   hit: DamageAsk,
   on: readonly boolean[],
   cast: HeldCast | undefined,
@@ -870,7 +993,7 @@ function offerNext(
 ): void {
   const n = next?.();
   if (n === undefined || id === undefined) return;
-  followUpStore.setState({ next: { id, words: n.words, go: n.go, from } });
+  followUpStore.setState({ next: { id, words: n.words, go: n.go, from, label: n.label } });
 }
 
 /** Damage that waits with the attack, made once it lands. */
@@ -1084,6 +1207,7 @@ function rebuildDamage(held: HeldRoll, hit: DamageAsk, mode: WeaponMode, offHand
   const built = weapon.build(mode, offHand);
   const next: DamageAsk = {
     ...built,
+    ...(held.batchHits === undefined ? {} : { crit: false }),
     ...(hit.after === undefined ? {} : { after: hit.after }),
     ...(hit.next === undefined ? {} : { next: hit.next }),
   };
@@ -1135,9 +1259,40 @@ export function foretellHeld(index: number): void {
   heldRollStore.setState({ held: { ...held, foretold: held.foretold === index ? null : index } });
 }
 
-/** Lets the waiting roll go unrolled, and any damage with it. */
-export function cancelHeld(): void {
-  if (heldRollStore.getState().held !== null) heldRollStore.setState({ held: null });
+/** Lets the waiting roll go unrolled, and any batch on the toast unless `keepBatch` keeps the hits. */
+export function cancelHeld(keepBatch = false): void {
+  const { held, batch } = heldRollStore.getState();
+  if (held !== null || (!keepBatch && batch != null)) {
+    heldRollStore.setState({ held: null, ...(keepBatch ? {} : { batch: null }) });
+  }
+}
+
+/**
+ * A claim that takes the attacks out of a batch: a foretold d20, damage
+ * waiting on this attack, or how it is made (an opportunity attack, the off hand).
+ */
+export function batchClaimed(held: HeldRoll): boolean {
+  const ask = held.ask;
+  return (
+    held.foretold !== null ||
+    held.damage.length > 0 ||
+    held.queued !== undefined ||
+    ask?.thisTurn.some((t, i) => held.declared[i] === true && t.variant === 'context') === true
+  );
+}
+
+/** The most attacks the waiting roll's batch makes at the tile picked; 1 for none. */
+export function batchMax(held: HeldRoll): number {
+  const b = held.batch;
+  if (b === undefined || b.blockedReason !== undefined) return 1;
+  return Math.max(1, b.max?.(held.picked) ?? held.cast?.attackCount?.(held.picked)?.count ?? 1);
+}
+
+/** How many attacks Roll makes now: all of the batch while it is on and nothing claims otherwise. */
+export function batchSize(held: HeldRoll): number {
+  if (held.batchOn !== true || batchClaimed(held)) return 1;
+  const max = batchMax(held);
+  return held.batch?.upTo === true ? Math.max(1, Math.min(held.batchCount ?? max, max)) : max;
 }
 
 /**
@@ -1150,7 +1305,8 @@ export function cancelHeld(): void {
  */
 export function rollHeld(): void {
   const { held } = heldRollStore.getState();
-  if (held === null) return;
+  // A batch's damage is rolled from its prompt (`RollToast`), hit by hit.
+  if (held === null || held.batchHits !== undefined) return;
   heldRollStore.setState({ held: null });
   const id = crypto.randomUUID();
   const { ask, cast, picked } = held;
@@ -1197,6 +1353,70 @@ export function rollHeld(): void {
     dropped && held.mode === ask.presetFor({ declared: held.declared })
       ? ask.presetFor({ declared: isDeclared })
       : held.mode;
+  const n = batchSize(held);
+  if (n > 1) {
+    // Each attack rolls its own d20, Bless and all; a one-use die added, and a
+    // claim paid for, go on the first alone. What it spends is spent once.
+    const stepLabel = /^(.*)\s+(\d+) of (\d+)$/.exec(ask.label);
+    const stepStart = stepLabel?.[2] === undefined ? 1 : Number(stepLabel[2]);
+    const stepTotal = stepLabel?.[3] === undefined ? n : Number(stepLabel[3]);
+    const rolls = Array.from({ length: n }, (_, k): RollResult => {
+      const r = ask.roll({
+        mode,
+        rollsIn: held.rollsIn,
+        named: k === 0 ? named : [],
+        declared:
+          k === 0
+            ? isDeclared
+            : isDeclared.map((on, i) => on && ask.thisTurn[i]?.paid === undefined),
+        dropUnnamed: rollOffersStore.getState().before,
+      });
+      return {
+        ...r,
+        ...(stepLabel?.[1] === undefined
+          ? {}
+          : { label: `${stepLabel[1]} ${String(stepStart + k)} of ${String(stepTotal)}` }),
+        id: k === 0 ? id : crypto.randomUUID(),
+      };
+    });
+    // A crit is the newest, so damage tapped from the sheet after goes with it.
+    const crit = rolls.find((r) => r.meta?.attack?.crit === true);
+    rollLogStore
+      .getState()
+      .appendMany(crit === undefined ? rolls : [...rolls.filter((r) => r !== crit), crit]);
+    for (const effect of held.effects) effect();
+    ask.once.forEach((o, i) => {
+      if (named[i] === true && o.effectId !== undefined)
+        rollOffersStore.getState().spend?.(o.effectId, true);
+    });
+    ask.thisTurn.forEach((t, i) => {
+      if (isDeclared[i] === true) t.declare();
+    });
+    cast?.cast(picked);
+    held.batch?.onBatchLanded?.(n, rolls);
+    const own = cast?.dice(picked);
+    const newest = rollLogStore.getState().rolls[0];
+    if (newest !== undefined) lastAttack = { id: newest.id ?? id, next: held.next };
+    heldRollStore.setState((s) => ({
+      seq: s.seq + 1,
+      batch: {
+        seq: s.seq + 1,
+        logSeq: rollLogStore.getState().seq,
+        kind: 'hits',
+        label: stepLabel?.[1] ?? ask.label,
+        unit: held.batch?.unit ?? 'attack',
+        distinct: held.batch?.distinctTargets === true,
+        from: held.from,
+        next: held.next,
+        rolls,
+        damage:
+          own !== undefined
+            ? () => spellDamageAsk(own, false, cast?.damageExtras?.())
+            : held.afterHit?.ask,
+      },
+    }));
+    return;
+  }
   const result: RollResult = {
     ...ask.roll({
       mode,
@@ -1247,7 +1467,7 @@ export function rollHeld(): void {
       ? {
           expr: castDamage.expr,
           go: () => undefined,
-          ask: () => spellDamageAsk(castDamage, critNow()),
+          ask: () => spellDamageAsk(castDamage, critNow(), cast?.damageExtras?.()),
         }
       : held.afterHit;
   const { queued } = held;
@@ -1259,7 +1479,8 @@ export function rollHeld(): void {
       cast !== undefined && queued.of === cast.spell
         ? (cast.dice(picked, queued.label) ?? castDamage)
         : undefined;
-    const asked = own !== undefined ? spellDamageAsk(own, crit) : queued.make();
+    const asked =
+      own !== undefined ? spellDamageAsk(own, crit, cast?.damageExtras?.()) : queued.make();
     const hit = { ...asked, after: attackWords(result) };
     if (!asksAnything(hit)) {
       const on = hit.extras.map(startsOn);
@@ -1293,16 +1514,21 @@ export function rollHeld(): void {
 
 /**
  * A spell attack's damage at the level cast, asked as a weapon's is: its dice,
- * twice on a crit, and what the player adds for this roll alone.
+ * twice on a crit, what the cast adds once (`extras`, Empowered Evocation on
+ * one of Scorching Ray's rays), and what the player adds for this roll alone.
  */
-export function spellDamageAsk(dice: CastDice, crit: boolean): DamageAsk {
+export function spellDamageAsk(
+  dice: CastDice,
+  crit: boolean,
+  extras: readonly DamageExtra[] = [],
+): DamageAsk {
   return {
     kind: 'damage',
     label: dice.label,
     expr: dice.expr,
     parts: '',
     crit,
-    extras: [],
+    extras,
     addOwn: ownForThisRoll,
   };
 }
@@ -1412,7 +1638,7 @@ export function installHeldRoll(): () => void {
  * and its release, so this leaves it alone.
  */
 export function resetHeldRoll(): void {
-  heldRollStore.setState({ held: null, seq: 0 });
+  heldRollStore.setState({ held: null, seq: 0, batch: null });
   followUpStore.setState({ offer: null, next: null, reroll: null });
   making = null;
   lastAttack = null;

@@ -19,15 +19,21 @@ import {
   weaponFeats,
 } from '@/features/sheet/damageAdds';
 import { damageLabel } from '@/features/sheet/weaponInfo';
+import { quickRollFrom } from '@/lib/quickRoll';
 import { randomId } from '@/lib/randomId';
 import { noteWeaponMode, startingWeaponMode, type WeaponMode } from '@/lib/weaponModePref';
+import { flurryStrikeCount } from '@/play/spellAttacks';
+import { advanceVolley, attackVolleyStore, startVolley } from '@/stores/attackVolley';
 import type { DocUpdater } from '@/stores/characterSession';
 import { characterSessionStore } from '@/stores/characterSession';
 import {
   attackInPlay,
   type DamageAsk,
   type DamageExtra,
+  type NextAttack,
   type OwnDamage,
+  type RollBatch,
+  rollFrom,
   type WeaponModeOption,
 } from '@/stores/heldRoll';
 import { rollOffersStore } from '@/stores/rollOffers';
@@ -400,6 +406,43 @@ export function attackTurn({
       },
     );
   };
+  /**
+   * `count` attacks of the Attack action made at once with `label` (rolled
+   * all at once): the action taken as the Attack action, the attacks counted,
+   * and one line in the history. Never Haste's attack: a batch holds only
+   * what the Attack action has left (`attackBatch`).
+   */
+  const markAttackBatch = (label: string, count: number, a?: AttackRow) => {
+    const struck = attackInPlay();
+    if (a !== undefined && struck?.by === doc.id && struck.of === label) {
+      noteWeaponMode(doc.id, weaponKey(a), struck.weaponMode ?? '1h');
+    }
+    update(
+      (d) => {
+        const turn = d.play.turn ?? { action: false, bonus: false, reaction: false };
+        if (turn.action !== true) {
+          turn.action = true;
+          turn.attackAction = true;
+        }
+        turn.attacks = (turn.attacks ?? 0) + count;
+        d.play.turn = turn;
+      },
+      `Attacked with ${label} (${String(count)} attacks)`,
+    );
+  };
+  /**
+   * The attacks with `a` that may be rolled all at once: what the turn's
+   * Attack actions have left, read as the prompt opens (Haste's one attack is
+   * its own action, never in it). One or none left, and there is no batch.
+   */
+  const attackBatch = (a: AttackRow): RollBatch => ({
+    max: () => {
+      const turn = playNow().turn;
+      return Math.max(0, mainAttacks(turn) - (turn?.attacks ?? 0));
+    },
+    unit: 'attack',
+    onBatchLanded: (count) => markAttackBatch(a.label, count, a),
+  });
   /** The Attack action's next attack, in words, while Extra Attack leaves one: "Attack 2 of 2". */
   const nextAttack = (): string | undefined => {
     // An opportunity attack is no attack of the Attack action: nothing follows it.
@@ -450,6 +493,7 @@ export function attackTurn({
     kind: 'own',
     folds: sameType(a, w.damageType),
     tag: w.once === true ? 'next hit' : 'every hit',
+    per: w.once === true ? 'first' : 'hit',
     note: w.note,
     ...(w.noCrit === true ? { noCrit: true } : {}),
     // A coating is gone once the hit it was for lands.
@@ -506,6 +550,7 @@ export function attackTurn({
     kind: 'add',
     tag: 'if it is one',
     needs: of.key,
+    per: of.per,
   });
   const addExtra = (add: DamageAdd, usedThisTurn: readonly string[], off = false): DamageExtra => {
     const base = {
@@ -516,6 +561,8 @@ export function attackTurn({
       kind: 'add' as const,
       note: add.note,
       usedThisTurn: add.oncePerTurn && usedThisTurn.includes(add.key),
+      // Added once to a batch's hits: the player's to add, paid once.
+      per: 'turn' as const,
     };
     const { action, effectId } = add;
     if (add.kind === 'effect' && effectId !== undefined) {
@@ -645,6 +692,7 @@ export function attackTurn({
           label,
           kind: spell.on ? 'rider' : 'add',
           tag: spell.every ? 'concentrating' : spent ? 'dealt already' : 'next hit',
+          per: spell.every ? 'hit' : 'first',
           note: spell.note,
           ...(spent ? { on: false } : {}),
           ...(spell.every
@@ -877,12 +925,118 @@ export function attackTurn({
       picked: picked(a),
     };
   };
+  /** The Unarmed Strike Flurry of Blows makes its strikes with. */
+  const unarmed = sheet.attacks.find((a) => a.label.trim().toLowerCase() === 'unarmed strike');
+  /** Flurry of Blows' strikes in flight from the action row `rowKey` (`attackVolley`). */
+  const flurryKey = (rowKey: string) => `${doc.id}|flurry|${rowKey}`;
+  /**
+   * One Unarmed Strike of a Flurry of Blows, the `n`th of `total`: no claim of
+   * an opportunity attack or the off hand, and no attack of the Attack action,
+   * so it never marks one. `landed` is what its landing does; a hit offers
+   * the strike's damage, and each result the strike after it.
+   */
+  const openStrike = (
+    from: HTMLElement | null,
+    rowKey: string,
+    n: number,
+    total: number,
+    landed: () => void,
+    note?: string,
+    promptOnly = false,
+    batchLanded?: (count: number) => void,
+  ) => {
+    const a = unarmed;
+    if (a === undefined) return;
+    const roller = rollAttack(
+      a.toHit.value,
+      `${a.label} attack, Flurry of Blows ${String(n)} of ${String(total)}`,
+      weaponTest(a),
+      a.label,
+    );
+    const ask = note === undefined ? roller : () => ({ ...roller(), note });
+    // The first strike pays as it lands; one cancelled never does.
+    const go = note === undefined && !promptOnly ? quickRollFrom : rollFrom;
+    go(from, ask, landed, {
+      face: { text: `Strike ${String(n)} of ${String(total)}` },
+      afterHit: { expr: a.damage, go: () => undefined, ask: weaponDamage(a) },
+      next: () => nextStrike(from, rowKey),
+      // The strikes left, all at once: paid once, never an attack of the Attack action.
+      ...(batchLanded === undefined || total - n < 1
+        ? {}
+        : {
+            batch: {
+              max: () => total - n + 1,
+              unit: 'strike',
+              onBatchLanded: batchLanded,
+            },
+          }),
+    });
+  };
+  /** The Flurry's next strike, offered while one is left. */
+  const nextStrike = (from: HTMLElement | null, rowKey: string): NextAttack | undefined => {
+    const v = attackVolleyStore.getState().volleys[flurryKey(rowKey)];
+    if (v === undefined || v.made >= v.total) return undefined;
+    return {
+      label: 'Next strike',
+      words: `${String(v.made + 1)} of ${String(v.total)}`,
+      go: () => strikeAgain(from, rowKey),
+    };
+  };
+  /** The Flurry's next strike, from its row or the last strike's result: it spends nothing. */
+  const strikeAgain = (from: HTMLElement | null, rowKey: string, promptOnly = false) => {
+    const key = flurryKey(rowKey);
+    const v = attackVolleyStore.getState().volleys[key];
+    if (v === undefined) return;
+    openStrike(
+      from,
+      rowKey,
+      v.made + 1,
+      v.total,
+      () => void advanceVolley(key),
+      undefined,
+      promptOnly,
+      (count) => {
+        for (let i = 0; i < count; i++) advanceVolley(key);
+      },
+    );
+  };
+  /**
+   * Flurry of Blows rolled from its Use (the action row `rowKey`), when the
+   * character has an Unarmed Strike to make it with: the first strike's
+   * prompt, which pays (`pay`, true once paid) only as it lands, so a cancel
+   * spends nothing. Then each strike's result offers the next.
+   */
+  const flurryAttack =
+    unarmed === undefined
+      ? undefined
+      : {
+          key: flurryKey,
+          open: (from: HTMLElement | null, rowKey: string, note: string, pay: () => boolean) => {
+            const total = flurryStrikeCount(doc);
+            const begin = (made: number) => {
+              if (!pay()) return;
+              startVolley({
+                key: flurryKey(rowKey),
+                charId: doc.id,
+                kind: 'flurry',
+                label: 'Flurry of Blows',
+                unit: 'strike',
+                total,
+                made,
+              });
+            };
+            openStrike(from, rowKey, 1, total, () => begin(1), note, false, begin);
+          },
+          again: strikeAgain,
+        };
   return {
     attacksAllowed,
     markSurge,
+    flurryAttack,
     powerClaims,
     opportunityInPlay,
     markAttack,
+    attackBatch,
     nextAttack,
     markOnce,
     riderLift,
