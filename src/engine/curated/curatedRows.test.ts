@@ -115,6 +115,26 @@ describe('curated rows', () => {
     );
   });
 
+  it('gives Dueling one hand alone, and Thrown Weapon Fighting a throw alone', () => {
+    for (const key of ['dueling|phb', 'dueling|xphb']) {
+      const c = col();
+      expect(emitRow(c, key, origin)).toBe(true);
+      expect(shown(c)).toContainEqual({
+        kind: 'damageBonus',
+        scope: 'melee',
+        amount: 2,
+        oneHandedOnly: true,
+      });
+    }
+    for (const key of ['thrown weapon fighting|tce', 'thrown weapon fighting|xphb']) {
+      const c = col();
+      expect(emitRow(c, key, origin)).toBe(true);
+      expect(shown(c)).toEqual([
+        { kind: 'damageBonus', scope: 'all', amount: 2, thrownOnly: true },
+      ]);
+    }
+  });
+
   it('marks the rolls that give hit points back as heals, and no others', () => {
     const rolls = (key: string, className?: string) => {
       const c = col(className);

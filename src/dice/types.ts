@@ -1,3 +1,5 @@
+import type { WeaponMode } from '@/lib/weaponModePref';
+
 export type KeepMode = 'kh' | 'kl' | 'dh' | 'dl';
 
 export interface DiceTermAst {
@@ -191,6 +193,10 @@ export interface RollResult {
        * Great Weapon Master's +10), for the damage that goes with it.
        */
       claimed?: string[];
+      /** The way a weapon attacked (two-handed, thrown), for the damage that goes with it. */
+      weaponMode?: WeaponMode;
+      /** Made in the off hand, so its damage leaves a positive ability modifier out. */
+      offHand?: true;
     };
   };
 }

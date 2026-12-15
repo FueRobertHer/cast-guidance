@@ -8,6 +8,7 @@ import type { RollEffects } from '@/engine/playRules';
 import { type AttackRow, type DerivedSheet, SLOT_COST } from '@/engine/types';
 import { DAMAGE_TYPE_PATTERN } from '@/engine/vocabulary';
 import { signed } from '@/lib/signed';
+import type { WeaponMode } from '@/lib/weaponModePref';
 import { findFeatureInfo } from '@/ui/FeatureInfoSheet';
 
 type Action = DerivedSheet['actions'][number];
@@ -36,18 +37,25 @@ export function oncePerTurn(text: string): boolean {
 
 /**
  * The weapons a feature's damage needs, from its text: a finesse or ranged
- * weapon (Sneak Attack), a melee weapon attack (2014 Divine Smite), or any.
+ * weapon (Sneak Attack); a melee attack (2014 Divine Smite's "melee weapon
+ * attack"), which a thrown weapon's ranged attack is not; a melee weapon
+ * (2024's "Melee weapon"), which a thrown one still is; or any.
  */
-export function weaponNeed(text: string): 'finesseOrRanged' | 'melee' | 'any' {
+export function weaponNeed(
+  text: string,
+): 'finesseOrRanged' | 'meleeAttack' | 'meleeWeapon' | 'any' {
   if (/\bfinesse or (?:a )?ranged weapon\b/i.test(text)) return 'finesseOrRanged';
-  if (/\bmelee weapon\b/i.test(text) && !/\branged\b/i.test(text)) return 'melee';
+  if (/\branged\b/i.test(text)) return 'any';
+  if (/\bmelee (?:weapon )?attacks?\b/i.test(text)) return 'meleeAttack';
+  if (/\bmelee weapon\b/i.test(text)) return 'meleeWeapon';
   return 'any';
 }
 
-/** Does an attack row meet what a feature's damage needs? */
-function meets(need: ReturnType<typeof weaponNeed>, a: AttackRow): boolean {
+/** Does an attack with `a` in `mode` meet what a feature's damage needs? */
+function meets(need: ReturnType<typeof weaponNeed>, a: AttackRow, mode: WeaponMode): boolean {
   if (need === 'finesseOrRanged') return a.ranged === true || a.properties.includes('finesse');
-  if (need === 'melee') return a.ranged !== true;
+  if (need === 'meleeAttack') return a.ranged !== true && mode !== 'thrown';
+  if (need === 'meleeWeapon') return a.ranged !== true;
   return true;
 }
 
@@ -61,19 +69,25 @@ function flatOf(expr: string): number {
  * What a weapon's damage modifiers are, in words: "STR +3 · Magic +1 · Rage
  * +2". The ability's and the weapon's own bonus come first, then what effects
  * and features add (`damageFrom`), together. '' for a custom attack, whose
- * number the player typed.
+ * number the player typed. `way` is the way it attacks when not the row's
+ * first (two-handed, thrown, the off hand): what adds to it then, and whether
+ * a positive ability modifier is left out (the off hand's).
  */
 export function damageParts(
   a: AttackRow,
   expr: string,
   abilities: DerivedSheet['abilities'],
+  way?: { damageFrom?: readonly string[] | undefined; noAbility?: boolean },
 ): string {
   if (a.ability === undefined) return '';
-  const mod = abilities[a.ability].mod;
+  const full = abilities[a.ability].mod;
+  const dropped = way?.noAbility === true && full > 0;
+  const mod = dropped ? 0 : full;
   const magic = a.toHit.parts.find((p) => p.label === 'Magic bonus')?.amount ?? 0;
   const rest = flatOf(expr) - mod - magic;
-  const from = a.damageFrom ?? [];
-  const parts = [`${a.ability.toUpperCase()} ${signed(mod)}`];
+  const from = way === undefined ? (a.damageFrom ?? []) : (way.damageFrom ?? []);
+  const name = a.ability.toUpperCase();
+  const parts = [dropped ? `No ${name} (off hand)` : `${name} ${signed(mod)}`];
   if (magic !== 0) parts.push(`Magic ${signed(magic)}`);
   if (from.length > 0 && rest !== 0) {
     const names =
@@ -116,13 +130,15 @@ const VALOR_NOTE = 'only from a College of Valor bard (Combat Inspiration)';
  * actions with no save (Sneak Attack, Divine Strike), those paid with a spell
  * slot (2014 Divine Smite), and a Bardic Inspiration die in play, which a
  * College of Valor bard's lets them add to damage. An action whose text needs
- * a finesse or ranged weapon, or a melee weapon attack, is offered only on one.
+ * a finesse or ranged weapon, or a melee weapon attack, is offered only on one:
+ * a melee weapon thrown (`mode`) makes no melee attack.
  * `offers` are the one-use dice the effects in play bring to the attack.
  */
 export function damageAdds(
   sheet: Pick<DerivedSheet, 'actions' | 'features'>,
   a: AttackRow,
   offers: RollEffects['offers'],
+  mode: WeaponMode = '1h',
 ): DamageAdd[] {
   const out: DamageAdd[] = [];
   for (const act of sheet.actions) {
@@ -131,7 +147,7 @@ export function damageAdds(
     const bySlot = slotDice !== undefined && slotDice.heals !== true && slotDice.plain !== true;
     if (act.roll === undefined && !bySlot) continue;
     const text = entriesText(findFeatureInfo(sheet.features, act.label, act.origin)?.entries);
-    if (!meets(weaponNeed(text), a)) continue;
+    if (!meets(weaponNeed(text), a, mode)) continue;
     out.push({
       key: actionKey(act),
       source: act.label,
@@ -203,8 +219,12 @@ export interface HitSpell {
    * theirs to put on.
    */
   on: boolean;
-  /** The weapons it needs: a melee weapon or an Unarmed Strike, a ranged one, or any. */
-  need: 'melee' | 'ranged' | 'any';
+  /**
+   * The weapons it needs: a melee weapon attack (a 2014 smite: never a
+   * thrown weapon's), a melee weapon or an Unarmed Strike (a 2024 smite: a
+   * thrown melee weapon too), a ranged weapon, or any.
+   */
+  need: 'meleeAttack' | 'meleeWeapon' | 'ranged' | 'any';
   /** Its on-hit dice at its own level, and the type the text names. */
   dice: string;
   damageType?: string;
@@ -241,7 +261,13 @@ export function hitSpell(entity: unknown, running: boolean): HitSpell | undefine
   const damage = hit === undefined ? undefined : damageIn(hit);
   if (hit === undefined || damage === undefined) return undefined;
   const reach = castOnHit ? condition : hit;
-  const need = /\bmelee\b/i.test(reach) ? 'melee' : /\branged\b/i.test(reach) ? 'ranged' : 'any';
+  const need = /\bmelee (?:weapon )?attacks?\b/i.test(reach)
+    ? 'meleeAttack'
+    : /\bmelee\b/i.test(reach)
+      ? 'meleeWeapon'
+      : /\branged\b/i.test(reach)
+        ? 'ranged'
+        : 'any';
   const text = sentences.join(' ');
   const against = againstOf(text);
   if (castOnHit) {
@@ -284,6 +310,7 @@ export function hitSpell(entity: unknown, running: boolean): HitSpell | undefine
  *   as part of the Attack action (2024 Great Weapon Master).
  * - `savage`: once a turn, the weapon's damage dice rolled twice and either
  *   used (Savage Attacker; 2014, melee weapon attacks only).
+ * `melee` and `heavyMelee` want a melee attack: never a thrown weapon's.
  */
 export interface WeaponFeat {
   kind: 'power' | 'heavyMastery' | 'savage';
@@ -321,7 +348,7 @@ export function weaponFeats(features: readonly { name: string; entries: unknown 
       out.push({
         kind: 'savage',
         source,
-        need: weaponNeed(text) === 'melee' ? 'melee' : 'any',
+        need: weaponNeed(text).startsWith('melee') ? 'melee' : 'any',
         ...(reroll ? { after: true as const } : {}),
       });
     }
@@ -329,19 +356,24 @@ export function weaponFeats(features: readonly { name: string; entries: unknown 
   return out;
 }
 
-/** Does a weapon feat reach this attack: its weapon, and for a −5 claim the character's proficiency? */
-export function featReaches(f: WeaponFeat, a: AttackRow): boolean {
+/**
+ * Does a weapon feat reach this attack: its weapon, and for a −5 claim the
+ * character's proficiency? A melee one wants a melee attack, which a melee
+ * weapon thrown (`mode`) does not make.
+ */
+export function featReaches(f: WeaponFeat, a: AttackRow, mode: WeaponMode = '1h'): boolean {
   const heavy = a.properties.includes('heavy');
+  const melee = a.ranged !== true && mode !== 'thrown';
   if (f.kind === 'power' && !a.toHit.parts.some((p) => p.label === 'Proficiency')) return false;
   switch (f.need) {
     case 'heavyMelee':
-      return heavy && a.ranged !== true;
+      return heavy && melee;
     case 'heavy':
       return heavy;
     case 'ranged':
       return a.ranged === true;
     case 'melee':
-      return a.ranged !== true;
+      return melee;
     default:
       return true;
   }

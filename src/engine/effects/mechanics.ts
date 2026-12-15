@@ -1322,6 +1322,10 @@ const KINDS = new Map<Kind, Build>([
       ...opt(o, r, 'ability', ability),
       ...opt(o, r, 'weaponsOnly', flag),
       ...opt(o, r, 'weapons', list(text(), 20)),
+      // The attack's range, where `scope` is the weapon's (2014 Rage on a thrown weapon).
+      ...opt(o, r, 'attackScope', oneOf('melee', 'ranged')),
+      ...opt(o, r, 'thrownOnly', flag),
+      ...opt(o, r, 'oneHandedOnly', flag),
     }),
   ],
   [

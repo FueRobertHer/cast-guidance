@@ -141,6 +141,8 @@ export function buildPlayModel(deps: PlayDeps): PlayModel {
     inPlay: force.inPlay,
     weaponTest: rolls.weaponTest,
     extraCritDice: rolls.extraCritDice,
+    rollAttack: rolls.rollAttack,
+    attackDamage: rolls.attackDamage,
     triggerAction: pay.triggerAction,
     paying: pay.paying,
     slotUse: pay.slotUse,

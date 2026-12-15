@@ -20,9 +20,16 @@ import {
 } from '@/features/sheet/damageAdds';
 import { damageLabel } from '@/features/sheet/weaponInfo';
 import { randomId } from '@/lib/randomId';
+import { noteWeaponMode, startingWeaponMode, type WeaponMode } from '@/lib/weaponModePref';
 import type { DocUpdater } from '@/stores/characterSession';
 import { characterSessionStore } from '@/stores/characterSession';
-import { attackInPlay, type DamageAsk, type DamageExtra, type OwnDamage } from '@/stores/heldRoll';
+import {
+  attackInPlay,
+  type DamageAsk,
+  type DamageExtra,
+  type OwnDamage,
+  type WeaponModeOption,
+} from '@/stores/heldRoll';
 import { rollOffersStore } from '@/stores/rollOffers';
 import type { TurnExtra } from '@/ui/d20Tests';
 import type { AttackRolls } from './attackRolls';
@@ -38,6 +45,39 @@ import type { Payments } from './payments';
 const OPPORTUNITY = 'Opportunity attack';
 
 /**
+ * What a weapon's attack prompt offers to claim for an attack in the off hand
+ * (two-weapon fighting): the bonus action, or with a mastered Nick weapon part
+ * of the Attack action; its damage leaves a positive ability modifier out.
+ */
+const OFF_HAND = 'Off-hand';
+
+/**
+ * A feature's name as the off-hand rules look it up: without the pick's
+ * heading before it (a class's "Fighting Style:", or whatever a homebrew
+ * class names its list) or a "(...)" after it, so a converted file's
+ * "Fighting Style: Two-Weapon Fighting (College of Swords)" and "Dual Wielder
+ * (Strength)" read as the book's names do.
+ */
+function featureKey(name: string): string {
+  return name
+    .replace(/^[^:]*:\s*/, '')
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .trim()
+    .toLowerCase();
+}
+
+/** How a mode reads after a weapon's name in a roll's label: "Spear (thrown) attack". */
+function modeWords(mode: WeaponMode, offHand: boolean): string {
+  const words = [
+    mode === '2h' ? 'two-handed' : mode === 'thrown' ? 'thrown' : '',
+    offHand ? 'off hand' : '',
+  ]
+    .filter((w) => w !== '')
+    .join(', ');
+  return words === '' ? '' : ` (${words})`;
+}
+
+/**
  * The turn's attacks, as the Play tab counts them, and the damage a hit adds:
  * the player's own, the features', the spells' and the feats'.
  */
@@ -49,6 +89,8 @@ export function attackTurn({
   inPlay,
   weaponTest,
   extraCritDice,
+  rollAttack,
+  attackDamage,
   triggerAction,
   paying,
   slotUse,
@@ -60,7 +102,7 @@ export function attackTurn({
   play: PlayState;
   update: DocUpdater;
 } & Pick<InForce, 'inPlay'> &
-  Pick<AttackRolls, 'weaponTest' | 'extraCritDice'> &
+  Pick<AttackRolls, 'weaponTest' | 'extraCritDice' | 'rollAttack' | 'attackDamage'> &
   Pick<Payments, 'triggerAction' | 'paying' | 'slotUse' | 'usedOf'> &
   Pick<Casting, 'castableSpells'>) {
   /**
@@ -112,14 +154,99 @@ export function attackTurn({
     turn.surges = Math.min(1, (turn.surges ?? 0) + 1);
     d.play.turn = turn;
   };
+  /** The character's features by the names the off-hand rules read (`featureKey`). */
+  const featureKeys = new Set(sheet.features.map((f) => featureKey(f.name)));
+  const is2024 = doc.rulesVersion === '2024';
+  /**
+   * Whether `a` can attack in the off hand in `mode` (never two-handed): 2014,
+   * a light melee weapon; 2024, any light weapon (a hand crossbow too); and with
+   * Dual Wielder, any melee weapon that is not two-handed.
+   */
+  const offHandIn = (a: AttackRow, mode: WeaponMode): boolean => {
+    if (a.offHand === undefined || mode === '2h') return false;
+    const melee = a.ranged !== true;
+    const light = a.properties.includes('light');
+    return (light && (melee || is2024)) || (featureKeys.has('dual wielder') && melee);
+  };
+  /**
+   * The off hand keeps a positive ability modifier with Two-Weapon Fighting,
+   * or the 2024 Crossbow Expert with a light crossbow (a hand crossbow).
+   */
+  const offHandKeepsMod = (a: AttackRow): boolean =>
+    featureKeys.has('two-weapon fighting') ||
+    (is2024 &&
+      featureKeys.has('crossbow expert') &&
+      a.ranged === true &&
+      a.properties.includes('light') &&
+      /\bcrossbow\b/i.test(a.label));
+  /** A 2024 weapon whose Nick mastery the character has: its off-hand attack is part of the Attack action. */
+  const nicks = (a: AttackRow): boolean => is2024 && a.properties.includes('mastery: nick');
+  /** The ways `a` attacks, in the order its mode control offers them. */
+  const modesOf = (a: AttackRow): WeaponMode[] => [
+    '1h',
+    ...(a.twoHanded === undefined ? [] : (['2h'] as const)),
+    ...(a.thrown === undefined ? [] : (['thrown'] as const)),
+  ];
+  /**
+   * The segments of `a`'s mode control, none for a weapon with one way:
+   * "One-handed · 1d8 | Two-handed · 1d10", "Melee | Thrown · 20/60 ft.", and
+   * for one with all three the short "1H · 1d6 | 2H · 1d8 | Thrown · 20/60",
+   * which fits a 320px prompt.
+   */
+  const modeOptions = (a: AttackRow): WeaponModeOption[] => {
+    const modes = modesOf(a);
+    if (modes.length < 2) return [];
+    const all = modes.length === 3;
+    const dice = a.versatileDice;
+    const range = all ? a.range?.replace(/\s*ft\.$/, '') : a.range;
+    return modes.map((value): WeaponModeOption => {
+      if (value === 'thrown') {
+        const label = range === undefined ? 'Thrown' : `Thrown · ${range}`;
+        return { value, label };
+      }
+      if (dice === undefined) return { value, label: 'Melee' };
+      const die = value === '2h' ? dice.twoHanded : dice.oneHanded;
+      const word = value === '2h' ? 'two-handed' : 'one-handed';
+      return all
+        ? {
+            value,
+            label: `${value.toUpperCase()} · ${die}`,
+            name: `${value.toUpperCase()} · ${die} (${word})`,
+          }
+        : { value, label: `${word.charAt(0).toUpperCase()}${word.slice(1)} · ${die}` };
+    });
+  };
+  /**
+   * The damage `a` deals in `mode`, in the off hand or not: which of the row's
+   * ways, and whether a positive ability modifier is left out.
+   */
+  const damageWay = (a: AttackRow, mode: WeaponMode, offHand: boolean) => {
+    const off = a.offHand;
+    if (offHand && off !== undefined && offHandIn(a, mode)) {
+      const way = mode === 'thrown' && off.thrown !== undefined ? off.thrown : off.oneHanded;
+      return offHandKeepsMod(a)
+        ? { ...way.withAbility, noAbility: false }
+        : { ...way, noAbility: true };
+    }
+    const own = mode === '2h' ? a.twoHanded : mode === 'thrown' ? a.thrown : undefined;
+    return {
+      ...(own ?? { damage: a.damage, damageFrom: a.damageFrom, damageAgainst: a.damageAgainst }),
+      noAbility: false,
+    };
+  };
+  /** Where a weapon's own extras and remembered mode are kept: its equipment entry, else the attack's name. */
+  const weaponKey = (a: AttackRow) => a.weaponId ?? a.label;
   /**
    * What the attack prompt offers to claim for a weapon's roll alone: a −5 to
    * hit for +10 damage (2014 Great Weapon Master, Sharpshooter), which its
-   * damage then adds.
+   * damage then adds; an opportunity attack with a melee weapon in hand (not
+   * thrown); and an attack in the off hand where `a` can make one in `mode`.
+   * The last two are how the attack is made, so they are context pills, and
+   * each takes the other back.
    */
-  const powerClaims = (a: AttackRow): TurnExtra[] => [
+  const powerClaims = (a: AttackRow, mode: WeaponMode = '1h'): TurnExtra[] => [
     ...feats
-      .filter((f) => f.kind === 'power' && featReaches(f, a))
+      .filter((f) => f.kind === 'power' && featReaches(f, a, mode))
       .map((f) => ({
         source: f.source,
         bonus: -5,
@@ -128,7 +255,7 @@ export function attackTurn({
         thisRoll: true,
       })),
     // An opportunity attack, with a melee weapon: the reaction, on another's turn.
-    ...(a.ranged === true
+    ...(a.ranged === true || mode === 'thrown'
       ? []
       : [
           {
@@ -136,9 +263,39 @@ export function attackTurn({
             cost: 'Uses your reaction, not your action, and is no attack of your Attack action',
             declare: () => undefined,
             thisRoll: true,
+            variant: 'context' as const,
+            icon: 'zap' as const,
+            excludes: [OFF_HAND],
           },
         ]),
+    ...(offHandIn(a, mode) ? [offHandClaim(a)] : []),
   ];
+  /** The Off-hand claim for `a`: what it takes, said by Roll once claimed. */
+  const offHandClaim = (a: AttackRow): TurnExtra => {
+    const nick = nicks(a);
+    const bonusUsed = playNow().turn?.bonus === true;
+    const cost = [
+      nick
+        ? 'Nick makes it part of your Attack action, not your bonus action'
+        : bonusUsed
+          ? 'Takes your bonus action, which is used this turn already'
+          : 'Takes your bonus action',
+      offHandKeepsMod(a) ? '' : 'its damage leaves out a positive ability modifier',
+    ]
+      .filter((w) => w !== '')
+      .join(', and ');
+    return {
+      source: OFF_HAND,
+      cost,
+      declare: () => undefined,
+      thisRoll: true,
+      variant: 'context',
+      icon: 'swords',
+      tag: nick ? 'Nick' : 'bonus action',
+      excludes: [OPPORTUNITY],
+      offHand: true,
+    };
+  };
   /**
    * Is the attack in play this character's opportunity attack (claimed in its
    * prompt), with `of` when given? Its damage is on another creature's turn.
@@ -155,12 +312,53 @@ export function attackTurn({
   const usedOnce = (now: PlayState, off: boolean) =>
     (off ? now.turn?.offOnce : now.turn?.once) ?? [];
   /**
+   * Is the attack in play this character's off-hand attack (claimed in its
+   * prompt), with `of` when given?
+   */
+  const offHandInPlay = (of?: string): boolean => {
+    const struck = attackInPlay();
+    return (
+      struck?.by === doc.id && (of === undefined || struck.of === of) && struck.offHand === true
+    );
+  };
+  /** The row of the attack in play, when it is this character's. */
+  const rowInPlay = (): AttackRow | undefined => {
+    const struck = attackInPlay();
+    return struck?.by === doc.id ? sheet.attacks.find((a) => a.label === struck.of) : undefined;
+  };
+  /**
    * A weapon attack made: the first of the turn takes the action as the Attack
    * action, and Extra Attack's later ones only count, so they spend nothing more
    * of the turn. One past what the Attack actions give (or with the action gone
-   * to something else) takes the action Haste adds, when it is free.
+   * to something else) takes the action Haste adds, when it is free. One in the
+   * off hand takes the bonus action and is no attack of the Attack action;
+   * with a mastered Nick weapon it is part of the Attack action and spends
+   * nothing. The way `a` attacked is kept for it, when the setting says.
    */
-  const markAttack = (label: string) => {
+  const markAttack = (label: string, a?: AttackRow) => {
+    const struck = attackInPlay();
+    if (a !== undefined && struck?.by === doc.id && struck.of === label) {
+      noteWeaponMode(doc.id, weaponKey(a), struck.weaponMode ?? '1h');
+    }
+    if (offHandInPlay(label)) {
+      const row = a ?? rowInPlay();
+      const nick = row !== undefined && nicks(row);
+      update(
+        (d) => {
+          const turn = d.play.turn ?? { action: false, bonus: false, reaction: false };
+          if (nick) {
+            // Part of the Attack action: the action is taken, no attack of it counted.
+            if (turn.action !== true) {
+              turn.action = true;
+              turn.attackAction = true;
+            }
+          } else turn.bonus = true;
+          d.play.turn = turn;
+        },
+        nick ? `Off-hand attack with ${label} (Nick)` : `Off-hand attack with ${label}`,
+      );
+      return;
+    }
     // An opportunity attack takes the reaction alone, and starts that turn's once afresh.
     if (opportunityInPlay()) {
       update((d) => {
@@ -206,6 +404,9 @@ export function attackTurn({
   const nextAttack = (): string | undefined => {
     // An opportunity attack is no attack of the Attack action: nothing follows it.
     if (opportunityInPlay()) return undefined;
+    // Nor is a bonus action's attack in the off hand; a Nick one is, and the action goes on.
+    const row = rowInPlay();
+    if (offHandInPlay() && (row === undefined || !nicks(row))) return undefined;
     const now = playNow();
     const made = now.turn?.attacks ?? 0;
     const allowed = attacksAllowed(now);
@@ -226,8 +427,6 @@ export function attackTurn({
     }
     d.play.turn = turn;
   };
-  /** Where a weapon's own extras are kept: its equipment entry, else the attack's name. */
-  const weaponKey = (a: AttackRow) => a.weaponId ?? a.label;
   /** Takes the player's extra `id` off the weapon. */
   const dropOwn = (a: AttackRow, id: string, label: string) =>
     update((d) => {
@@ -392,6 +591,7 @@ export function attackTurn({
     now: PlayState,
     riders: readonly DamageRider[],
     off = false,
+    mode: WeaponMode = '1h',
   ): DamageExtra[] => {
     const focus = now.concentratingOn;
     const rolled = new Set([
@@ -407,7 +607,10 @@ export function attackTurn({
       const running = focus !== undefined && focus.label.toLowerCase() === lower;
       const spell = hitSpell(c.entity, running);
       if (spell === undefined) continue;
-      if (spell.need === 'melee' && a.ranged === true) continue;
+      // A 2014 smite wants a melee weapon attack, which a thrown weapon's is not;
+      // a 2024 one a melee weapon, which a thrown one still is.
+      if (spell.need === 'meleeAttack' && (a.ranged === true || mode === 'thrown')) continue;
+      if (spell.need === 'meleeWeapon' && a.ranged === true) continue;
       if (spell.need === 'ranged' && a.ranged !== true) continue;
       seen.add(lower);
       const type = spell.damageType;
@@ -466,14 +669,14 @@ export function attackTurn({
    * while attacks are left, else off), and Savage Attacker's weapon dice twice
    * (on while unused this turn). Flat damage never doubles on a crit.
    */
-  const featExtras = (a: AttackRow, now: PlayState): DamageExtra[] => {
+  const featExtras = (a: AttackRow, now: PlayState, mode: WeaponMode = '1h'): DamageExtra[] => {
     const attack = attackInPlay();
     const ofThis = attack !== undefined && attack.by === doc.id && attack.of === a.label;
     const off = opportunityInPlay(a.label);
     const used = usedOnce(now, off);
     const out: DamageExtra[] = [];
     for (const f of feats) {
-      if (!featReaches(f, a)) continue;
+      if (!featReaches(f, a, mode)) continue;
       const key = `feat:${f.source.toLowerCase()}`;
       if (f.kind === 'power') {
         const claimed = ofThis && attack.claimed?.includes(f.source) === true;
@@ -531,69 +734,149 @@ export function attackTurn({
       a.extraDamage.flatMap((x, i) => (raised[i] === true ? [x.label ?? 'an effect in play'] : [])),
     ),
   ];
+  /** Has `a` more than one way to attack, or an off hand in any: its prompts offer the choice. */
+  const hasChoice = (a: AttackRow) =>
+    modesOf(a).length > 1 || modesOf(a).some((m) => offHandIn(a, m));
+  /** Keeps the mode `a` was picked in, while "Remember weapon mode" is on. */
+  const picked = (a: AttackRow) => (mode: WeaponMode) => noteWeaponMode(doc.id, weaponKey(a), mode);
   /**
-   * A weapon's damage as the damage prompt asks it: its dice and what is in
-   * them, twice on a crit of this attack, its riders (on), what the player put
-   * on it (on), and what the character may add (off). Built as the chip is
-   * tapped, from what is left then.
+   * `a`'s damage in `mode`, in the off hand or not, as the damage prompt asks
+   * it: its dice and what is in them, twice on a crit of this attack, the
+   * crit's extra dice (none thrown), its riders (on), what the player put on
+   * it (on), and what the character may add (off), each only where it
+   * reaches that way. A weapon with a choice brings it, and the prompt
+   * rebuilds from here as it changes. Built as it is asked, from what is left then.
    */
-  const weaponDamage =
-    (a: AttackRow, expr: string, label: string, riders: readonly DamageRider[]) =>
-    (): DamageAsk => {
-      const attack = attackInPlay();
-      const crit = attack?.crit === true && attack.by === doc.id && attack.of === a.label;
-      const now = playNow();
-      // The damage of an opportunity attack is on another creature's turn, whose once is its own.
-      const off = opportunityInPlay(a.label);
-      const used = usedOnce(now, off);
-      const offers = rollEffects(sheet, weaponTest(a)).offers;
-      const extras: DamageExtra[] = [
-        ...riders.map(
-          (x, i): DamageExtra => ({
-            key: `rider:${String(i)}`,
-            dice: x.dice,
-            source: x.label ?? a.label,
-            damageType: x.damageType,
-            label: damageLabel(a.label, x.damageType),
-            kind: 'rider',
-            folds: sameType(a, x.damageType),
-            tag: 'rolls in',
-          }),
-        ),
-        ...(now.weaponExtras?.[weaponKey(a)] ?? []).map((w) => ownExtra(a, w)),
-        ...damageAdds(sheet, a, offers).flatMap((add) => addExtras(add, used, off)),
-        ...spellExtras(a, now, riders, off),
-        ...featExtras(a, now),
-      ];
-      const critDice = extraCritDice(a, expr);
-      // 2014 Savage Attacker: a reroll the result offers once the damage shows, once a turn.
-      const savage = feats.find(
-        (f) => f.kind === 'savage' && f.after === true && featReaches(f, a),
-      );
-      const savageKey = savage === undefined ? '' : `feat:${savage.source.toLowerCase()}`;
-      return {
-        kind: 'damage',
-        label,
+  const damageAsk = (a: AttackRow, mode: WeaponMode, offHand: boolean): DamageAsk => {
+    const offHandNow = offHand && offHandIn(a, mode);
+    const way = damageWay(a, mode, offHandNow);
+    const expr = way.damage;
+    const riders = a.extraDamage;
+    const attack = attackInPlay();
+    const crit = attack?.crit === true && attack.by === doc.id && attack.of === a.label;
+    const now = playNow();
+    // The damage of an opportunity attack is on another creature's turn, whose once is its own.
+    const off = opportunityInPlay(a.label);
+    const used = usedOnce(now, off);
+    const offers = rollEffects(sheet, weaponTest(a, mode)).offers;
+    const extras: DamageExtra[] = [
+      ...riders.map(
+        (x, i): DamageExtra => ({
+          key: `rider:${String(i)}`,
+          dice: x.dice,
+          source: x.label ?? a.label,
+          damageType: x.damageType,
+          label: damageLabel(a.label, x.damageType),
+          kind: 'rider',
+          folds: sameType(a, x.damageType),
+          tag: 'rolls in',
+        }),
+      ),
+      ...(now.weaponExtras?.[weaponKey(a)] ?? []).map((w) => ownExtra(a, w)),
+      ...damageAdds(sheet, a, offers, mode).flatMap((add) => addExtras(add, used, off)),
+      ...spellExtras(a, now, riders, off, mode),
+      ...featExtras(a, now, mode),
+    ];
+    const critDice = extraCritDice(a, expr, mode);
+    // 2014 Savage Attacker: a reroll the result offers once the damage shows, once a turn.
+    const savage = feats.find(
+      (f) => f.kind === 'savage' && f.after === true && featReaches(f, a, mode),
+    );
+    const savageKey = savage === undefined ? '' : `feat:${savage.source.toLowerCase()}`;
+    return {
+      kind: 'damage',
+      label: `${damageLabel(a.label, a.damageType)}${modeWords(mode, offHandNow)}`,
+      expr,
+      damageType: a.damageType,
+      parts: damageParts(
+        a,
         expr,
-        damageType: a.damageType,
-        parts: damageParts(a, expr, sheet.abilities),
-        crit,
-        ...(critDice === undefined ? {} : { critDice }),
-        extras,
-        addOwn: (own) => keepOwn(a, own),
-        keeps: true,
-        // Offered once used too, said so: the sheet cannot see whose turn it is.
-        ...(savage === undefined
-          ? {}
-          : {
-              reroll: {
-                source: savage.source,
-                used: used.includes(savageKey),
-                pay: () => update((d) => markOnce(d, savageKey, off), `Used ${savage.source}`),
-              },
-            }),
-      };
+        sheet.abilities,
+        mode === '1h' && !offHandNow
+          ? undefined
+          : { damageFrom: way.damageFrom, noAbility: way.noAbility },
+      ),
+      crit,
+      ...(critDice === undefined ? {} : { critDice }),
+      extras,
+      addOwn: (own) => keepOwn(a, own),
+      keeps: true,
+      // Offered once used too, said so: the sheet cannot see whose turn it is.
+      ...(savage === undefined
+        ? {}
+        : {
+            reroll: {
+              source: savage.source,
+              used: used.includes(savageKey),
+              pay: () => update((d) => markOnce(d, savageKey, off), `Used ${savage.source}`),
+            },
+          }),
+      ...(hasChoice(a)
+        ? {
+            weapon: {
+              options: modeOptions(a),
+              mode,
+              offHand: offHandNow,
+              offHandIn: (m: WeaponMode) => offHandIn(a, m),
+              offHandTag: nicks(a) ? 'Nick' : 'bonus action',
+              build: (m: WeaponMode, o: boolean) => damageAsk(a, m, o),
+              picked: picked(a),
+            },
+          }
+        : {}),
     };
+  };
+  /**
+   * A weapon's damage chip's prompt: as the attack of it in play was made
+   * (its mode, its off hand), else as a fresh tap starts (one-handed, or the
+   * mode remembered for it).
+   */
+  const weaponDamage = (a: AttackRow) => (): DamageAsk => {
+    const struck = attackInPlay();
+    const ofThis = struck?.by === doc.id && struck.of === a.label;
+    const modes = modesOf(a);
+    const mode =
+      ofThis && struck.weaponMode !== undefined && modes.includes(struck.weaponMode)
+        ? struck.weaponMode
+        : startingWeaponMode(doc.id, weaponKey(a), modes);
+    return damageAsk(a, mode, ofThis && struck.offHand === true);
+  };
+  /**
+   * The attack chip's ways to attack, for a weapon with a choice (`RollChip`'s
+   * `weapon`): the segments, the mode a fresh tap starts on, and the roll in
+   * each mode with Off-hand claimed or not: its label, what reaches it (a
+   * thrown weapon's ranged attack), and the damage a hit offers. Its `of`
+   * stays the weapon's name, which its damage matches.
+   */
+  const weaponChip = (a: AttackRow) => {
+    if (!hasChoice(a)) return undefined;
+    const modes = modesOf(a);
+    return {
+      options: modeOptions(a),
+      start: () => startingWeaponMode(doc.id, weaponKey(a), modes),
+      at: (mode: WeaponMode, offHand: boolean) => {
+        const offHandNow = offHand && offHandIn(a, mode);
+        const expr = damageWay(a, mode, offHandNow).damage;
+        return {
+          roller: rollAttack(
+            a.toHit.value,
+            `${a.label}${modeWords(mode, offHandNow)} attack`,
+            weaponTest(a, mode),
+            a.label,
+            powerClaims(a, mode),
+            mode,
+          ),
+          damageAfter: {
+            expr,
+            label: `${damageLabel(a.label, a.damageType)}${modeWords(mode, offHandNow)}`,
+            withAttack: attackDamage(a.label, extraCritDice(a, expr, mode)),
+            ask: () => damageAsk(a, mode, offHandNow),
+          },
+        };
+      },
+      picked: picked(a),
+    };
+  };
   return {
     attacksAllowed,
     markSurge,
@@ -604,6 +887,7 @@ export function attackTurn({
     markOnce,
     riderLift,
     weaponDamage,
+    weaponChip,
   };
 }
 

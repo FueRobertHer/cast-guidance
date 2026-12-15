@@ -4,12 +4,12 @@ A built-in rule set is data the app ships in place of code: rows of effects
 that hold what were the engine's hard-coded mechanics tables, and the tables
 these parts replaced are gone (the rule pack port, below). It holds ten parts, the
 names in `RULE_SET_PARTS` (`src/engine/castGuidance.ts`), in seven files under
-`src/rules/cast-guidance/` holding 793 rows between them (the data audit
+`src/rules/cast-guidance/` holding 795 rows between them (the data audit
 reports the same total; the counts below are as of 2026-12):
 
 | Part | File | Rows | What it holds |
 |---|---|---|---|
-| `curated` | `curated.json` | 240 | what was `CURATED` |
+| `curated` | `curated.json` | 242 | what was `CURATED` |
 | `standing` | `standing.json` | 80 | what was `STANDING` |
 | `rollAdvantage` | `roll-advantages.json` | 181 | what was the advantage table, `ROLL_ADVANTAGES` |
 | `rollExtra` | `roll-extras.json` | 68 | what was `ROLL_EXTRAS` |
@@ -28,7 +28,7 @@ sum the `rows` of each file.)
 The rest of this section is the history of the port, with the counts as they
 stood when each step landed.
 
-218 rows moved to `src/rules/cast-guidance/curated.json`, every `CURATED` row (it holds 240 now). Four came
+218 rows moved to `src/rules/cast-guidance/curated.json`, every `CURATED` row (it holds 242 now). Four came
 first, one for each kind of call site, to prove the routes: Stunning Strike (a
 class feature), Lucky (PHB, a feat), Disarming Attack (PHB, an optional
 feature) and Warforged's Integrated Protection (a species trait). The other 111
@@ -627,6 +627,32 @@ says so.
 - Homebrew says it in its own data, with a `rest` bucket in
   `additionalSpells`, or a Workshop pool with `reset: "short"`; this part is
   the app's.
+
+## Weapon damage by the way it attacks
+
+A weapon attacks more than one way: one-handed or two-handed (a versatile
+weapon), in hand or thrown (a melee weapon with the thrown property), and in
+the off hand. Each way has its own damage on the attack row, and a
+`damageBonus` says which ways it reaches with three optional fields beside
+its `scope`:
+
+- **`attackScope`** (`"melee"` or `"ranged"`): the attack's range, where
+  `scope` is the weapon's kind. A thrown dagger is a melee weapon making a
+  ranged attack, so the 2014 Rage (`"scope": "melee", "attackScope": "melee"`)
+  drops on it and the 2024 Rage (`"scope": "all"`) does not.
+- **`thrownOnly`** (`true`): only on an attack that throws the weapon (a
+  thrown handaxe, a dart), and only with a damage die of the weapon's own, so
+  a net gets none: Thrown Weapon Fighting (`thrown weapon fighting|tce` and
+  `|xphb`).
+- **`oneHandedOnly`** (`true`): only with the weapon in one hand, thrown
+  included, never two-handed, never a two-handed weapon, and never in the
+  off hand: Dueling (`dueling|phb` and `|xphb`).
+
+A row with any other value for them is left out, as for any field the reader
+cannot read. The off hand drops a positive ability modifier and
+`oneHandedOnly` bonuses, and keeps the rest (the weapon's own bonus, Rage,
+Thrown Weapon Fighting); the Play tab gives the modifier back for Two-Weapon
+Fighting, and for the 2024 Crossbow Expert with a light crossbow.
 
 ## Where a row sits
 

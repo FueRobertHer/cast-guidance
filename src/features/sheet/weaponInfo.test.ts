@@ -52,4 +52,17 @@ describe('damage riders on the attack row', () => {
     expect(attackSubtitle({ extraDamage: [], properties: [], range: undefined })).toBe('');
     expect(attackSubtitle({ extraDamage: [], properties: ['heavy'] })).toBe('heavy');
   });
+
+  it("names a versatile weapon's two-handed die, where the property is or after the rest", () => {
+    const versatileDice = { oneHanded: '1d8', twoHanded: '1d10' };
+    expect(
+      attackSubtitle({ extraDamage: [], properties: ['versatile', 'sap'], versatileDice }),
+    ).toBe('versatile (1d10), sap');
+    // Two dice in the data and no property written: the die is named all the same.
+    expect(attackSubtitle({ extraDamage: [], properties: ['finesse'], versatileDice })).toBe(
+      'finesse, versatile (1d10)',
+    );
+    // The property written with one die alone: nothing to name.
+    expect(attackSubtitle({ extraDamage: [], properties: ['versatile'] })).toBe('versatile');
+  });
 });

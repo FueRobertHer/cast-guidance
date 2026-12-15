@@ -9,7 +9,13 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiceRollDetail, RollResult } from '@/dice/types';
 import type { ActiveEffect, CharacterDoc, DataEntity } from '@/engine/types';
-import { followUpStore, heldRollStore, pickHeldTile, rollHeld } from '@/stores/heldRoll';
+import {
+  followUpStore,
+  heldRollStore,
+  pickHeldTile,
+  rollHeld,
+  setHeldDamageMode,
+} from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
 import {
   castHeld,
@@ -114,10 +120,14 @@ describe('a critical hit doubles the damage dice', () => {
     expect(mods(dealt)).toEqual([3]);
     expect(dealt?.total).toBe(11);
     expect(dealt?.meta?.critical).toBe(true);
-    // Two-handed is the same attack's damage: it crits too.
+    // Two-handed is the same attack's damage, picked in its prompt: it crits too.
     nextFaces(7, 2);
-    rollOn(screen.getByTitle('Longsword slashing damage (two-handed)'));
+    const chip = damage('Longsword', 'slashing');
+    fireEvent.click(chip);
+    act(() => setHeldDamageMode('2h'));
+    fireEvent.click(chip);
     expect(dice(newest())).toEqual(['d10 [7, 2]']);
+    expect(newest()?.label).toBe('Longsword slashing damage (two-handed)');
   });
 
   it('rolls them once on a hit that is no crit', async () => {

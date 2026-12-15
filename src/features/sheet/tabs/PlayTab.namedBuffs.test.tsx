@@ -104,10 +104,11 @@ describe('Rage from its own Use', () => {
       mine: true,
       lasts: { minutes: 1 },
     });
-    // 2014 at 9th level: +3 on melee Strength weapon attacks.
+    // 2014 at 9th level: +3 on melee Strength weapon attacks, never a throw.
     expect(saved.play.activeEffects?.[0]?.parts).toContainEqual({
       kind: 'damageBonus',
       scope: 'melee',
+      attackScope: 'melee',
       amount: 3,
       ability: 'str',
     });

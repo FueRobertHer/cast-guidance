@@ -4,12 +4,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { roll } from '@/dice/roll';
 import type { RollOffer, RollResult } from '@/dice/types';
-import { d20Ask } from '@/ui/d20Tests';
+import type { WeaponMode } from '@/lib/weaponModePref';
+import { d20Ask, type TurnExtra } from '@/ui/d20Tests';
 import { getAnnouncerState, resetAnnouncer } from './announcer';
 import {
   attackInPlay,
   cancelHeld,
   critDice,
+  type DamageAsk,
+  damageFrom,
   declareHeld,
   followUpStore,
   heldRollStore,
@@ -19,7 +22,11 @@ import {
   resetHeldRoll,
   rollFrom,
   rollHeld,
+  setHeldDamageMode,
   setHeldMode,
+  setHeldWeaponMode,
+  toggleHeldExtra,
+  toggleHeldOffHand,
   toggleHeldRollIn,
   whenLanded,
 } from './heldRoll';
@@ -575,5 +582,236 @@ describe('installHeldRoll', () => {
     rollFrom(button(), check());
     rollLogStore.getState().append(roll('1d6'));
     expect(held()).not.toBeNull();
+  });
+});
+
+describe("a weapon's mode in the prompt", () => {
+  const offHand: TurnExtra = {
+    source: 'Off-hand',
+    cost: 'Takes your bonus action',
+    declare: () => undefined,
+    thisRoll: true,
+    variant: 'context',
+    excludes: ['Opportunity attack'],
+    offHand: true,
+  };
+  const opportunity: TurnExtra = {
+    source: 'Opportunity attack',
+    cost: 'Uses your reaction',
+    declare: () => undefined,
+    thisRoll: true,
+    variant: 'context',
+    excludes: ['Off-hand'],
+  };
+  const words = (mode: WeaponMode, off: boolean) =>
+    [mode === 'thrown' ? 'thrown' : mode === '2h' ? 'two-handed' : '', off ? 'off hand' : '']
+      .filter((w) => w !== '')
+      .join(', ');
+  /** A spear's attack in `mode`: a throw has no opportunity attack, and puts off a mark. */
+  const spear = (spent: string[] = []) => ({
+    options: [
+      { value: '1h' as const, label: '1H' },
+      { value: '2h' as const, label: '2H' },
+      { value: 'thrown' as const, label: 'Thrown' },
+    ],
+    mode: '1h' as WeaponMode,
+    build: vi.fn((mode: WeaponMode, off: boolean) => {
+      whenLanded(() => spent.push(`${mode}:${String(off)}`));
+      const said = words(mode, off);
+      return {
+        ask: d20Ask('1d20+5', {
+          label: `Spear${said === '' ? '' : ` (${said})`} attack`,
+          riders: {
+            dice: [{ dice: '1d4', source: 'Bless' }],
+            offers: [bardic],
+            advantage: [],
+            disadvantage: [],
+          },
+          attack: { by: 'c1', of: 'Spear', weaponMode: mode },
+          thisTurn: mode === 'thrown' ? [offHand] : [opportunity, offHand],
+        }),
+        afterHit: { expr: mode === '2h' ? '1d8+3' : off ? '1d6' : '1d6+3', go: vi.fn() },
+      };
+    }),
+    picked: vi.fn(),
+  });
+  /** Opens the attack one-handed, built as the chip builds it: inside the roll's making. */
+  const open = (weapon: ReturnType<typeof spear>) =>
+    rollFrom(button(), () => weapon.build('1h', false).ask, undefined, { weapon });
+
+  it('rebuilds the waiting attack, carrying each choice by what it is and keeping the prompt', () => {
+    const weapon = spear();
+    open(weapon);
+    const seq = held()?.seq;
+    toggleHeldRollIn(0); // Bless off
+    nameHeldDie(0); // Bardic on
+    declareHeld(0); // Opportunity attack
+    setHeldWeaponMode('2h');
+    expect(held()?.ask?.label).toBe('Spear (two-handed) attack');
+    expect(held()).toMatchObject({
+      seq,
+      rollsIn: [false],
+      named: [true],
+      declared: [true, false],
+      weapon: { mode: '2h' },
+      afterHit: { expr: '1d8+3' },
+    });
+    expect(weapon.picked).toHaveBeenCalledWith('2h');
+    // Thrown, the opportunity attack goes, and Off-hand keeps its place by name.
+    setHeldWeaponMode('thrown');
+    expect(held()?.ask?.thisTurn.map((t) => t.source)).toEqual(['Off-hand']);
+    expect(held()?.declared).toEqual([false]);
+  });
+
+  it('keeps a roll mode picked by hand, and follows the sheet otherwise', () => {
+    open(spear());
+    setHeldMode('adv');
+    setHeldWeaponMode('thrown');
+    expect(held()?.mode).toBe('adv');
+    setHeldMode('normal');
+    setHeldWeaponMode('1h');
+    expect(held()?.mode).toBe('normal');
+  });
+
+  it('lets go of what the last build put off, and lands only the build rolled', () => {
+    const spent: string[] = [];
+    open(spear(spent));
+    setHeldWeaponMode('thrown');
+    expect(spent).toEqual([]);
+    nextFaces(12, 2);
+    rollHeld();
+    expect(spent).toEqual(['thrown:false']);
+    expect(logged()[0]?.meta?.attack).toMatchObject({ of: 'Spear', weaponMode: 'thrown' });
+    expect(logged()[0]?.meta?.attack?.offHand).toBeUndefined();
+  });
+
+  it('rebuilds for the off hand as Off-hand is claimed, which takes the opportunity attack back', () => {
+    const weapon = spear();
+    open(weapon);
+    declareHeld(0); // Opportunity attack
+    declareHeld(1); // Off-hand
+    expect(weapon.build).toHaveBeenLastCalledWith('1h', true);
+    expect(held()?.declared).toEqual([false, true]);
+    expect(held()?.ask?.label).toBe('Spear (off hand) attack');
+    expect(held()?.afterHit?.expr).toBe('1d6');
+    // The mode changes with the claim kept.
+    setHeldWeaponMode('thrown');
+    expect(held()?.ask?.label).toBe('Spear (thrown, off hand) attack');
+    nextFaces(12, 2);
+    rollHeld();
+    expect(logged()[0]?.meta?.attack).toMatchObject({ weaponMode: 'thrown', offHand: true });
+  });
+
+  it('keeps a roll mode picked by hand when Off-hand or Opportunity attack is toggled', () => {
+    const weapon = spear();
+    open(weapon);
+    setHeldMode('adv');
+    declareHeld(0); // Opportunity attack
+    expect(held()?.mode).toBe('adv');
+    declareHeld(1); // Off-hand (rebuilds the prompt)
+    expect(held()?.mode).toBe('adv');
+    declareHeld(1); // Off-hand back off
+    expect(held()?.mode).toBe('adv');
+  });
+
+  it('ignores a mode the weapon does not offer, or the one it is in', () => {
+    const weapon = spear();
+    weapon.options = weapon.options.filter((o) => o.value !== 'thrown');
+    open(weapon);
+    weapon.build.mockClear();
+    setHeldWeaponMode('thrown');
+    setHeldWeaponMode('1h');
+    expect(weapon.build).not.toHaveBeenCalled();
+    expect(weapon.picked).not.toHaveBeenCalled();
+  });
+});
+
+describe("a weapon's mode in the damage prompt", () => {
+  /** A handaxe's damage in `mode`, Sneak Attack offered in melee alone. */
+  const handaxe = (picked = vi.fn()) => {
+    const build = (mode: WeaponMode, off: boolean): DamageAsk => ({
+      kind: 'damage',
+      label: `Handaxe damage${mode === 'thrown' ? ' (thrown)' : ''}${off ? ' (off hand)' : ''}`,
+      expr: off ? '1d6' : '1d6+3',
+      parts: '',
+      crit: false,
+      extras: [
+        {
+          key: 'rider:0',
+          dice: '1d4',
+          source: 'Frost',
+          label: 'Frost',
+          kind: 'rider',
+          tag: 'rolls in',
+        },
+        ...(mode === 'thrown'
+          ? []
+          : [
+              {
+                key: 'add:sneak',
+                dice: '2d6',
+                source: 'Sneak Attack',
+                label: 'Sneak',
+                tag: 'once a turn',
+                kind: 'add' as const,
+              },
+            ]),
+        {
+          key: 'add:hunt',
+          dice: '1d6',
+          source: 'Hunter',
+          label: 'Hunter',
+          kind: 'add',
+          tag: 'this hit',
+        },
+      ],
+      weapon: {
+        options: [
+          { value: '1h', label: 'Melee' },
+          { value: 'thrown', label: 'Thrown' },
+        ],
+        mode,
+        offHand: off,
+        offHandIn: (m) => m !== '2h',
+        offHandTag: 'bonus action',
+        build,
+        picked,
+      },
+    });
+    return build;
+  };
+
+  it('rebuilds the damage, carrying each extra by its key', () => {
+    const picked = vi.fn();
+    damageFrom(null, () => handaxe(picked)('1h', false));
+    toggleHeldExtra(0); // Frost off
+    toggleHeldExtra(2); // Hunter on
+    setHeldDamageMode('thrown');
+    expect(held()?.hit?.label).toBe('Handaxe damage (thrown)');
+    expect(held()?.hit?.extras.map((x) => x.key)).toEqual(['rider:0', 'add:hunt']);
+    expect(held()?.hitOn).toEqual([false, true]);
+    expect(picked).toHaveBeenCalledWith('thrown');
+    // Back in melee, Sneak Attack starts as its kind does: off.
+    setHeldDamageMode('1h');
+    expect(held()?.hitOn).toEqual([false, false, true]);
+  });
+
+  it('claims the off hand and takes it back, in any mode', () => {
+    damageFrom(null, () => handaxe()('thrown', false));
+    toggleHeldOffHand();
+    expect(held()?.hit).toMatchObject({
+      label: 'Handaxe damage (thrown) (off hand)',
+      expr: '1d6',
+      weapon: { mode: 'thrown', offHand: true },
+    });
+    toggleHeldOffHand();
+    expect(held()?.hit?.weapon?.offHand).toBe(false);
+  });
+
+  it('keeps the after words and the next attack of the damage it rebuilds', () => {
+    const next = vi.fn();
+    damageFrom(null, () => ({ ...handaxe()('1h', false), after: 'Handaxe attack: 17', next }));
+    setHeldDamageMode('thrown');
+    expect(held()?.hit).toMatchObject({ after: 'Handaxe attack: 17', next });
   });
 });

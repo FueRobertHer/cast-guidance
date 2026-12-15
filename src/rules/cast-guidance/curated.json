@@ -569,7 +569,8 @@
         {
           "kind": "damageBonus",
           "scope": "melee",
-          "amount": 2
+          "amount": 2,
+          "oneHandedOnly": true
         },
         {
           "kind": "note",
@@ -584,6 +585,31 @@
         {
           "kind": "damageBonus",
           "scope": "melee",
+          "amount": 2,
+          "oneHandedOnly": true
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["thrown weapon fighting|tce"],
+      "effects": [
+        {
+          "kind": "damageBonus",
+          "scope": "all",
+          "thrownOnly": true,
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "part": "curated",
+      "keys": ["thrown weapon fighting|xphb"],
+      "effects": [
+        {
+          "kind": "damageBonus",
+          "scope": "all",
+          "thrownOnly": true,
           "amount": 2
         }
       ]

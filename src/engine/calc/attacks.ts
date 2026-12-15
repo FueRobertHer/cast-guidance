@@ -10,6 +10,7 @@ import {
 } from '../effects/readers';
 import type {
   Ability,
+  AttackDamage,
   AttackRow,
   CharacterDoc,
   DamageRider,
@@ -17,6 +18,7 @@ import type {
   DerivedAbility,
   EffectInput,
   EngineContext,
+  OffHandDamage,
 } from '../types';
 import { dv, effectsOf } from './core';
 
@@ -119,6 +121,33 @@ function extraDamageOf(e: DataEntity): DamageRider[] {
   }
   return out;
 }
+
+/** A damage field's dice, or nothing for one absent or blank. */
+function dieOf(v: unknown): string | undefined {
+  const s = str(v)?.trim();
+  return s === undefined || s === '' ? undefined : s;
+}
+
+/** How one attack with a weapon is made, as the damage bonuses that ask read it. */
+interface Way {
+  /** A ranged attack: a ranged weapon's, or a melee weapon's thrown. */
+  attackRanged: boolean;
+  /** It throws the weapon (a thrown dagger, a dart). */
+  thrown: boolean;
+  /** The weapon in one hand, alone (Dueling's need). */
+  oneHanded: boolean;
+}
+
+/** What a carried weapon's properties say about the ways it attacks. */
+interface WeaponWays {
+  /** The thrown property. */
+  throws: boolean;
+  /** The two-handed property: never in one hand, never in the off hand. */
+  twoHandedOnly: boolean;
+}
+
+/** An unarmed strike's or a natural weapon's: neither thrown nor held in two hands. */
+const NO_WAYS: WeaponWays = { throws: false, twoHandedOnly: false };
 
 function isRangedWeapon(e: DataEntity): boolean {
   const type = String(e.type ?? '').split('|')[0];
@@ -225,6 +254,7 @@ export function calcAttacks(
     origin: string,
     extraDamage: DamageRider[] = [],
     weapon?: { id: string; magical: boolean; kind: string },
+    ways: WeaponWays = NO_WAYS,
   ): AttackRow => {
     const mod = abilities[ability].mod;
     const parts = [{ label: `${ability.toUpperCase()} modifier`, amount: mod }];
@@ -235,16 +265,66 @@ export function calcAttacks(
         parts.push({ label: b.origin.label, amount: b.amount });
     }
 
-    let dmgMod = mod + magicBonus;
-    const damageFrom: string[] = [];
-    const bySource = new Map<string, number>();
-    for (const b of damageBonuses) {
-      if (!reaches(b, ranged, ability, weapon)) continue;
-      dmgMod += b.amount;
-      if (b.amount !== 0 && !damageFrom.includes(b.origin.label)) damageFrom.push(b.origin.label);
-      bySource.set(b.origin.label, (bySource.get(b.origin.label) ?? 0) + b.amount);
-    }
-    const damageAgainst = damageFrom.filter((label) => (bySource.get(label) ?? 0) < 0);
+    // Thrown Weapon Fighting asks for a die of the weapon's own: a net's hit deals none.
+    const hasDie = damageDice !== undefined && damageDice !== '0';
+    /**
+     * The damage one way of attacking deals: its die, the ability modifier
+     * (`abilityMod`: none of a positive one in the off hand), the weapon's
+     * bonus, and the bonuses that reach that way: by the attack's range
+     * (`attackScope`), on a throw alone (`thrownOnly`), with the weapon in one
+     * hand alone (`oneHandedOnly`).
+     */
+    const damageOf = (dice: string | undefined, way: Way, abilityMod = mod): AttackDamage => {
+      let dmgMod = abilityMod + magicBonus;
+      const from: string[] = [];
+      const bySource = new Map<string, number>();
+      for (const b of damageBonuses) {
+        if (!reaches(b, ranged, ability, weapon)) continue;
+        if (b.attackScope !== undefined && (b.attackScope === 'ranged') !== way.attackRanged)
+          continue;
+        if (b.thrownOnly === true && !(way.thrown && hasDie)) continue;
+        if (b.oneHandedOnly === true && !way.oneHanded) continue;
+        dmgMod += b.amount;
+        if (b.amount !== 0 && !from.includes(b.origin.label)) from.push(b.origin.label);
+        bySource.set(b.origin.label, (bySource.get(b.origin.label) ?? 0) + b.amount);
+      }
+      const against = from.filter((l) => (bySource.get(l) ?? 0) < 0);
+      const suffix = dmgMod !== 0 ? (dmgMod > 0 ? `+${dmgMod}` : `${dmgMod}`) : '';
+      return {
+        damage: dice !== undefined ? `${dice}${suffix}` : `${Math.max(1, 1 + dmgMod)}`,
+        ...(from.length > 0 ? { damageFrom: from } : {}),
+        ...(against.length > 0 ? { damageAgainst: against } : {}),
+      };
+    };
+    // The weapon's first way: a melee weapon's swing in one hand (both, for a
+    // two-handed one), a ranged weapon's shot or throw (a dart's).
+    const first: Way = {
+      attackRanged: ranged,
+      thrown: ranged && ways.throws,
+      oneHanded: !ways.twoHandedOnly,
+    };
+    const base = damageOf(damageDice, first);
+    const twoHanded =
+      versatile === undefined
+        ? undefined
+        : damageOf(versatile, { attackRanged: ranged, thrown: false, oneHanded: false });
+    // A melee weapon thrown makes a ranged attack, in one hand unless it needs both.
+    const throwWay: Way = { attackRanged: true, thrown: true, oneHanded: !ways.twoHandedOnly };
+    const thrown = !ranged && ways.throws ? damageOf(damageDice, throwWay) : undefined;
+    const offHandOf = (way: Way): OffHandDamage => {
+      const off = { ...way, oneHanded: false };
+      return {
+        ...damageOf(damageDice, off, Math.min(0, mod)),
+        withAbility: damageOf(damageDice, off),
+      };
+    };
+    const offHand =
+      weapon === undefined || ways.twoHandedOnly
+        ? undefined
+        : {
+            oneHanded: offHandOf(first),
+            ...(thrown === undefined ? {} : { thrown: offHandOf(throwWay) }),
+          };
     const riders = [
       ...extraDamage,
       ...riderDice
@@ -255,17 +335,20 @@ export function calcAttacks(
           label: d.origin.label,
         })),
     ];
-    const dmgSuffix = dmgMod !== 0 ? (dmgMod > 0 ? `+${dmgMod}` : `${dmgMod}`) : '';
     return {
       label,
       toHit: dv(parts),
-      damage: damageDice !== undefined ? `${damageDice}${dmgSuffix}` : `${Math.max(1, 1 + dmgMod)}`,
+      ...base,
       damageType,
-      versatileDamage: versatile !== undefined ? `${versatile}${dmgSuffix}` : undefined,
-      ...(damageFrom.length > 0 ? { damageFrom } : {}),
-      ...(damageAgainst.length > 0 ? { damageAgainst } : {}),
-      // Riders are flat dice: `dmgSuffix` is deliberately not applied. You add
-      // your Strength to the sword, not to the flames.
+      versatileDamage: twoHanded?.damage,
+      ...(versatile === undefined || damageDice === undefined
+        ? {}
+        : { versatileDice: { oneHanded: damageDice, twoHanded: versatile } }),
+      ...(twoHanded === undefined ? {} : { twoHanded }),
+      ...(thrown === undefined ? {} : { thrown }),
+      ...(offHand === undefined ? {} : { offHand }),
+      // Riders are flat dice: the modifiers are deliberately not applied. You
+      // add your Strength to the sword, not to the flames.
       extraDamage: riders,
       properties,
       range,
@@ -299,8 +382,19 @@ export function calcAttacks(
     const props = propertyCodes(e);
     const ranged = isRangedWeapon(e);
     const finesse = props.includes('F');
-    const ability: Ability = ranged ? 'dex' : finesse ? strOrDex : 'str';
+    // Finesse first: a dart, ranged and finesse, takes the higher of the two.
+    const ability: Ability = finesse ? strOrDex : ranged ? 'dex' : 'str';
     const range = str(e.range);
+    const twoHandedOnly = props.includes('2H');
+    // A converted two-handed weapon may give its die in `dmg2` alone.
+    const dmg1 = dieOf(e.dmg1);
+    const dmg2 = dieOf(e.dmg2);
+    const dice = dmg1 ?? dmg2;
+    // Versatile by its two dice, not its property: a "V" with no second die offers nothing.
+    const versatile =
+      dmg1 !== undefined && dmg2 !== undefined && dmg2 !== dmg1 && !twoHandedOnly
+        ? dmg2
+        : undefined;
     // The magic bonus and damage riders wait on attunement when the item asks for it.
     const magic = magicWorks(e, entry.attuned);
     const proficient = isProficient(e, weaponProfs, profFilters);
@@ -313,11 +407,11 @@ export function calcAttacks(
         proficient,
         magic ? parseBonus(e.bonusWeapon) : 0,
         ranged,
-        str(e.dmg1),
+        dice,
         str(e.dmgType) !== undefined
           ? (DMG_TYPE_LABELS[String(e.dmgType)] ?? String(e.dmgType))
           : undefined,
-        str(e.dmg2),
+        versatile,
         [
           ...propertyRefs(e).map((p) => propertyName(col.ctx, p.code, p.source)),
           // 2024 weapon mastery, e.g. "Sap|XPHB" -> "mastery: sap", for a kind the
@@ -335,6 +429,7 @@ export function calcAttacks(
           magical: typeof e.rarity === 'string' && e.rarity !== 'none',
           kind: weaponKindName(e),
         },
+        { throws: props.includes('T'), twoHandedOnly },
       ),
     );
   }

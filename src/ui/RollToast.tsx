@@ -8,7 +8,9 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
+  Swords,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   type ComponentType,
@@ -65,8 +67,11 @@ import {
   type RollFace,
   removeHeldExtra,
   rollHeld,
+  setHeldDamageMode,
   setHeldMode,
+  setHeldWeaponMode,
   toggleHeldExtra,
+  toggleHeldOffHand,
   toggleHeldRollIn,
 } from '@/stores/heldRoll';
 import { rollLogStore, useRollLog } from '@/stores/rollLog';
@@ -185,11 +190,13 @@ export function damageSum(
   return { parts, total: parts.reduce((n, r) => n + r.total, 0) };
 }
 
-/** "Longsword slashing damage" as the damage it leads: "Longsword damage". */
+/** "Longsword slashing damage (two-handed)" as the damage it leads: "Longsword damage (two-handed)". */
 export function damageHeadline(lead: RollResult): string {
   const label = lead.label ?? lead.expr;
-  const typed = label.match(new RegExp(`^(.+) (?:${DAMAGE_TYPE_PATTERN}) damage$`, 'i'));
-  return typed?.[1] === undefined ? label : `${typed[1]} damage`;
+  const typed = label.match(
+    new RegExp(`^(.+) (?:${DAMAGE_TYPE_PATTERN}) damage( \\([^)]+\\))?$`, 'i'),
+  );
+  return typed?.[1] === undefined ? label : `${typed[1]} damage${typed[2] ?? ''}`;
 }
 
 /** The damage total in words, said before its parts: "Longsword damage: 24 before resistances". */
@@ -1202,6 +1209,10 @@ const ROW = 'flex items-center gap-3 text-left';
  * (Guidance, Bardic Inspiration), or something declared for the turn with no
  * die of its own (Reckless Attack). On, it keeps the heal green of a raised
  * number with a tick, so the mode's ink pill and Roll stay the loudest.
+ *
+ * A `context` one says how the attack is made (Off-hand, an opportunity
+ * attack), which raises nothing: off, its own icon in muted ink; on, an ink
+ * pill with a tick, as a picked segment is. The green chevrons are a buff's.
  */
 function Extra({
   on,
@@ -1210,6 +1221,8 @@ function Extra({
   source,
   when,
   holds,
+  variant,
+  icon,
   onClick,
 }: {
   on: boolean;
@@ -1223,8 +1236,12 @@ function Extra({
    * see (flanking), or what a feature's own die pays.
    */
   holds?: string | undefined;
+  variant?: 'context' | undefined;
+  icon?: 'swords' | 'zap' | undefined;
   onClick: () => void;
 }) {
+  const context = variant === 'context';
+  const Icon = icon === 'zap' ? Zap : Swords;
   const name =
     dice !== undefined
       ? `+${dieWord(dice)} ${source}`
@@ -1239,17 +1256,23 @@ function Extra({
       onClick={onClick}
       className={`inline-flex min-h-tap items-center gap-1 rounded-pill px-3 font-semibold text-label ${
         on
-          ? 'bg-heal-soft text-ink ring-[1.5px] ring-heal ring-inset'
+          ? context
+            ? 'bg-ink text-bg'
+            : 'bg-heal-soft text-ink ring-[1.5px] ring-heal ring-inset'
           : 'bg-surface-raised text-ink hover:bg-surface-hover'
       }`}
     >
       {on ? (
-        <Check size={14} aria-hidden="true" className="shrink-0 text-heal" />
+        <Check size={14} aria-hidden="true" className={`shrink-0 ${context ? '' : 'text-heal'}`} />
+      ) : context ? (
+        <Icon size={14} aria-hidden="true" className="shrink-0 text-ink-muted" />
       ) : (
         <ChevronsUp size={14} aria-hidden="true" className="shrink-0 text-heal" />
       )}
       {name}
-      <span className="font-normal text-ink-muted">· {when}</span>
+      <span className={`font-normal ${on && context ? 'opacity-80' : 'text-ink-muted'}`}>
+        · {when}
+      </span>
     </button>
   );
 }
@@ -1639,6 +1662,16 @@ function RollPrompt({
         </span>
       </PromptTop>
       <CastTiles held={held} />
+      {/* A weapon with more than one way to attack: the grip, or a throw. */}
+      {ask !== null && held.weapon !== undefined && held.weapon.options.length > 1 && (
+        <SegmentedControl
+          label="Weapon mode"
+          options={held.weapon.options}
+          value={held.weapon.mode}
+          onChange={setHeldWeaponMode}
+          block
+        />
+      )}
       {/* A foretold d20 is not rolled: there is no mode to pick. */}
       {ask !== null && told === undefined && (
         <SegmentedControl
@@ -1701,8 +1734,10 @@ function RollPrompt({
                   bonus={t.bonus}
                   source={t.source}
                   // Flanking holds for this roll alone, when an ally stands across.
-                  when={t.thisRoll === true ? 'this roll' : 'this turn'}
+                  when={t.tag ?? (t.thisRoll === true ? 'this roll' : 'this turn')}
                   holds={t.thisRoll === true ? t.cost : undefined}
+                  variant={t.variant}
+                  icon={t.icon}
                   onClick={() => declareHeld(i)}
                 />
               ),
@@ -2020,14 +2055,22 @@ function DamagePrompt({
   ]
     .filter((n) => n !== '')
     .join(' ');
-  const face = held.face ?? { text: hit.expr, tone: 'danger' as const };
+  const { weapon } = hit;
+  // A weapon's mode changes its dice: the header shows the dice it rolls now.
+  const face =
+    held.face === undefined
+      ? { text: hit.expr, tone: 'danger' as const }
+      : weapon === undefined
+        ? held.face
+        : { ...held.face, text: hit.expr };
+  const offHandHere = weapon?.offHandIn?.(weapon.mode) === true;
   // Only a damage chip that opened it rolls it when tapped again; a hit's offer has none.
   const note =
     spends !== ''
       ? spends
       : held.face === undefined
         ? 'Choose what to add, then Roll.'
-        : `Tap ${face.text} again to roll.`;
+        : `Tap ${held.face.text} again to roll.`;
   const leave = (act: () => void) => {
     const inside = box.current?.contains(document.activeElement) === true;
     const back = held.from;
@@ -2063,6 +2106,27 @@ function DamagePrompt({
           </span>
         )}
       </PromptTop>
+      {weapon !== undefined && weapon.options.length > 1 && (
+        <SegmentedControl
+          label="Weapon mode"
+          options={weapon.options}
+          value={weapon.mode}
+          onChange={setHeldDamageMode}
+          block
+        />
+      )}
+      {weapon !== undefined && offHandHere && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Extra
+            on={weapon.offHand}
+            source="Off-hand"
+            when={weapon.offHandTag ?? 'bonus action'}
+            variant="context"
+            icon="swords"
+            onClick={toggleHeldOffHand}
+          />
+        </div>
+      )}
       {(hit.after !== undefined || hit.crit) && (
         <p className="text-caption text-guide">
           {[

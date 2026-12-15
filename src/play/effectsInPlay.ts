@@ -407,7 +407,7 @@ function addedDamage(now: AttackRow, before: AttackRow | undefined) {
 export function attackLift(
   now: AttackRow,
   before: AttackRow | undefined,
-): { hit: boolean; damage: boolean; versatile: boolean; damageBy: string[]; riders: boolean[] } {
+): { hit: boolean; damage: boolean; damageBy: string[]; riders: boolean[] } {
   // The build's own riders, by what each adds and what adds it: a rider the row
   // without effects lacks is an effect's, even one shaped like the build's.
   const riderKey = (x: AttackRow['extraDamage'][number]) =>
@@ -423,13 +423,11 @@ export function attackLift(
     return x !== undefined && y !== undefined && x > y;
   };
   const damage = more(now.damage, before?.damage);
-  const versatile = more(now.versatileDamage, before?.versatileDamage);
   const added = addedDamage(now, before).raising;
   return {
     hit: raised(now.toHit, before?.toHit),
     damage,
-    versatile,
-    damageBy: damage || versatile ? (added.length > 0 ? added : ['an effect in play']) : [],
+    damageBy: damage ? (added.length > 0 ? added : ['an effect in play']) : [],
     riders: now.extraDamage.map((x) => {
       if (before === undefined) return false;
       const left = known.get(riderKey(x)) ?? 0;
@@ -447,7 +445,7 @@ export function attackLift(
 export function attackDrop(
   now: AttackRow,
   before: AttackRow | undefined,
-): { hit: string[]; damage: string[]; versatile: string[] } {
+): { hit: string[]; damage: string[] } {
   const less = (a: string | undefined, b: string | undefined) => {
     if (a === undefined || b === undefined) return false;
     const x = averageOf(a);
@@ -459,7 +457,6 @@ export function attackDrop(
   return {
     hit: loweredBy(now.toHit, before?.toHit),
     damage: less(now.damage, before?.damage) ? by : [],
-    versatile: less(now.versatileDamage, before?.versatileDamage) ? by : [],
   };
 }
 
