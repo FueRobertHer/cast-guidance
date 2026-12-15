@@ -76,3 +76,4 @@ Alongside, outside the numbered plan:
 | #566 | Granted spells cast as their own class, and pact slots pay any class's spells (round 2's final gate) |
 | #567 | A granted spell's always-prepared badge reads "Always" on Play (round 2's final gate) |
 | #568 | Ritual-only rows leave the rail empty, class badges break at 320px and 200% text, "restore ... hit points" heals (the owner's answers of 2026-12-09) |
+| #636 | Each card's heading stays under the sheet header while its card is in view, so a card folds without scrolling back to its top |
