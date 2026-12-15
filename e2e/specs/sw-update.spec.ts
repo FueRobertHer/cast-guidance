@@ -155,10 +155,11 @@ test.describe('service worker updates', () => {
     await expect(rosterHeading(page)).toBeVisible();
     expect(await shellBuild(page)).toBe('v1');
     network.assertNothingServedOffline();
-    await network.goOnline();
 
-    // Recovery: the next good deploy installs and applies normally.
+    // Recovery: deploy the fixed build before coming back online, since
+    // reconnecting after an offline boot triggers an immediate update check.
     server.setVariant('v2');
+    await network.goOnline();
     expect((await triggerSwUpdate(page)).state).toBe('installed');
     await expect(updateToast(page)).toBeVisible();
     await applyUpdate(page);
