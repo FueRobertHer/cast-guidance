@@ -21,10 +21,11 @@ import {
   type SpellcastingBlock,
 } from '@/engine/types';
 import { randomId } from '@/lib/randomId';
+import { spellAttackPlan } from '@/play/spellAttacks';
 import { type SpellRollAction, spellRollActions } from '@/play/spellRolls';
 import { rememberCastLevel } from '@/stores/castLevels';
 import type { DocUpdater } from '@/stores/characterSession';
-import type { CastDice, HeldCast } from '@/stores/heldRoll';
+import type { AttackCount, CastDice, DamageExtra, HeldCast } from '@/stores/heldRoll';
 import {
   type CastContext,
   type CastResource,
@@ -85,22 +86,93 @@ export interface SpellCast {
 
 const lower = (s: string) => s.trim().toLowerCase();
 
+/** The character's spell damage bonuses whose limits all hold for this cast, as a spell of its row's class. */
+function castBonusesThatApply(c: SpellCast): DerivedSheet['spellDamageBonuses'] {
+  const name = typeof c.entity?.name === 'string' ? lower(c.entity.name) : lower(c.info.name);
+  const cls = c.outsideClass === true ? undefined : (c.className ?? c.block?.className);
+  const school = typeof c.entity?.school === 'string' ? c.entity.school.toUpperCase() : undefined;
+  return c.sheet.spellDamageBonuses.filter(
+    (b) =>
+      (b.spells === undefined || b.spells.some((s) => lower(s) === name)) &&
+      (b.className === undefined || (cls !== undefined && lower(cls) === lower(b.className))) &&
+      (b.cantrips !== true || c.level === 0) &&
+      (b.school === undefined || school === b.school.toUpperCase()),
+  );
+}
+
 /**
  * What the character adds to this cast's damage (`DerivedSheet.spellDamageBonuses`):
  * each bonus whose limits all hold for the spell, cast as a spell of its row's class.
  */
 export function castDamageBonuses(c: SpellCast): Array<{ amount: number; oneRoll?: true }> {
-  const name = typeof c.entity?.name === 'string' ? lower(c.entity.name) : lower(c.info.name);
-  const cls = c.outsideClass === true ? undefined : (c.className ?? c.block?.className);
-  const school = typeof c.entity?.school === 'string' ? c.entity.school.toUpperCase() : undefined;
-  return c.sheet.spellDamageBonuses.flatMap((b) =>
-    (b.spells === undefined || b.spells.some((s) => lower(s) === name)) &&
-    (b.className === undefined || (cls !== undefined && lower(cls) === lower(b.className))) &&
-    (b.cantrips !== true || c.level === 0) &&
-    (b.school === undefined || school === b.school.toUpperCase())
-      ? [{ amount: b.amount, ...(b.oneRoll === true ? { oneRoll: true as const } : {}) }]
-      : [],
-  );
+  return castBonusesThatApply(c).map((b) => ({
+    amount: b.amount,
+    ...(b.oneRoll === true ? { oneRoll: true as const } : {}),
+  }));
+}
+
+/**
+ * The bonuses this cast adds to one damage roll alone (Empowered Evocation,
+ * 2024 Elemental Affinity), with what gives each: what a spell of several
+ * attack rolls offers once per cast rather than on every hit.
+ */
+export function castOnceDamageBonuses(c: SpellCast): Array<{ source: string; amount: number }> {
+  return castBonusesThatApply(c)
+    .filter((b) => b.oneRoll === true)
+    .map((b) => ({ source: b.origin, amount: b.amount }));
+}
+
+/**
+ * The attack rolls a cast of this row's spell makes at `slotLevel`, when it
+ * makes more than one (Scorching Ray's rays, Eldritch Blast's beams).
+ */
+export function castAttackCount(c: SpellCast, slotLevel: number): AttackCount | undefined {
+  if (!c.attack) return undefined;
+  const plan = spellAttackPlan(c.entity, { characterLevel: c.sheet.totalLevel, slotLevel });
+  if (plan === undefined) return undefined;
+  return {
+    count: plan.count,
+    unit: plan.unit,
+    ...(plan.upTo === true ? { upTo: true as const } : {}),
+    ...(plan.batchBlocked === undefined ? {} : { batchBlocked: plan.batchBlocked }),
+    ...(plan.distinctTargets === true ? { distinctTargets: true as const } : {}),
+    slotLevel,
+  };
+}
+
+/**
+ * What a cast of several attack rolls offers once, on the damage of one hit
+ * (Empowered Evocation, 2024 Elemental Affinity): on to start until `used`
+ * says it went on an earlier hit of the cast, and `pay` notes it went. Rolled
+ * into the spell's own damage, once on a crit. None for a spell of one roll,
+ * whose damage chip has it already.
+ */
+export function castOnceExtras(
+  c: SpellCast,
+  slotLevel: number,
+  used: boolean,
+  pay: () => void,
+): DamageExtra[] {
+  if (castAttackCount(c, slotLevel) === undefined) return [];
+  // Nothing to add with no bonus (a modifier of +0 or less).
+  const adds = castOnceDamageBonuses(c).filter((b) => b.amount > 0);
+  return adds.map((b, i) => ({
+    key: `once-cast:${String(i)}`,
+    dice: String(b.amount),
+    source: b.source,
+    label: b.source,
+    kind: 'add',
+    folds: true,
+    noCrit: true,
+    per: 'first',
+    tag: used ? 'once per cast, used' : 'once per cast',
+    on: !used,
+    ...(used ? { note: `${b.source} went on an earlier hit of this cast.` } : {}),
+    pay: () => {
+      pay();
+      return true;
+    },
+  }));
 }
 
 /** The spell's rolls when cast at `slotLevel`, with what the character adds to its damage. */
@@ -476,6 +548,7 @@ export function castPlan(c: SpellCast): HeldCast {
     picked: start === undefined ? null : castResourceId(start.resource),
     note: (id) => castNote(resourceOf(id), ctx),
     dice: (id, label) => castDiceAt(c, levelOf(id), label),
+    attackCount: (id) => castAttackCount(c, levelOf(id)),
     line: (id) => {
       const level = levelOf(id);
       const dice = upcastEffectSummary(c.entity, c.sheet.totalLevel, level);

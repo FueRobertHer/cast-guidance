@@ -26,4 +26,17 @@ describe('rollLogStore', () => {
     expect(remaining).toHaveLength(1);
     expect(remaining[0]?.id).not.toBe(first?.id);
   });
+
+  it('lands several rolls in one change, the last given newest, and keeps the cap', () => {
+    rollLogStore.getState().clear();
+    const seq = rollLogStore.getState().seq;
+    const r = (total: number) => roll(0, total);
+    rollLogStore.getState().appendMany([r(1), r(2), r(3)]);
+    expect(rollLogStore.getState().seq).toBe(seq + 1);
+    expect(rollLogStore.getState().rolls.map((x) => x.total)).toEqual([3, 2, 1]);
+    expect(new Set(rollLogStore.getState().rolls.map((x) => x.id)).size).toBe(3);
+    rollLogStore.getState().appendMany(Array.from({ length: 120 }, (_, i) => r(i)));
+    expect(rollLogStore.getState().rolls).toHaveLength(100);
+    expect(rollLogStore.getState().rolls[0]?.total).toBe(119);
+  });
 });

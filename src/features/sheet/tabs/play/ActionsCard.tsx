@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import { type RefObject, useState } from 'react';
+import { useStore } from 'zustand';
 import { applyEffect, endEffect, setConcentration } from '@/engine/effectLife';
 import type { ActionEconomy } from '@/engine/types';
 import { actionUse } from '@/features/sheet/actionUse';
@@ -8,6 +9,10 @@ import { answersTo, namedStart } from '@/features/sheet/namedStarts';
 import { plural } from '@/lib/describeRemoval';
 import { randomId } from '@/lib/randomId';
 import { capabilityKey } from '@/play/combatCapabilities';
+import { attackVolleyStore, endVolley } from '@/stores/attackVolley';
+import { characterSessionStore } from '@/stores/characterSession';
+import { cancelHeld } from '@/stores/heldRoll';
+import { notify } from '@/stores/notices';
 import { Button } from '@/ui/Button';
 import { askChoice } from '@/ui/dialogs';
 import { ECONOMY_ORDER, EconomyIcon, EconomyMark } from '@/ui/EconomyIcon';
@@ -47,9 +52,11 @@ export function ActionsCard({
     force: { hpNow, inPlay, limits },
     rolls: { attackDamage },
     pay: { triggerAction, restoreUse, paying, payWithSlot, payWithHitDie, restoreWithSlot, usedOf },
-    turn: { markSurge, opportunityInPlay, markOnce },
+    turn: { markSurge, opportunityInPlay, markOnce, flurryAttack },
   } = usePlay();
   const play = doc.play;
+  // Flurry of Blows' strikes still to make, by row.
+  const volleys = useStore(attackVolleyStore, (s) => s.volleys);
   // Past four actions, chips narrow the card to what the turn has left, one
   // chip for each economy some action takes. Only what is offered counts, so
   // a chip that goes with its last action can never hide the list unseen.
@@ -108,7 +115,41 @@ export function ActionsCard({
           const stamp = () => startedAt.current.set(rowKey, Date.now());
           // Using it marks the right slice of the turn and spends the pips,
           // and puts in play what it starts, in the same update.
+          // Flurry of Blows with an Unarmed Strike to make it: Use opens the
+          // first strike, which pays as it lands, and the strikes follow it.
+          const flurry =
+            flurryAttack !== undefined &&
+            capabilityKey(a.label) === 'flurry of blows' &&
+            use.slot === undefined &&
+            use.hitDie === undefined
+              ? flurryAttack
+              : undefined;
+          const strikes = flurry === undefined ? undefined : volleys[flurry.key(rowKey)];
+          /** Pays for the Flurry as its first strike lands: false when it cannot now. */
+          const payFlurry = () => {
+            const fresh = characterSessionStore.getState().doc;
+            const resources = (fresh?.id === doc.id ? fresh : doc).play.resources;
+            const fits = use.spends.every(
+              (x) => (resources.find((r) => r.key === x.key)?.used ?? 0) + x.amount <= x.max,
+            );
+            if (!fits) {
+              notify({
+                title: 'No uses left',
+                detail: `${a.label} could not be paid, so nothing was spent.`,
+                tone: 'warn',
+              });
+              return false;
+            }
+            triggerAction(a.economy, use.spends, a.label);
+            return true;
+          };
           const trigger = async (from: HTMLElement | null = null) => {
+            if (flurry !== undefined) {
+              const spends = use.title.replace(/^Use: /, '');
+              const note = `${spends.charAt(0).toUpperCase()}${spends.slice(1)}, hit or miss.`;
+              flurry.open(from, rowKey, note, payFlurry);
+              return;
+            }
             if (use.slot !== undefined) {
               payWithSlot(from, a.label, a.economy, use.spends, use.slot, rowKey);
               return;
@@ -250,6 +291,30 @@ export function ActionsCard({
                     // is no attack's.
                     withAttack={a.save === undefined ? attackDamage() : undefined}
                   />
+                ) : flurry !== undefined && strikes !== undefined ? (
+                  <>
+                    <RollChip
+                      expr="1d20"
+                      display={`Strike ${String(strikes.made + 1)} of ${String(strikes.total)}`}
+                      breakAfter="Strike"
+                      label={`${a.label}, strike ${String(strikes.made + 1)} of ${String(strikes.total)}`}
+                      variant="d20"
+                      opens={(from, _landed, promptOnly) => flurry.again(from, rowKey, promptOnly)}
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`End ${a.label}`}
+                      onClick={() => {
+                        endVolley(flurry.key(rowKey));
+                        cancelHeld();
+                      }}
+                      className="-my-1.5"
+                      title={`End ${a.label}: the strikes left are not made, and what it cost stays spent`}
+                    >
+                      End
+                    </Button>
+                  </>
                 ) : started !== undefined ? (
                   <Button
                     variant="outline"

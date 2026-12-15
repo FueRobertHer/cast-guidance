@@ -7,6 +7,7 @@ import 'fake-indexeddb/auto';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataEntity } from '@/engine/types';
+import { attackVolleyStore, startVolley } from '@/stores/attackVolley';
 import { rollLogStore } from '@/stores/rollLog';
 import { setAppTableRule } from '@/stores/tableRules';
 import {
@@ -48,6 +49,19 @@ const pactMonk = () =>
   testCharacter('Hex', [classEntry('Pactcaster', 3), classEntry('Monk', 2)], { cha: 16 });
 
 describe('short rest (TEST-003)', () => {
+  const volley = (charId: string, key: string) =>
+    startVolley({ key, charId, kind: 'spell', label: 'Scorching Ray', unit: 'ray', total: 3 });
+
+  it("ends the character's rays still to roll, and leaves another's", async () => {
+    const doc = pactMonk();
+    await renderSheet(doc);
+    volley(doc.id, 'mine');
+    volley('someone else', 'theirs');
+    await takeShortRest();
+    expect(Object.keys(attackVolleyStore.getState().volleys)).toEqual(['theirs']);
+    attackVolleyStore.setState({ volleys: {} });
+  });
+
   it('refills pact slots and ki on screen, and says what it restored', async () => {
     const sheet = await renderSheet(pactMonk());
     expect(pips('Pact slot')).toEqual(['available', 'available']);

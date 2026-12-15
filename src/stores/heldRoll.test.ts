@@ -25,6 +25,7 @@ import {
   setHeldDamageMode,
   setHeldMode,
   setHeldWeaponMode,
+  spellDamageAsk,
   toggleHeldExtra,
   toggleHeldOffHand,
   toggleHeldRollIn,
@@ -813,5 +814,50 @@ describe("a weapon's mode in the damage prompt", () => {
     damageFrom(null, () => ({ ...handaxe()('1h', false), after: 'Handaxe attack: 17', next }));
     setHeldDamageMode('thrown');
     expect(held()?.hit).toMatchObject({ after: 'Handaxe attack: 17', next });
+  });
+});
+
+describe("a cast's once-per-cast damage bonus", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetHeldRoll();
+    rollLogStore.getState().clear();
+  });
+  const empowered = (on: boolean, paid: string[]) => ({
+    key: 'once-cast:0',
+    dice: '3',
+    source: 'Empowered Evocation',
+    label: 'Empowered Evocation',
+    kind: 'add' as const,
+    folds: true,
+    noCrit: true,
+    tag: on ? 'once per cast' : 'once per cast, used',
+    on,
+    pay: () => {
+      paid.push('Empowered Evocation');
+      return true;
+    },
+  });
+  const ray = { expr: '2d6', label: 'Scorching Ray fire damage', kind: 'damage' as const };
+
+  it('adds it once on a crit, the dice doubled and the bonus not, and pays for it', () => {
+    const paid: string[] = [];
+    damageFrom(null, () => spellDamageAsk(ray, true, [empowered(true, paid)]));
+    expect(heldRollStore.getState().held?.hitOn).toEqual([true]);
+    nextFaces(1, 2, 3, 4);
+    rollHeld();
+    const [dealt] = rollLogStore.getState().rolls;
+    expect(dealt?.total).toBe(1 + 2 + 3 + 4 + 3);
+    expect(paid).toEqual(['Empowered Evocation']);
+  });
+
+  it('starts off once used, so a later hit leaves it out', () => {
+    const paid: string[] = [];
+    damageFrom(null, () => spellDamageAsk(ray, false, [empowered(false, paid)]));
+    expect(heldRollStore.getState().held?.hitOn).toEqual([false]);
+    nextFaces(5, 6);
+    rollHeld();
+    expect(rollLogStore.getState().rolls[0]?.total).toBe(11);
+    expect(paid).toEqual([]);
   });
 });

@@ -9,6 +9,11 @@ export interface RollLogState {
   /** Monotonic counter: toast trigger even when totals repeat. */
   seq: number;
   append(result: RollResult): void;
+  /**
+   * Several rolls landed together (attacks rolled all at once), in the order
+   * made, as one change: the last given is the newest.
+   */
+  appendMany(results: readonly RollResult[]): void;
   /** Remove one entry (accidental clicks) by its assigned `id`. */
   remove(id: string): void;
   /** Put a roll in place of the entry with its `id` (a die added after the roll). Says nothing new. */
@@ -23,6 +28,14 @@ export const rollLogStore = createStore<RollLogState>((set) => ({
     set((s) => ({
       // Stamp a collision-proof id so same-millisecond rolls stay distinct.
       rolls: [{ ...result, id: result.id ?? crypto.randomUUID() }, ...s.rolls].slice(0, MAX_LOG),
+      seq: s.seq + 1,
+    })),
+  appendMany: (results) =>
+    set((s) => ({
+      rolls: [
+        ...results.map((r) => ({ ...r, id: r.id ?? crypto.randomUUID() })).reverse(),
+        ...s.rolls,
+      ].slice(0, MAX_LOG),
       seq: s.seq + 1,
     })),
   remove: (id) => set((s) => ({ rolls: s.rolls.filter((r) => r.id !== id) })),

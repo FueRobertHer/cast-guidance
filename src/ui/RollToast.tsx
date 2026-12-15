@@ -50,7 +50,11 @@ import {
 } from '@/stores/characterSession';
 import { diceTrayStore, useDiceTray } from '@/stores/diceTray';
 import {
+  type AttackCount,
   addHeldDamage,
+  batchClaimed,
+  batchMax,
+  batchSize,
   cancelHeld,
   critDice,
   type DamageAsk,
@@ -76,6 +80,8 @@ import {
 } from '@/stores/heldRoll';
 import { rollLogStore, useRollLog } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
+import { BatchRollToast } from './BatchRollToast';
+import { rollHeldBatchDamage, setHeldBatch, stepHeldBatch } from './batchRolls';
 import { ChipFace } from './ChipFace';
 import { D20Icon } from './D20Icon';
 import { Lift } from './Lift';
@@ -84,6 +90,7 @@ import { ROLL_MODES } from './rollModes';
 import { critWithoutNatural20, naturalOf, ROLL_INK, type RollTone, rollTone } from './rollTone';
 import { SegmentedControl } from './SegmentedControl';
 import { fieldClass, TextField } from './TextField';
+import { FRAME, PROMPT_FITS } from './toastFrame';
 
 /**
  * The toast's edge and its tile. A plain result has the `line` hairline every
@@ -465,6 +472,8 @@ function RollResultToast({
   // Damage that went with the shown attack, landed after it.
   const [joined, setJoined] = useState<readonly RollResult[]>([]);
   const waiting = useStore(heldRollStore, (s) => s.held);
+  // Attacks rolled all at once, or their damage: shown in place of the newest roll.
+  const batch = useStore(heldRollStore, (s) => s.batch ?? null);
   const followUp = useStore(followUpStore, (s) => s.offer);
   const nextUp = useStore(followUpStore, (s) => s.next ?? null);
   const rerollUp = useStore(followUpStore, (s) => s.reroll ?? null);
@@ -506,6 +515,12 @@ function RollResultToast({
   useEffect(() => {
     if (seq === shown.current) return;
     shown.current = seq;
+    // The batch's own rolls show as the batch; a roll after them lets it go.
+    const landed = heldRollStore.getState().batch;
+    if (landed != null) {
+      if (landed.logSeq === seq) return;
+      heldRollStore.setState({ batch: null });
+    }
     const newest = withItsDamage(rollLogStore.getState().rolls);
     if (newest === undefined) return;
     const { roll: shownRoll, damage } = newest;
@@ -537,11 +552,24 @@ function RollResultToast({
   // A roll starts waiting: the last toast gives way to it, focus goes to Roll.
   useEffect(() => {
     if (heldSeq === undefined) return;
+    // A prompt lets the batch go, but for the damage of its hits.
+    if (heldRollStore.getState().held?.batchHits === undefined)
+      heldRollStore.setState({ batch: null });
     setVisible(null);
     setJoined([]);
     setHovered(false);
     setFocused(false);
   }, [heldSeq]);
+  const batchSeq = batch?.seq;
+  // A Quick Roll batch skips the prompt in one tick, so `heldSeq` never moves:
+  // drop any earlier toast here too so closing the batch never brings it back.
+  useEffect(() => {
+    if (batchSeq === undefined) return;
+    setVisible(null);
+    setJoined([]);
+    setHovered(false);
+    setFocused(false);
+  }, [batchSeq]);
   useLayoutEffect(() => {
     if (heldSeq !== undefined) rollButton.current?.focus();
   }, [heldSeq]);
@@ -639,6 +667,7 @@ function RollResultToast({
       <RollPrompt held={waiting} rollButton={rollButton} />
     );
   }
+  if (batch !== null) return <BatchRollToast batch={batch} />;
   if (visible === null) return null;
   const current = withAdded(visible, rolled, added);
   const autoFail = current.meta?.autoFail === true;
@@ -943,7 +972,7 @@ function RollResultToast({
           className="inline-flex min-h-tap items-center gap-1.5 rounded-pill bg-roll-soft px-3.5 font-bold text-label text-roll hover:brightness-112"
         >
           <D20Icon size={16} aria-hidden="true" className="shrink-0" />
-          Next attack
+          {nextOffer.label ?? 'Next attack'}
           <span className="font-normal">· {nextOffer.words}</span>
         </button>
       )}
@@ -1191,16 +1220,6 @@ function RollResultToast({
   );
 }
 
-/** Where every toast floats, whatever its edge. */
-const FRAME =
-  'fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 rounded-sheet bg-surface py-3 pr-4 pl-3 shadow-overlay ring-inset motion-safe:animate-toast-in lg:right-6 lg:bottom-6 lg:left-auto lg:w-80 [:root:has([data-dice-dock])_&]:bottom-[calc(136px+env(safe-area-inset-bottom))] lg:[:root:has([data-dice-dock])_&]:bottom-21';
-/**
- * A prompt's tallest: the screen above its foot (FRAME's, the dice button's
- * too), less 0.75rem at the top, so its top row and Cancel stay on screen with
- * text at 200%. Taller, it scrolls inside.
- */
-const PROMPT_FITS =
-  'max-h-[calc(100dvh-76px-env(safe-area-inset-bottom)-0.75rem)] overflow-y-auto lg:max-h-[calc(100dvh-2.25rem)] [:root:has([data-dice-dock])_&]:max-h-[calc(100dvh-136px-env(safe-area-inset-bottom)-0.75rem)] lg:[:root:has([data-dice-dock])_&]:max-h-[calc(100dvh-6rem)]';
 /** A toast's top row: the tile, the words, the total. */
 const ROW = 'flex items-center gap-3 text-left';
 
@@ -1237,11 +1256,11 @@ function Extra({
    */
   holds?: string | undefined;
   variant?: 'context' | undefined;
-  icon?: 'swords' | 'zap' | undefined;
+  icon?: 'swords' | 'zap' | 'dices' | undefined;
   onClick: () => void;
 }) {
   const context = variant === 'context';
-  const Icon = icon === 'zap' ? Zap : Swords;
+  const Icon = icon === 'zap' ? Zap : icon === 'dices' ? Dices : Swords;
   const name =
     dice !== undefined
       ? `+${dieWord(dice)} ${source}`
@@ -1466,7 +1485,7 @@ function useEscapeFromPage(box: RefObject<HTMLElement | null>, held: HeldRoll): 
       if (box.current?.closest('[data-aria-hidden]') != null) return;
       const from = held.from;
       if (from?.isConnected !== true) return;
-      cancelHeld();
+      cancelHeld(held.batchHits !== undefined);
       from.focus();
     };
     document.addEventListener('keydown', onKey);
@@ -1541,6 +1560,7 @@ function RollPrompt({
   rollButton: { current: HTMLButtonElement | null };
 }) {
   const box = useRef<HTMLDivElement | null>(null);
+  const countId = useId();
   const dropUnnamed = useStore(rollOffersStore, (s) => s.before);
   const { ask, cast, picked } = held;
   const choice = {
@@ -1592,20 +1612,45 @@ function RollPrompt({
   // One note: what declaring costs and what the roll spends (the cast's
   // tile, then the dice added), else what happens to the dice left, else
   // that the control rolls too (or the ask's own line, when no control does).
+  // A cast of several attack rolls (Scorching Ray): the tile pays for them all,
+  // and Roll says this is the first.
+  const several = ask !== null ? cast?.attackCount?.(picked) : undefined;
+  // Attacks that may roll all at once: the switch, unless a claim makes this one alone.
+  const max = batchMax(held);
+  const offersBatch = ask !== null && max > 1 && !batchClaimed(held);
+  const n = batchSize(held);
+  const unit = held.batch?.unit ?? several?.unit ?? 'attack';
+  const blocked = held.batch?.blockedReason;
+  const castNote =
+    cast === undefined
+      ? ''
+      : n > 1
+        ? [cast.note(picked), `Pays once for all ${String(n)} ${unit}s.`]
+            .filter((w) => w !== '')
+            .join(' ')
+        : several === undefined
+          ? cast.note(picked)
+          : [cast.note(picked), `Pays once for ${severalWords(several)}.`, blocked ?? '']
+              .filter((w) => w !== '')
+              .join(' ');
+  const together = n > 1 ? `Rolls all ${String(n)} ${unit}s at once, then you pick the hits.` : '';
   const note =
     cast !== undefined
-      ? [
-          ...costs,
-          cast.note(picked),
-          spends !== '' ? spends.replace(/^Spends/, 'Also spends') : leftNote,
-        ]
-          .filter((n) => n !== '')
+      ? [...costs, castNote, spends !== '' ? spends.replace(/^Spends/, 'Also spends') : leftNote]
+          .filter((w) => w !== '')
           .join(' ')
       : costs.length > 0 || spends !== ''
-        ? [...costs, spends].filter((n) => n !== '').join(' ')
-        : leftNote !== ''
-          ? leftNote
-          : (ask?.note ?? `Tap ${held.face?.text ?? 'it'} again to roll.`);
+        ? [...costs, spends, together].filter((w) => w !== '').join(' ')
+        : n > 1
+          ? [
+              ask?.note === undefined ? '' : `${ask.note} Once for all ${String(n)} ${unit}s.`,
+              together,
+            ]
+              .filter((w) => w !== '')
+              .join(' ')
+          : leftNote !== ''
+            ? leftNote
+            : (ask?.note ?? `Tap ${held.face?.text ?? 'it'} again to roll.`);
   // A cast with no d20: its header chip shows the dice at the level picked,
   // and its button says what it does.
   const dice = cast?.dice(picked);
@@ -1618,7 +1663,16 @@ function RollPrompt({
   const label = ask?.label ?? `${verb} ${cast?.spell ?? ''}`;
   const go =
     ask !== null
-      ? { word: 'Roll', icon: D20Icon, tone: GO.roll }
+      ? {
+          word:
+            n > 1
+              ? `Roll ${String(n)} ${unit}s`
+              : several === undefined
+                ? 'Roll'
+                : `Roll 1 of ${several.upTo === true ? 'up to ' : ''}${String(several.count)}`,
+          icon: D20Icon,
+          tone: GO.roll,
+        }
       : dice === undefined
         ? { word: verb, icon: Sparkles, tone: GO.roll }
         : dice.kind === 'heal'
@@ -1639,7 +1693,7 @@ function RollPrompt({
       key={held.seq}
       ref={box}
       role="group"
-      aria-label={`${label}, choose and ${go.word.toLowerCase()}`}
+      aria-label={`${label}, choose and ${several === undefined && n === 1 ? go.word.toLowerCase() : 'roll'}`}
       className={`${promptFrame(held)} ${TONE.d20.edge} ${PROMPT_FITS} flex flex-col gap-2`}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
@@ -1744,6 +1798,52 @@ function RollPrompt({
             )}
           </div>
         )}
+      {offersBatch && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Extra
+            on={held.batchOn === true}
+            source="Roll all at once"
+            when={`${held.batch?.upTo === true ? 'up to ' : ''}${String(max)} ${unit}s`}
+            variant="context"
+            icon="dices"
+            onClick={() => setHeldBatch(held.batchOn !== true)}
+          />
+        </div>
+      )}
+      {offersBatch && held.batchOn === true && held.batch?.upTo === true && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="min-w-0 flex-1 basis-32 text-label text-ink" id={countId}>
+            {`${unit.charAt(0).toUpperCase()}${unit.slice(1)}s`} (up to {max})
+          </span>
+          {/* biome-ignore lint/a11y/useSemanticElements: a stepper's buttons and its count, not a fieldset */}
+          <div role="group" aria-labelledby={countId} className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label={`Fewer ${unit}s`}
+              disabled={n <= 1}
+              onClick={() => stepHeldBatch(-1)}
+              className="inline-flex size-11 items-center justify-center rounded-full font-bold text-ink text-title-sheet tracking-[inherit] ring ring-line-strong ring-inset hover:bg-surface-hover unavailable:cursor-default unavailable:bg-surface-raised unavailable:text-ink-faint unavailable:ring-0"
+            >
+              {'\u2212'}
+            </button>
+            <span
+              className="min-w-8 text-center text-title-sheet tracking-[inherit] tabular-nums"
+              aria-live="polite"
+            >
+              {n}
+            </span>
+            <button
+              type="button"
+              aria-label={`More ${unit}s`}
+              disabled={n >= max}
+              onClick={() => stepHeldBatch(1)}
+              className="inline-flex size-11 items-center justify-center rounded-full font-bold text-ink text-title-sheet tracking-[inherit] ring ring-line-strong ring-inset hover:bg-surface-hover unavailable:cursor-default unavailable:bg-surface-raised unavailable:text-ink-faint unavailable:ring-0"
+            >
+              +
+            </button>
+          </div>
+        </div>
+      )}
       {held.damage.length > 0 && (
         <p className="text-dice-small text-ink-muted">
           {held.damage.length === 1
@@ -1754,13 +1854,21 @@ function RollPrompt({
       {held.queued !== undefined && (
         <p className="text-dice-small text-ink-muted">Damage asks once the attack hits</p>
       )}
-      <div className="flex items-center gap-3 border-line border-t pt-2">
-        <p className="min-w-0 flex-1 text-caption text-ink-muted">{note}</p>
+      {/* "Roll 1 of 3" is longer: at 320px with text at 200% it takes a line
+          of its own rather than crush the note. */}
+      <div
+        className={`flex items-center gap-3 border-line border-t pt-2 ${several === undefined && n === 1 ? '' : 'flex-wrap'}`}
+      >
+        <p
+          className={`min-w-0 flex-1 text-caption text-ink-muted ${several === undefined && n === 1 ? '' : 'basis-40'}`}
+        >
+          {note}
+        </p>
         <button
           ref={rollButton}
           type="button"
           onClick={() => leave(rollHeld)}
-          className={`inline-flex min-h-tap shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill px-5 font-bold text-label ${go.tone}`}
+          className={`inline-flex min-h-tap items-center gap-1.5 rounded-pill px-5 font-bold text-label ${several === undefined && n === 1 ? 'shrink-0 whitespace-nowrap' : 'ml-auto max-w-full'} ${go.tone}`}
         >
           <GoIcon size={16} aria-hidden="true" />
           {go.word}
@@ -1768,6 +1876,12 @@ function RollPrompt({
       </div>
     </div>
   );
+}
+
+/** "all 3 rays", "up to 5 targets". */
+function severalWords(n: AttackCount): string {
+  const units = `${String(n.count)} ${n.unit}s`;
+  return n.upTo === true ? `up to ${units}` : `all ${units}`;
 }
 
 /** The prompt's main button: the roll blue, or the heal green for a spell that heals. */
@@ -2024,7 +2138,10 @@ function DamagePrompt({
     hit.crit && hit.critDice !== undefined
       ? [` + ${dieWord(hit.critDice.dice)} ${hit.critDice.source}`]
       : [];
-  const formula = `${hit.crit ? critDice(hit.expr) : hit.expr}${type}${[...folded, ...crits].join('')}`;
+  // A batch's hits each roll it, a crit's twice.
+  const hits = held.batchHits;
+  const critHits = hits?.filter((h) => h.crit).length ?? 0;
+  const formula = `${hit.crit ? critDice(hit.expr) : hit.expr}${type}${[...folded, ...crits].join('')}${hits === undefined ? '' : `, ${String(hits.length)} ${hits.length === 1 ? 'hit' : 'hits'}`}`;
   const apart = hit.extras.flatMap((x, i) => {
     if (!on(i) || !shown(x) || x.best === true || (x.folds === true && x.slot === undefined))
       return [];
@@ -2088,14 +2205,14 @@ function DamagePrompt({
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         event.stopPropagation();
-        leave(cancelHeld);
+        leave(() => cancelHeld(held.batchHits !== undefined));
       }}
     >
       <PromptTop
         face={face}
         setAside={false}
         cancel="Cancel this roll"
-        onCancel={() => leave(cancelHeld)}
+        onCancel={() => leave(() => cancelHeld(held.batchHits !== undefined))}
       >
         <span className="block break-words text-body-strong">{hit.label}</span>
         <span className="block text-dice-small text-ink-muted tabular-nums">{formula}</span>
@@ -2126,6 +2243,11 @@ function DamagePrompt({
             onClick={toggleHeldOffHand}
           />
         </div>
+      )}
+      {hits !== undefined && critHits > 0 && (
+        <p className="text-caption text-guide">
+          {`${String(critHits)} critical: ${critHits === 1 ? 'its' : 'their'} damage dice roll twice, and what goes once a turn goes on the first critical hit`}
+        </p>
       )}
       {(hit.after !== undefined || hit.crit) && (
         <p className="text-caption text-guide">
@@ -2181,7 +2303,7 @@ function DamagePrompt({
         <button
           ref={rollButton}
           type="button"
-          onClick={() => leave(rollHeld)}
+          onClick={() => leave(hits === undefined ? rollHeld : rollHeldBatchDamage)}
           className={`inline-flex min-h-tap shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill px-5 font-bold text-label ${GO.roll}`}
         >
           <HeartCrack size={16} aria-hidden="true" />

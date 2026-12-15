@@ -6,6 +6,7 @@ import 'fake-indexeddb/auto';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActiveEffect } from '@/engine/types';
+import { attackVolleyStore, startVolley } from '@/stores/attackVolley';
 import { rollLogStore } from '@/stores/rollLog';
 import {
   classEntry,
@@ -152,6 +153,19 @@ describe('a rest with effects in play', () => {
 });
 
 describe('New turn with effects in play', () => {
+  const volley = (charId: string, key: string) =>
+    startVolley({ key, charId, kind: 'spell', label: 'Scorching Ray', unit: 'ray', total: 3 });
+
+  it("ends the character's rays still to roll, and leaves another's", async () => {
+    const doc = warrior([]);
+    await renderSheet(doc);
+    volley(doc.id, 'mine');
+    volley('someone else', 'theirs');
+    press('New turn');
+    expect(Object.keys(attackVolleyStore.getState().volleys)).toEqual(['theirs']);
+    attackVolleyStore.setState({ volleys: {} });
+  });
+
   it("gives Heroism's temp HP, frees Haste's box and says both", async () => {
     const sheet = await renderSheet(warrior([heroism, haste]));
     const box = screen.getByRole('button', { name: /^Haste action/ });

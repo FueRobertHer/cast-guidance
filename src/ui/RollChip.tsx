@@ -12,6 +12,8 @@ import {
   type FollowUp,
   type HeldCast,
   type HeldWeapon,
+  type NextAttack,
+  type RollBatch,
   rollFrom,
   type WeaponModeOption,
   withDice,
@@ -69,6 +71,20 @@ export interface RollChipProps {
    * left. Its button opens this chip's prompt again.
    */
   nextAttack?: (() => string | undefined) | undefined;
+  /**
+   * What follows this chip's roll, offered as `nextAttack` is but opening what
+   * it says itself (the next ray of a spell, never this chip's cast again),
+   * from `chip` (this chip, while it is on the screen).
+   */
+  next?: ((chip: HTMLElement | null) => NextAttack | undefined) | undefined;
+  /**
+   * What a tap does in place of the chip's own roll (a spell's next ray): it
+   * opens that roll from the chip, and `landed` shows its total on the chip.
+   * `promptOnly`: held under Quick Roll, it asks rather than rolls at once.
+   */
+  opens?:
+    | ((from: HTMLElement | null, landed: (r: RollResult) => void, promptOnly: boolean) => void)
+    | undefined;
   /**
    * An attack chip's weapon with more than one way to attack (one-handed,
    * two-handed, thrown) or an off hand: the prompt's mode control and Off-hand
@@ -132,6 +148,12 @@ export interface RollChipProps {
    * the whole label, its name and its log text.
    */
   breakAfter?: string | undefined;
+  /**
+   * The attacks this one may be rolled with, all at once (an Attack action's
+   * attacks left, a spell's rays): the prompt's switch, and what the batch
+   * marks in place of `onRolled`.
+   */
+  batch?: RollBatch | undefined;
 }
 
 /** An attack chip's ways to attack (`RollChipProps.weapon`). */
@@ -236,10 +258,13 @@ export function RollChip({
   cast,
   damagePrompt,
   nextAttack,
+  next,
+  opens,
   weapon,
   muted = false,
   title,
   breakAfter,
+  batch,
 }: RollChipProps) {
   const [result, setResult] = useState<number | null>(null);
   const [rolls, setRolls] = useState(0);
@@ -292,6 +317,10 @@ export function RollChip({
   const onRoll = (event: MouseEvent<HTMLButtonElement>) => open(event.currentTarget);
   /** `carry`: the mode the attack before this one was rolled in (the next attack). */
   const open = (from: HTMLElement | null, promptOnly = false, carry?: WeaponMode) => {
+    if (opens !== undefined) {
+      opens(from, landed, promptOnly);
+      return;
+    }
     // A spell with no d20 waits in the prompt with its ways to cast.
     if (cast !== undefined && roller === undefined) {
       castFrom(from, cast(), landed, { face });
@@ -339,22 +368,25 @@ export function RollChip({
           : {}),
         ...(afterHit === undefined ? {} : { afterHit }),
         ...(held === undefined ? {} : { weapon: held }),
-        ...(nextAttack === undefined
-          ? {}
-          : {
-              next: () => {
-                const words = nextAttack();
-                // The next attack is made the way this one was, in the main hand.
-                const was = weapon === undefined ? undefined : attackInPlay()?.weaponMode;
-                return words === undefined
-                  ? undefined
-                  : {
-                      words,
-                      go: () =>
-                        open(button.current?.isConnected ? button.current : null, false, was),
-                    };
-              },
-            }),
+        ...(batch === undefined ? {} : { batch }),
+        ...(next !== undefined
+          ? { next: () => next(button.current?.isConnected ? button.current : null) }
+          : nextAttack === undefined
+            ? {}
+            : {
+                next: () => {
+                  const words = nextAttack();
+                  // The next attack is made the way this one was, in the main hand.
+                  const was = weapon === undefined ? undefined : attackInPlay()?.weaponMode;
+                  return words === undefined
+                    ? undefined
+                    : {
+                        words,
+                        go: () =>
+                          open(button.current?.isConnected ? button.current : null, false, was),
+                      };
+                },
+              }),
       },
     );
   };

@@ -15,6 +15,8 @@ import {
   castDamageBonuses,
   castDiceAt,
   castNow,
+  castOnceDamageBonuses,
+  castOnceExtras,
   castRowId,
   castsByPrompt,
   castWaysOf,
@@ -425,6 +427,49 @@ describe('what the character adds to a cast’s damage', () => {
       { amount: 2, oneRoll: true },
     ]);
     expect(from(cast('Chill Touch', 0, { block: 'Wizard' }, 'N'))).toEqual([]);
+  });
+
+  it('names the one-roll bonuses a cast offers once, and no each-roll ones', () => {
+    expect(castOnceDamageBonuses(cast('Fireball', 3, { block: 'Wizard' }))).toEqual([
+      { source: 'Empowered Evocation', amount: 2 },
+    ]);
+    expect(castOnceDamageBonuses(cast('Eldritch Blast', 0, { block: 'Warlock' }))).toEqual([]);
+    expect(castOnceDamageBonuses(cast('Fireball', 3, { block: 'Sorcerer' }))).toEqual([]);
+  });
+
+  it('offers a one-roll bonus once on a spell of several attack rolls, on until used', () => {
+    const ray = {
+      ...cast('Scorching Ray', 2, { block: 'Wizard' }),
+      attack: true,
+      sheet: { spellDamageBonuses: bonuses, totalLevel: 5 },
+      entity: {
+        name: 'Scorching Ray',
+        level: 2,
+        school: 'V',
+        spellAttack: ['R'],
+        entries: [
+          'You create three rays of fire.',
+          'Make a ranged spell attack for each ray. On a hit, the target takes {@damage 2d6} fire damage.',
+        ],
+      },
+    } as unknown as SpellCast;
+    let paid = 0;
+    const [fresh] = castOnceExtras(ray, 2, false, () => (paid += 1));
+    expect(fresh).toMatchObject({
+      dice: '2',
+      source: 'Empowered Evocation',
+      folds: true,
+      noCrit: true,
+      on: true,
+      tag: 'once per cast',
+    });
+    expect(fresh?.pay?.()).toBe(true);
+    expect(paid).toBe(1);
+    const [used] = castOnceExtras(ray, 2, true, () => undefined);
+    expect(used).toMatchObject({ on: false, tag: 'once per cast, used' });
+    // A spell of one roll has it in its damage chip already.
+    const fireball = { ...cast('Fireball', 3, { block: 'Wizard' }), attack: false };
+    expect(castOnceExtras(fireball as SpellCast, 3, false, () => undefined)).toEqual([]);
   });
 
   it("gives a spell added with the class's slots nothing the class adds to its own", () => {

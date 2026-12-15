@@ -9,6 +9,7 @@ import {
 } from '../data5e/entries/upcast';
 import { singleDie } from '../dice/expr';
 import { DAMAGE_TYPE_PATTERN } from '../engine/vocabulary';
+import { spellAttackPlan } from './spellAttacks';
 
 export interface SpellRollAction {
   expr: string;
@@ -25,6 +26,7 @@ export interface SpellRollOptions {
   /**
    * What the character adds to this spell's damage (Agonizing Blast, Potent
    * Spellcasting): to each damage roll, or with `oneRoll` to the first alone.
+   * A spell of several attack rolls (`spellAttackPlan`) leaves `oneRoll` ones out.
    */
   damageBonuses?: ReadonlyArray<{ amount: number; oneRoll?: boolean }>;
 }
@@ -454,7 +456,14 @@ export function spellRollActions(
   const grown = new Set<UpcastStep>();
   const bonuses = options.damageBonuses ?? [];
   const each = bonuses.reduce((sum, b) => sum + (b.oneRoll === true ? 0 : b.amount), 0);
-  const once = bonuses.reduce((sum, b) => sum + (b.oneRoll === true ? b.amount : 0), 0);
+  // A spell of several attack rolls (Scorching Ray's rays) repeats its damage
+  // chip once per hit, so a one-roll bonus (Empowered Evocation) folded into it
+  // would be added to every ray. It is left out here, offered once per cast.
+  const several =
+    spellAttackPlan(entity, { characterLevel: options.characterLevel, slotLevel }) !== undefined;
+  const once = several
+    ? 0
+    : bonuses.reduce((sum, b) => sum + (b.oneRoll === true ? b.amount : 0), 0);
   let damageRolls = 0;
   const seen = new Set<string>();
   const out: SpellRollAction[] = [];
