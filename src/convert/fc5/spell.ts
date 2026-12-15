@@ -7,6 +7,7 @@
 import { onlyRoll, textUpcastTag } from '../../data5e/entries/upcast';
 import type { RulesVersion } from '../../data5e/rulesVersion';
 import { DAMAGE_TYPES } from '../../engine/vocabulary';
+import { spellScalesAttackCount } from '../../play/spellAttacks';
 import { childElements, childText, childTexts, textContent, type XmlElement } from '../xml';
 import { BASE_CLASSES } from './classOption';
 import {
@@ -719,22 +720,6 @@ export function convertSpell(el: XmlElement, ctx: Fc5Context): Fc5Result {
   const citation = citationEntry(placement);
   if (citation !== undefined) (spell.entries as Entry[]).push(citation);
 
-  // The file's rolls per level first; its text where it gives no such rolls.
-  const perLevel = levelRolls(el).rolls.length >= 2;
-  // The level as read, never the file's out-of-range number.
-  const spellLevel = spell.level as number;
-  if (spellLevel === 0) {
-    const scaling = perLevel ? cantripScaling(el) : textCantripScaling(entries, higher);
-    if (scaling !== undefined) spell.scalingLevelDice = scaling;
-  } else if (higher.length > 0) {
-    const tag = perLevel
-      ? upcastTag(el, spellLevel, UPCAST_CAP.test(plainText(higher)))
-      : textUpcastTag(entries, higher, spellLevel);
-    const tagged = tag === undefined ? undefined : withUpcastTag(higher, tag);
-    if (tagged !== undefined) higher = tagged;
-  }
-  if (higher.length > 0) spell.entriesHigherLevel = higher;
-
   const prose = plainText(text.entries);
   if (range !== undefined) {
     // The spell's own paragraphs: a named part ("Elemental Flux") is an effect of its own.
@@ -750,6 +735,29 @@ export function convertSpell(el: XmlElement, ctx: Fc5Context): Fc5Result {
     ),
   ];
   if (attacks.length > 0) spell.spellAttack = attacks;
+
+  // The file's rolls per level first; its text where it gives no such rolls.
+  // Skip scaling when higher levels add attack rolls instead of dice per roll
+  // (Eldritch Blast's beams, Scorching Ray's rays), since Fight Club files
+  // often store the summed total across all beams or rays in `<roll>`.
+  const perLevel = levelRolls(el).rolls.length >= 2;
+  // The level as read, never the file's out-of-range number.
+  const spellLevel = spell.level as number;
+  const probe = higher.length > 0 ? { ...spell, entriesHigherLevel: higher } : spell;
+  const scalesAttacks = spellScalesAttackCount(probe);
+  if (spellLevel === 0) {
+    if (!scalesAttacks) {
+      const scaling = perLevel ? cantripScaling(el) : textCantripScaling(entries, higher);
+      if (scaling !== undefined) spell.scalingLevelDice = scaling;
+    }
+  } else if (higher.length > 0 && !scalesAttacks) {
+    const tag = perLevel
+      ? upcastTag(el, spellLevel, UPCAST_CAP.test(plainText(higher)))
+      : textUpcastTag(entries, higher, spellLevel);
+    const tagged = tag === undefined ? undefined : withUpcastTag(higher, tag);
+    if (tagged !== undefined) higher = tagged;
+  }
+  if (higher.length > 0) spell.entriesHigherLevel = higher;
 
   return { kind: 'spell', name: named.name, edition, entity: spell, placement, reasons };
 }

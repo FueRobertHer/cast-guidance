@@ -898,6 +898,62 @@ describe('convertSpell', () => {
       `);
       expect(result.entity.scalingLevelDice).toBeUndefined();
     });
+
+    it('drops summed per-level rolls on multi-attack spells whose count scales', () => {
+      const beams = spell(`
+        <name>Eldritch Blast</name><level>0</level><school>EV</school><time>1 action</time><range>120 feet</range><duration>Instantaneous</duration>
+        <text>Make a ranged spell attack against the target. On a hit, the target takes 1d10 force damage.</text>
+        <text>The spell creates more than one beam when you reach higher levels: two beams at 5th level, three beams at 11th level, and four beams at 17th level. Make a separate attack roll for each beam.</text>
+        ${rolls('Force Damage', [
+          [1, '1d10'],
+          [5, '2d10'],
+          [11, '3d10'],
+          [17, '4d10'],
+        ])}
+      `);
+      expect(beams.entity.scalingLevelDice).toBeUndefined();
+
+      const rays = spell(`
+        <name>Scorching Ray</name><level>2</level><school>EV</school><time>1 action</time><range>120 feet</range><duration>Instantaneous</duration>
+        <text>You create three rays of fire. Make a ranged spell attack for each ray. On a hit, the target takes 2d6 fire damage.</text>
+        <text>At Higher Levels. When you cast this spell using a spell slot of 3rd level or higher, you create one additional ray (2d6 fire damage) for each slot level above 2nd.</text>
+        ${rolls('Fire Damage', [
+          [2, '2d6'],
+          [3, '4d6'],
+          [4, '6d6'],
+        ])}
+      `);
+      expect(JSON.stringify(rays.entity.entriesHigherLevel)).not.toContain('@scaledamage');
+
+      const fixedTargets = spell(`
+        <name>Azure Strike</name><level>1</level><school>EV</school><time>1 action</time><range>60 feet</range><duration>Instantaneous</duration>
+        <text>You fire rays at up to two targets within range. Make a ranged spell attack for each target. On a hit, the target takes 2d6 force damage.</text>
+        <text>At Higher Levels. The damage increases by 1d6 for each spell slot level above 1st.</text>
+        ${rolls('Force Damage', [
+          [1, '2d6'],
+          [2, '3d6'],
+          [3, '4d6'],
+        ])}
+      `);
+      expect(JSON.stringify(fixedTargets.entity.entriesHigherLevel)).toContain(
+        '{@scaledamage 2d6|1-9|1d6}',
+      );
+
+      const twinCantrip = spell(`
+        <name>Twin Bolt</name><level>0</level><school>EV</school><time>1 action</time><range>60 feet</range><duration>Instantaneous</duration>
+        <text>Choose up to two targets within range. Make a ranged spell attack against each target. On a hit, the target takes 1d6 cold damage.</text>
+        ${rolls('Cold Damage', [
+          [1, '1d6'],
+          [5, '2d6'],
+          [11, '3d6'],
+          [17, '4d6'],
+        ])}
+      `);
+      expect(twinCantrip.entity.scalingLevelDice).toEqual({
+        label: 'cold damage',
+        scaling: { '1': '1d6', '5': '2d6', '11': '3d6', '17': '4d6' },
+      });
+    });
   });
 
   describe('2024 areas', () => {
