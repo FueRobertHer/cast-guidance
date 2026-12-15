@@ -14,10 +14,33 @@
  * swimming speed of 30 feet", "Two different ability scores of your choice
  * increase by 1". A tag says the same thing better, so it wins. Resistances
  * and immunities a trait states for good add to the tags' ({@link standingDefenses}).
+ *
+ * A trait's own tags are read for a race of the player's own, never for a
+ * printing of an official one (its curated rows give them): its `<modifier>`
+ * tags become effects in the trait entry's `castGuidance`, where the engine
+ * reads a trait's ({@link applyFeatureModifiers}); its `<proficiency>` skills
+ * join the race's, and a bare ability its words give the saving throws of is
+ * a `saveProf`. A race's `<conditionResist>` is advantage on saves against the
+ * condition, on the trait that says it.
  */
+import type { RulesVersion } from '../../data5e/rulesVersion';
 import { ABILITY_BY_NAME, DAMAGE_TYPES } from '../../engine/vocabulary';
-import { childElements, childText, childTexts, type XmlElement } from '../xml';
-import { citationEntry, type Fc5Context, type Fc5Result, placeEntity } from './context';
+import {
+  childElements,
+  childText,
+  childTexts,
+  textContent,
+  type XmlElement,
+  type XmlNode,
+} from '../xml';
+import {
+  citationEntry,
+  type Fc5Context,
+  type Fc5Result,
+  placeEntity,
+  printingRef,
+} from './context';
+import { addGuidance, applyFeatureModifiers } from './featureModifiers';
 import { readSpellGrants, spellsKept } from './spellGrants';
 import {
   type AbilityKey,
@@ -42,6 +65,7 @@ import {
   readTools,
   readWeapons,
   resistChoice,
+  SKILLS,
   sentences,
   splitList,
   standingDefenses,
@@ -61,12 +85,19 @@ export function raceAbility(raw: string): Partial<Record<AbilityKey, number>> | 
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** "fire, cold" into damage types; undefined when anything else is said. */
-function damageList(raw: string): string[] | undefined {
-  const words = splitList(raw).map((w) => w.toLowerCase());
-  return words.length > 0 && words.every((w) => (DAMAGE_TYPES as readonly string[]).includes(w))
-    ? words
-    : undefined;
+/**
+ * "fire, cold" into damage types, and the words that are none ("disease",
+ * "nonmagical bludgeoning"): the types are read, and only the rest stays as text.
+ */
+function damageList(raw: string): { known: string[]; unknown: string[] } {
+  const known: string[] = [];
+  const unknown: string[] = [];
+  for (const word of splitList(raw)) {
+    const lower = word.toLowerCase();
+    if (!(DAMAGE_TYPES as readonly string[]).includes(lower)) unknown.push(word);
+    else if (!known.includes(lower)) known.push(lower);
+  }
+  return { known, unknown };
 }
 
 /** The conditions 5etools names in `conditionImmune`, by the words Fight Club uses. */
@@ -379,6 +410,135 @@ export function traitRules(traitName: string, text: string, lines: readonly stri
   return out;
 }
 
+/** A named trait of a race, kept beside its entry for what its own tags say. */
+interface RaceTrait {
+  name: string;
+  /** The entry the trait became: its `castGuidance` goes here, where the engine reads it. */
+  entry: Record<string, unknown>;
+  el: XmlElement;
+  plain: string;
+  /** A variant taken in place of another trait: it grants nothing. */
+  option: boolean;
+}
+
+/** A trait that offers a pick: its tag names Fight Club's pick, which the words ask for. */
+const OFFERS_PICK = /\b(?:of your choice|one of the following|your choice)\b/i;
+
+const ABILITY_WORDS: Record<AbilityKey, string> = {
+  str: 'strength',
+  dex: 'dexterity',
+  con: 'constitution',
+  int: 'intelligence',
+  wis: 'wisdom',
+  cha: 'charisma',
+};
+
+/** Whether the words give proficiency in the ability's saving throws: "proficiency in Strength saving throws". */
+function savesStated(plain: string, ability: AbilityKey): boolean {
+  const name = ABILITY_WORDS[ability];
+  const found = new RegExp(
+    `\\bproficien(?:t|cy)\\b([^.]{0,60}?)\\b${name}\\b[^.]{0,40}?\\bsaving throws?\\b`,
+    'i',
+  ).exec(plain);
+  // "Proficiency in Stealth and advantage on Wisdom saving throws" is not one.
+  return found !== null && !/\b(?:advantage|bonus|against)\b/i.test(found[0]);
+}
+
+/** A sleep immunity a trait's words state, which the tag's "asleep" says too. */
+const SLEEP_IMMUNITY =
+  /\b(?:can(?:'|’)?t|cannot|can not)(?: be)? (?:put(?: you)? to sleep|magically put to sleep|forced to sleep)|\bimmun\w* (?:to|against) (?:being put to |the )?sleep/i;
+
+/** `13 + your Dexterity modifier` beside Armor Class: a base the words set, not a bonus. */
+const AC_FORMULA =
+  /\b(?:armor class|ac)\b[^.]{0,80}?\b(\d{1,2}) ?\+ ?(?:your )?([a-z]+)(?: modifier)?/i;
+/** A `<modifier>` of Armor Class, whatever else its words say. */
+const AC_TAG = /^(?:unarmored |natural )?(?:ac|armor class)\b/i;
+
+/** What condition a word of `conditionResist` stands for in a trait's words. */
+const CONDITION_STEMS: Record<string, RegExp> = {
+  blinded: /\bblind/i,
+  charmed: /\bcharm/i,
+  deafened: /\bdeaf/i,
+  disease: /\bdisease/i,
+  exhaustion: /\bexhaust/i,
+  frightened: /\bfright/i,
+  grappled: /\bgrappl/i,
+  incapacitated: /\bincapacitat/i,
+  invisible: /\binvisib/i,
+  paralyzed: /\bparaly/i,
+  petrified: /\bpetrif/i,
+  poisoned: /\bpoison/i,
+  prone: /\bprone/i,
+  restrained: /\brestrain/i,
+  stunned: /\bstun/i,
+  unconscious: /\bunconscious/i,
+};
+
+/** The wording of a roll advantage a player claims "against being charmed". */
+function againstCondition(condition: string): string {
+  const name = `${condition.slice(0, 1).toUpperCase()}${condition.slice(1)}`;
+  return condition === 'disease' ? 'Only against disease' : `Only against being ${name}`;
+}
+
+/** A copy of an element without the children `drop` names. */
+function withoutChildren(el: XmlElement, drop: (child: XmlNode) => boolean): XmlElement {
+  return { ...el, children: el.children.filter((child) => !drop(child)) };
+}
+
+/**
+ * The effect of a trait whose words set a base Armor Class from a score
+ * ("While you aren't wearing armor, your base Armor Class is 13 + your
+ * Dexterity modifier"), which an `ac +3` tag stands for and no bonus holds.
+ */
+function acFormulaOf(name: string, plain: string): Record<string, unknown> | undefined {
+  const found = AC_FORMULA.exec(plain);
+  const ability = found === null ? undefined : abilityKey(found[2] ?? '');
+  if (found === null || ability === undefined) return undefined;
+  return { kind: 'acFormula', label: name, base: Number(found[1]), addAbilities: [ability] };
+}
+
+/** One weapon of a Fight Club weapon list, as a 5etools pick's name: `Longsword`. */
+function weaponLabel(key: string): string {
+  const name = key.slice(0, key.indexOf('|') === -1 ? undefined : key.indexOf('|'));
+  return name.replace(/(^|\s)\w/g, (c) => c.toUpperCase());
+}
+
+/**
+ * A weapon list the whole of which no reader takes ("longswords or
+ * greatswords", "cleavers, tridents, firearms") by its parts: the weapons it
+ * names as one entry, a pick between weapons or of a kind as another, and the
+ * words that are none of these.
+ */
+function raceWeapons(
+  raw: string,
+  edition: RulesVersion,
+): { entries: Record<string, unknown>[]; other: string[] } {
+  const fixed: Record<string, unknown> = {};
+  const picks: Record<string, unknown>[] = [];
+  const other: string[] = [];
+  const text = raw.replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+  for (const part of text.split(/,|;/).map((p) => p.trim())) {
+    if (part === '') continue;
+    const read = readWeapons(part, edition);
+    if (read !== undefined) {
+      if ('choose' in read) picks.push(read);
+      else Object.assign(fixed, read);
+      continue;
+    }
+    // "longswords or greatswords": one of them.
+    const options = part.split(/ or /i).map((p) => readWeapons(p.trim(), edition));
+    const names = options.flatMap((o) => {
+      const keys = o === undefined || 'choose' in o ? [] : Object.keys(o);
+      return keys.length === 1 && keys[0] !== undefined && keys[0].includes('|') ? [keys[0]] : [];
+    });
+    if (options.length > 1 && names.length === options.length) {
+      picks.push({ choose: { from: names.map(weaponLabel), count: 1 } });
+    } else other.push(part);
+  }
+  const entries = Object.keys(fixed).length > 0 ? [fixed, ...picks] : picks;
+  return { entries, other };
+}
+
 /** A Fight Club `<special>` that names a 5etools trait tag. */
 const TRAIT_TAGS: Record<string, string> = {
   'powerful build': 'Powerful Build',
@@ -401,6 +561,9 @@ export function convertRace(el: XmlElement, ctx: Fc5Context): Fc5Result {
   const abilityTexts: string[] = [];
   const grantedLines: string[] = [];
   const spellTexts: string[] = [];
+  const traits: RaceTrait[] = [];
+  /** A skipped variant's words speak of spells or cantrips. */
+  let variantSpells = false;
   let defenses: Defenses = {};
   for (const trait of childElements(el, 'trait')) {
     const traitName = childText(trait, 'name') ?? '';
@@ -414,11 +577,21 @@ export function convertRace(el: XmlElement, ctx: Fc5Context): Fc5Result {
       entries.push(...withRolls(text.entries, trait));
       continue;
     }
-    entries.push({ type: 'entries', name: traitName, entries: withRolls(text.entries, trait) });
+    const entry: Record<string, unknown> = {
+      type: 'entries',
+      name: traitName,
+      entries: withRolls(text.entries, trait),
+    };
+    entries.push(entry);
     const plain = plainText(text.entries);
     // `Variant: Winged`, "This replaces the Infernal Legacy trait": one option
     // among a race's variants, taken in place of a trait, so it grants nothing.
-    if (/^variant:/i.test(traitName) && OPTION_TERMS.test(plain)) continue;
+    const option = /^variant:/i.test(traitName) && OPTION_TERMS.test(plain);
+    traits.push({ name: traitName, entry, el: trait, plain, option });
+    if (option) {
+      variantSpells ||= /\b(?:spells?|cantrips?)\b/i.test(plain);
+      continue;
+    }
     if (/^(?:superior )?darkvision$/i.test(traitName)) {
       const range = /\b(\d+)\s*(?:feet|ft)/i.exec(plain);
       if (range !== null) darkvision = Number(range[1]);
@@ -436,6 +609,77 @@ export function convertRace(el: XmlElement, ctx: Fc5Context): Fc5Result {
   const placement = ctx.place(sourceLine, named.edition);
   const race: Record<string, unknown> = { name: named.name };
   placeEntity(race, placement);
+  // An official printing has its mechanics from its curated rows, found by its
+  // name: what a trait's tags say would count twice beside them.
+  const official = printingRef('race', { name: named.name }, placement) !== undefined;
+  const live = traits.filter((t) => !t.option);
+
+  // A saving throw a trait's words give proficiency in, once, on that trait.
+  const saves = new Set<AbilityKey>();
+  const grantSave = (ability: AbilityKey): boolean => {
+    const trait = live.find((t) => savesStated(t.plain, ability));
+    if (trait === undefined) return false;
+    if (!official && !saves.has(ability)) {
+      saves.add(ability);
+      addGuidance(trait.entry, { effects: [{ kind: 'saveProf', ability }] });
+    }
+    return true;
+  };
+
+  // A trait's `<proficiency>`: a skill its words name outright, or a saving
+  // throw they give. A pick of skills is the words' to ask for.
+  const traitSkills = new Set<string>();
+  const traitOther: string[] = [];
+  for (const trait of live) {
+    for (const raw of childTexts(trait.el, 'proficiency')) {
+      for (const part of splitList(raw)) {
+        const lower = part.toLowerCase();
+        const ability = abilityKey(part.replace(/\s*saving throws?$/i, ''));
+        if ((SKILLS as readonly string[]).includes(lower)) {
+          // A pick among skills (of your choice) is asked for from the words.
+          const said = sentences(trait.plain.replace(/\s+/g, ' ')).filter(
+            (s) => s.includes('skill') || s.includes(lower),
+          );
+          if (said.some((s) => OFFERS_PICK.test(s))) continue;
+          if (new RegExp(`\\b${lower}\\b`, 'i').test(trait.plain)) traitSkills.add(lower);
+          else traitOther.push(part);
+        } else if (ability === undefined || !grantSave(ability)) traitOther.push(part);
+      }
+    }
+  }
+  if (traitOther.length > 0) {
+    reasons.push(`proficiency in ${[...new Set(traitOther)].join(', ')} is kept as text`);
+  }
+
+  // A trait's `<modifier>` tags, as the engine's effects on that trait, for a
+  // race that is not a printing of an official one.
+  if (!official) {
+    for (const trait of live) {
+      const mods = childElements(trait.el, 'modifier');
+      if (mods.length === 0) continue;
+      // An Armor Class tag beside a base the words set ("13 + your Dexterity
+      // modifier") is that base, not a bonus.
+      const formula = AC_FORMULA.test(trait.plain);
+      const acTag = (child: XmlNode) =>
+        typeof child !== 'string' &&
+        child.name === 'modifier' &&
+        AC_TAG.test(textContent(child).trim());
+      const bases = formula && mods.some(acTag);
+      const read = bases ? withoutChildren(trait.el, acTag) : trait.el;
+      for (const raw of applyFeatureModifiers(trait.entry, read, trait.plain)) {
+        reasons.push(`the modifier "${raw}" is kept as text`);
+      }
+      if (!bases) continue;
+      // A trait named Natural Armor has its base read from its words already.
+      const base = acFormulaOf(trait.name, trait.plain);
+      if (base === undefined) {
+        for (const child of mods.filter(acTag)) {
+          const raw = textContent(child).replace(/\s+/g, ' ').trim();
+          reasons.push(`the modifier "${raw}" is kept as text`);
+        }
+      } else if (!/natural armor/i.test(trait.name)) addGuidance(trait.entry, { effects: [base] });
+    }
+  }
 
   const size = (childText(el, 'size') ?? '').toUpperCase();
   if (SIZES.has(size)) race.size = [size];
@@ -473,12 +717,21 @@ export function convertRace(el: XmlElement, ctx: Fc5Context): Fc5Result {
   if (proficiency !== undefined) {
     const { skills, other } = readProficiencies(proficiency);
     for (const s of skills) skillEntry[s] = true;
-    if (other.length > 0) reasons.push(`proficiency in ${other.join(', ')} is kept as text`);
+    // A bare ability is a saving throw, where a trait's words give it.
+    const unplaced = other.filter((word) => {
+      const ability = abilityKey(word.replace(/\s*saving throws?$/i, ''));
+      return ability === undefined || !grantSave(ability);
+    });
+    if (unplaced.length > 0) reasons.push(`proficiency in ${unplaced.join(', ')} is kept as text`);
   }
   const skillLists: Record<string, unknown>[] = [];
   const tagSkills = Object.keys(skillEntry);
   const chosen = new Set<string>();
   const namedSkills = new Set<string>();
+  for (const s of traitSkills) {
+    skillEntry[s] = true;
+    namedSkills.add(s);
+  }
   for (const rules of prose) {
     const { skills } = rules;
     if (skills === undefined) continue;
@@ -520,11 +773,18 @@ export function convertRace(el: XmlElement, ctx: Fc5Context): Fc5Result {
     ['tools', 'toolProficiencies'],
   ] as const) {
     const raw = childText(el, tag);
-    const fromTag = raw === undefined ? undefined : readers[tag](raw);
-    if (raw !== undefined && fromTag === undefined)
-      reasons.push(`its ${tag} "${raw}" are kept as text`);
-    const found = fromTag ?? fromProse[tag];
-    if (found !== undefined) race[field] = [found];
+    const whole = raw === undefined ? undefined : readers[tag](raw);
+    let fromTag: Record<string, unknown>[] | undefined = whole === undefined ? undefined : [whole];
+    if (raw !== undefined && whole === undefined) {
+      // A weapon list by its parts: what it names is read, the rest stays as text.
+      const parts = tag === 'weapons' ? raceWeapons(raw, placement.edition) : undefined;
+      if (parts !== undefined && parts.entries.length > 0) fromTag = parts.entries;
+      const left = parts === undefined || parts.entries.length === 0 ? raw : parts.other.join(', ');
+      if (left !== '') reasons.push(`its ${tag} "${left}" are kept as text`);
+    }
+    const prosed = fromProse[tag];
+    const found = fromTag ?? (prosed === undefined ? undefined : [prosed]);
+    if (found !== undefined) race[field] = found;
   }
 
   if (darkvision !== undefined) race.darkvision = darkvision;
@@ -545,9 +805,10 @@ export function convertRace(el: XmlElement, ctx: Fc5Context): Fc5Result {
     ['vulnerable', 'vulnerable'],
   ] as const) {
     const raw = childText(el, field);
-    const fromTag = raw === undefined ? undefined : damageList(raw);
-    if (raw !== undefined && fromTag === undefined)
-      reasons.push(`its ${field} "${raw}" is kept as text`);
+    const listed = raw === undefined ? undefined : damageList(raw);
+    const fromTag = listed?.known;
+    if (listed !== undefined && listed.unknown.length > 0)
+      reasons.push(`its ${field} "${listed.unknown.join(', ')}" is kept as text`);
     // A type a trait offers as a pick is Fight Club's pick when the tag holds
     // it too, and no more of them than the pick allows; a tag that holds more
     // states them itself, and the pick gives way to it.
@@ -602,7 +863,11 @@ export function convertRace(el: XmlElement, ctx: Fc5Context): Fc5Result {
   // A spellcasting tag says the race has spells, read or not.
   const tagged = spellAbility !== undefined || childText(el, 'spells') !== undefined;
   if (spells.blocks !== undefined) race.additionalSpells = spells.blocks;
-  if (spells.unread || (tagged && spells.blocks === undefined)) {
+  // A spell tag that is there for a variant taken in place of a trait, with no
+  // other trait that speaks of spells, says nothing the race has.
+  const variantOnly =
+    variantSpells && !spellTexts.some((t) => /\b(?:spells?|cantrips?)\b/i.test(t));
+  if (spells.unread || (tagged && spells.blocks === undefined && !variantOnly)) {
     reasons.push(spellsKept(spells.blocks !== undefined));
   }
   const rawConditions = childText(el, 'conditionimmune');
@@ -610,10 +875,52 @@ export function convertRace(el: XmlElement, ctx: Fc5Context): Fc5Result {
   if (rawConditions !== undefined) {
     const { known, other } = conditionList(rawConditions);
     for (const c of known) conditions.add(c);
-    if (other.length > 0)
-      reasons.push(`its condition immunity to ${other.join(', ')} is kept as text`);
+    // "asleep" is no condition 5etools names; a trait that says no magic puts
+    // you to sleep says it as the text it is.
+    const sleeps = live.some((t) => SLEEP_IMMUNITY.test(t.plain));
+    const unread = other.filter((word) => !(sleeps && /^(?:asleep|sleep)$/i.test(word)));
+    if (unread.length > 0)
+      reasons.push(`its condition immunity to ${unread.join(', ')} is kept as text`);
   }
   if (conditions.size > 0) race.conditionImmune = [...conditions];
+  // Advantage on saves against a condition, on the trait that says it (or the
+  // species' first), for a race of the player's own.
+  const rawResist = childText(el, 'conditionresist');
+  if (rawResist !== undefined && !official) {
+    const { known, other } = conditionList(rawResist);
+    const unplaced = [...other];
+    const added = new Set<string>();
+    for (const condition of known) {
+      const stem = own(CONDITION_STEMS, condition);
+      const says = (t: RaceTrait) =>
+        /\badvantage on (?:the )?(?:saving throws?|saves?)\b/i.test(t.plain) &&
+        stem?.test(t.plain) === true;
+      const species = (t: RaceTrait) => /^(?:sub)?species$/i.test(t.el.attrs.category ?? '');
+      const trait =
+        live.find(says) ??
+        live.find((t) => stem?.test(t.plain) === true && species(t)) ??
+        live.find(species);
+      if (trait === undefined) {
+        unplaced.push(condition);
+        continue;
+      }
+      const key = `${trait.name}|${condition}`;
+      if (added.has(key)) continue;
+      added.add(key);
+      addGuidance(trait.entry, {
+        effects: [
+          {
+            kind: 'rollAdvantage',
+            mode: 'adv',
+            on: { rolls: ['save'] },
+            when: againstCondition(condition),
+          },
+        ],
+      });
+    }
+    if (unplaced.length > 0)
+      reasons.push(`its resistance to ${unplaced.join(', ')} is kept as text`);
+  }
   if (traitTags.size > 0) race.traitTags = [...traitTags];
   if (childElements(el, 'modifier').length > 0) reasons.push('its modifiers are kept as text');
 
@@ -627,6 +934,6 @@ export function convertRace(el: XmlElement, ctx: Fc5Context): Fc5Result {
     edition: placement.edition,
     entity: race,
     placement,
-    reasons,
+    reasons: [...new Set(reasons)],
   };
 }

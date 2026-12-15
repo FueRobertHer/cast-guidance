@@ -69,11 +69,16 @@ const MAX_JOINED = 20;
  * few, words run together or split: `produce flames`, `dark vision`,
  * `featherfall`). Undefined when the index has none of them.
  */
-export function knownSpellName(name: string, index: SpellIndex): string | undefined {
+export function knownSpellName(raw: string, index: SpellIndex): string | undefined {
+  // `create food & water`, `heroism *`: an ampersand for `and`, a footnote star after the name.
+  const name = raw
+    .replace(/\s*\*+$/, '')
+    .replace(/\s+&\s+/g, ' and ')
+    .trim();
   const words = name.split(' ');
   const last = words[words.length - 1] ?? '';
   const tagless = words.length > 1 && BOOK_TAGS.has(last) ? words.slice(0, -1).join(' ') : name;
-  const tries = [name, SRD_NAMES.get(tagless), tagless];
+  const tries = [raw, name, SRD_NAMES.get(tagless), tagless];
   tries.push(tagless.endsWith('s') ? tagless.slice(0, -1) : `${tagless}s`);
   if (tagless.includes(' ')) tries.push(tagless.replace(/ /g, ''));
   else if (tagless.length <= MAX_JOINED) {
@@ -182,9 +187,15 @@ const MAX_TEXT = 6000;
 
 /** `{@b Hot}` and `{@spell Hex|FCBook}` as their text, and typographic quotes as plain ones. */
 function untag(text: string): string {
-  return text
-    .replace(/\{@\w{1,20} ([^{}|]{0,200})(?:\|[^{}]{0,200})?\}/g, '$1')
-    .replace(/[‘’]/g, "'");
+  return (
+    text
+      .replace(/\{@\w{1,20} ([^{}|]{0,200})(?:\|[^{}]{0,200})?\}/g, '$1')
+      .replace(/[‘’]/g, "'")
+      // A footnote star after a word (`Heroism *`, `earthen uppercut*`), not a bullet.
+      .replace(/(?<=[\p{L}')]) ?\*+/gu, '')
+      // `create food & water`: the spell's name as the data writes it.
+      .replace(/ & /g, ' and ')
+  );
 }
 
 /**
@@ -207,6 +218,24 @@ function isName(name: string): boolean {
   if (words.length > MAX_NAME_WORDS) return false;
   return words.every((w) => w !== '' && !NOT_NAME.has(w) && !/^\d/.test(w));
 }
+
+/**
+ * A name the index has, though it holds a word no clause's name does: `toll the
+ * dead`, `spare the dying`, `find the path`. Only inside a name of three words
+ * or more, so `the light` and `a spark` stay clauses.
+ */
+function isIndexedName(name: string, index: SpellIndex | undefined): boolean {
+  if (index === undefined || name === '' || name.length > 60 || name.includes(',')) return false;
+  const words = name.split(' ');
+  if (words.length < 3 || words.length > MAX_NAME_WORDS) return false;
+  const edge = [words[0], words[words.length - 1]];
+  if (edge.some((w) => w === undefined || NOT_NAME.has(w) || /^\d/.test(w))) return false;
+  return index.level(name) !== undefined;
+}
+
+/** Whether a phrase could be a spell's name, by its words or by the index. */
+const couldBeName = (name: string, index: SpellIndex | undefined): boolean =>
+  isName(name) || isIndexedName(name, index);
 
 /** A phrase's words, a comma one of its own. */
 const wordsOf = (text: string) =>
@@ -231,7 +260,7 @@ function knownRun(words: readonly string[], index: SpellIndex): { names: string[
     for (let n = Math.min(MAX_NAME_WORDS, words.length - i); n > 0; n -= 1) {
       const name = words.slice(i, i + n).join(' ');
       // Only what could be a name is looked up: not `a spark`, not `jump , or`.
-      if (isName(name) && !name.includes(',') && index.level(name) !== undefined) {
+      if (couldBeName(name, index) && !name.includes(',') && index.level(name) !== undefined) {
         names.push(name);
         matched = n;
         break;
@@ -244,6 +273,17 @@ function knownRun(words: readonly string[], index: SpellIndex): { names: string[
   return { names, end: i };
 }
 
+/**
+ * Whether a frame's words offer its names as alternatives: `commune with nature
+ * or find the path`, not `animal friendship and speak with animals`. A name
+ * that holds the word (`create or destroy water`) is taken out first.
+ */
+function isEither(raw: string, names: readonly string[]): boolean {
+  let rest = raw;
+  for (const name of names) rest = rest.replace(name, '#');
+  return /\bor\b/.test(rest) && !/\band\b/.test(rest);
+}
+
 /** A frame's catch as spell names: `misty step and tongues`, or one name holding `and`. */
 function frameNames(raw: string, plural: boolean, index: SpellIndex | undefined): string[] {
   const whole = raw.trim();
@@ -253,7 +293,7 @@ function frameNames(raw: string, plural: boolean, index: SpellIndex | undefined)
     if (run.names.length > 0 && run.end === words.length) return run.names;
   }
   const parts = plural ? whole.split(/,? (?:and|or) |, /) : [whole];
-  return parts.map((p) => p.trim()).filter(isName);
+  return parts.map((p) => p.trim()).filter((p) => couldBeName(p, index));
 }
 
 /**
@@ -278,7 +318,7 @@ function indexedNames(sentence: string, index: SpellIndex): string[] {
 /** The level a sentence opens with: `Starting at 3rd level, you`, `When you reach character level 5, you`. */
 function gateOf(sentence: string): string | undefined {
   const m =
-    /(?:^at|\b(?:starting at|beginning at|when you reach|once you reach|upon reaching|after reaching))(?: character)? (?:level (\d{1,2})|(\d{1,2})(?:st|nd|rd|th) level)(?:,| you)/.exec(
+    /(?:^at|\b(?:starting at|beginning at|when you reach|once you reach|upon reaching|after reaching))(?: character)? (?:level (\d{1,2})|(\d{1,2})(?:st|nd|rd|th) level)(?: and higher)?(?:,| you)/.exec(
       sentence,
     );
   const level = m === null ? undefined : (m[1] ?? m[2]);
@@ -335,6 +375,18 @@ function classesIn(text: string): string[] {
   return [...new Set(text.split(/[^a-z]+/).filter((w) => CLASSES.has(w)))].map(capital);
 }
 
+/** The schools a pick's own words name: `one necromancy cantrip`, `an abjuration or evocation spell`. */
+function schoolWords(words: string): string[] {
+  return [
+    ...new Set(
+      words.split(/[^a-z]+/).flatMap((w) => {
+        const code = own(SCHOOLS, w);
+        return code === undefined ? [] : [code];
+      }),
+    ),
+  ];
+}
+
 /** The schools a sentence names: `the divination or enchantment school`. */
 function schoolsIn(text: string): string[] {
   const m = /\b((?:[a-z]+(?:,? (?:or|and) |, )){0,7}[a-z]+) school/.exec(text);
@@ -386,7 +438,7 @@ function picksIn(
   // A swap or a fallback is no grant: `you can replace that cantrip with a
   // different cantrip from the Wizard spell list`, `If you already know it, you
   // learn a different Wizard cantrip`.
-  if (/\b(?:replace|instead|if you already know)\b/.test(sentence)) return { picks, tabled };
+  if (SWAP.test(sentence)) return { picks, tabled };
   // The list of a class chosen elsewhere, which this does not read.
   if (THAT_CLASS.test(sentence)) return { picks, tabled: true };
   const fromList = (text: string) =>
@@ -394,10 +446,10 @@ function picksIn(
   const ritual = /\britual tag\b|\bmust be rituals?\b/.test(`${sentence} ${next}`);
   const schools = schoolsIn(`${sentence} ${next}`);
   const cantrip =
-    /\b(one|two|three|four|a) ((?:[a-z]+,? (?:or )?){0,4})cantrips? of your choice\b/.exec(
+    /\b(one|two|three|four|an?)(?: additional)? ((?:[a-z]+,? (?:or )?){0,4})cantrips? of your choice\b/.exec(
       sentence,
     ) ??
-    /\b(one|two|three|four|a) ((?:[a-z]+,? (?:or )?){0,4})cantrips?(?= from the [a-z, ]{1,60} spell lists?)/.exec(
+    /\b(one|two|three|four|an?)(?: additional)? ((?:[a-z]+,? (?:or )?){0,4})cantrips?(?= from the [a-z, ]{1,60} spell lists?)/.exec(
       sentence,
     );
   if (cantrip !== null) {
@@ -405,9 +457,9 @@ function picksIn(
     picks.push({
       cantrip: true,
       level: '0',
-      count: cantrip[1] === 'a' ? 1 : (countWord(cantrip[1] ?? '') ?? 1),
+      count: cantrip[1] === 'a' || cantrip[1] === 'an' ? 1 : (countWord(cantrip[1] ?? '') ?? 1),
       classes,
-      schools,
+      schools: [...new Set([...schools, ...schoolWords(cantrip[2] ?? '')])],
       oneList: classes.length > 1 && sameList,
       ritual: false,
     });
@@ -431,7 +483,7 @@ function picksIn(
       level: leveled[4] === undefined ? String(top) : levelsUpTo(top),
       count: leveled[1] === 'two' ? 2 : 1,
       classes: own.length > 0 ? own : classesIn(fromList(`${sentence} ${next}`)),
-      schools,
+      schools: [...new Set([...schools, ...schoolWords(leveled[5] ?? '')])],
       oneList: false,
       ritual,
     });
@@ -462,6 +514,8 @@ interface Grant {
   frequency: Frequency;
   /** Added to the reader's spell lists, not granted: `gate` is a spell level. */
   expanded?: boolean;
+  /** Spells cast one or the other, on one use between them: `the commune with nature or find the path spell`. */
+  either?: string[];
 }
 
 /** Whether a sentence speaks of a spell the reader gets (`can cast`, not `when you cast`): what a reason says was not read. */
@@ -477,7 +531,24 @@ const GRANTS_BEFORE = /\b(?:know|learn|can (?:also )?cast|to cast|always have)\b
  * Familiar spell`.
  */
 const FRAME =
-  /\b(?:(?:know|learn|(?:can (?:also )?|to )cast|always have|knowledge of)(?: the)?|and the) ([a-z][a-z' /-]{0,59}?) (cantrips?|spells?)\b/g;
+  /\b(?:(?:know|learn(?: and cast)?|(?:can (?:also )?|to )cast(?: cast)?|always have|knowledge of)(?: the)?|and the) ([a-z][a-z' /-]{0,59}?) (cantrips?|spells?)\b/g;
+
+/**
+ * `the cantrip message`, `the spell misty step`: the kind before the name. The
+ * name runs to the end of the clause, so only a name the index has is read.
+ */
+const FRAME_AFTER =
+  /\b(?:know|learn|(?:can (?:also )?|to )cast|always have)(?: the)? (cantrip|spell) ([a-z][a-z' /-]{0,59}?)(?= (?:with|using|as|once|at|by|without|when|which|that|but|if|for|from)\b|[,;:]|$)/g;
+
+/** `you learn the following spells: fog cloud, shocking grasp`: every one named is granted. */
+const ALL_FOLLOWING =
+  /\b(?:know|learn|gain|have|cast) the following (cantrips?|spells?)(?: [a-z ]{1,60})?: (.{1,200})$/;
+
+/** A line that gates the next one: `At 5th level and higher, your mark becomes more potent`. */
+const TIER_OPENER = /^(?:at|(?:starting|beginning) at) (\d{1,2})(?:st|nd|rd|th) level and higher\b/;
+
+/** A swap or a fallback, which grants nothing of its own: `If you already know it, you learn a different cantrip`. */
+const SWAP = /\b(?:replace|instead|if you already know)\b/;
 
 /** `are added to the spell list of your spellcasting class`: a list widened, not spells granted. */
 const ADDS_TO_LIST = /\bare added to (?:the|your|that)\b.{0,60}\bspell lists?\b/;
@@ -492,6 +563,38 @@ const LEVEL_ROW =
 /** A row of a table by character level: `level 3 | command`. */
 const LEVEL_GATE_ROW = /^level (\d{1,2}) \| (.{1,300})$/;
 
+/** A line that opens a list of spells set down one to a line: `You learn the following spells:`. */
+const LIST_OPENER =
+  /\b(?:know|learn|gain|have|cast) the following (?:cantrips?|spells?)[a-z ]{0,60}:$/;
+
+/**
+ * A list of spells one to a line, after a line that opens it, as that line's
+ * own words: `you learn the following spells: fog cloud, shocking grasp`. Only
+ * lines the index knows for spells join it, so prose after the list does not.
+ */
+function joinSpellLists(lines: readonly string[], index: SpellIndex | undefined): string[] {
+  if (index === undefined) return [...lines];
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? '';
+    if (!LIST_OPENER.test(line)) {
+      out.push(line);
+      continue;
+    }
+    const items: string[] = [];
+    while (items.length < 12) {
+      const next = lines[i + 1];
+      if (next === undefined || next.split(' ').length > MAX_NAME_WORDS) break;
+      const name = knownSpellName(next, index);
+      if (name === undefined) break;
+      items.push(name);
+      i += 1;
+    }
+    out.push(items.length > 0 ? `${line} ${items.join(', ')}` : line);
+  }
+  return out;
+}
+
 /** What one sentence names, and where it puts it. */
 interface Read {
   gate: string;
@@ -499,12 +602,20 @@ interface Read {
   prepared: boolean;
   names: { name: string; cantrip: boolean }[];
   /** Spells set down whole (`one of the following`, `respectively`, `1/day each:`), with their own gates. */
-  whole: { ref: SpellRef; cantrip: boolean; gate: string; frequency?: Frequency }[];
+  whole: {
+    ref: SpellRef;
+    cantrip: boolean;
+    gate: string;
+    frequency?: Frequency;
+    either?: string[];
+  }[];
   picks: Pick[];
   /** It offers a pick a table decides, which is not read. */
   tabled: boolean;
   /** It names what the index vouches is no spell (`another`, `four`), which is not granted. */
   unknown: boolean;
+  /** It names a spell an earlier sentence granted: the same grant, said again. */
+  repeated: boolean;
 }
 
 function readSentence(
@@ -514,15 +625,18 @@ function readSentence(
   index: SpellIndex | undefined,
   prepares: boolean,
   seen: Set<string>,
+  /** The level the line before opened a tier at: `At 5th level and higher, your mark…`. */
+  carried?: string,
 ): Read {
   const read: Read = {
-    gate: gateOf(sentence) ?? '_',
+    gate: gateOf(sentence) ?? carried ?? '_',
     prepared: prepares && /\balways have\b.{0,120}\bprepared\b/.test(`${sentence} ${next}`),
     names: [],
     whole: [],
     picks: [],
     tabled: false,
     unknown: false,
+    repeated: false,
   };
   const castAt = CAST_AT.exec(sentence)?.[1];
   if (castAt !== undefined) read.castAt = castAt;
@@ -537,7 +651,11 @@ function readSentence(
   };
   const add = (raw: string, cantrip: boolean) => {
     const name = spell(raw);
-    if (name === undefined || seen.has(name)) return;
+    if (name === undefined) return;
+    if (seen.has(name)) {
+      read.repeated = true;
+      return;
+    }
     seen.add(name);
     read.names.push({ name, cantrip: cantrip || index?.level(name) === 0 });
   };
@@ -550,7 +668,12 @@ function readSentence(
   const parts = respectively?.[3]?.split(/,? and /) ?? [];
   if (respectively !== null && parts.length === 2) {
     parts.forEach((part, at) => {
-      const name = isName(part.trim()) ? spell(part.trim()) : undefined;
+      // `the ice knife spell`: the frame around the name is no part of it.
+      const bare = part
+        .trim()
+        .replace(/^the /, '')
+        .replace(/ (?:cantrip|spell)$/, '');
+      const name = couldBeName(bare, index) ? spell(bare) : undefined;
       if (name === undefined || seen.has(name)) return;
       seen.add(name);
       const level = Number(respectively[at + 1]);
@@ -566,14 +689,14 @@ function readSentence(
   // `one of the following cantrips: X, Y, or Z` offers one; `each of the
   // following spells once with this ability: X, Y, and Z` grants them all.
   const following =
-    /\b(?:cast|know|learn|choose|gain) (one|each) of the following (cantrips|spells)(?: of your choice| [a-z ]{1,60})?: (.{1,200})$/.exec(
+    /\b(?:cast|know|learn|choose|gain) (one|two|three|each) of the following (cantrips|spells)(?: of your choice| [a-z ]{1,60})?: (.{1,200})$/.exec(
       sentence,
     );
   if (following !== null) {
     const names = (following[3] ?? '')
       .split(/,? (?:or|and) |, /)
       .map((p) => p.trim())
-      .filter(isName)
+      .filter((p) => couldBeName(p, index))
       .flatMap((p) => spell(p) ?? []);
     // `the following spells: light, mage hand` are cantrips when the index says so.
     const cantrip =
@@ -582,6 +705,12 @@ function readSentence(
     const from = names.map((n) => (cantrip ? `${n}#c` : n));
     if (following[1] === 'one' && from.length > 1) {
       read.whole.push({ ref: { choose: { from } }, cantrip, gate: read.gate });
+      return read;
+    }
+    // `two of the following cantrips`: that many of them, not each.
+    const many = following[1] === 'two' ? 2 : following[1] === 'three' ? 3 : 0;
+    if (many > 0 && from.length > many) {
+      read.whole.push({ ref: { choose: { from }, count: many }, cantrip, gate: read.gate });
       return read;
     }
     if (following[1] === 'each' && names.length > 0) {
@@ -605,7 +734,7 @@ function readSentence(
       list[2] === undefined ? { kind: 'will' } : { kind: 'daily', count: list[2] };
     for (const part of (list[3] ?? '').split(', ')) {
       const raw = part.replace(/ \([^()]{0,40}\)$/, '').trim();
-      const name = isName(raw) ? spell(raw) : undefined;
+      const name = couldBeName(raw, index) ? spell(raw) : undefined;
       if (name === undefined || seen.has(name)) continue;
       seen.add(name);
       read.whole.push({ ref: name, cantrip: index?.level(name) === 0, gate: read.gate, frequency });
@@ -621,11 +750,38 @@ function readSentence(
     // `and the sleep spell can't put you to sleep` grants nothing; `that spell and the misty step spell` does.
     if (m[0].startsWith('and the') && !GRANTS_BEFORE.test(sentence.slice(0, m.index))) continue;
     const kind = m[2] ?? '';
-    for (const name of frameNames(m[1] ?? '', kind.endsWith('s'), index)) {
-      add(name, kind.startsWith('cantrip'));
+    const found = frameNames(m[1] ?? '', kind.endsWith('s'), index);
+    if (found.length > 1 && isEither(m[1] ?? '', found)) {
+      // `the commune with nature or find the path spell`: one of them, not both.
+      const from = found.flatMap((n) => spell(n) ?? []).filter((n) => !seen.has(n));
+      const cantrip = kind.startsWith('cantrip') || from.every((n) => index?.level(n) === 0);
+      for (const n of from) seen.add(n);
+      if (from.length > 1) {
+        read.whole.push({
+          ref: { choose: { from: from.map((n) => (cantrip ? `${n}#c` : n)) } },
+          cantrip,
+          gate: read.gate,
+          either: from,
+        });
+      } else for (const n of from) read.names.push({ name: n, cantrip });
+      continue;
+    }
+    for (const name of found) add(name, kind.startsWith('cantrip'));
+  }
+  // `you learn the following spells: fog cloud, shocking grasp`.
+  const every = ALL_FOLLOWING.exec(sentence);
+  if (every !== null) {
+    for (const name of frameNames(every[2] ?? '', true, index)) {
+      add(name, (every[1] ?? '').startsWith('cantrip'));
     }
   }
   if (index !== undefined) {
+    // `know the cantrip message`: only a name the index has, as the clause runs on.
+    FRAME_AFTER.lastIndex = 0;
+    for (let m = FRAME_AFTER.exec(sentence); m !== null; m = FRAME_AFTER.exec(sentence)) {
+      const known = knownSpellName((m[2] ?? '').trim(), index);
+      if (known !== undefined) add(known, m[1] === 'cantrip');
+    }
     for (const name of indexedNames(sentence, index)) add(name, false);
   }
   const { picks, tabled } = picksIn(sentence, next, sameList);
@@ -660,7 +816,7 @@ export function readTraitSpells(
   index: SpellIndex | undefined,
   prepares: boolean,
 ): TraitSpells {
-  const raw = sentencesOf(text);
+  const raw = joinSpellLists(sentencesOf(text), index);
   const expands = raw.some((line) => ADDS_TO_LIST.test(line));
   // A lineage's table by character level (`Level 3 | Command`) reads as the
   // prose it stands for: `when you reach character level 3, you learn the
@@ -685,10 +841,22 @@ export function readTraitSpells(
   // A table row (`Drow | You also know the Dancing Lights cantrip. | ...`) is
   // one option of several, not a grant; only a row of spells by level is read.
   const isRow = (line: string) => line.includes(' | ');
+  const tierOf = (line: string | undefined): string | undefined => {
+    const level = TIER_OPENER.exec(line ?? '')?.[1];
+    return level === undefined || Number(level) <= 1 ? undefined : String(Number(level));
+  };
   const reads = lines.map((sentence, i) =>
     isRow(sentence)
       ? readSentence('', '', sameList, index, prepares, seen)
-      : readSentence(sentence, lines[i + 1] ?? '', sameList, index, prepares, seen),
+      : readSentence(
+          sentence,
+          lines[i + 1] ?? '',
+          sameList,
+          index,
+          prepares,
+          seen,
+          tierOf(lines[i - 1]),
+        ),
   );
   const namesAny = (r: Read | undefined) =>
     r !== undefined && (r.names.length > 0 || r.whole.length > 0 || r.picks.length > 0);
@@ -721,10 +889,12 @@ export function readTraitSpells(
   reads.forEach((read, i) => {
     const sentence = lines[i] ?? '';
     ability = abilityIn(sentence) ?? ability;
-    if (!isRow(sentence) && GRANT_WORDS.test(sentence)) {
+    if (!isRow(sentence) && !SWAP.test(sentence) && GRANT_WORDS.test(sentence)) {
       speaks = true;
       // `as shown on the table` is read from the table's rows.
-      if (!namesAny(read) && !(levelRows > 0 && /\btable\b/.test(sentence))) missed = true;
+      if (!namesAny(read) && !read.repeated && !(levelRows > 0 && /\btable\b/.test(sentence))) {
+        missed = true;
+      }
     }
     tabled ||= read.tabled;
     missed ||= read.unknown;
@@ -736,6 +906,7 @@ export function readTraitSpells(
         gate: w.gate,
         prepared: read.prepared && !w.cantrip,
         frequency: w.cantrip ? { kind: 'none' } : (w.frequency ?? often(false)),
+        ...(w.either === undefined ? {} : { either: w.either }),
       });
     }
     // The spells a sentence names, then the one it lets the reader choose, as the data lists them.
@@ -861,9 +1032,12 @@ function blockOf(
 ): SpellBlock {
   const block: SpellBlock = {};
   if (ability !== undefined) block.ability = ability;
+  const eithers: Grant[] = [];
   for (const g of grants) {
     const gate = g.gate === '_' ? firstLevel : g.gate;
-    if (g.expanded === true) {
+    if (g.either !== undefined && (g.frequency.kind === 'daily' || g.frequency.kind === 'rest')) {
+      eithers.push(g);
+    } else if (g.expanded === true) {
       const expanded = (block.expanded ??= {});
       (expanded[gate] ??= []).push(g.ref);
     } else if (g.cantrip) {
@@ -880,6 +1054,18 @@ function blockOf(
   }
   eachOwn(block.innate);
   eachOwn(block.prepared);
+  // One use between spells: `"1": [a, b]`, as the data writes it, which `eachOwn` would split.
+  for (const g of eithers) {
+    const gate = g.gate === '_' ? firstLevel : g.gate;
+    const section = g.prepared ? (block.prepared ??= {}) : (block.innate ??= {});
+    const kind = g.frequency.kind === 'rest' ? 'rest' : 'daily';
+    const count =
+      g.frequency.kind === 'rest' || g.frequency.kind === 'daily' ? g.frequency.count : '1';
+    const at = section[gate];
+    const taken = at !== undefined && !Array.isArray(at) && at[kind]?.[count] !== undefined;
+    // A use already counted for other spells would take these in: keep them a pick then.
+    for (const ref of taken ? [g.ref] : (g.either ?? [])) pushTo(section, gate, g.frequency, ref);
+  }
   return block;
 }
 
@@ -904,7 +1090,17 @@ export function readSpellGrants(
     unread ||= read.unread;
     if (read.grants.length > 0 || read.lists !== undefined) ability ??= read.ability;
     anyAbility ??= read.ability;
-    grants.push(...read.grants);
+    // A trait that says again what another granted (`You know the message cantrip`) adds nothing.
+    for (const g of read.grants) {
+      const said = (o: Grant) =>
+        typeof g.ref === 'string' &&
+        o.ref === g.ref &&
+        o.gate === g.gate &&
+        o.cantrip === g.cantrip &&
+        o.expanded === g.expanded &&
+        JSON.stringify(o.frequency) === JSON.stringify(g.frequency);
+      if (!grants.some(said)) grants.push(g);
+    }
     lists ??= read.lists;
   }
   ability ??= anyAbility ?? opts.ability;

@@ -95,6 +95,21 @@ describe('counterPools', () => {
     ]);
   });
 
+  it('reads spells prepared from a counter of plain numbers, whatever its rest', () => {
+    const pools = counterPools([
+      counter('Spells Prepared', '1:4:L', '3:6:L'),
+      counter('Ember', '1:2:S'),
+    ]);
+    expect(pools.spellsPrepared).toEqual([
+      4, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,
+    ]);
+    expect(pools.reasons).toEqual([]);
+    expect(pools.castGuidance?.effects.map((e) => e.label)).toEqual(['Ember']);
+    expect(counterPools([counter('Spells Prepared', '2:3:-')]).spellsPrepared).toEqual([
+      0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+    ]);
+  });
+
   it('writes what the engine reads, with no problem', () => {
     const pools = counterPools([
       counter('Ember Rage', '1:2:L', '3:3:L'),

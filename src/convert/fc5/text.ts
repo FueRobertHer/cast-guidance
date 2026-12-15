@@ -184,9 +184,58 @@ const PICK_TAIL =
   /(?:^| and )(?:your choice of )?(?:(one|two|three) of the following (?:standard )?languages: |either )/i;
 
 /**
+ * The exotic languages, by their 5etools names: the engine's language picker
+ * offers these beside the standard ones (`LANGUAGE_OPTIONS`) and reads no
+ * `anyExotic` key, so "one exotic language" is a choice from this list.
+ */
+export const EXOTIC_LANGUAGES: readonly string[] = [
+  'abyssal',
+  'celestial',
+  'deep speech',
+  'draconic',
+  'infernal',
+  'primordial',
+  'sylvan',
+  'undercommon',
+];
+
+/** Words after a language list that only say why it is picked: ", reflecting the cult you joined". */
+const LANGUAGE_ASIDE =
+  /,? (?:reflecting|representative of|representing|often used|typically|which represents)\b.{0,120}$/i;
+
+/** A list of language names ("Abyssal, Celestial, or Infernal"), lowercased, or undefined. */
+function languageList(text: string): string[] | undefined {
+  const names = text
+    .split(/,|\bor\b|\band\b/i)
+    .map((s) => s.trim())
+    .filter((s) => s !== '');
+  return names.length >= 2 && names.every(languageName)
+    ? names.map((l) => l.toLowerCase())
+    : undefined;
+}
+
+/**
+ * A standard language and one picked from a list, in the words Grim Hollow's
+ * backgrounds use: "Choose one standard and one exotic", "Choose one standard
+ * and one of: Abyssal, Celestial, or Infernal", "Choose two, one of which must
+ * be Abyssal, Celestial, …". Undefined for any other line.
+ */
+function mixedLanguages(text: string): Record<string, unknown> | undefined {
+  if (/^choose one standard and one exotic(?: language)?$/i.test(text)) {
+    return { anyStandard: 1, choose: { from: [...EXOTIC_LANGUAGES] } };
+  }
+  const listed =
+    /^choose one standard(?: language)? and one of:? (.+)$/i.exec(text) ??
+    /^choose two, one of which must be (.+)$/i.exec(text);
+  const from = listed === null ? undefined : languageList(listed[1] ?? '');
+  return from === undefined ? undefined : { anyStandard: 1, choose: { from } };
+}
+
+/**
  * A language line into a 5etools `languageProficiencies` entry: "Common,
  * Elvish", "Two of your choice", "Common and one extra language of your
- * choice". Undefined when it says something else (a choice from a list).
+ * choice", "Choose one standard language", "Choose one standard and one
+ * exotic". Undefined when it says something else.
  */
 export function readLanguages(raw: string): Record<string, unknown> | undefined {
   // One space between words, so no pattern below backtracks over a long run.
@@ -196,30 +245,66 @@ export function readLanguages(raw: string): Record<string, unknown> | undefined 
     .replace(/\.$/, '')
     // "Two of your choice (Celestial or Gith recommended)": advice, not a list.
     .replace(/ \([^()]{0,120}\brecommended\)$/i, '')
+    // "Choose any two languages. (If applicable, at least one should be …)".
+    .replace(/\.? \((?:if applicable|at least|ideally)[^()]{0,120}\)$/i, '')
+    // "Primordial (Aquan, Auran, Ignan, or Terran, depending on your tribe)": the tongue, not its dialects.
+    .replace(/ \([^()]{0,80}\bdepending on [^()]{0,80}\)$/i, '')
     // "your choice of either Draconic or Infernal (choose when you select this race)".
-    .replace(/ \(choose when [^()]{0,80}\)$/i, '');
+    .replace(/ \(choose when [^()]{0,80}\)$/i, '')
+    .replace(LANGUAGE_ASIDE, '');
+  const mixed = mixedLanguages(text);
+  if (mixed !== undefined) return mixed;
+  // "Choose one exotic language (Abyssal, Celestial, …)": that list, or every exotic one.
+  const exotic = /^choose one exotic language(?: \((.{1,200})\))?$/i.exec(text);
+  if (exotic !== null) {
+    const from = exotic[1] === undefined ? [...EXOTIC_LANGUAGES] : languageList(exotic[1]);
+    return from === undefined ? undefined : { choose: { from } };
+  }
   // "Choose one of Elvish, Giant, or Kraul", "Choose either Abyssal or Giant",
-  // "Choose one of Elvish, Dwarvish and Gnomish".
-  const pick = /^(?:choose (?:one of|either)|one of your choice of) (.+)$/i.exec(text);
+  // "Choose one of Elvish, Dwarvish and Gnomish", "One of the following: …".
+  const pick =
+    /^(?:choose (?:one (?:of|between)|either)|one of your choices? (?:of|between)|one of the following:) (.+)$/i.exec(
+      text,
+    );
   if (pick !== null) {
-    const from = (pick[1] ?? '')
-      .split(/,|\bor\b|\band\b/i)
-      .map((s) => s.trim())
-      .filter((s) => s !== '');
-    if (from.length < 2 || !from.every(languageName)) return undefined;
-    return { choose: { from: from.map((l) => l.toLowerCase()) } };
+    const from = languageList(pick[1] ?? '');
+    return from === undefined ? undefined : { choose: { from } };
   }
   const out: Record<string, unknown> = {};
   const choice =
     /(?:^|,?\s*(?:and|plus)\s+)(?:any\s+)?(one|two|three|four|\d)\s+(?:extra\s+|other\s+|additional\s+|standard\s+)*(?:languages?\s+)?of your choice$/i.exec(
       text,
-    );
+    ) ??
+    // "Sylvan and one other common language", "Any one common language".
+    /(?:^|,?\s*(?:and|plus)\s+)(?:(?:choose|any)\s+)*(one|two|three|four|\d)\s+(?:(?:extra|other|additional|standard|common)\s+)*languages?$/i.exec(
+      text,
+    ) ??
+    // "Choose one standard", "Choose two standard languages": a count and the kind.
+    /^choose (one|two|three|four|\d)(?: (?:standard|common))?(?: languages?)?$/i.exec(text);
   let named = text;
   if (choice !== null) {
     const count = countWord(choice[1] ?? '');
     if (count === undefined) return undefined;
     out.anyStandard = count;
     named = text.slice(0, choice.index);
+  }
+  // "Common, one of your choice between Deep Speech and Primordial".
+  const between =
+    /(?:^|, ?(?:and )?)one of your choices? between ([A-Za-z' -]{1,30}) (?:and|or) ([A-Za-z' -]{1,30})$/i.exec(
+      named,
+    );
+  if (between !== null) {
+    const from = [between[1] ?? '', between[2] ?? ''].map((l) => l.trim());
+    if (from.every(languageName)) {
+      out.choose = { from: from.map((l) => l.toLowerCase()) };
+      named = named.slice(0, between.index);
+    }
+  }
+  // "You can speak as well as understand Auran": the one language named.
+  const speaks = /^you can speak (?:as well as|and) understand ([A-Za-z' -]{1,30})$/i.exec(named);
+  if (speaks !== null && languageName(speaks[1] ?? '')) {
+    out[(speaks[1] ?? '').toLowerCase()] = true;
+    named = '';
   }
   // "Umbral and either Abyssal, Infernal, or Void Speech", "Common, and your
   // choice of two of the following standard languages: Draconic, Dwarvish, …".
@@ -350,15 +435,21 @@ export function readWeapons(
   edition: RulesVersion,
 ): Record<string, unknown> | undefined {
   const text = raw.replace(/\s+/g, ' ').trim().replace(/\.$/, '');
-  // "Two martial weapons of your choice"; "four weapons of your choice" is simple or martial.
-  const choice = /^(one|two|three|four|\d) (?:(martial|simple) )?weapons? of your choice$/i.exec(
-    text,
-  );
+  // "Two martial weapons of your choice"; "four weapons of your choice" and "one simple or
+  // martial weapon of your choice" are simple or martial.
+  const choice =
+    /^(one|two|three|four|an?|\d) (?:(martial|simple)(?: or (martial|simple))? )?weapons? of your choice$/i.exec(
+      text,
+    );
   if (choice !== null) {
-    const count = countWord(choice[1] ?? '');
+    const word = (choice[1] ?? '').toLowerCase();
+    const count = word === 'a' || word === 'an' ? 1 : countWord(word);
     if (count === undefined) return undefined;
-    const category = choice[2]?.toLowerCase();
-    const types = category === undefined ? 'simple weapon;martial weapon' : `${category} weapon`;
+    const categories = new Set(
+      [choice[2], choice[3]].flatMap((c) => (c === undefined ? [] : [c.toLowerCase()])),
+    );
+    const types =
+      categories.size === 1 ? `${[...categories].join('')} weapon` : 'simple weapon;martial weapon';
     return { choose: { fromFilter: `type=${types}|miscellaneous=mundane`, count } };
   }
   const book = edition === '2024' ? 'xphb' : 'phb';
@@ -401,6 +492,7 @@ const TOOL_CATEGORIES: Record<string, string> = {
   'gaming set': 'anyGamingSet',
   "artisan's tools": 'anyArtisansTool',
   "artisan's tool": 'anyArtisansTool',
+  "artisan's tools set": 'anyArtisansTool',
   'artisan tool': 'anyArtisansTool',
   'musical instrument': 'anyMusicalInstrument',
 };
@@ -410,6 +502,12 @@ function toolCategory(word: string): string | undefined {
   const w = word.toLowerCase().replace(/’/g, "'").trim();
   return own(TOOL_CATEGORIES, w) ?? own(TOOL_CATEGORIES, w.replace(/s$/, ''));
 }
+
+/** "tool", "tool proficiency", "tool or instrument proficiency": any tool at all. */
+const ANY_TOOL = /^tools?(?: or (?:musical )?instruments?)?(?: proficienc(?:y|ies))?$/;
+
+/** The wind instruments of the rules, which "one type of wind musical instrument" picks from. */
+const WIND_INSTRUMENTS = ['bagpipes', 'flute', 'horn', 'pan flute', 'shawm'];
 
 /** Words that make a tool list a sentence rather than names: "Special (see origin below)". */
 const NOT_A_TOOL =
@@ -475,7 +573,7 @@ function toolPart(part: string): { key: string; count: number } | { name: string
   const anyCount = anyTool === null ? undefined : countWord(anyTool[1] ?? '');
   if (anyCount !== undefined) return { key: 'any', count: anyCount };
   const counted =
-    /^(?:choose )?(?:(one|two|three|four|an?|\d) )?(?:(?:type|kind|set)s? of )?([a-z' ]{0,30}?)(?: of your choice)?$/i.exec(
+    /^(?:choose |your choice of )?(?:(one|two|three|four|an?|\d)(?: |$))?(?:(?:other|additional) )?(?:(?:type|kind|set)s? of )?([a-z' ]{0,40}?)(?: of your choice)?$/i.exec(
       part,
     );
   if (counted !== null) {
@@ -483,7 +581,7 @@ function toolPart(part: string): { key: string; count: number } | { name: string
     const count = word === '' || word === 'a' || word === 'an' ? 1 : countWord(word);
     const kind = (counted[2] ?? '').toLowerCase();
     const key =
-      kind === '' || /^tools?$/.test(kind) ? (word === '' ? undefined : 'any') : toolCategory(kind);
+      kind === '' || ANY_TOOL.test(kind) ? (word === '' ? undefined : 'any') : toolCategory(kind);
     if (count !== undefined && key !== undefined) return { key, count };
   }
   const name = toolName(part);
@@ -505,19 +603,30 @@ export function readTools(list: string): Record<string, unknown> | undefined {
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/\.$/, '')
+    // "You gain proficiency in an Artisan's Tool of your choice", "You are proficient with Cook's Utensils".
+    .replace(/^you (?:gain|have) proficiency (?:in|with) /i, '')
+    .replace(/^you (?:are|'re) proficient (?:in|with) /i, '')
+    // "One tool or instrument proficiency": any tool, instruments being tools.
+    .replace(/\btool or (?:musical )?instruments? proficienc/i, 'tool proficienc')
     // "One gaming set of your choice (such as playing cards …)": an example, not a list.
     .replace(/ \((?:such as|e\.g\.|one of your choice)[^()]{0,160}\)$/i, '')
+    // "Choose one (Province Affinity table tool recommended)": advice on a free pick.
+    .replace(/ \([^()]{0,120}\brecommended\)$/i, '')
     // "…of your choice, likely something native to your homeland": advice.
-    .replace(/, likely [^,]{1,80}$/i, '');
+    .replace(/, likely [^,]{1,80}$/i, '')
+    // "One type of artisan's tools related to your investigative methods".
+    .replace(/ related to [^,()]{1,80}$/i, '')
+    // "Vehicles (water, land)": two tools of the rules.
+    .replace(/\bvehicles \((water|land), (water|land)\)/gi, 'vehicles ($1), vehicles ($2)');
   const from = /^(?:[a-z' ]{1,40}) of your choice: (.+)$/i.exec(text);
   // "Choose two from among one type of gaming set, one musical instrument, and thieves' tools".
-  const among = /^choose (one|two|three) from among (.+)$/i.exec(text);
+  const among = /^choose (one|two|three) from(?: among)? (.+)$/i.exec(text);
   const count = among === null ? 1 : countWord(among[1] ?? '');
   const alternatives =
     from?.[1] ??
     among?.[2] ??
     (/ or /i.test(text) && !/\band\b/i.test(text)
-      ? text.replace(/^(?:your choice of |any )/i, '').replace(/ of your choice$/i, '')
+      ? text.replace(/^(?:your choice of |any |either )/i, '').replace(/ of your choice$/i, '')
       : undefined);
   if (alternatives !== undefined && count !== undefined) {
     const options: string[] = [];
@@ -540,11 +649,36 @@ export function readTools(list: string): Record<string, unknown> | undefined {
   const out: Record<string, unknown> = {};
   for (const part of splitList(text)) {
     const read = toolPart(part);
-    if (read === undefined) return undefined;
+    if (read === undefined) {
+      // "Disguise kit, and one type of artisan's tools or gaming set": a tool, and one of a list.
+      const options = out.choose === undefined ? orOptions(part) : undefined;
+      if (options === undefined) return undefined;
+      out.choose = { from: options };
+      continue;
+    }
     if ('name' in read) out[read.name] = true;
     else out[read.key] = Number(out[read.key] ?? 0) + read.count;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * The options of one list item that offers a choice: "one type of artisan's
+ * tools or gaming set", "one type of wind musical instrument". Undefined for
+ * an item that offers none, or one with an option that is no tool.
+ */
+function orOptions(part: string): string[] | undefined {
+  if (/^(?:one )?(?:type|kind) of wind (?:musical )?instruments?$/i.test(part))
+    return [...WIND_INSTRUMENTS];
+  const options: string[] = [];
+  for (const piece of part.split(/,|\bor\b/i)) {
+    const trimmed = clean(piece);
+    if (trimmed === '') continue;
+    const option = toolOption(trimmed);
+    if (option === undefined) return undefined;
+    options.push(option);
+  }
+  return options.length >= 2 ? options : undefined;
 }
 
 /** The tools of the rules, by name: a tool a sentence names must be one of these. */

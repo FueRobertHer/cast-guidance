@@ -52,9 +52,22 @@ describe('parseTime', () => {
     ]);
   });
 
+  it('reads "1 bonus", a file’s short form of a bonus action', () => {
+    expect(parseTime('1 bonus')).toEqual([{ number: 1, unit: 'bonus' }]);
+    expect(parseTime('1 bonus action')).toEqual([{ number: 1, unit: 'bonus' }]);
+    expect(parseTime('1 bonus or 1 reaction')).toEqual([
+      { number: 1, unit: 'bonus' },
+      { number: 1, unit: 'reaction' },
+    ]);
+  });
+
   it('gives up on anything else', () => {
     expect(parseTime('When the moon rises')).toBeUndefined();
     expect(parseTime('')).toBeUndefined();
+    // Riders and long times the data has no unit for stay as text.
+    for (const raw of ['On hit', '1 attack', 'part of the Attack action', '1 week', '10 days']) {
+      expect(parseTime(raw)).toBeUndefined();
+    }
   });
 });
 
@@ -90,9 +103,81 @@ describe('parseRange', () => {
     });
   });
 
+  it('reads the reach of a spell with an area, and leaves the area to its text', () => {
+    for (const [raw, amount] of [
+      ['90 feet (20-foot-radius sphere)', 90],
+      ['120 feet (60-foot cube)', 120],
+      ['60 feet (10-foot radius)', 60],
+      ['90 feet (20-foot-radius, 60-foot-tall cylinder)', 90],
+      ['150 feet (ten 10-foot cubes)', 150],
+      ['30 feet (90-foot line)', 30],
+      ['60 feet (from the targeted creature)', 60],
+    ] as const) {
+      expect(parseRange(raw)).toEqual({ type: 'point', distance: { type: 'feet', amount } });
+    }
+  });
+
+  it('reads an area around the caster that gives a height or a width too', () => {
+    expect(parseRange('Self (15-foot radius, 15 feet high)')).toEqual({
+      type: 'radius',
+      distance: { type: 'feet', amount: 15 },
+    });
+    expect(parseRange('Self (5-foot-radius, 10-foot-high cylinder)')).toEqual({
+      type: 'cylinder',
+      distance: { type: 'feet', amount: 5 },
+    });
+    expect(parseRange('Self (10-foot-radius, 5-foot-wide ring)')).toEqual({
+      type: 'radius',
+      distance: { type: 'feet', amount: 10 },
+    });
+    expect(parseRange('Self (10 feet)')).toEqual({
+      type: 'radius',
+      distance: { type: 'feet', amount: 10 },
+    });
+  });
+
+  it('reads a bare area, and an area whose bracket is never closed, as around the caster', () => {
+    expect(parseRange('15-foot cone')).toEqual({
+      type: 'cone',
+      distance: { type: 'feet', amount: 15 },
+    });
+    expect(parseRange('30-foot line')).toEqual({
+      type: 'line',
+      distance: { type: 'feet', amount: 30 },
+    });
+    expect(parseRange('Self (15-foot cone')).toEqual({
+      type: 'cone',
+      distance: { type: 'feet', amount: 15 },
+    });
+  });
+
+  it('reads a range the spell’s text decides as special', () => {
+    for (const raw of [
+      'Varies',
+      'Varies (see text)',
+      'Varies (see below)',
+      'Special, see text',
+      'Self (varies)',
+      'same place of existence as caster',
+      'same plane of existence as caster',
+    ]) {
+      expect(parseRange(raw)).toEqual({ type: 'special' });
+    }
+  });
+
+  it('reads half a mile as its feet', () => {
+    expect(parseRange('Half mile')).toEqual({
+      type: 'point',
+      distance: { type: 'feet', amount: 2640 },
+    });
+  });
+
   it('gives up on an unknown shape or wording', () => {
     expect(parseRange('Self (5-foot blob)')).toBeUndefined();
     expect(parseRange('Within reach')).toBeUndefined();
+    expect(parseRange('Self; Special, see text')).toBeUndefined();
+    expect(parseRange('10 miles per caster')).toBeUndefined();
+    expect(parseRange('Self (or a 20-foot radius aura)')).toBeUndefined();
   });
 });
 
@@ -110,9 +195,29 @@ describe('parseComponents', () => {
     });
   });
 
+  it('reads a material part whose comma is missing before it', () => {
+    expect(parseComponents('V, S M (a pinch of powdered iron or iron filings)')).toEqual({
+      v: true,
+      s: true,
+      m: 'a pinch of powdered iron or iron filings',
+    });
+    expect(parseComponents('V S')).toEqual({ v: true, s: true });
+  });
+
+  it('reads a material description that breaks across lines', () => {
+    expect(
+      parseComponents('V, S, M (a quiver containing at least\none piece of ammunition)'),
+    ).toEqual({
+      v: true,
+      s: true,
+      m: 'a quiver containing at least one piece of ammunition',
+    });
+  });
+
   it('gives up on an unknown component', () => {
     expect(parseComponents('V, S, X')).toBeUndefined();
     expect(parseComponents('')).toBeUndefined();
+    expect(parseComponents('(2 sorcery points)')).toBeUndefined();
   });
 });
 
@@ -143,8 +248,68 @@ describe('parseDuration', () => {
     ]);
   });
 
+  it('reads the typos a Fight Club file carries', () => {
+    expect(parseDuration('Instantenous')).toEqual([{ type: 'instant' }]);
+    expect(parseDuration('Concentration, up to l minute')).toEqual([
+      { type: 'timed', duration: { type: 'minute', amount: 1 }, concentration: true },
+    ]);
+    expect(parseDuration('Concentration, up to I hour')).toEqual([
+      { type: 'timed', duration: { type: 'hour', amount: 1 }, concentration: true },
+    ]);
+    expect(parseDuration('Concentration, up 1 hour')).toEqual([
+      { type: 'timed', duration: { type: 'hour', amount: 1 }, concentration: true },
+    ]);
+    expect(parseDuration('Concentration, up 1 minute')).toEqual([
+      { type: 'timed', duration: { type: 'minute', amount: 1 }, concentration: true },
+    ]);
+  });
+
+  it('reads "Instantaneous" with a second duration as two', () => {
+    const hour = { type: 'timed', duration: { type: 'hour', amount: 1 } };
+    expect(parseDuration('Instantaneous, 1 hour')).toEqual([{ type: 'instant' }, hour]);
+    expect(parseDuration('Instantaneous or 1 hour (see below)')).toEqual([
+      { type: 'instant' },
+      hour,
+    ]);
+    expect(parseDuration('Instantaneous; Special, see text')).toEqual([
+      { type: 'instant' },
+      { type: 'special' },
+    ]);
+  });
+
+  it('drops a note that sends the reader to the text', () => {
+    expect(parseDuration('1 hour (see description)')).toEqual([
+      { type: 'timed', duration: { type: 'hour', amount: 1 } },
+    ]);
+    expect(parseDuration('Varies (see below)')).toEqual([{ type: 'special' }]);
+    expect(parseDuration('Varies')).toEqual([{ type: 'special' }]);
+  });
+
+  it('reads concentration with no limit, or until dispelled', () => {
+    expect(parseDuration('Concentration')).toEqual([{ type: 'special', concentration: true }]);
+    expect(parseDuration('Concentration, special')).toEqual([
+      { type: 'special', concentration: true },
+    ]);
+    expect(parseDuration('Concentration, until dispelled')).toEqual([
+      { type: 'permanent', ends: ['dispel'], concentration: true },
+    ]);
+  });
+
+  it('reads a duration that ends in a way the data has no word for as permanent', () => {
+    expect(parseDuration('Until cured')).toEqual([{ type: 'permanent' }]);
+    expect(parseDuration('Until dispelled or destroyed')).toEqual([
+      { type: 'permanent', ends: ['dispel'] },
+    ]);
+  });
+
   it('gives up on anything else', () => {
     expect(parseDuration('Until the next dawn')).toBeUndefined();
+    // The data has no turn to count in, and no rule for a minimum.
+    expect(parseDuration('1 turn')).toBeUndefined();
+    expect(parseDuration('1+ hours')).toBeUndefined();
+    expect(parseDuration('Concentration, up to')).toBeUndefined();
+    expect(parseDuration('Indefinitely, Caster dies, or lifting condition is met')).toBeUndefined();
+    expect(parseDuration('10 minutes, or until discharged')).toBeUndefined();
   });
 });
 
@@ -376,6 +541,30 @@ describe('convertSpell', () => {
         'components kept as text',
         'duration kept as text',
       ]);
+    });
+
+    it('keeps the words of a duration the data cannot say whole, beside what it can', () => {
+      const result = spell(`
+        <name>Wasting Mark</name><level>2</level><school>N</school>
+        <time>1 bonus</time><range>90 feet (20-foot-radius sphere)</range>
+        <components>V, S M (a pinch of ash)</components><duration>Until cured</duration>
+        <text>A mark of rot.</text>
+      `);
+      expect(result.entity.time).toEqual([{ number: 1, unit: 'bonus' }]);
+      expect(result.entity.range).toEqual({
+        type: 'point',
+        distance: { type: 'feet', amount: 90 },
+      });
+      expect(result.entity.components).toEqual({ v: true, s: true, m: 'a pinch of ash' });
+      expect(result.entity.duration).toEqual([{ type: 'permanent' }]);
+      expect(result.entity.entries).toEqual(['{@b Duration:} Until cured', 'A mark of rot.']);
+      expect(result.reasons).toEqual([]);
+    });
+
+    it('reads components of "None" as a spell with none', () => {
+      const result = spell(`<name>Idle Thought</name>${BASE}<components>None</components>`);
+      expect(result.entity.components).toBeUndefined();
+      expect(result.reasons).toEqual([]);
     });
 
     it('reports missing fields, but not missing components', () => {

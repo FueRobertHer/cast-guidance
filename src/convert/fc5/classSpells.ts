@@ -18,6 +18,15 @@
  *   before it pick one, its first column every pick's when they say "along
  *   with the spells". A cantrip row (`Cantrip: light`) goes at `s0` of an expanded list.
  *   A caster's own table of counts and slots is no table of spells.
+ *   A table headed `Spell Level` that is learned or always prepared (a
+ *   Strixhaven mage's) is by class level when its rows are the odd ones past
+ *   5th; by spell level only when the caller says the class's progression,
+ *   which opens each spell level where its slots do. A cell may offer a pick
+ *   of spells (`sanctuary or deathwatch`) on an always prepared list, and a
+ *   table whose columns are phases the words say are all learned (a lunar
+ *   sorcerer's) is one learned list. A subclass's table told nothing but its
+ *   class's levels, its caption and its first row at the feature's level is
+ *   always prepared.
  * - A sentence naming a spell the feature always gives: "You always have
  *   the Hunter's Mark spell prepared", "you learn the light cantrip".
  *
@@ -90,7 +99,15 @@ const PREPARED =
   /\b(?:you (?:thereafter )?(?:always )?have\b[^.]{0,80}?\bprepared|always prepared|spells prepared|prepared spells|(?:domain|oath|circle)(?: of [a-z' ]{1,30})? spells)\b/;
 /** The words that say a table widens a class's list. */
 const EXPANDED =
-  /\b(?:added to (?:the|your) [a-z]{1,20} spell list|expanded (?:spell )?list|expands? (?:the|your) [a-z]{1,20} spell list)\b/;
+  /\b(?:added to (?:the|your) [a-z]{1,20} spell list|expanded (?:spell )?list|expands? (?:the|your) [a-z]{1,20} spell list|in addition to (?:the|your) [a-z]{1,20} spell list)\b/;
+/**
+ * The words that say a table's spells are the class's, to pick from, when
+ * nothing says they are learned or prepared: "the spells in the Biomancy
+ * Spells table count as wizard spells for you".
+ */
+const COUNTS_AS = /\bcount as (?:an? )?[a-z]{1,20} spells? for you\b/;
+/** The words that say spells given are extra: "doesn't count against the number of spells you know". */
+const COUNTS_AGAINST = /\b(?:doesn't|don't|do not|does not) count against\b/;
 /** The words that say a table's spells are learned. */
 const LEARNED = /\byou (?:(?:also|thereafter) )?(?:learn|know|gain)\b[^.]{0,80}?\bspells?\b/;
 
@@ -184,6 +201,8 @@ function spellName(raw: string): string | undefined {
     .toLowerCase()
     .replace(NOTE, '')
     .replace(/[*†‡]+/g, '')
+    // `create food & water`: the spell's name says `and`.
+    .replace(/\s*&\s*/g, ' and ')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^(?:and|or) /, '')
@@ -196,10 +215,24 @@ function spellName(raw: string): string | undefined {
   return words.some((w) => NOT_IN.has(w)) ? undefined : name;
 }
 
+/** Whether two short words differ by at most one letter added, dropped or changed. */
+function withinOne(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i += 1;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  return short.slice(i) === long.slice(i + 1);
+}
+
+/** A row's label that says cantrips, or is one letter off it (a file's `Canrip`). */
+const isCantripLabel = (t: string): boolean =>
+  /^cantrips?$/.test(t) || (t.length >= 5 && (withinOne(t, 'cantrip') || withinOne(t, 'cantrips')));
+
 /** A row's level as a number: `3rd` and `3` are 3, a cantrip row 0. */
 function rowLevel(raw: string): number | undefined {
   const t = raw.trim().toLowerCase();
-  if (/^cantrips?$/.test(t)) return 0;
+  if (isCantripLabel(t)) return 0;
   const m = /^(\d{1,2})(?:st|nd|rd|th)?(?: level)?$/.exec(t);
   return m === null ? undefined : Number(m[1]);
 }
@@ -338,35 +371,82 @@ function readEntries(entries: readonly Entry[]): {
   return { tables, wide, words, odd };
 }
 
+/** Whether a table has a row for cantrips. */
+const hasCantripRow = (t: SpellTable): boolean => t.rows.some((r) => rowLevel(r.level) === 0);
+
 /** What a feature's words say its tables hold. */
 function sectionOf(words: string): Section | undefined {
   if (PREPARED.test(words)) return 'prepared';
   if (EXPANDED.test(words)) return 'expanded';
+  // Before the words that say learned, which a time clause meets ("each time
+  // you gain a wizard level, the spells you add"); not a list that is learned
+  // and "doesn't count against the number of spells you know".
+  if (COUNTS_AS.test(words) && !COUNTS_AGAINST.test(words)) return 'expanded';
   if (LEARNED.test(words)) return 'known';
   return undefined;
 }
 
-type Gated = Record<string, string[]>;
+/** A table headed by a class's level: `Ranger Level`, not `Spell Level` or a bare `Level`. */
+const CLASS_LEVEL_HEAD = /^(?!spell )[a-z' ]{1,30} levels?$/i;
+/** Words that offer a pick, which a table with no words of its own does not give. */
+const OFFERS_PICK = /\b(?:choose|chosen|choice|pick|select|one of)\b/;
 
-/** The names at each gate's list, without `#c`, so a file of many names adds each in constant time. */
-const namesAt = new WeakMap<string[], Set<string>>();
+/**
+ * What a table says on its own when the feature's words say nothing of it: a
+ * subclass's table of spells (`Mistveil Conclave Spells`) by the class's level,
+ * its first row at the level the feature is gained. Such a subclass's spells
+ * are always prepared, as the official ones of its kind are.
+ */
+function untoldSection(
+  tables: readonly SpellTable[],
+  words: string,
+  level: number,
+  index: SpellIndex | undefined,
+): Section | undefined {
+  if (OFFERS_PICK.test(words)) return undefined;
+  const ok = tables.every((t) => {
+    const first = rowLevel(t.rows[0]?.level ?? '');
+    return (
+      t.head !== undefined &&
+      CLASS_LEVEL_HEAD.test(t.head) &&
+      /\bspells?\b/i.test(t.caption ?? '') &&
+      first === level &&
+      mostlyKnown(t, index)
+    );
+  });
+  return ok && tables.length > 0 ? 'prepared' : undefined;
+}
+
+/** A spell a table gives: its name, or a pick of one of several. */
+type Ref = string | { choose: { from: string[] } };
+type Gated = Record<string, Ref[]>;
+
+/** What makes a ref the same as another: a spell's name without `#c`, or the names a pick is from. */
+const refKey = (r: Ref): string =>
+  typeof r === 'string' ? r.replace(/#c$/, '') : `choose:${r.choose.from.join('|')}`;
+
+/** The refs at each gate's list, so a file of many names adds each in constant time. */
+const namesAt = new WeakMap<Ref[], Set<string>>();
 
 /** Add a spell at a gate, once: `mage hand#c` from a sentence is the table's `mage hand`. */
-function add(to: Gated, gate: string, name: string): void {
+function add(to: Gated, gate: string, ref: Ref): void {
   const list = (to[gate] ??= []);
   let names = namesAt.get(list);
   if (names === undefined) {
-    names = new Set(list.map((n) => n.replace(/#c$/, '')));
+    names = new Set(list.map(refKey));
     namesAt.set(list, names);
   }
-  const base = name.replace(/#c$/, '');
-  if (names.has(base)) return;
-  names.add(base);
-  list.push(name);
+  const key = refKey(ref);
+  if (names.has(key)) return;
+  names.add(key);
+  list.push(ref);
 }
 
 /** The rules' one spell named with `or`, which a file without spells still names. */
 const OR_NAMES = new Set(['create or destroy water']);
+
+/** The most spells a cell's `or` may offer between. */
+const MAX_ALTERNATIVES = 4;
 
 /**
  * A cell's part as a spell's name. One that offers two (`sanctuary or
@@ -384,42 +464,108 @@ function cellName(raw: string, index: SpellIndex | undefined): string | undefine
   return undefined;
 }
 
+/**
+ * A cell's part as what it gives: a spell, or, when `picks`, one of two to
+ * four spells it offers (`sanctuary or deathwatch`). A pick needs the data to
+ * have one of them when there is data, so a line of prose is not read as one.
+ */
+function cellRef(raw: string, index: SpellIndex | undefined, picks: boolean): Ref | undefined {
+  const name = cellName(raw, index);
+  if (name !== undefined || !picks) return name;
+  const whole = spellName(raw);
+  if (whole === undefined) return undefined;
+  const from = whole.split(' or ').map((alt) => alt.trim());
+  if (from.length < 2 || from.length > MAX_ALTERNATIVES) return undefined;
+  const names = from.map((alt) => cellName(alt, index));
+  if (names.some((n) => n === undefined || / or /.test(n))) return undefined;
+  if (index !== undefined && !names.some((n) => index.level(n as string) !== undefined)) {
+    return undefined;
+  }
+  return { choose: { from: names as string[] } };
+}
+
+/**
+ * The class level each spell level opens at, on a class's spell slots table
+ * (a `casterProgression` of the data): 1st to 5th. A table by spell level that
+ * a class learns from as it rises can only be placed when the class is known.
+ */
+const SPELL_LEVEL_GATES: Record<string, readonly number[]> = {
+  full: [1, 3, 5, 7, 9],
+  pact: [1, 3, 5, 7, 9],
+  artificer: [1, 5, 9, 13, 17],
+  '1/2': [2, 5, 9, 13, 17],
+  '1/3': [3, 7, 13, 19],
+};
+
+/** What a table's rows are read with, past the section. */
+interface TableOpts {
+  /** Whether an expanded list's rows are class levels, when a wider table than this one decides. */
+  classLevels?: boolean;
+  /** The level the feature is gained at: a cantrip row opens there. */
+  featureLevel?: number;
+  /** The `casterProgression` of the class, for a table by spell level. */
+  progression?: string | undefined;
+  /** Whether a cell may offer a pick between spells (`a or b`). */
+  picks?: boolean;
+}
+
 /** A table's spells by gate, undefined when a row cannot be placed. */
 function readTable(
   table: SpellTable,
   section: Section,
   index: SpellIndex | undefined,
-  /** Whether an expanded list's rows are class levels, when a wider table than this one decides. */
-  classLevels?: boolean,
+  opts: TableOpts = {},
 ): Gated | undefined {
   const byLevel = table.head !== undefined && /\bspell level\b/i.test(table.head);
-  // A table by spell level that the class learns from as it rises (a
-  // Strixhaven mage's) is a table this cannot place.
-  if (byLevel && section !== 'expanded') return undefined;
-  const rows: { level: number; names: string[] }[] = [];
+  const picks = opts.picks === true && section === 'prepared';
+  const rows: { level: number; refs: Ref[] }[] = [];
   for (const row of table.rows) {
     const level = rowLevel(row.level);
     // Notes first, which may hold commas: `conjure animals (bats, rats, or wolves only)`.
     const cell = row.cell.replace(NOTE, '').trim();
     if (COUNT_CELL.test(cell)) continue;
     if (level === undefined || level > 20) return undefined;
-    const names = cell.split(',').map((part) => cellName(part, index));
-    if (names.some((n) => n === undefined)) return undefined;
-    rows.push({ level, names: names as string[] });
+    const refs = cell.split(',').map((part) => cellRef(part, index, picks));
+    if (refs.some((n) => n === undefined)) return undefined;
+    rows.push({ level, refs: refs as Ref[] });
   }
   // An expanded list's rows are spell levels (1st to 5th, The Undead's even
   // under `Warlock Level`), unless they are the odd class levels a patron's
   // spells come at: `1st, 3rd ... 9th`, `3, 5, 7, 9`.
-  const byClassLevel = section === 'expanded' && !byLevel && (classLevels ?? oddClassLevels(rows));
+  const byClassLevel =
+    section === 'expanded' && !byLevel && (opts.classLevels ?? oddClassLevels(rows));
+  // A table headed `Spell Level` that the class learns from or has prepared as
+  // it rises: its rows are the class levels when they are the odd ones past
+  // 5th (a Strixhaven mage's `1st, 3rd ... 9th`), else spell levels, which
+  // open at the levels the class's slots say, when they are known.
+  const ownByLevel = byLevel && section !== 'expanded';
+  const asClassLevels = ownByLevel && oddClassLevels(rows);
   const out: Gated = {};
-  // A cantrip row only on an expanded list; spell levels up to 9th.
+  // A cantrip row only on an expanded list, or a learned one (it opens with the feature).
   const min = section === 'expanded' ? 0 : 1;
   const max = section === 'expanded' && !byClassLevel ? 9 : 20;
-  for (const { level, names } of rows) {
-    if (level < min || level > max) return undefined;
-    const gate =
-      section !== 'expanded' || (byClassLevel && level > 0) ? String(level) : `s${level}`;
-    for (const n of names) add(out, gate, n);
+  for (const { level, refs } of rows) {
+    let gate: string;
+    let named = refs;
+    if (ownByLevel) {
+      if (level === 0) {
+        if (section !== 'known' || opts.featureLevel === undefined) return undefined;
+        // A pick has no cantrip mark to carry.
+        if (refs.some((r) => typeof r !== 'string')) return undefined;
+        gate = String(opts.featureLevel);
+        named = refs.map((r) => `${r as string}#c`);
+      } else if (asClassLevels) {
+        gate = String(level);
+      } else {
+        const at = SPELL_LEVEL_GATES[opts.progression ?? '']?.[level - 1];
+        if (at === undefined) return undefined;
+        gate = String(at);
+      }
+    } else {
+      if (level < min || level > max) return undefined;
+      gate = section !== 'expanded' || (byClassLevel && level > 0) ? String(level) : `s${level}`;
+    }
+    for (const n of named) add(out, gate, n);
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -445,6 +591,26 @@ function namesKnown(table: SpellTable, index: SpellIndex | undefined): boolean {
 }
 
 /**
+ * Whether most of the names a table holds are spells the file or the
+ * installed data has: not a Channel Divinity's list of potions with one name
+ * that is also a spell.
+ */
+function mostlyKnown(table: SpellTable, index: SpellIndex | undefined): boolean {
+  if (index === undefined) return false;
+  let total = 0;
+  let known = 0;
+  for (const row of table.rows) {
+    for (const part of row.cell.replace(NOTE, '').split(',')) {
+      const name = spellName(part);
+      if (name === undefined) continue;
+      total += 1;
+      if (knownSpellName(name, index) !== undefined) known += 1;
+    }
+  }
+  return total > 0 && known * 2 >= total;
+}
+
+/**
  * The words before a table of columns that say a column is picked: "choose
  * an aspect of the harvest cycle", "based on the form you chose", "the
  * corresponding spells". Said only after it (a lunar sorcerer's phase, which
@@ -453,6 +619,13 @@ function namesKnown(table: SpellTable, index: SpellIndex | undefined): boolean {
 const PICKED = /\b(?:choose|chose|chosen|choosing|corresponding|associated with)\b/;
 /** The words that say a table's first column is everyone's: "along with the spells associated with your patron's affinity". */
 const ALONG_WITH = /\balong with the spells\b/;
+/**
+ * The words that say every spell of a table is learned, whatever its column:
+ * "you learn additional spells ... as shown on the Lunar Spells table". A
+ * column then is a phase that picks a free cast, not a spell list to pick.
+ */
+const LEARNS_TABLE =
+  /\byou (?:(?:also|thereafter) )?learn (?:the |these |additional )?(?:additional )?spells\b[^.]{0,120}?\bas (?:shown|noted|listed) (?:in|on) the\b/;
 
 /**
  * A feature's tables of columns as one choice, a named block a column, and
@@ -478,9 +651,10 @@ function readWide(
   words: readonly string[],
   section: Section,
   index: SpellIndex | undefined,
-): { common?: Gated; branches: SpellBlock[] } | undefined {
+): { common?: Gated; branches: SpellBlock[]; all: boolean } | undefined {
   let common: Gated | undefined;
   const branches: SpellBlock[] = [];
+  let all: boolean | undefined;
   const names = new Set<string>();
   // The first line that says so, once, so many tables cost no more than one.
   const first = (re: RegExp) => {
@@ -489,8 +663,14 @@ function readWide(
   };
   const picked = first(PICKED);
   const along = first(ALONG_WITH);
+  const learns = first(LEARNS_TABLE);
   for (const t of wide) {
-    if (picked >= t.at) return undefined;
+    // Words before the table pick a column, or say every one is learned.
+    const together = picked >= t.at && section === 'known' && learns < t.at;
+    if (picked >= t.at && !together) return undefined;
+    // Every table is a pick, or none is.
+    if (all !== undefined && all !== together) return undefined;
+    all = together;
     const shared = along < t.at;
     // Class levels or spell levels by the whole table's rows, not a column's
     // own: a column blank at 7th and 9th still opens at the same levels.
@@ -501,10 +681,10 @@ function readWide(
     const classLevels = oddClassLevels(levels);
     for (const [i, column] of columnsOf(t).entries()) {
       const spells = namesKnown(column, index)
-        ? readTable(column, section, index, classLevels)
+        ? readTable(column, section, index, { classLevels })
         : undefined;
       if (spells === undefined) return undefined;
-      if (shared && i === 0) {
+      if (together || (shared && i === 0)) {
         common ??= {};
         for (const [gate, names] of Object.entries(spells))
           for (const n of names) add(common, gate, n);
@@ -517,7 +697,7 @@ function readWide(
       branches.push({ name, [section]: spells });
     }
   }
-  return { ...(common !== undefined && { common }), branches };
+  return { ...(common !== undefined && { common }), branches, all: all === true };
 }
 
 /**
@@ -546,7 +726,17 @@ function sentencesOf(words: readonly string[]): string[] {
  */
 export function readFeatureSpells(
   features: readonly FeatureText[],
-  opts: { tables: boolean; index?: SpellIndex | undefined },
+  opts: {
+    tables: boolean;
+    index?: SpellIndex | undefined;
+    /**
+     * The `casterProgression` of the class the features are the class's or a
+     * subclass's of (`full`, `1/2`, `artificer`...). A table of spells by spell
+     * level that is learned or always prepared opens each level where the
+     * class's slots do, so without it such a table stays as text.
+     */
+    progression?: string | undefined;
+  },
 ): { blocks?: SpellBlock[]; unread: boolean } {
   const common: Partial<Record<Section, Gated>> = {};
   const branches: SpellBlock[] = [];
@@ -581,18 +771,27 @@ export function readFeatureSpells(
     const wide = read.wide.filter((t) => ofSpells(t, opts.index));
     if (!opts.tables || read.tables.length + wide.length === 0) continue;
     const captions = [...read.tables, ...wide].map((t) => t.caption?.toLowerCase() ?? '');
-    const section = sectionOf([...read.words, ...captions].join(' '));
+    const said = [...read.words, ...captions].join(' ');
+    let section =
+      sectionOf(said) ??
+      (wide.length === 0 ? untoldSection(read.tables, said, f.level, opts.index) : undefined);
+    // A cantrip is learned, never prepared: a feature that has a druid's
+    // spells prepared and teaches a cantrip too (Witherbloom's) is learned.
+    if (section === 'prepared' && LEARNED.test(said) && read.tables.some(hasCantripRow)) {
+      section = 'known';
+    }
     if (section === undefined) {
-      // Untold, it is a table of spells only if it names one the data has,
-      // not a Channel Divinity's challenge ratings by level.
-      if (wide.length > 0 || read.tables.some((t) => namesKnown(t, opts.index))) unread = true;
+      // Untold, it is a table of spells only if most of its names are spells
+      // the data has, not a Channel Divinity's challenge ratings by level.
+      if (wide.length > 0 || read.tables.some((t) => mostlyKnown(t, opts.index))) unread = true;
       continue;
     }
     if (wide.length > 0) {
       // One choice, as with captioned tables: a second would join the first as one pick.
       const got = readWide(wide, read.words, section, opts.index);
-      if (got === undefined || got.branches.length < 2 || branches.length > 0) unread = true;
-      else {
+      if (got === undefined || (!got.all && (got.branches.length < 2 || branches.length > 0))) {
+        unread = true;
+      } else {
         for (const [gate, names] of Object.entries(got.common ?? {}))
           for (const n of names) add((common[section] ??= {}), gate, n);
         branches.push(...got.branches);
@@ -601,7 +800,11 @@ export function readFeatureSpells(
     if (read.tables.length === 0) continue;
     const readOnes = read.tables.map((t) => ({
       table: t,
-      spells: readTable(t, section, opts.index),
+      spells: readTable(t, section, opts.index, {
+        featureLevel: f.level,
+        progression: opts.progression,
+        picks: true,
+      }),
     }));
     const failed = readOnes.some((r) => r.spells === undefined);
     if (failed) unread = true;

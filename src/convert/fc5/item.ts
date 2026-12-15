@@ -5,9 +5,12 @@
  * `<modifier>`; resistances and immunities from sentences that grant them
  * while you wear or hold the item ({@link itemDefenses}).
  */
-import { DAMAGE_TYPES } from '../../engine/vocabulary';
+import { CAST_GUIDANCE_LIMITS } from '../../engine/castGuidance';
+import { SKILLS as ENGINE_SKILLS } from '../../engine/types';
+import { ABILITIES, DAMAGE_TYPES } from '../../engine/vocabulary';
 import { childElements, childText, childTexts, textContent, type XmlElement } from '../xml';
 import { citationEntry, type Fc5Context, type Fc5Result, placeEntity } from './context';
+import { addGuidance } from './featureModifiers';
 import {
   abilityKey,
   addDefenses,
@@ -70,20 +73,180 @@ interface Bonuses {
   reasons: string[];
 }
 
-/** `<modifier category="bonus">melee attacks +1</modifier>` and friends. */
-export function readModifiers(el: XmlElement): Bonuses {
+type Effect = Record<string, unknown>;
+
+/** What an item's words say, which some tags' meaning turns on. All of it optional. */
+export interface ModifierWords {
+  /** The item's whole text. */
+  prose?: string;
+  /** Its own paragraphs, without lists and named states ({@link paragraphs}). */
+  said?: string;
+  /** The item's name, which its text may use to say "it". */
+  name?: string;
+}
+
+/**
+ * The highest a score may go, when the item's words raise it: "to a maximum of
+ * 22". A hit point maximum is no score's.
+ */
+function statedMaximum(prose: string): number | undefined {
+  for (let at = prose.indexOf('maximum'); at >= 0; at = prose.indexOf('maximum', at + 1)) {
+    if (prose.slice(Math.max(0, at - 10), at) === 'hit point ') continue;
+    let digits = '';
+    for (let i = at + 'maximum'.length; i < prose.length && i < at + 60; i++) {
+      const c = prose[i] ?? '';
+      if (c >= '0' && c <= '9') digits += c;
+      else if (digits !== '' || c === '.') break;
+    }
+    const n = Number(digits);
+    if (digits !== '' && n > 20 && n <= 30) return n;
+  }
+  return undefined;
+}
+
+/** "wisdom save", "intelligence saving throw", "con saves": a bonus to one saving throw. */
+const ABILITY_SAVE = /^([a-z]+) (?:saving throws?|saves?)$/;
+/** The categories a Fight Club file files a saving throw bonus under. */
+const SAVE_CATEGORIES = new Set(['bonus', 'saving throw', 'saving throws', 'save', 'saves']);
+/** "Hit points": the modifier whose text says per level, or once, or not at all. */
+const HP_WORDS = /^(?:hp|hit points?|max hp|hit point maximum)$/;
+/** "Unarmored armor class +5": a bonus to the armor class you have in no armor. */
+const UNARMORED_AC = /^unarmored (?:armou?r class|ac)$/;
+/** A skill's `+%0` or `+ prof`: the proficiency bonus, in the one place a file puts it. */
+const SKILL_PROF = /^(.+?)\s*\+\s*(?:%0|prof(?:iciency bonus)?)$/i;
+/** "15 + your Dexterity modifier" as the base armor class you have in no armor. */
+const UNARMORED_BASE = /\b(?:base )?(?:armor class|ac) is (\d+) \+ your dexterity modifier\b/;
+/** The words that say one wears no armor: the terms Bracers of Defense set on their bonus. */
+const WEARS_NO_ARMOR =
+  /\b(?:wearing no armor|wear no armor|(?:aren't|are not|do not|don't) wear(?:ing)? armor)\b/;
+/** "Your hit point maximum increases by 1 for every level you've attained". */
+const HP_PER_LEVEL =
+  /hit point maximum (?:increases|is increased) by (\d+)(?: hit points?)? (?:for (?:every|each) (?:[a-z]+ )?level|per level)/;
+/** "Or a +1 bonus to checks with that skill if already proficient". */
+const ALREADY_PROFICIENT = /\bif (?:you(?:'re| are) )?already proficient\b/;
+/** A clause that only holds while the bearer can act: a trifle for a bonus to initiative. */
+const WHILE_ABLE =
+  /,? ?(?:if|as long as|so long as|provided|while|when) (?:the bearer|you|the wearer|they)\b[^,.]{0,80}\bincapacitated\b/g;
+/** Terms that put a bonus to initiative on more than wearing the item. */
+const INITIATIVE_TERMS =
+  /\b(?:riding|mounted|when|whenever|if|unless|until|only|once|during|for \d+|minutes?|hours?|rounds?|against)\b/;
+
+const ABILITY_WORDS = [
+  'strength',
+  'dexterity',
+  'constitution',
+  'intelligence',
+  'wisdom',
+  'charisma',
+];
+/** Words that end a sentence of an item's text, or start a bullet Fight Club's files mark oddly. */
+const SENTENCE_END = /(?<=[.!?:]) |[•·\uFFFD]/;
+/** What a sentence says of a number that goes up or down. */
+const CHANGES_BY = /\b(?:increases?|increased|decreases?|decreased|reduced|reduces|raised)\b/;
+/** Words that make a bonus to speed last only a while, or wait on an action. */
+const SPEED_TERMS = /\b(?:minutes?|hours?|rounds?|bonus action|as an action|command word)\b/;
+
+/** The sentences of the item's words, lowercase and with one space between words. */
+function sentencesOfProse(prose: string): string[] {
+  return prose.split(SENTENCE_END).map((s) => s.trim());
+}
+
+/** Books spent by reading (Manuals, Tomes): permanent gains, not a worn item's bonus. */
+const CONSUMED_BY_READING = /\b(?:spend \d+ hours|loses its magic|once you(?:'ve| have) read)\b/;
+
+/**
+ * Whether the words say the item changes this score by an amount while worn
+ * ("Your Constitution score increases by 2, to a maximum of 20"), not a bonus
+ * to its checks ("+1 bonus to Intelligence checks"), a choice of scores, or a
+ * book spent by reading. A tag with no words beside it is trusted.
+ */
+function statesScoreChange(prose: string, ability: string): boolean {
+  if (prose === '') return true;
+  if (CONSUMED_BY_READING.test(prose)) return false;
+  const name = ABILITY_WORDS.find((w) => abilityKey(w) === ability);
+  if (name === undefined) return false;
+  return sentencesOfProse(prose).some(
+    (s) =>
+      s.includes(name) &&
+      CHANGES_BY.test(s) &&
+      /\bby \d+\b/.test(s) &&
+      !ABILITY_WORDS.some((other) => s.includes(` or ${other}`)),
+  );
+}
+
+/** Whether the words give a change to speed only for a while or on an action. */
+function speedHasTerms(prose: string): boolean {
+  return sentencesOfProse(prose).some(
+    (s) =>
+      /\bspeeds?\b/.test(s) &&
+      CHANGES_BY.test(s) &&
+      /\bby \d+ feet\b/.test(s) &&
+      SPEED_TERMS.test(s),
+  );
+}
+
+/** The engine's name for a skill, as the sheet spells it, from a lowercase one. */
+function skillNameOf(word: string): string | undefined {
+  return ENGINE_SKILLS.find((s) => s.name.toLowerCase() === word)?.name;
+}
+
+/** Whether the words give a bonus to initiative on terms of their own ("while riding a mount"). */
+function initiativeHasTerms(prose: string): boolean {
+  for (const sentence of sentences(prose)) {
+    if (!/\binitiative\b/.test(sentence) || !/\+\d/.test(sentence)) continue;
+    if (INITIATIVE_TERMS.test(sentence.replace(WHILE_ABLE, ''))) return true;
+  }
+  return false;
+}
+
+/** Amounts grouped by value, in the order each value first appears. */
+function groupByAmount<T>(items: ReadonlyMap<T, number>): Array<{ amount: number; keys: T[] }> {
+  const groups: Array<{ amount: number; keys: T[] }> = [];
+  for (const [key, amount] of items) {
+    const group = groups.find((g) => g.amount === amount);
+    if (group === undefined) groups.push({ amount, keys: [key] });
+    else group.keys.push(key);
+  }
+  return groups;
+}
+
+/**
+ * `<modifier category="bonus">melee attacks +1</modifier>` and friends. What
+ * the 5etools fields hold they are written to (`bonusAc`, `bonusSavingThrow`),
+ * and what no field holds, the item's own `castGuidance` gives the sheet: a
+ * score bonus, a speed bonus, a bonus to initiative or to some saves, checks or
+ * skills, a skill's proficiency, hit points a level, armor class in no armor.
+ * The 5etools `ability`, `bonusAbilityCheck` and `modifySpeed` fields stay too,
+ * for the files that compare with them; the sheet reads the guidance.
+ */
+export function readModifiers(el: XmlElement, words: ModifierWords = {}): Bonuses {
   const fields: Record<string, unknown> = {};
   const reasons: string[] = [];
   const weapon: Record<string, number> = {};
   const abilities: Record<string, number> = {};
+  const abilityRaws: Record<string, string> = {};
   const skills = new Map<string, number>();
+  const saves = new Map<string, number>();
+  const profSkills: Array<{ skill: string; raw: string }> = [];
+  let unarmored: { amount: number; raw: string } | undefined;
+  let hpModifier: { amount: number; raw: string } | undefined;
+  let initiative: { amount: number; raw: string } | undefined;
+  let speed: { amount: number; raw: string } | undefined;
+  const prose = (words.prose ?? '').replace(/\s+/g, ' ').toLowerCase();
   for (const mod of childElements(el, 'modifier')) {
     // One space between words, so the pattern below never backtracks over a run.
     const raw = textContent(mod).replace(/\s+/g, ' ').trim();
+    const category = (mod.attrs.category ?? 'bonus').toLowerCase();
+    // "history +%0", "arcana+%0", "Nature + prof": the proficiency bonus on a skill.
+    const profOf = category === 'skill' || category === 'skills' ? SKILL_PROF.exec(raw) : null;
+    const profSkill = profOf?.[1] === undefined ? undefined : skillNameOf(profOf[1].toLowerCase());
+    if (profSkill !== undefined) {
+      profSkills.push({ skill: profSkill, raw });
+      continue;
+    }
     const m = /^(.+?)\s*([+-]\s*\d+)$/.exec(raw);
     const what = m?.[1]?.trim().toLowerCase();
     const amount = m?.[2] === undefined ? undefined : Number(m[2].replace(/\s+/g, ''));
-    const category = (mod.attrs.category ?? 'bonus').toLowerCase();
     if (what === undefined || amount === undefined || !Number.isFinite(amount)) {
       reasons.push(`the modifier "${raw}" is kept as text`);
       continue;
@@ -92,12 +255,26 @@ export function readModifiers(el: XmlElement): Bonuses {
       const key = abilityKey(what);
       if (key !== undefined) {
         abilities[key] = (abilities[key] ?? 0) + amount;
+        abilityRaws[key] ??= raw;
         continue;
       }
     }
-    if (category === 'skill' && (SKILLS as readonly string[]).includes(what)) {
+    if (
+      (category === 'skill' || category === 'skills') &&
+      (SKILLS as readonly string[]).includes(what)
+    ) {
       skills.set(what, amount);
       continue;
+    }
+    if (SAVE_CATEGORIES.has(category)) {
+      // "wisdom save +1": a bonus to one saving throw. The file may say it twice
+      // ("save" and "saving throw"), which is one bonus, so the last stands.
+      const suffixed = ABILITY_SAVE.exec(what)?.[1] ?? (category === 'bonus' ? undefined : what);
+      const key = suffixed === undefined ? undefined : abilityKey(suffixed);
+      if (key !== undefined) {
+        saves.set(key, amount);
+        continue;
+      }
     }
     if (category === 'bonus') {
       if (/^(?:melee|ranged|weapon) (?:attacks?|damage)$/.test(what)) {
@@ -120,6 +297,19 @@ export function readModifiers(el: XmlElement): Bonuses {
       // Fight Club keeps one speed, the walking one.
       if (what === 'speed') {
         fields.modifySpeed = { bonus: { walk: amount } };
+        speed = { amount, raw };
+        continue;
+      }
+      if (what === 'initiative') {
+        initiative = { amount, raw };
+        continue;
+      }
+      if (HP_WORDS.test(what)) {
+        hpModifier = { amount, raw };
+        continue;
+      }
+      if (UNARMORED_AC.test(what)) {
+        unarmored = { amount, raw };
         continue;
       }
     }
@@ -139,18 +329,127 @@ export function readModifiers(el: XmlElement): Bonuses {
   }
   if (Object.keys(abilities).length > 0) fields.ability = abilities;
 
-  // The same bonus on every skill is a bonus to ability checks (Stone of Good Luck).
+  // What the sheet reads, in the order below.
+  const effects: Effect[] = [];
+
+  // The 5etools `ability` field is no sheet's: the item's guidance raises the score.
+  // A tag whose words give no such change (a bonus to the checks of a score) stays text.
+  // "As does your maximum for that score": the usual 20 goes up with the score.
+  const max = statedMaximum(prose);
+  const raisesMaximum = /\bas does your maximum for (?:that|the|those) scores?\b/.test(prose);
+  for (const [ability, amount] of Object.entries(abilities)) {
+    if (amount === 0) continue;
+    if (!statesScoreChange(prose, ability)) {
+      reasons.push(`the bonus "${abilityRaws[ability] ?? ability}" is kept as text`);
+      continue;
+    }
+    const top = max ?? (raisesMaximum && amount > 0 ? 20 + amount : undefined);
+    effects.push({ kind: 'abilityBonus', ability, amount, ...(top !== undefined && { max: top }) });
+  }
+
+  // The same bonus to every saving throw is the item's own field; the engine
+  // reads it as a bonus to them all. Otherwise each amount names its saves.
+  const saveValues = [...saves.values()];
+  const firstSave = saveValues[0];
+  if (
+    firstSave !== undefined &&
+    saves.size === ABILITIES.length &&
+    saveValues.every((v) => v === firstSave)
+  ) {
+    const total = Number(String(fields.bonusSavingThrow ?? '0')) + firstSave;
+    if (total === 0) delete fields.bonusSavingThrow;
+    else fields.bonusSavingThrow = signed(total);
+  } else {
+    // Each group names its abilities in the sheet's order, and the group holding
+    // the first of them goes first.
+    const groups = groupByAmount(saves)
+      .map(({ amount, keys }) => {
+        const named = ABILITIES.filter((a) => keys.includes(a));
+        return { amount, named, first: Math.min(...named.map((a) => ABILITIES.indexOf(a))) };
+      })
+      .sort((a, b) => a.first - b.first);
+    for (const { amount, named } of groups) {
+      effects.push({ kind: 'saveBonus', abilities: named, amount });
+    }
+  }
+
+  // "hp +1" is once or a level; the words say which, and only a level is read.
+  if (hpModifier !== undefined) {
+    const perLevel = HP_PER_LEVEL.exec(prose);
+    if (perLevel !== null && Number(perLevel[1]) === hpModifier.amount) {
+      effects.push({ kind: 'hpPerLevel', amount: hpModifier.amount });
+    } else reasons.push(`the bonus "${hpModifier.raw}" is kept as text`);
+  }
+
+  // The same bonus on every skill is a bonus to ability checks (Stone of Good
+  // Luck), initiative's too, which is a Dexterity check.
   const skillValues = [...skills.values()];
   const firstSkill = skillValues[0];
-  if (
+  const everySkill =
     firstSkill !== undefined &&
     skills.size === SKILLS.length &&
     skillValues.every((v) => v === firstSkill)
-  ) {
-    fields.bonusAbilityCheck = signed(firstSkill);
-  } else if (skills.size > 0) {
-    const listed = [...skills].map(([s, v]) => `${s} ${signed(v)}`).join(', ');
-    reasons.push(`skill bonuses (${listed}) are kept as text`);
+      ? firstSkill
+      : undefined;
+
+  if (initiative !== undefined) {
+    if (everySkill === initiative.amount) {
+      // Counted once: the bonus to every check already reaches initiative.
+    } else if (everySkill !== undefined || initiativeHasTerms(words.prose ?? '')) {
+      reasons.push(`the bonus "${initiative.raw}" is kept as text`);
+    } else effects.push({ kind: 'initiativeBonus', amount: initiative.amount });
+  }
+  if (speed !== undefined) {
+    // A change the words give only for a while, or on an action, is not a standing one.
+    if (speedHasTerms(prose)) reasons.push(`the bonus "${speed.raw}" is kept as text`);
+    else effects.push({ kind: 'speedBonus', amount: speed.amount });
+  }
+
+  if (everySkill !== undefined) {
+    fields.bonusAbilityCheck = signed(everySkill);
+    effects.push({ kind: 'checkBonus', every: true, amount: everySkill });
+  } else {
+    for (const { amount, keys } of groupByAmount(skills)) {
+      const named = keys.flatMap((k) => skillNameOf(k) ?? []);
+      effects.push({ kind: 'checkBonus', skills: named, amount });
+    }
+  }
+
+  // "You gain proficiency in the History skill, or a +1 bonus to checks with
+  // that skill if already proficient": the proficiency is read, the other half
+  // is not. Words that give no proficiency ("is doubled") leave the tag as text.
+  for (const { skill, raw } of profSkills) {
+    const gives = new RegExp(
+      `\\byou (?:gain|have) proficiency in (?:the )?${literal(skill.toLowerCase())}\\b`,
+    );
+    if (!gives.test(prose)) {
+      reasons.push(`the modifier "${raw}" is kept as text`);
+      continue;
+    }
+    effects.push({ kind: 'skillProf', skill, level: 1 });
+    if (ALREADY_PROFICIENT.test(prose)) {
+      reasons.push(`its bonus to ${skill} checks when you are already proficient is kept as text`);
+    }
+  }
+
+  // "Unarmored armor class +5": a base of 15 + Dexterity (Robe of the
+  // Archmagi), or a flat bonus with no armor on (Bracers of Defense), as the
+  // words say. The flat bonus counts while no armor is worn, which the sheet
+  // can see; that one wears no shield it cannot.
+  if (unarmored !== undefined) {
+    const base = Number(UNARMORED_BASE.exec(prose)?.[1]);
+    const flat =
+      WEARS_NO_ARMOR.test(prose) &&
+      itemAcBonus(words.said ?? '', words.name) === signed(unarmored.amount);
+    if (base === 10 + unarmored.amount) {
+      effects.push({ kind: 'acFormula', base, addAbilities: ['dex'], while: 'noArmor' });
+    } else if (flat) {
+      effects.push({ kind: 'acBonus', amount: unarmored.amount, while: 'noArmor' });
+    } else reasons.push(`the bonus "${unarmored.raw}" is kept as text`);
+  }
+
+  if (effects.length > 0) {
+    addGuidance(fields, { effects: effects.slice(0, CAST_GUIDANCE_LIMITS.effectsPerEntry) });
   }
   return { fields, reasons };
 }
@@ -633,17 +932,23 @@ export function convertItem(el: XmlElement, ctx: Fc5Context): Fc5Result {
     item.range = range.replace(/\s+/g, '');
   }
 
-  const bonuses = readModifiers(el);
-  Object.assign(item, bonuses.fields);
-  reasons.push(...bonuses.reasons);
   // A bonus in a list is not read: a list is for one of the item's states (a
   // vestige's Dormant State), which the official data leaves to the reader.
   const said = paragraphs(text.entries);
+  const bonuses = readModifiers(el, { prose, said, name: named.name });
+  Object.assign(item, bonuses.fields);
+  reasons.push(...bonuses.reasons);
   const stated = item.dmg1 === undefined ? undefined : itemWeaponBonus(said);
   if (stated !== undefined && WEAPON_FIELDS.every((f) => item[f] === undefined)) {
     item.bonusWeapon = stated;
   }
-  if (item.bonusAc === undefined) {
+  // An armor class the guidance gives (an unarmored bonus, with its terms) is not
+  // also the plain bonus its text states without them.
+  const guided = (item.castGuidance as { effects?: Effect[] } | undefined)?.effects ?? [];
+  if (
+    item.bonusAc === undefined &&
+    !guided.some((e) => e.kind === 'acBonus' || e.kind === 'acFormula')
+  ) {
     const ac = itemAcBonus(said, named.name);
     if (ac !== undefined) {
       item.bonusAc = ac;

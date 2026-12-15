@@ -56,7 +56,7 @@ import {
   printingRef,
   type SubclassBinder,
 } from './context';
-import { applyFeatureModifiers } from './featureModifiers';
+import { applyFeatureModifiers, applyFeatureTags } from './featureModifiers';
 import { spellsKept } from './spellGrants';
 import {
   abilityKey,
@@ -193,7 +193,7 @@ const AUXILIARY_WHY =
  * sidekick's "Starting Warrior Sidekick") is a feature.
  */
 const START_NOTE =
-  /^(?:Starting|Multiclass) [^:]{1,60}$|^Becoming an? [^:]{1,60} As an? (?:Level 1|Multiclass) Character$/i;
+  /^(?:Starting|Multiclass|Multiclassing and the) [^:]{1,60}$|^Becoming an? [^:]{1,60} As an? (?:Level 1|Multiclass) Character$/i;
 
 /** Whether a feature's name is one of a start note, for a first or later class. */
 export function isStartNote(name: string): boolean {
@@ -378,11 +378,12 @@ function readStartNotes(
   cls: Record<string, unknown>,
   edition: RulesVersion,
   classSkills: readonly Record<string, unknown>[] | undefined,
+  spellcastingAbility: string | undefined,
 ): string[] {
   const reasons: string[] = [];
   const multi = notes
     .filter((n) => isMulticlassNote(n.name))
-    .map((n) => readMulticlass(n.entries))
+    .map((n) => readMulticlass(n.entries, spellcastingAbility))
     .find((m) => m !== undefined);
   if (multi !== undefined) {
     const gained: Record<string, unknown> = {
@@ -708,6 +709,8 @@ const CASTER_WORDS: Record<CasterProgression, string> = {
  * party's own (`Apothecary Magic`, `Dimensioncasting`).
  */
 const CASTING = /\b(?:spellcasting|pact magic)\b|casting$|\bmagic$/i;
+/** "you choose which spellcasting ability you use": the class has no one ability. */
+const CHOSEN_ABILITY = /\bchoose (?:which|your|the) spellcasting ability\b/i;
 
 /**
  * Counts a spellcasting feature writes in words: a wizard's spellbook starts
@@ -741,6 +744,7 @@ function readSpellcasting(
   features: readonly { name: string; entries: Entry[] }[],
   described: readonly Entry[],
   knownCounter?: readonly number[],
+  preparedCounter?: readonly number[],
 ): Spellcasting {
   if (slotRows.length === 0) return { fields: {}, reasons: [] };
   const rows = rowsByLevel(slotRows);
@@ -786,7 +790,10 @@ function readSpellcasting(
   const tables = [...castingEntries, ...features.flatMap((f) => f.entries), ...described];
   const prose = plainText(castingEntries);
   const first = slots.findIndex((r) => r.some((n) => n > 0)) + 1;
-  const prepared = tableColumn(tables, /prepared spells|spells prepared/i);
+  // A `Spells Prepared` counter where no table gives a column of them.
+  const prepared =
+    tableColumn(tables, /prepared spells|spells prepared/i) ??
+    (preparedCounter?.some((n) => n > 0) === true ? [...preparedCounter] : undefined);
   const known =
     tableColumn(tables, /spells known/i) ??
     (knownCounter?.some((n) => n > 0) === true ? [...knownCounter] : undefined) ??
@@ -809,7 +816,7 @@ function readSpellcasting(
     fields.preparedSpells === undefined &&
     fields.spellsKnownProgression === undefined
   ) {
-    reasons.push('how many spells it knows or prepares is kept as text');
+    reasons.push(COUNT_KEPT);
   }
 
   // Its own slot table, as 5etools gives one: the sheet reads its rows, so a
@@ -941,6 +948,33 @@ function pickKey(name: string): string {
   return splitName(name).name.toLowerCase();
 }
 
+/** A subclass key without its book tags: `circle of the hive` of `circle of the hive (hb) (legacy)`. */
+function bareKey(key: string): string {
+  return entryName(key).name.toLowerCase();
+}
+
+/** A subclass key without any bracket it ends in: `the parasite` of `the parasite (grim hollow)`. */
+function looseKey(key: string): string {
+  let k = key;
+  for (let g = lastGroup(k); g !== undefined; g = lastGroup(k)) k = g.base;
+  return k.trim().toLowerCase();
+}
+
+/**
+ * The one subclass key a name answers to once book tags are off both
+ * (`Circle of the Hive (Legacy)` for `Circle of the Hive (HB) (Legacy)`), when
+ * no other subclass shares its name before any bracket: `The Parasite (Legacy)`
+ * is neither `The Parasite (HB)` nor `The Parasite (Grim Hollow)` for sure.
+ */
+function untaggedMatch(wanted: string, keys: Iterable<string>): string | undefined {
+  const bare = bareKey(wanted);
+  const loose = looseKey(wanted);
+  const all = [...new Set(keys)];
+  const same = all.filter((k) => bareKey(k) === bare);
+  const near = all.filter((k) => looseKey(k) === loose);
+  return same.length === 1 && near.length === 1 ? same[0] : undefined;
+}
+
 /** The last one to three words of a subclass's name: `hexblade` of `The Hexblade`. */
 function tailsOf(key: string): string[] {
   const words = key.split(' ');
@@ -1036,10 +1070,25 @@ function splitChoices(
     }
   }
   const others: Choice[] = [];
+  // Those that name a subclass only without its book tags come after its own,
+  // so a copy of one of its features (`Oath Spells (Oath of the Yojimbo)`)
+  // gives way to the one it has.
+  const untagged: { c: Choice; pick: Pick; g: { base: string } }[] = [];
   for (const c of choices) {
     if (pickEls.has(c.el)) continue;
     const g = lastGroup(c.name);
     const key = g === undefined ? undefined : pickKey(g.inner);
+    const tagless =
+      key === undefined || picks.has(key) || tails.get(key) !== undefined
+        ? undefined
+        : untaggedMatch(key, picks.keys());
+    if (g !== undefined && tagless !== undefined) {
+      const pick = picks.get(tagless)?.[0];
+      if (pick !== undefined) {
+        untagged.push({ c, pick, g });
+        continue;
+      }
+    }
     const found = key === undefined || picks.has(key) ? key : (tails.get(key) ?? undefined);
     const same = found === undefined ? undefined : picks.get(found);
     // Of two of one name, the one whose book the feature cites, else the first.
@@ -1056,6 +1105,14 @@ function splitChoices(
         ...(c.replaces !== undefined && { replaces: c.replaces }),
       });
     }
+  }
+  for (const { c, pick, g } of untagged) {
+    pick.features.push({
+      name: g.base,
+      level: c.level,
+      el: c.el,
+      ...(c.replaces !== undefined && { replaces: c.replaces }),
+    });
   }
   // A pick of a name another pick shares, whose features all went to the
   // other (they cite its book, or none), is a repeat of it, not a subclass of
@@ -1160,6 +1217,8 @@ interface SubclassFrom {
    * slots of its own: the Fighter's is the Eldritch Knight's.
    */
   spellsKnown?: number[];
+  /** The class's `casterProgression` (`full`, `1/2`, `artificer`...), for spell-level tables. */
+  casterProgression?: string;
   /** The class's fixed features: a list they name is the class's, not a subclass's. */
   classFixed?: readonly { name: string; level: number; entries: Entry[] }[];
 }
@@ -1216,6 +1275,20 @@ function listed(names: readonly string[]): string {
 /** The reason for features' `<modifier>` tags whose meaning is not plain (`Name: tag`). */
 function modifiersKept(kept: readonly string[]): string {
   return `its features' modifiers whose meaning is not plain (${listed(kept)}) are kept as text`;
+}
+
+function tagsKept(kept: readonly string[]): string {
+  return `its features' proficiency tags it cannot read (${listed(kept)}) are kept as text`;
+}
+
+const COUNT_KEPT = 'how many spells it knows or prepares is kept as text';
+
+/**
+ * A printing of an official class or subclass prepares and knows what the
+ * official one does, its own count, so its text keeping the count is no loss.
+ */
+function withoutPrintingNoise(reasons: readonly string[], printing: boolean): string[] {
+  return printing ? reasons.filter((r) => r !== COUNT_KEPT) : [...reasons];
 }
 
 /** A class's counters, by whose they are. */
@@ -1298,7 +1371,19 @@ function counterOwners(
       }
       continue;
     }
-    const owners = byKey.get(of) ?? tails.get(of);
+    // A tail two subclasses share (null) is neither's; only a name no tail
+    // has may match without its book's tag.
+    const tail = byKey.has(of) ? undefined : tails.get(of);
+    const untagged =
+      byKey.has(of) || tail !== undefined
+        ? undefined
+        : untaggedMatch(
+            of,
+            picks.map((p) => pickKey(p.written)),
+          );
+    const owners =
+      byKey.get(of) ??
+      (tail !== undefined ? tail : untagged === undefined ? undefined : byKey.get(untagged));
     if (owners === undefined || owners === null) {
       elsewhere.push(...[...named.values()].map((c) => c.name));
     } else for (const c of named.values()) give(owners, c);
@@ -1394,10 +1479,28 @@ function optionCounters(
 }
 
 /** What a class's or subclass's options leave out. */
+/**
+ * "At 6th level, you gain a feature from your Primal Path": a choice that only
+ * says the subclass gives a feature at its level (`Path Feature`, `Divine
+ * Domain Feature`), which the subclass's own features are.
+ */
+const PLACEHOLDER =
+  /^(?:also )?(?:at|starting at|beginning at|when you reach) (?:\d{1,2}(?:st|nd|rd|th) level|level \d{1,2}),? you gain (?:a|another|an additional) (?:[a-z]+ )?feature (?:granted )?(?:to you )?(?:by|from) your [^.]{1,80}\.?$/i;
+
+/** Whether a choice is only a subclass's feature named for its level ({@link PLACEHOLDER}). */
+function isPlaceholder(c: { name: string; el: XmlElement }): boolean {
+  if (!/ feature$/i.test(c.name)) return false;
+  const lines = readText(childTexts(c.el, 'text'))
+    .entries.map((e) => (typeof e === 'string' ? e.trim() : undefined))
+    .filter((e) => e !== '');
+  return lines.length === 1 && typeof lines[0] === 'string' && PLACEHOLDER.test(lines[0]);
+}
+
 function optionsReasons(options: HostOptions): string[] {
   const reasons: string[] = [];
-  if (options.rest.length > 0) {
-    const names = [...new Set(options.rest.map((c) => c.name))];
+  const rest = options.rest.filter((c) => !isPlaceholder(c));
+  if (rest.length > 0) {
+    const names = [...new Set(rest.map((c) => c.name))];
     reasons.push(
       `its optional features that are no list's options (${listed(names)}) are not converted`,
     );
@@ -1428,6 +1531,7 @@ function poolsOf(counters: readonly FileCounter[], printing: boolean): CounterPo
     pools: new Set(),
     reasons: [],
     ...(read.spellsKnown !== undefined && { spellsKnown: read.spellsKnown }),
+    ...(read.spellsPrepared !== undefined && { spellsPrepared: read.spellsPrepared }),
   };
 }
 
@@ -1485,9 +1589,11 @@ function convertSubclass(pick: Pick, from: SubclassFrom, bound: ClassBinding): F
   const read: { name: string; entries: Entry[] }[] = [];
   const seen = new Set<string>();
   const keptModifiers: string[] = [];
+  const keptTags: string[] = [];
   /**
    * Adds a feature; a variant is no part of the subclass as printed, so nothing
-   * reads it. A homebrew subclass's feature takes its `<modifier>` tags (`el`).
+   * reads it. A homebrew subclass's feature takes its `<modifier>` and
+   * proficiency tags (`el`).
    */
   const add = (
     fname: string,
@@ -1515,9 +1621,11 @@ function convertSubclass(pick: Pick, from: SubclassFrom, bound: ClassBinding): F
     if (citation !== undefined) entries.push(citation);
     entity.entries = entries;
     if (el !== undefined && !variant) {
-      for (const raw of applyFeatureModifiers(entity, el, plainText(text.entries))) {
+      const prose = plainText(text.entries);
+      for (const raw of applyFeatureModifiers(entity, el, prose)) {
         keptModifiers.push(`${fname}: ${raw}`);
       }
+      for (const raw of applyFeatureTags(entity, el, prose)) keptTags.push(`${fname}: ${raw}`);
     }
     parts.push({ kind: 'subclassFeature', entity, placement: where });
   };
@@ -1538,6 +1646,9 @@ function convertSubclass(pick: Pick, from: SubclassFrom, bound: ClassBinding): F
       choices.push(f);
       continue;
     }
+    // A repeat of one it has at that level (the file's `Oath Spells (Oath of
+    // the Yojimbo)` beside the subclass's own) is given once.
+    if (seen.has(`${refName(f.name).toLowerCase()}|${f.level}`)) continue;
     const text = readText(childTexts(f.el, 'text'));
     // The clause its name held opens its text, as 5etools has it.
     const opened =
@@ -1556,6 +1667,7 @@ function convertSubclass(pick: Pick, from: SubclassFrom, bound: ClassBinding): F
     add(refName(f.name), f.level, opened, false, subPrinting === undefined ? f.el : undefined);
   }
   if (keptModifiers.length > 0) reasons.push(modifiersKept(keptModifiers));
+  if (keptTags.length > 0) reasons.push(tagsKept(keptTags));
   parts.sort((a, b) => Number(a.entity.level) - Number(b.entity.level));
   // The spells its features give: a domain's, oath's or circle's table, a
   // patron's expanded list, a spell or cantrip one names.
@@ -1563,7 +1675,7 @@ function convertSubclass(pick: Pick, from: SubclassFrom, bound: ClassBinding): F
     parts
       .filter((p) => p.entity.isClassFeatureVariant !== true)
       .map((p) => ({ level: Number(p.entity.level), entries: p.entity.entries as Entry[] })),
-    { tables: true, index: from.ctx.spells },
+    { tables: true, index: from.ctx.spells, progression: from.casterProgression },
   );
   if (spells.blocks !== undefined) sub.additionalSpells = spells.blocks;
   if (spells.unread) reasons.push(spellsKept(spells.blocks !== undefined));
@@ -1610,11 +1722,12 @@ function convertSubclass(pick: Pick, from: SubclassFrom, bound: ClassBinding): F
       read,
       [],
       pools.spellsKnown ?? from.spellsKnown,
+      pools.spellsPrepared,
     );
     const { classTableGroups, ...fields } = casting.fields;
     Object.assign(sub, fields);
     if (classTableGroups !== undefined) sub.subclassTableGroups = classTableGroups;
-    reasons.push(...casting.reasons);
+    reasons.push(...withoutPrintingNoise(casting.reasons, printing));
   }
   reasons.push(...optionsReasons(options));
   reasons.push(...pools.reasons, ...byOption.reasons);
@@ -1870,6 +1983,62 @@ function optionalVariants(
   return { parts, others };
 }
 
+/**
+ * The choices whose words open by saying they replace a feature the class has
+ * (`Improved Extra Attack (HB)`: "This feature replaces the Extra Attack
+ * feature"), which
+ * {@link optionalVariants} leaves for a book it does not know, or a group it
+ * reads as a subclass's: each a class feature variant at its first level, as
+ * 5etools has Tasha's, so the engine pairs it with the feature it replaces.
+ * Never a choice that names a list (`Label: Name`).
+ */
+function replacingVariants(
+  choices: readonly Choice[],
+  fixed: ReadonlySet<string>,
+  given: { names: Set<string>; seen: Set<string> },
+  of: FeatureOf,
+  placement: Placement,
+  ctx: Fc5Context,
+  edition: RulesVersion | undefined,
+): { parts: Fc5Part[]; others: Choice[] } {
+  const parts: Fc5Part[] = [];
+  const others: Choice[] = [];
+  for (const c of choices) {
+    const text = readText(childTexts(c.el, 'text'));
+    // Its own words, not a clause its name holds: that is how the file writes
+    // another official book's variants, which only a printing's sure book marks.
+    const entries = text.entries;
+    const replaced =
+      c.replaces === undefined && opensWithReplaces(entries) ? replacedName(entries) : undefined;
+    if (PICK.test(c.name) || replaced === undefined || !fixed.has(replaced)) {
+      others.push(c);
+      continue;
+    }
+    const key = c.name.toLowerCase();
+    // Once, at its first level: Fight Club repeats one at each level it applies.
+    if (given.names.has(key)) continue;
+    given.names.add(key);
+    given.seen.add(`${key}|${c.level}`);
+    const where =
+      text.sourceLine === undefined ? placement : ctx.place(text.sourceLine, c.edition ?? edition);
+    parts.push({
+      kind: 'classFeature',
+      entity: featureEntity(c.name, of, c.level, { entries }, where, true),
+      placement: where,
+    });
+  }
+  return { parts, others };
+}
+
+/** The feature a variant's opening line names (`Extra Attack`), lowercased. */
+function replacedName(entries: readonly Entry[]): string | undefined {
+  const first = entries.find((e): e is string => typeof e === 'string');
+  return /\breplaces the (.{1,80}?) feature\b/i
+    .exec(first ?? '')?.[1]
+    ?.trim()
+    .toLowerCase();
+}
+
 /** A class's place, from the first `Source:` line among its description and features. */
 function classSourceLine(el: XmlElement): string | undefined {
   for (const trait of childElements(el, 'trait')) {
@@ -1968,6 +2137,8 @@ export function convertClass(el: XmlElement, ctx: Fc5Context): Fc5Result {
   const seen = new Set<string>();
   // Each feature's `<modifier>` tags kept as text, for the reason.
   const keptOf = new Map<Fc5Part, string[]>();
+  // Each feature's proficiency tags kept as text, for the reason.
+  const tagsOf = new Map<Fc5Part, string[]>();
   const choices: Choice[] = [];
   const startNotes: { name: string; entries: Entry[] }[] = [];
   const laterOnes: { level: number; text: string; where: Placement }[] = [];
@@ -2028,11 +2199,18 @@ export function convertClass(el: XmlElement, ctx: Fc5Context): Fc5Result {
     // from its own data: its curated rows, found by its name, give them, and
     // Fight Club spreads some across other features.
     if (printing === undefined) {
-      const kept = applyFeatureModifiers(part.entity, f.el, plainText(text.entries));
+      const prose = plainText(text.entries);
+      const kept = applyFeatureModifiers(part.entity, f.el, prose);
       if (kept.length > 0)
         keptOf.set(
           part,
           kept.map((raw) => `${fname}: ${raw}`),
+        );
+      const tags = applyFeatureTags(part.entity, f.el, prose);
+      if (tags.length > 0)
+        tagsOf.set(
+          part,
+          tags.map((raw) => `${fname}: ${raw}`),
         );
     }
     features.push(part);
@@ -2089,6 +2267,8 @@ export function convertClass(el: XmlElement, ctx: Fc5Context): Fc5Result {
   // A feature moved to its subclass says so there.
   const keptModifiers = features.flatMap((p) => keptOf.get(p) ?? []);
   if (keptModifiers.length > 0) reasons.push(modifiersKept(keptModifiers));
+  const keptTags = features.flatMap((p) => tagsOf.get(p) ?? []);
+  if (keptTags.length > 0) reasons.push(tagsKept(keptTags));
   // Another book's variants the file stores as choices; the class reads nothing
   // of them. Only a 2014 class's: Tasha's gives no 2024 class any, and there a
   // choice of another book is a subclass's the file left unnamed (Arcana
@@ -2103,6 +2283,19 @@ export function convertClass(el: XmlElement, ctx: Fc5Context): Fc5Result {
     identity.edition,
   );
   features.push(...optional.parts);
+  // A homebrew choice that says it replaces a feature the class has (`Improved
+  // Extra Attack (HB)`: "This feature replaces the Extra Attack feature") is a
+  // variant of it, which only those who take optional features pick.
+  const replacing = replacingVariants(
+    optional.others,
+    new Set(read.map((f) => f.name.toLowerCase())),
+    { names: variantsGiven, seen },
+    of,
+    placement,
+    ctx,
+    identity.edition,
+  );
+  features.push(...replacing.parts);
   let picksAt: Fc5Part | undefined;
   if (split.label !== undefined) {
     const label = split.label;
@@ -2159,7 +2352,7 @@ export function convertClass(el: XmlElement, ctx: Fc5Context): Fc5Result {
   // Its options: each label's list, offered by the class, or by the one
   // subclass the label names.
   const classOptions = moveToSubclass(
-    optional.others,
+    replacing.others,
     split.picks,
     new Set(read.map((f) => f.name.toLowerCase())),
   );
@@ -2196,6 +2389,7 @@ export function convertClass(el: XmlElement, ctx: Fc5Context): Fc5Result {
     read,
     fluff,
     pools.spellsKnown,
+    pools.spellsPrepared,
   );
   Object.assign(cls, casting.fields);
   // Its Weapon Mastery column, after the slot table, which the line above writes.
@@ -2204,9 +2398,17 @@ export function convertClass(el: XmlElement, ctx: Fc5Context): Fc5Result {
     const groups = Array.isArray(cls.classTableGroups) ? cls.classTableGroups : [];
     cls.classTableGroups = [...groups, mastery];
   }
-  reasons.push(...casting.reasons);
+  reasons.push(...withoutPrintingNoise(casting.reasons, printing !== undefined));
   reasons.push(...optionsReasons(options));
-  reasons.push(...readStartNotes(startNotes, cls, edition, skills));
+  // A minimum of "the spellcasting ability" is the class's, unless a player picks it.
+  const chosenAbility = read.some(
+    (f) => CASTING.test(f.name) && CHOSEN_ABILITY.test(plainText(f.entries)),
+  );
+  const castingAbility =
+    typeof cls.spellcastingAbility === 'string' && !chosenAbility
+      ? cls.spellcastingAbility
+      : undefined;
+  reasons.push(...readStartNotes(startNotes, cls, edition, skills, castingAbility));
   reasons.push(...pools.reasons, ...byOption.reasons);
   if (owners.elsewhere.length > 0) reasons.push(elsewhereReason(owners.elsewhere));
 
@@ -2220,6 +2422,7 @@ export function convertClass(el: XmlElement, ctx: Fc5Context): Fc5Result {
     counters: owners.byPick,
     ...(pools.spellsKnown !== undefined &&
       levels.slots.every((s) => s.optional) && { spellsKnown: pools.spellsKnown }),
+    ...(typeof cls.casterProgression === 'string' && { casterProgression: cls.casterProgression }),
     classFixed: read,
   };
   return {

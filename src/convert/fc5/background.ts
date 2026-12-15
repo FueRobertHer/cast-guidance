@@ -17,6 +17,7 @@ import {
   placeEntity,
 } from './context';
 import { CATEGORIES } from './feat';
+import { applyFeatureModifiers } from './featureModifiers';
 import { readSpellGrants, spellsKept } from './spellGrants';
 import {
   type AbilityKey,
@@ -31,6 +32,7 @@ import {
   readProficiencies,
   readText,
   readTools,
+  SKILLS,
   splitList,
   withRolls,
 } from './text';
@@ -173,42 +175,161 @@ const MISSED: Record<string, string> = {
   languageProficiencies: 'its language choice is kept as text',
 };
 
-/**
- * A skill line that picks from a list, with a skill given beside it or not:
- * "History, plus your choice of one from among Arcana, Nature, and Religion",
- * "Choose two from among Deception, Insight, Persuasion, and Stealth",
- * "Choose one of Arcana, Investigation, Religion, or Survival". Undefined for
- * any other line, or a list naming anything but skills.
- */
-function pickedSkills(value: string): Record<string, unknown> | undefined {
-  const plus =
-    /^([a-z ]{1,20}),? plus (?:your choice of )?(one|two) from among ([a-z ,]{1,200})$/i.exec(
-      value,
-    );
-  const among = /^choose (one|two|three) (?:from among|of) ([a-z ,]{1,200})$/i.exec(value);
-  const m = plus ?? among;
-  if (m === null) return undefined;
-  const given = plus === null ? [] : readProficiencies(plus[1] ?? '').skills;
-  const count = countWord((plus === null ? among?.[1] : plus[2]) ?? '');
-  const list = (plus === null ? among?.[2] : plus[3]) ?? '';
-  const { skills, other } = readProficiencies(list.split(/,|\bor\b/i).join(','));
-  if (count === undefined || other.length > 0 || skills.length <= count) return undefined;
-  if (plus !== null && given.length !== 1) return undefined;
-  const entry: Record<string, unknown> = Object.fromEntries(given.map((s) => [s, true]));
-  entry.choose = count === 1 ? { from: skills } : { from: skills, count };
-  return entry;
+/** The spellings of a skill that files get wrong, by what they write. */
+const SKILL_SPELLINGS: Record<string, string> = { acrobatic: 'acrobatics' };
+
+/** The skills a list names ("Arcana, History, or Religion"), in order, or undefined when any item is not one. */
+function skillsIn(text: string): string[] | undefined {
+  const names = text
+    .split(/,|;|\bor\b|\band\b/i)
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s !== '')
+    .map((s) => own(SKILL_SPELLINGS, s) ?? s);
+  return names.length > 0 && names.every((n) => (SKILLS as readonly string[]).includes(n))
+    ? [...new Set(names)]
+    : undefined;
 }
 
 /**
- * A skill line into a `skillProficiencies` entry and what it could not read:
+ * The words before a list of skills to pick from: "Choose one from", "Choose
+ * two from among", "Choose Two Skills of", "Your choice of two of the
+ * following:", "Two of the following:", "one other of your choice from the
+ * following list:", "your choice of". The count is group 1, one when the words
+ * say a choice with no number.
+ */
+const PICK_HEAD =
+  /^(?:(?:your )?choice of |choose )?(?:(one|two|three)(?: other| additional| more)?(?: skills?)?(?: of your choice| choice)?(?: of the following(?: list)?| from(?: among| either| the following(?: list)?)?| of| between)?)?(?: from(?: among)?| of| either)?:?\s*$/i;
+
+/** "Choose two from Arcana, History, or Religion" into how many and which skills, or undefined. */
+function pickFrom(text: string): { count: number; from: string[] } | undefined {
+  for (let i = 1; i < text.length; i += 1) {
+    if (text[i - 1] !== ' ') continue;
+    const head = PICK_HEAD.exec(text.slice(0, i));
+    const from = head === null ? undefined : skillsIn(text.slice(i));
+    if (head === null || from === undefined) continue;
+    const count = head[1] === undefined ? undefined : countWord(head[1]);
+    const choosing = /\b(?:choice of|either)\b/i.test(head[0]);
+    if (count === undefined && !choosing) continue;
+    const picks = count ?? 1;
+    return from.length > picks ? { count: picks, from } : undefined;
+  }
+  return undefined;
+}
+
+/** What separates the skills a line gives from the pick beside them: ", plus", " and", ",". */
+const BESIDE = /,\s*(?:(?:plus|and)\s+)?|\s+(?:plus|and)\s+/gi;
+
+/**
+ * A skill line that picks from a list, with skills given beside it or not:
+ * "History, plus your choice of one from among Arcana, Nature, and Religion",
+ * "Choose two from among Deception, Insight, Persuasion, and Stealth",
+ * "Your choice of two of the following: Arcana, History, or Persuasion",
+ * "Nature, plus your choice of Arcana or Survival", "Arcana, choose one"
+ * (any skill, whatever the line recommends). Undefined for any other line,
+ * or a list naming anything but skills.
+ */
+function pickedSkills(value: string): Record<string, unknown> | undefined {
+  if (value.length > 300) return undefined;
+  const plain = value.replace(/\s*\([^()]{0,100}\brecommended\)$/i, '');
+  const attempts: [string, string][] = [['', plain]];
+  for (const m of plain.matchAll(BESIDE)) {
+    attempts.push([plain.slice(0, m.index), plain.slice(m.index + m[0].length)]);
+  }
+  for (const [givenText, rest] of attempts) {
+    const given = givenText === '' ? { skills: [], other: [] } : readProficiencies(givenText);
+    if (given.other.length > 0 || / or /i.test(givenText)) continue;
+    const entry: Record<string, unknown> = Object.fromEntries(given.skills.map((s) => [s, true]));
+    // "Arcana, choose one (Cultist Affinity table skill recommended)": one skill of any.
+    const free = /^choose (one|two|three)$/i.exec(rest);
+    const any = free === null ? undefined : countWord(free[1] ?? '');
+    if (any !== undefined && given.skills.length > 0) return { ...entry, any };
+    const pick = pickFrom(rest);
+    if (pick === undefined) continue;
+    entry.choose = pick.count === 1 ? { from: pick.from } : { from: pick.from, count: pick.count };
+    return entry;
+  }
+  return undefined;
+}
+
+/**
+ * Skill lines that pick one of two, more than once: "Choose one between
+ * Arcana or Religion, one between Persuasion or Survival" and "History or
+ * Arcana, Persuasion or Intimidation, Athletics or Acrobatics". One entry for
+ * each pick. Undefined for a line that is not that, or has fewer than two.
+ */
+function pairedSkills(value: string): Record<string, unknown>[] | undefined {
+  const between = /^choose one between /i.test(value);
+  const segments = between
+    ? value
+        .replace(/^choose /i, '')
+        .split(/\s*[,;]\s*(?:and )?(?=one between )/i)
+        .map((s) => s.replace(/^one between /i, ''))
+    : value.split(/\s*,\s*/);
+  if (segments.length < 2) return undefined;
+  const entries: Record<string, unknown>[] = [];
+  for (const segment of segments) {
+    const pair = (between ? /^(.+?) (?:or|and) (.+)$/i : /^(.+?) or (.+)$/i).exec(segment);
+    const from = pair === null ? undefined : skillsIn(`${pair[1]},${pair[2]}`);
+    if (from === undefined || from.length !== 2) return undefined;
+    entries.push({ choose: { from } });
+  }
+  return entries;
+}
+
+/**
+ * A skill line into `skillProficiencies` entries and what it could not read:
  * skills by name, "one skill of your choice" as a choice of any, and
  * "Arcana, History, or Religion" as a choice of one of them. The list
  * is read only while it names those, since a later item may belong to a
- * phrase: "Survival, plus one from among Arcana, History, and Religion" is
- * Survival and an unread rest, not three skills.
+ * phrase: "Survival, plus one skill the table decides" is Survival and an
+ * unread rest, not three skills. A line that picks twice from
+ * pairs is `entries`, one for each pick; every other line is one `entry`.
  */
-export function readSkills(raw: string): { entry?: Record<string, unknown>; rest: string[] } {
-  const value = raw.replace(/,? as appropriate (?:for|to) [a-z' ]{1,40}$/i, '');
+export function readSkills(raw: string): {
+  entry?: Record<string, unknown>;
+  entries?: Record<string, unknown>[];
+  rest: string[];
+} {
+  const value = raw
+    .replace(/\.$/, '')
+    .replace(/,? as appropriate (?:for|to) [a-z' ]{1,40}$/i, '')
+    .trim();
+  if (value.length > 300) return { rest: [value] };
+  const paired = pairedSkills(value);
+  if (paired !== undefined) return { entries: paired, rest: [] };
+  // "Any two skills that are not Arcana, History, or Religion": every other skill.
+  const except = /^any (one|two|three) skills? (?:that are )?not (.{1,120})$/i.exec(value);
+  const left = except === null ? undefined : skillsIn(except[2] ?? '');
+  const exceptCount = except === null ? undefined : countWord(except[1] ?? '');
+  if (left !== undefined && exceptCount !== undefined) {
+    const from = SKILLS.filter((s) => !left.includes(s));
+    return {
+      entry: { choose: exceptCount === 1 ? { from } : { from, count: exceptCount } },
+      rest: [],
+    };
+  }
+  // "Animal Handling or Nature (choose one), Survival" and "Performance, Athletics or Acrobatics (choose one)".
+  const pairFirst = /^([a-z ]{1,30} or [a-z ]{1,30}) \(choose one\),? ([a-z ]{1,30})$/i.exec(value);
+  const pairLast = /^([a-z ]{1,30}), ([a-z ]{1,30} or [a-z ]{1,30}) \(choose one\)$/i.exec(value);
+  const pair =
+    pairFirst !== null
+      ? skillsIn(pairFirst[1] ?? '')
+      : pairLast !== null
+        ? skillsIn(pairLast[2] ?? '')
+        : undefined;
+  const alone =
+    pairFirst !== null
+      ? skillsIn(pairFirst[2] ?? '')
+      : pairLast !== null
+        ? skillsIn(pairLast[1] ?? '')
+        : undefined;
+  if (pair?.length === 2 && alone?.length === 1) {
+    return { entry: { [alone[0] ?? '']: true, choose: { from: pair } }, rest: [] };
+  }
+  // "Athletics or Acrobatics (choose one)" and "Performance, Athletics, or Acrobatics (choose one)".
+  const chooseOne = /^(.{1,120}) \(choose one\)$/i.exec(value);
+  const from = chooseOne === null ? undefined : skillsIn(chooseOne[1] ?? '');
+  if (from !== undefined && from.length >= 2) return { entry: { choose: { from } }, rest: [] };
   const picked = pickedSkills(value);
   if (picked !== undefined) return { entry: picked, rest: [] };
   const entry: Record<string, unknown> = {};
@@ -242,6 +363,26 @@ interface Missed {
 }
 
 /**
+ * Two skill lines of one background as one entry, when one gives skills and the
+ * other picks: Advanced backgrounds list "Choose one from Arcana, History, …"
+ * and "Skill Proficiency: History." as two bullets. Undefined for any other pair.
+ */
+function joinSkillLines(
+  had: Record<string, unknown>[],
+  next: Record<string, unknown>[] | undefined,
+): Record<string, unknown>[] | undefined {
+  const [a] = had;
+  const [c] = next ?? [];
+  if (a === undefined || c === undefined || had.length !== 1 || next?.length !== 1)
+    return undefined;
+  const picks = (e: Record<string, unknown>) => 'choose' in e || 'any' in e;
+  const fixed = (e: Record<string, unknown>) => Object.values(e).every((v) => v === true);
+  if (picks(a) && fixed(c)) return [{ ...c, ...a }];
+  if (fixed(a) && picks(c)) return [{ ...a, ...c }];
+  return undefined;
+}
+
+/**
  * One rules line, by its label (`Tool Proficiencies`) and what follows, into
  * the field it fills. A line read is set in `fields`; what it does not read
  * goes in `missed`, said only if this line's reading is the one kept.
@@ -266,15 +407,25 @@ function readRulesLine(
   } else if (key === 'skill proficiencies' || key === 'skill proficiency') {
     field = 'skillProficiencies';
     const skills = readSkills(value);
-    read = skills.entry === undefined ? undefined : [skills.entry];
+    read = skills.entries ?? (skills.entry === undefined ? undefined : [skills.entry]);
     if (skills.rest.length > 0)
       rest = `its skill choice (${skills.rest.join(', ')}) is kept as text`;
   } else if (key === 'languages' || key === 'language') {
     field = 'languageProficiencies';
-    const langs = readLanguages(value);
+    // "One racial language": a pick, since the line cannot say which of the race's.
+    const langs = /^one racial language\.?$/i.test(value.trim())
+      ? { anyStandard: 1 }
+      : readLanguages(value);
     read = langs === undefined ? undefined : [langs];
   }
-  if (field === undefined || fields[field] !== undefined) return;
+  if (field === undefined) return;
+  // "Choose one from …" and, in the next bullet, "History.": a skill given and a pick beside it.
+  const had = fields[field] as Record<string, unknown>[] | undefined;
+  if (field === 'skillProficiencies' && had !== undefined && rest === undefined) {
+    const joined = joinSkillLines(had, read as Record<string, unknown>[] | undefined);
+    if (joined !== undefined && !missed.some((m) => m.read === had)) fields[field] = joined;
+  }
+  if (had !== undefined) return;
   if (read !== undefined) fields[field] = read;
   const reason = rest ?? (read === undefined ? own(MISSED, field) : undefined);
   if (reason !== undefined)
@@ -288,21 +439,36 @@ function readRulesLine(
  * among Arcana, Nature, and Religion"). A tag that names anything else wins.
  */
 function pickBesideTag(tag: unknown, line: Record<string, unknown>[] | undefined): boolean {
-  const [read] = line ?? [];
   const [held] = Array.isArray(tag) ? (tag as Record<string, unknown>[]) : [];
-  if (read === undefined || held === undefined || line?.length !== 1) return false;
-  const from = (read.choose as { from?: string[] } | undefined)?.from;
-  const any = typeof read.any === 'number' ? read.any : 0;
-  if (from === undefined && any === 0) return false;
-  const picks = from === undefined ? 0 : Number((read.choose as { count?: number }).count ?? 1);
-  const given = Object.keys(read).filter((k) => k !== 'choose' && k !== 'any');
+  if (line === undefined || line.length === 0 || held === undefined) return false;
+  const lists: string[][] = [];
+  const given: string[] = [];
+  let any = 0;
+  let picks = 0;
+  for (const read of line) {
+    const choose = read.choose as { from?: string[]; count?: number } | undefined;
+    if (choose?.from !== undefined) {
+      lists.push(choose.from);
+      picks += Number(choose.count ?? 1);
+    }
+    if (typeof read.any === 'number') any += read.any;
+    given.push(...Object.keys(read).filter((k) => k !== 'choose' && k !== 'any'));
+  }
+  if (lists.length === 0 && any === 0) return false;
   const extra = Object.keys(held).filter((k) => !given.includes(k));
   return (
     given.every((k) => held[k] === true) &&
-    (any > 0 || extra.every((k) => from?.includes(k))) &&
+    (any > 0 || extra.every((k) => lists.some((from) => from.includes(k)))) &&
     extra.length <= any + picks
   );
 }
+
+/**
+ * Where one rules line runs on into the next when a bullet is missing: "Herbalism
+ * Kit Languages: Choose one standard", or a `Source:` line the text ran on to.
+ */
+const RUN_TOGETHER =
+  / (?=(?:skill proficienc(?:y|ies)|tool proficienc(?:y|ies)|languages?|equipment|source)\s*:)/i;
 
 /** The bullets of a 2014 background's description: `• Tool Proficiencies: Herbalism kit`. */
 const BULLET =
@@ -323,6 +489,8 @@ export function convertBackground(el: XmlElement, ctx: Fc5Context): Fc5Result {
   const missed: Missed[] = [];
   let sourceLine: string | undefined;
   let grantedFeat: string | undefined;
+  /** Traits with `<modifier>` tags, and whether each is a granted feat's own. */
+  const modified: { trait: XmlElement; prose: string; feat: boolean }[] = [];
   const spellTexts: string[] = [];
   for (const trait of childElements(el, 'trait')) {
     const traitName = childText(trait, 'name') ?? '';
@@ -335,14 +503,23 @@ export function convertBackground(el: XmlElement, ctx: Fc5Context): Fc5Result {
 
     for (const line of lines) {
       for (const bullet of line.split('•').slice(1)) {
-        const m = BULLET.exec(bullet.replace(/\s+/g, ' ').trim());
-        if (m !== null) readRulesLine(m[1] ?? '', m[2] ?? '', bulletFields, missed);
+        for (const piece of bullet.replace(/\s+/g, ' ').trim().split(RUN_TOGETHER)) {
+          const m = BULLET.exec(piece.trim());
+          if (m !== null) readRulesLine(m[1] ?? '', m[2] ?? '', bulletFields, missed);
+        }
       }
     }
     const label = /^([^:]+):\s*(.+)$/.exec(traitName);
     // A granted feat's text is the feat's, whose spells it grants itself.
     if (label?.[1]?.trim().toLowerCase() !== 'feat') {
       spellTexts.push(plainText(traitEntries, { rows: true }));
+    }
+    if (childElements(trait, 'modifier').length > 0) {
+      modified.push({
+        trait,
+        prose: plainText(traitEntries),
+        feat: label?.[1]?.trim().toLowerCase() === 'feat',
+      });
     }
     if (label === null) continue;
     if (label[1]?.trim().toLowerCase() === 'feat') grantedFeat = label[2]?.trim();
@@ -360,6 +537,17 @@ export function convertBackground(el: XmlElement, ctx: Fc5Context): Fc5Result {
     if (grant.key !== undefined) traitFields.feats = [{ [grant.key]: true }];
     else if (grant.choice !== undefined) traitFields.feats = [grant.choice];
     if (grant.reason !== undefined) reasons.push(grant.reason);
+  }
+
+  // A trait's `<modifier>` tags ("initiative+prof"). A granted feat (whether
+  // fixed or chosen, from the game data or converted from this file) brings
+  // its own rules, so its trait's tags are left to it to avoid counting twice.
+  for (const m of modified) {
+    if (m.feat && traitFields.feats !== undefined) continue;
+    for (const raw of applyFeatureModifiers(background, m.trait, m.prose)) {
+      const reason = `the modifier "${raw}" is kept as text`;
+      if (!reasons.includes(reason)) reasons.push(reason);
+    }
   }
 
   // Spells it grants, and the guild and college tables that widen a class's list.

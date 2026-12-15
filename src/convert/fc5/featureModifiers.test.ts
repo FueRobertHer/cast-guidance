@@ -8,7 +8,13 @@ import { newCharacterDoc } from '../../engine/types';
 import { childElements, parseXml } from '../xml';
 import { dropOwnUses } from './classCounters';
 import { convertFc5Compendium } from './compendium';
-import { addGuidance, readFeatureModifiers } from './featureModifiers';
+import {
+  addGuidance,
+  applyFeatureModifiers,
+  applyFeatureTags,
+  readFeatureModifiers,
+  readFeatureTags,
+} from './featureModifiers';
 
 const mod = (category: string, text: string) =>
   `<modifier category="${category}">${text}</modifier>`;
@@ -174,6 +180,326 @@ describe('readFeatureModifiers', () => {
   });
 });
 
+describe('readFeatureModifiers, tags whose words decide them', () => {
+  const skill = (tag: string, prose: string, category = 'skill') => read(mod(category, tag), prose);
+
+  it("reads a skill's +%0 as proficiency or expertise, as its words say", () => {
+    expect(skill('stealth +%0', 'You gain proficiency in Stealth.').effects).toEqual([
+      { kind: 'skillProf', skill: 'Stealth', level: 1 },
+    ]);
+    expect(skill('stealth +%0', 'You gain expertise in Stealth.').effects).toEqual([
+      { kind: 'skillProf', skill: 'Stealth', level: 2 },
+    ]);
+    expect(
+      skill('animal handling +%0', 'You are proficient in Animal Handling.', 'skills').effects,
+    ).toEqual([{ kind: 'skillProf', skill: 'Animal Handling', level: 1 }]);
+    expect(
+      read(
+        mod('skill', 'insight +%0') + mod('skill', 'perception +%0'),
+        'You gain proficiency in Insight and Perception, and your proficiency bonus is doubled for any ability check you make that uses either of those skills.',
+      ).effects,
+    ).toEqual([
+      { kind: 'skillProf', skill: 'Insight', level: 2 },
+      { kind: 'skillProf', skill: 'Perception', level: 2 },
+    ]);
+  });
+
+  it('reads a doubled bonus for one already proficient as proficiency alone', () => {
+    expect(
+      skill(
+        'history +%0',
+        'You gain proficiency in History. If you are already proficient in it, your proficiency bonus is doubled for any check you make with it.',
+      ).effects,
+    ).toEqual([{ kind: 'skillProf', skill: 'History', level: 1 }]);
+  });
+
+  it('keeps a skill tag its words do not name, or a number', () => {
+    expect(skill('stealth +%0', 'You gain proficiency in one skill of your choice.')).toEqual({
+      effects: [],
+      kept: ['stealth +%0'],
+    });
+    expect(skill('stealth +2', 'You gain proficiency in Stealth.')).toEqual({
+      effects: [],
+      kept: ['stealth +2'],
+    });
+    expect(skill('ember lore +%0', 'You gain proficiency in Ember Lore.')).toEqual({
+      effects: [],
+      kept: ['ember lore +%0'],
+    });
+  });
+
+  it('gives no expertise to a skill when the doubled bonus is for a skill of your choice', () => {
+    expect(
+      skill(
+        'insight +%0',
+        'You gain proficiency in Insight. In addition, choose one of your skill proficiencies. Your proficiency bonus is doubled for any ability check you make that uses that skill.',
+      ).effects,
+    ).toEqual([{ kind: 'skillProf', skill: 'Insight', level: 1 }]);
+  });
+
+  it('gives expertise by back reference where the words choose only the subclass or a language', () => {
+    expect(
+      read(
+        mod('skill', 'arcana +%0') + mod('skill', 'history +%0'),
+        "When you choose this archetype at 3rd level, you gain proficiency in the Arcana and History skills if you don't already have it. Your proficiency bonus is doubled for any ability check you make that uses either of those proficiencies. You also learn one additional language of your choice.",
+      ).effects,
+    ).toEqual([
+      { kind: 'skillProf', skill: 'Arcana', level: 2 },
+      { kind: 'skillProf', skill: 'History', level: 2 },
+    ]);
+    expect(
+      skill(
+        'stealth +%0',
+        'You gain proficiency in Stealth and one other skill of your choice. Your proficiency bonus is doubled for any ability check you make that uses either of those skills.',
+      ).effects,
+    ).toEqual([{ kind: 'skillProf', skill: 'Stealth', level: 1 }]);
+  });
+
+  it("reads a saving throw's +%0 as proficiency where its words give it", () => {
+    const save = (tag: string, prose: string) => read(mod('saving throw', tag), prose);
+    expect(
+      save('wisdom save +%0', 'You gain proficiency in Wisdom saving throws.').effects,
+    ).toEqual([{ kind: 'saveProf', ability: 'wis' }]);
+    expect(
+      save('charisma +%0', 'You gain proficiency in Intelligence and Charisma saving throws.')
+        .effects,
+    ).toEqual([{ kind: 'saveProf', ability: 'cha' }]);
+    expect(save('wisdom save +%0', 'You add your bonus to Wisdom saving throws.').kept).toEqual([
+      'wisdom save +%0',
+    ]);
+  });
+
+  it('reads a bare saving throw +%0 as all six only where the words say all', () => {
+    expect(
+      read(mod('saving throws', 'saving throw +%0'), 'You gain proficiency in all saving throws.')
+        .effects,
+    ).toEqual(
+      ['str', 'dex', 'con', 'int', 'wis', 'cha'].map((ability) => ({ kind: 'saveProf', ability })),
+    );
+    expect(
+      read(mod('saving throw', 'saving throw +%0'), 'You gain proficiency in Wisdom saving throws.')
+        .kept,
+    ).toEqual(['saving throw +%0']);
+  });
+
+  it('reads a passive Wisdom bonus its words name', () => {
+    expect(
+      read(
+        mod('bonus', 'Passive Wisdom +5'),
+        'You gain a +5 bonus to your passive Wisdom (Perception) score.',
+      ).effects,
+    ).toEqual([{ kind: 'passivePerceptionBonus', amount: 5 }]);
+    expect(
+      read(mod('bonus', 'Passive Wisdom +5'), 'You gain a +2 bonus to your passive score.').kept,
+    ).toEqual(['Passive Wisdom +5']);
+    expect(
+      read(mod('bonus', 'Passive Wisdom +5'), 'Your passive score rises by 2 at level 15.').kept,
+    ).toEqual(['Passive Wisdom +5']);
+  });
+
+  it('reads hit points as a class level, a character level, or once, as the words say', () => {
+    const hp = (tag: string, prose: string) => read(mod('bonus', tag), prose);
+    expect(
+      hp(
+        'hp +1',
+        'Your hit point maximum increases by 1, and it increases by 1 again whenever you gain a level in this class.',
+      ).effects,
+    ).toEqual([{ kind: 'maxHpBonus', amount: { f: 'classLevel' } }]);
+    expect(
+      hp('hp +2', 'Your hit point maximum increases by 2 for every ember knight level you have.')
+        .effects,
+    ).toEqual([{ kind: 'maxHpBonus', amount: { f: '2 * classLevel' } }]);
+    expect(
+      hp('hp +1', 'Your hit point maximum increases by 1 for every level you have in this class.')
+        .effects,
+    ).toEqual([{ kind: 'maxHpBonus', amount: { f: 'classLevel' } }]);
+    expect(
+      hp(
+        'hp +1',
+        'Your hit point maximum increases by 1, and it increases by 1 every time you gain a level.',
+      ).effects,
+    ).toEqual([{ kind: 'hpPerLevel', amount: 1 }]);
+    expect(hp('hit points +5', 'Your hit point maximum increases by 5.').effects).toEqual([
+      { kind: 'maxHpBonus', amount: 5 },
+    ]);
+    const mechanics = readMechanics({
+      v: 1,
+      effects: [
+        ...hp('hp +2', 'Your hit point maximum increases by 2 for every ember knight level.')
+          .effects,
+        ...hp('hp +1', 'Your hit point maximum increases by 1 whenever you gain a level.').effects,
+      ],
+    });
+    expect(mechanics.problems).toEqual([]);
+  });
+
+  it('keeps hit points whose words speak of levels in a way it does not read', () => {
+    const kept = (prose: string) => read(mod('bonus', 'hp +1'), prose).kept;
+    for (const prose of [
+      'Your hit point maximum increases by 1 for every two levels you have in this class.',
+      'Your hit point maximum increases by 1 per sorcerer level.',
+      'Your hit point maximum increases by 1 for each of your levels.',
+      'Your hit point maximum increases by 1 at 1st level, and by 1 at each level you gain after.',
+      'Your hit point maximum increases by 1 for each level you have in the fighter class.',
+    ]) {
+      expect(kept(prose)).toEqual(['hp +1']);
+    }
+    expect(
+      read(
+        mod('bonus', 'hp +1'),
+        'Your hit point maximum increases by 1 for each level of this class you have.',
+      ).effects,
+    ).toEqual([{ kind: 'maxHpBonus', amount: { f: 'classLevel' } }]);
+    expect(
+      read(mod('bonus', 'hp +3'), 'Starting at 3rd level, your hit point maximum increases by 3.')
+        .effects,
+    ).toEqual([{ kind: 'maxHpBonus', amount: 3 }]);
+  });
+
+  it('reads "whenever you gain a level" only for a feature that comes at level 1', () => {
+    const prose =
+      'Your hit point maximum increases by 1, and it increases by 1 again whenever you gain a level in this class.';
+    const el = featureEl(mod('bonus', 'hp +1'));
+    expect(readFeatureModifiers(el, prose, 1).effects).toEqual([
+      { kind: 'maxHpBonus', amount: { f: 'classLevel' } },
+    ]);
+    expect(readFeatureModifiers(el, prose, 3)).toEqual({ effects: [], kept: ['hp +1'] });
+    // A count of every level the class has is whole from any level.
+    expect(
+      readFeatureModifiers(
+        el,
+        'Your hit point maximum increases by 1 for every ember knight level you have.',
+        6,
+      ).effects,
+    ).toEqual([{ kind: 'maxHpBonus', amount: { f: 'classLevel' } }]);
+  });
+
+  it('keeps hit points whose words give another number, more beside it, or none', () => {
+    const kept = (prose: string) => read(mod('bonus', 'hp +1'), prose).kept;
+    expect(
+      kept(
+        'Your hit point maximum increases by 3, and it increases by 1 whenever you gain a level.',
+      ),
+    ).toEqual(['hp +1']);
+    expect(kept('Your hit point maximum increases by 1 + your Constitution modifier.')).toEqual([
+      'hp +1',
+    ]);
+    expect(kept('Your hit point maximum increases by an amount equal to your level.')).toEqual([
+      'hp +1',
+    ]);
+    expect(kept('You gain 1 temporary hit point.')).toEqual(['hp +1']);
+  });
+});
+
+describe('applyFeatureModifiers', () => {
+  it('drops what its words give of a kind that adds up, never a proficiency', () => {
+    const feature: Record<string, unknown> = {};
+    applyFeatureModifiers(
+      feature,
+      featureEl(mod('skill', 'stealth +%0') + mod('bonus', 'hp +1')),
+      'You gain proficiency in Stealth. Your hit point maximum increases by 1 whenever you gain a level.',
+    );
+    expect(feature.castGuidance).toEqual({
+      v: 1,
+      effects: [
+        { kind: 'skillProf', skill: 'Stealth', level: 1 },
+        { kind: 'hpPerLevel', amount: 1 },
+      ],
+      drop: [{ kind: 'hpPerLevel' }, { kind: 'maxHpBonus' }],
+    });
+  });
+});
+
+describe('readFeatureTags', () => {
+  const tags = (xml: string, prose: string) => readFeatureTags(featureEl(xml), prose);
+
+  it('reads a saving throw and a skill its words give', () => {
+    expect(
+      tags(
+        '<proficiency>Wisdom Saving Throws, Insight</proficiency>',
+        'You gain proficiency in Wisdom saving throws and in the Insight skill.',
+      ),
+    ).toEqual({
+      effects: [
+        { kind: 'saveProf', ability: 'wis' },
+        { kind: 'skillProf', skill: 'Insight', level: 1 },
+      ],
+      kept: [],
+    });
+    expect(
+      tags(
+        '<proficiency>Strength, Dexterity, Constitution, Intelligence, Wisdom, Charisma</proficiency>',
+        'You gain proficiency in all saving throws.',
+      ).effects,
+    ).toHaveLength(6);
+  });
+
+  it('passes over a tag its words do not give, as one copied from another feature', () => {
+    expect(
+      tags('<proficiency>Dexterity, Stealth</proficiency>', 'You move without a sound.'),
+    ).toEqual({ effects: [], kept: [] });
+    expect(tags('<armor>Heavy Armor</armor>', 'You gain proficiency with medium armor.')).toEqual({
+      effects: [],
+      kept: [],
+    });
+  });
+
+  it('does not take another word for an armor or weapon its words name', () => {
+    expect(
+      tags(
+        '<weapons>Martial Weapons</weapons><armor>All Armor</armor>',
+        'You gain proficiency in martial arts, which all creatures fear.',
+      ),
+    ).toEqual({ effects: [], kept: [] });
+  });
+
+  it('reads armor, weapons and tools by name, once each', () => {
+    expect(
+      tags(
+        '<armor>Medium Armor, Shields</armor><weapons>Martial Weapons, Hand Crossbows</weapons><tools>Thieves’ Tools</tools><armor>Shields</armor>',
+        "You gain proficiency with medium armor, shields, martial weapons, hand crossbows and thieves' tools.",
+      ),
+    ).toEqual({
+      effects: [
+        { kind: 'armorProf', name: 'medium armor' },
+        { kind: 'armorProf', name: 'shields' },
+        { kind: 'weaponProf', name: 'martial weapons' },
+        { kind: 'weaponProf', name: 'hand crossbow' },
+        { kind: 'toolProf', name: "thieves' tools" },
+      ],
+      kept: [],
+    });
+  });
+
+  it('leaves a tool to pick to its words, and keeps what no effect names', () => {
+    expect(
+      tags(
+        "<tools>Artisan's Tools</tools><weapons>Thrown Weapons</weapons>",
+        "You gain proficiency with one type of artisan's tools and with thrown weapons.",
+      ),
+    ).toEqual({ effects: [], kept: ['weapons: Thrown Weapons'] });
+  });
+});
+
+describe('applyFeatureTags', () => {
+  it('adds each grant once beside what the modifiers gave, and drops nothing', () => {
+    const feature: Record<string, unknown> = {};
+    const prose = 'You gain proficiency in Stealth and with light armor.';
+    const el = featureEl(
+      `${mod('skill', 'stealth +%0')}<proficiency>Stealth</proficiency><armor>Light Armor</armor>`,
+    );
+    expect(applyFeatureModifiers(feature, el, prose)).toEqual([]);
+    expect(applyFeatureTags(feature, el, prose)).toEqual([]);
+    expect(feature.castGuidance).toEqual({
+      v: 1,
+      effects: [
+        { kind: 'skillProf', skill: 'Stealth', level: 1 },
+        { kind: 'armorProf', name: 'light armor' },
+      ],
+    });
+  });
+});
+
 describe('addGuidance', () => {
   it('keeps what an entry holds, each kind dropped once', () => {
     const feature: Record<string, unknown> = {};
@@ -229,10 +555,73 @@ describe('modifiers on the sheet', () => {
     // prose scan reads too: its words and its tag are one bonus.
     expect(sheet.initiative.value).toBe(5);
     expect(sheet.abilities.str.value).toBe(22);
+    // Its words say "proficient", so the skill's `+%0` is proficiency.
+    expect(sheet.skills.Persuasion?.prof).toBe(1);
     expect(sheet.warnings).toEqual([]);
-    expect(report.notes.find((n) => n.kind === 'class')?.reasons.join(' ')).toContain(
-      'Bold: persuasion +%0',
+    const bold = (json.classFeature as Record<string, unknown>[]).find((f) => f.name === 'Bold');
+    expect(bold?.castGuidance).toEqual({
+      v: 1,
+      effects: [{ kind: 'skillProf', skill: 'Persuasion', level: 1 }],
+    });
+    expect(JSON.stringify(report.notes)).not.toContain('persuasion +%0');
+  });
+
+  it("gives the sheet a homebrew feature's proficiency tags, and a level's hit points", () => {
+    const { json, report } = convert(`<class><name>Ember Knight</name><hd>10</hd>
+      <autolevel level="1">
+        ${feature('Iron Will', 'You gain proficiency in Wisdom saving throws.', '<proficiency>Wisdom Saving Throws</proficiency>')}
+        ${feature('Sharp Eyes', 'You gain expertise in Perception.', mod('skill', 'perception +%0'))}
+        ${feature('Ember Plate', 'You gain proficiency with heavy armor and the smith’s tools.', "<armor>Heavy Armor</armor><tools>Smith's Tools</tools>")}
+        ${feature('Ember Vigor', 'Your hit point maximum increases by 1, and it increases by 1 again whenever you gain a level in this class.', mod('bonus', 'hp +1'))}
+      </autolevel></class>`);
+    const reg = normalizeDataset(new Map());
+    mergeHomebrew(reg, new Map([['ember', json]]));
+    const [cls] = (json.class ?? []) as Record<string, unknown>[];
+    const doc = newCharacterDoc('e', 'E', 'v2.41.0');
+    doc.classes = [
+      {
+        ref: { name: String(cls?.name), source: String(cls?.source) },
+        levels: 3,
+        hp: ['avg', 'avg', 'avg'],
+      },
+    ];
+    const ctx = engineContextFor(reg);
+    const sheet = deriveSheet(doc, ctx);
+    expect(sheet.saves.wis.prof).toBe(true);
+    expect(sheet.skills.Perception?.prof).toBe(2);
+    expect(sheet.armorProfs).toContain('heavy armor');
+    expect(sheet.toolProfs).toContain("smith's tools");
+    const vigor = (json.classFeature as Record<string, unknown>[]).find(
+      (f) => f.name === 'Ember Vigor',
     );
+    // Its words and its tag are one bonus: the tag's drops what the words give.
+    expect(vigor?.castGuidance).toEqual({
+      v: 1,
+      effects: [{ kind: 'maxHpBonus', amount: { f: 'classLevel' } }],
+      drop: [{ kind: 'maxHpBonus' }, { kind: 'hpPerLevel' }],
+    });
+    const without = (json.classFeature as Record<string, unknown>[]).filter(
+      (f) => f.name !== 'Ember Vigor',
+    );
+    const bare = normalizeDataset(new Map());
+    mergeHomebrew(bare, new Map([['ember', { ...json, classFeature: without }]]));
+    // One a class level, three levels in, counted once.
+    expect(sheet.maxHp.value - deriveSheet(doc, engineContextFor(bare)).maxHp.value).toBe(3);
+    expect(sheet.warnings).toEqual([]);
+    expect(report.notes.flatMap((n) => n.reasons)).toEqual([]);
+  });
+
+  it('keeps a later feature\'s "whenever you gain a level" hit points as text', () => {
+    const { json, report } = convert(`<class><name>Ember Knight</name><hd>10</hd>
+      <autolevel level="3">
+        ${feature('Ember Vigor', 'Your hit point maximum increases by 1, and it increases by 1 again whenever you gain a level in this class.', mod('bonus', 'hp +1'))}
+      </autolevel></class>`);
+    const vigor = (json.classFeature as Record<string, unknown>[]).find(
+      (f) => f.name === 'Ember Vigor',
+    );
+    expect(vigor?.level).toBe(3);
+    expect(JSON.stringify(vigor?.castGuidance ?? {})).not.toContain('maxHpBonus');
+    expect(JSON.stringify(report.notes)).toContain('Ember Vigor: hp +1');
   });
 
   it("leaves an official printing's tags to what its data gives", () => {
@@ -261,6 +650,20 @@ describe('modifiers on the sheet', () => {
     expect(monkFeatures.some((f) => 'castGuidance' in f)).toBe(false);
   });
 
+  it("leaves an official printing's proficiency tags to what its data gives", () => {
+    const phb = (text: string) => `${text}\nSource: Player's Handbook p. 49`;
+    const { json, report } = convert(`<class><name>Barbarian</name><hd>12</hd>
+      <autolevel level="1">${feature('Rage', phb('You rage.'))}${feature('Unarmored Defense', phb('You defend.'))}</autolevel>
+      <autolevel level="2">${feature('Reckless Attack', phb('You gain proficiency in Wisdom saving throws and with heavy armor.'), '<proficiency>Wisdom</proficiency><armor>Heavy Armor</armor>')}</autolevel>
+    </class>`);
+    const reckless = (json.classFeature as Record<string, unknown>[]).find(
+      (f) => f.name === 'Reckless Attack',
+    );
+    expect(reckless).toBeDefined();
+    expect(reckless).not.toHaveProperty('castGuidance');
+    expect(JSON.stringify(report.notes)).not.toContain('Heavy Armor');
+  });
+
   it("reads a homebrew subclass's on an official class, never an official subclass's", () => {
     const phb = (text: string) => `${text}\nSource: Player's Handbook p. 54`;
     const dance = (text: string) => `${text}\nSource: The Griffon's Saddlebag: Book One p. 157`;
@@ -276,9 +679,13 @@ describe('modifiers on the sheet', () => {
       </autolevel></class>`);
     const features = json.subclassFeature as Record<string, unknown>[];
     const of = (name: string) => features.find((f) => f.name === name);
+    // Its words give the skill's proficiency, which counts once, so nothing of it is left out.
     expect(of('Fast Movement')?.castGuidance).toEqual({
       v: 1,
-      effects: [{ kind: 'speedBonus', amount: 10 }],
+      effects: [
+        { kind: 'speedBonus', amount: 10 },
+        { kind: 'skillProf', skill: 'Acrobatics', level: 1 },
+      ],
       drop: [{ kind: 'speedBonus' }],
     });
     expect(of('Cutting Words')).toBeDefined();
@@ -296,7 +703,7 @@ describe('modifiers on the sheet', () => {
         .filter((n) => n.kind === 'subclass' && n.name.includes(name))
         .flatMap((n) => n.reasons)
         .join(' ');
-    expect(reasons('College of Dance')).toContain('Fast Movement: acrobatics +%0');
+    expect(reasons('College of Dance')).not.toContain('acrobatics +%0');
     expect(reasons('College of Lore')).not.toContain('speed +10');
   });
 });
