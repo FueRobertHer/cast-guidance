@@ -9,7 +9,7 @@ import {
 } from '../data5e/entries/upcast';
 import { singleDie } from '../dice/expr';
 import { DAMAGE_TYPE_PATTERN } from '../engine/vocabulary';
-import { spellAttackPlan } from './spellAttacks';
+import { spellAttackPlan, spellScalesAttackCount } from './spellAttacks';
 
 export interface SpellRollAction {
   expr: string;
@@ -441,6 +441,13 @@ export function spellRollActions(
   // elsewhere keeps its chip. The dice stay in its text (`SpellInfoSheet`).
   const tagged = taggedRolls(entity.entries);
   const primary = testsATarget(entity) ? tagged : tagged.filter((roll) => !notRolledAtCast(roll));
+  const scalesAttacks = spellScalesAttackCount(entity);
+  // A cantrip that scales by adding attack rolls (Eldritch Blast's beams) keeps
+  // its per-attack prose dice: a `scalingLevelDice` block on it (from a Fight
+  // Club 5e import's summed `<roll>` tags) would roll the full multi-beam total
+  // on every beam.
+  const multiAttackCantrip =
+    baseLevel === 0 && scalesAttacks && primary.some((roll) => roll.kind === 'damage');
   // A scaling cantrip states its ladder twice: once in the machine-readable
   // block, and again in prose ("increases by 1d10 when you reach 5th level").
   // Only the block knows the character's level, so the sentence beside it is
@@ -448,10 +455,14 @@ export function spellRollActions(
   // That holds even when no block has a roll at this level (Green-Flame Blade
   // at 1st level with no modifier known): the prose dice are 5th-level dice.
   const rolls =
-    blocks.length === 0
+    blocks.length === 0 || multiAttackCantrip
       ? primary
       : [...scaled, ...primary.filter((roll) => roll.kind !== 'damage' && !describesScaling(roll))];
-  const steps = upcastSteps(entity, baseLevel);
+  // A leveled spell whose higher-level slots add more attack rolls (Scorching
+  // Ray's rays) keeps its per-attack dice: a `{@scaledamage}` tag from summed
+  // import rolls would scale each ray's dice on top of adding rays. Spells with
+  // a fixed multi-target count (Azure Strike) still scale per-target dice.
+  const steps = baseLevel > 0 && scalesAttacks ? [] : upcastSteps(entity, baseLevel);
   const set = setDiceOf(entity.entries, entity.entriesHigherLevel);
   const grown = new Set<UpcastStep>();
   const bonuses = options.damageBonuses ?? [];

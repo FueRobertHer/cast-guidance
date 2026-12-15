@@ -926,6 +926,78 @@ describe('spellRollActions with what the character adds to the damage', () => {
     expect(exprs(5)).toEqual(['1d10+3']);
   });
 
+  it('ignores summed scalingLevelDice on a cantrip that scales attack count', () => {
+    const importedEldritchBlast: Entity = {
+      name: 'Eldritch Blast',
+      level: 0,
+      spellAttack: ['R'],
+      entries: [
+        'Make a ranged spell attack against the target. On a hit, the target takes {@damage 1d10} force damage.',
+        'The spell creates more than one beam when you reach higher levels: two beams at 5th level, three beams at 11th level, and four beams at 17th level. Make a separate attack roll for each beam.',
+      ],
+      scalingLevelDice: {
+        label: 'force damage',
+        scaling: { '1': '1d10', '5': '2d10', '11': '3d10', '17': '4d10' },
+      },
+    };
+    expect(
+      spellRollActions(importedEldritchBlast, { characterLevel: 11 }).map((r) => r.expr),
+    ).toEqual(['1d10']);
+    expect(
+      spellRollActions(importedEldritchBlast, { characterLevel: 17 }).map((r) => r.expr),
+    ).toEqual(['1d10']);
+
+    const twinCantrip: Entity = {
+      name: 'Twin Bolt',
+      level: 0,
+      spellAttack: ['R'],
+      entries: [
+        'Choose up to two targets within range. Make a ranged spell attack against each target. On a hit, the target takes {@damage 1d6} cold damage.',
+      ],
+      scalingLevelDice: {
+        label: 'cold damage',
+        scaling: { '1': '1d6', '5': '2d6', '11': '3d6', '17': '4d6' },
+      },
+    };
+    expect(spellRollActions(twinCantrip, { characterLevel: 5 }).map((r) => r.expr)).toEqual([
+      '2d6',
+    ]);
+  });
+
+  it('ignores summed upcast dice tags when higher slots add attacks', () => {
+    const importedScorchingRay: Entity = {
+      name: 'Scorching Ray',
+      level: 2,
+      spellAttack: ['R'],
+      entries: [
+        'You create three rays of fire. Make a ranged spell attack for each ray. On a hit, the target takes {@damage 2d6} fire damage.',
+      ],
+      entriesHigherLevel: [
+        'When you cast this spell using a spell slot of 3rd level or higher, you create one additional ray ({@scaledamage 2d6|2-9|2d6}) for each slot level above 2nd.',
+      ],
+    };
+    expect(
+      spellRollActions(importedScorchingRay, { characterLevel: 9, slotLevel: 4 }).map(
+        (r) => r.expr,
+      ),
+    ).toEqual(['2d6']);
+
+    const azureStrike: Entity = {
+      name: 'Azure Strike',
+      level: 1,
+      spellAttack: ['R'],
+      entries: [
+        'You fire rays at up to two targets within range. Make a ranged spell attack for each target. On a hit, the target takes {@damage 2d6} force damage.',
+      ],
+      entriesHigherLevel: [
+        'The damage increases by {@damage 1d6} for each spell slot level above 1.',
+      ],
+    };
+    expect(
+      spellRollActions(azureStrike, { characterLevel: 5, slotLevel: 3 }).map((r) => r.expr),
+    ).toEqual(['4d6']);
+  });
+
   it('adds it to each outcome of a cantrip, at its tier', () => {
     const tollTheDead: Entity = {
       name: 'Toll the Dead',

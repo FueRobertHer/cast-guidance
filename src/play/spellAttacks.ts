@@ -196,6 +196,26 @@ export function spellAttackPlan(
 }
 
 /**
+ * Whether higher levels of `entity` add more attack rolls (Eldritch Blast's
+ * beams by character level, Scorching Ray's rays by slot level) rather than
+ * holding a fixed multi-target count (Azure Strike). Used to keep per-attack
+ * dice from scaling on top of attack count.
+ */
+export function spellScalesAttackCount(entity: Entity | undefined): boolean {
+  if (entity === undefined) return false;
+  const baseLevel = typeof entity.level === 'number' ? entity.level : 0;
+  if (baseLevel === 0) {
+    const at1 = spellAttackPlan(entity, { characterLevel: 1, slotLevel: 0 })?.count ?? 1;
+    const at20 = spellAttackPlan(entity, { characterLevel: 20, slotLevel: 0 })?.count ?? 1;
+    return at20 > at1;
+  }
+  if (baseLevel >= 9) return false;
+  const atBase = spellAttackPlan(entity, { characterLevel: 1, slotLevel: baseLevel })?.count ?? 1;
+  const at9 = spellAttackPlan(entity, { characterLevel: 1, slotLevel: 9 })?.count ?? 1;
+  return at9 > atBase;
+}
+
+/**
  * Strikes one Flurry of Blows makes: three for a 2024 Monk of 10th level or
  * more (Heightened Focus), else two.
  */
