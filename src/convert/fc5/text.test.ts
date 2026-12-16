@@ -828,9 +828,31 @@ describe('inlineText', () => {
     );
   });
 
-  it('tags "roll a d4" as a roll, as 5etools does', () => {
+  it('tags dice as damage when a modifier sits before the damage type or "damage" precedes it', () => {
+    expect(
+      inlineText('The target takes 1d8 + your spellcasting ability modifier force damage.'),
+    ).toBe('The target takes {@damage 1d8} + your spellcasting ability modifier force damage.');
+    expect(inlineText('The target takes 1d6 + your proficiency bonus force damage.')).toBe(
+      'The target takes {@damage 1d6} + your proficiency bonus force damage.',
+    );
+    expect(inlineText('It deals bludgeoning damage equal to 1d6.')).toBe(
+      'It deals bludgeoning damage equal to {@damage 1d6}.',
+    );
+    expect(inlineText('The base damage is 12d6.')).toBe('The base damage is {@damage 12d6}.');
+    expect(inlineText('The damage increases to 3d8, and extra damage becomes 3d6.')).toBe(
+      'The damage increases to {@damage 3d8}, and extra damage becomes {@damage 3d6}.',
+    );
+    expect(inlineText('The damage increases by 1d6 for each slot level.')).toBe(
+      'The damage increases by {@dice 1d6} for each slot level.',
+    );
+  });
+
+  it('tags "roll a d4", "add a d4", and "subtract a d4" as dice rolls', () => {
     expect(inlineText('The target must roll a d4 and subtract it.')).toBe(
       'The target must roll a {@dice d4} and subtract it.',
+    );
+    expect(inlineText('Add a d4 to the attack roll, or subtract a d6 from the save.')).toBe(
+      'Add a {@dice d4} to the attack roll, or subtract a {@dice d6} from the save.',
     );
     expect(inlineText('Roll a d20.')).toBe('Roll a {@dice d20}.');
     expect(inlineText('Your die is a d6.')).toBe('Your die is a d6.');

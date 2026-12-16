@@ -39,9 +39,12 @@ import { collectMoments, type MomentSubject, momentsInForce } from './moments';
 import { rulesFor, sheetRulesField } from './rules';
 import type {
   Ability,
+  ActionRollSpec,
+  ActionRollTerm,
   ActiveEffect,
   BonusAmount,
   CharacterDoc,
+  DerivedResource,
   DerivedSheet,
   EffectInput,
   EngineContext,
@@ -237,10 +240,24 @@ export function deriveSheet(
         ? 8 + Math.max(abilities.str.mod, abilities.dex.mod) + profBonus.value
         : from && 8 + abilities[from].mod + profBonus.value;
   const pays = slotsAndDice(spellcasting, hitDice);
+  const martialArtsDie = largestDie(
+    effectsOf(effects, 'unarmedDamage')
+      .filter((u) => /martial arts/i.test(u.label))
+      .map((u) => u.dice),
+  );
+  const rollCtx: ActionRollContext = {
+    abilities,
+    profBonus: profBonus.value,
+    totalLevel,
+    classes: doc.classes,
+    spellcasting,
+    resources,
+    martialArtsDie,
+  };
   const actions = [...actionByKey.values()].map((e) => ({
     economy: e.economy,
     label: e.label,
-    roll: e.roll,
+    roll: e.rollSpec !== undefined ? (resolveActionRoll(e.rollSpec, rollCtx) ?? e.roll) : e.roll,
     heals: e.heals,
     plainDice: e.plainDice,
     origin: e.origin.label,
@@ -804,6 +821,7 @@ function dedupeWarnings(warnings: readonly string[]): string[] {
 /** How much mechanical detail an action effect carries (for dedupe). */
 function richness(e: {
   roll?: string;
+  rollSpec?: ActionRollSpec;
   note?: string;
   save?: { dcAbility?: unknown };
   cost?: unknown;
@@ -811,12 +829,138 @@ function richness(e: {
 }): number {
   // A save with its DC says more than one without, by less than any other mechanic.
   return (
-    (e.roll !== undefined ? 1 : 0) +
+    (e.roll !== undefined || e.rollSpec !== undefined ? 1 : 0) +
     (e.note !== undefined ? 2 : 0) +
     (e.save?.dcAbility ? 2.5 : e.save ? 2 : 0) +
     (e.cost !== undefined ? 2 : 0) +
     (e.buyBack !== undefined ? 2 : 0)
   );
+}
+
+interface ActionRollContext {
+  abilities: DerivedSheet['abilities'];
+  profBonus: number;
+  totalLevel: number;
+  classes: CharacterDoc['classes'];
+  spellcasting: readonly SpellcastingBlock[];
+  resources: readonly DerivedResource[];
+  martialArtsDie: string | undefined;
+}
+
+/** Largest single die ("1d8" over "1d6") from a list of dice expressions, or undefined. */
+function largestDie(diceList: readonly string[]): string | undefined {
+  let best: { sides: number; expr: string } | undefined;
+  for (const expr of diceList) {
+    const m = /^(\d*)d(\d+)$/i.exec(expr.trim());
+    if (m === null) continue;
+    const sides = Number(m[2]);
+    if (best === undefined || sides > best.sides) best = { sides, expr: `${m[1] || '1'}d${sides}` };
+  }
+  return best?.expr;
+}
+
+/** Evaluate one dynamic roll term against derived character stats. */
+function evalRollTerm(term: ActionRollTerm, ctx: ActionRollContext): number | undefined {
+  const classLvl = (name: string) => {
+    const wanted = name.toLowerCase();
+    const matched = ctx.classes
+      .filter((c) => c.ref.name.trim().toLowerCase() === wanted)
+      .reduce((sum, c) => sum + c.levels, 0);
+    if (matched > 0) return matched;
+    return ctx.classes.length === 1 ? ctx.totalLevel : 0;
+  };
+  switch (term.kind) {
+    case 'profBonus':
+      return ctx.profBonus * (term.mult ?? 1);
+    case 'halfProf':
+      return term.round === 'up' ? Math.ceil(ctx.profBonus / 2) : Math.floor(ctx.profBonus / 2);
+    case 'abilityMod': {
+      const mod = ctx.abilities[term.ability].mod;
+      return term.min !== undefined ? Math.max(term.min, mod) : mod;
+    }
+    case 'spellMod': {
+      const block = ctx.spellcasting.length === 1 ? ctx.spellcasting[0] : undefined;
+      if (block === undefined) return undefined;
+      const mod = ctx.abilities[block.ability].mod;
+      return term.min !== undefined ? Math.max(term.min, mod) : mod;
+    }
+    case 'level':
+      return ctx.totalLevel > 0 ? ctx.totalLevel * (term.mult ?? 1) : undefined;
+    case 'halfLevel':
+      return ctx.totalLevel > 0
+        ? term.round === 'up'
+          ? Math.ceil(ctx.totalLevel / 2)
+          : Math.floor(ctx.totalLevel / 2)
+        : undefined;
+    case 'classLevel': {
+      const lvl = classLvl(term.className);
+      return lvl > 0 ? lvl * (term.mult ?? 1) : undefined;
+    }
+    case 'halfClassLevel': {
+      const lvl = classLvl(term.className);
+      if (lvl <= 0) return undefined;
+      return term.round === 'up' ? Math.ceil(lvl / 2) : Math.floor(lvl / 2);
+    }
+    case 'rageDamage': {
+      const barb = ctx.classes
+        .filter((c) => c.ref.name.trim().toLowerCase() === 'barbarian')
+        .reduce((sum, c) => sum + c.levels, 0);
+      const lvl = barb > 0 ? barb : ctx.totalLevel;
+      return lvl >= 16 ? 4 : lvl >= 9 ? 3 : 2;
+    }
+  }
+}
+
+/** Resolve a pool die name to the character's current die expression, if they have it. */
+function resolvePoolDie(
+  pool: NonNullable<ActionRollSpec['pool']>,
+  ctx: ActionRollContext,
+): string | undefined {
+  if (pool === 'martialArts') return ctx.martialArtsDie;
+  if (pool === 'bardicInspiration') {
+    return ctx.resources.find((r) => r.key === 'bardic-inspiration')?.die;
+  }
+  if (pool === 'superiority') {
+    return ctx.resources.find((r) => r.key === 'superiority-dice')?.die;
+  }
+  if (pool === 'psionicEnergy') {
+    return ctx.resources.find(
+      (r) =>
+        r.key === 'psi-warrior-dice' ||
+        r.key === 'soulknife-dice' ||
+        /psionic/i.test(r.key) ||
+        /psionic energy/i.test(r.label),
+    )?.die;
+  }
+  return undefined;
+}
+
+/** Fold an `ActionRollSpec` into a concrete dice expression ("3d4", "1d10+9"). */
+function resolveActionRoll(spec: ActionRollSpec, ctx: ActionRollContext): string | undefined {
+  let core: string | undefined;
+  let flat = 0;
+  if (spec.dynamic !== undefined) {
+    const rawCount = evalRollTerm(spec.dynamic.count, ctx);
+    if (rawCount === undefined) return undefined;
+    const count = Math.max(1, rawCount);
+    core = `${count}d${spec.dynamic.sides}`;
+    flat += spec.dynamic.flat ?? 0;
+  } else if (spec.pool !== undefined) {
+    core = resolvePoolDie(spec.pool, ctx);
+  } else if (spec.base !== undefined) {
+    const split = /^(\d+d\d+)([+-]\d+)?$/i.exec(spec.base.replaceAll(' ', ''));
+    if (split?.[1] !== undefined) {
+      core = split[1];
+      if (split[2] !== undefined) flat += Number(split[2]);
+    } else core = spec.base;
+  }
+  if (core === undefined) return undefined;
+  for (const term of spec.adds ?? []) {
+    const v = evalRollTerm(term, ctx);
+    if (v !== undefined) flat += v;
+  }
+  if (flat === 0) return core;
+  return `${core}${flat > 0 ? '+' : ''}${flat}`;
 }
 
 /** What an item's spell casts with where nothing else says (`DerivedSheet.grantedSpells`). */

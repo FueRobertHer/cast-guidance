@@ -407,10 +407,11 @@ export function readSpellText(spell: Json): Finding[] {
     if (level > 0) {
       const tag = textUpcastTag(converted, convertedHigher, level);
       const m =
-        tag === undefined ? null : /^\{@scale(damage|dice) ([^|]+)\|[^|]+\|([^}]+)\}$/.exec(tag);
+        tag === undefined ? null : /^\{@scale(damage|dice) ([^|]+)\|([^|]+)\|([^}]+)\}$/.exec(tag);
       if (tag !== undefined && m !== null) {
         const base = m[2] ?? '';
-        const step = m[3] ?? '';
+        const levels = m[3] ?? '';
+        const step = m[4] ?? '';
         const placed = higher.map((e) => asHigherBlock(e, spell.edition === 'one'));
         let done = false;
         const withTag = mapStrings(placed, (s) => {
@@ -422,9 +423,10 @@ export function readSpellText(spell: Json): Finding[] {
           return plain.slice(0, at.index) + tag + plain.slice(at.index + at[0].length);
         });
         const tagged = tagInMain(main, base, m[1] === 'dice' ? 'dice' : 'damage');
+        const cadence = levels.includes(',') ? 'every two slot levels' : 'each slot level';
         add({
           kind: 'higher',
-          what: `${step} more for each slot level above ${ordinal(level)}`,
+          what: `${step} more for ${cadence} above ${ordinal(level)}`,
           quote,
           patch: {
             entries: tagged,
@@ -435,20 +437,19 @@ export function readSpellText(spell: Json): Finding[] {
       }
     } else {
       const scaling = textCantripScaling(converted, convertedHigher);
-      const ladder = isRecord(scaling) && isRecord(scaling.scaling) ? scaling.scaling : undefined;
-      const base = typeof ladder?.['1'] === 'string' ? ladder['1'] : undefined;
-      if (scaling !== undefined && base !== undefined) {
+      const blocks = Array.isArray(scaling) ? scaling : scaling === undefined ? [] : [scaling];
+      const bases = blocks
+        .map((b) => (isRecord(b) && isRecord(b.scaling) ? b.scaling['1'] : undefined))
+        .filter((v): v is string => typeof v === 'string');
+      if (scaling !== undefined && bases.length > 0) {
         // A ladder led in as "Cantrip Upgrade." moves to its field; the 2014
         // books print it as a plain paragraph, which stays where it is.
         const moved = entries.filter(isHigherBlock);
-        const tagged = tagInMain(
-          entries.filter((e) => !moved.includes(e)),
-          base,
-          'damage',
-        );
+        let tagged = entries.filter((e) => !moved.includes(e));
+        for (const base of bases) tagged = tagInMain(tagged, base, 'damage');
         add({
           kind: 'cantrip',
-          what: `${base} more damage at levels 5, 11 and 17`,
+          what: `${bases.join(' or ')} more damage at levels 5, 11 and 17`,
           quote,
           patch: {
             scalingLevelDice: scaling,

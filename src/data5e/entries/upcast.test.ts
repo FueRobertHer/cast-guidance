@@ -9,6 +9,7 @@ import {
   slotLevelsLabel,
   slotLevelsOf,
   tagLevels,
+  textUpcastSteps,
   textUpcastTag,
 } from './upcast';
 
@@ -360,5 +361,159 @@ describe('setDiceOf', () => {
         ['If you use a level 7+ spell slot, the damage increases by {@damage 1d8}.'],
       ),
     ).toEqual([]);
+  });
+
+  it('reads "becomes", hyphenated ranges, "at Nth level", and die-size upgrades', () => {
+    expect(
+      setDiceOf(
+        ['The claws deal {@damage 1d4} slashing damage.'],
+        [
+          'When you cast this spell using a 6th-level or 7th-level spell slot, the damage becomes {@damage 1d6}.',
+        ],
+      ),
+    ).toEqual([{ base: '1d4', levels: [6, 7], expr: '1d6' }]);
+
+    expect(
+      setDiceOf(
+        ['Deals {@damage 2d6} necrotic damage.'],
+        ['At 3rd level or higher, the damage becomes {@damage 3d6}.'],
+      ),
+    ).toEqual([{ base: '2d6', levels: [3, 4, 5, 6, 7, 8, 9], expr: '3d6' }]);
+  });
+});
+
+describe('textUpcastTag and textUpcastSteps', () => {
+  it('reads every-two-slot-levels steps in textUpcastTag', () => {
+    expect(
+      textUpcastTag(
+        ['It deals {@damage 1d8} force damage.'],
+        [
+          'When you cast this spell using a spell slot of 3rd level or higher, the damage increases by {@dice 1d8} for every two slot levels above 2nd.',
+        ],
+        2,
+      ),
+    ).toBe('{@scaledamage 1d8|2,4,6,8|1d8}');
+  });
+
+  it('reads multi-step sentences, multi-roll spells, and additional-dice wording', () => {
+    expect(
+      textUpcastSteps(
+        ['Takes {@damage 10d6} cold damage, or {@damage 5d6} cold damage passing through.'],
+        [
+          'Both the damage when the wall appears and the damage from passing through it increase by {@dice 2d6} and {@dice 1d6} respectively for each slot level above 6th.',
+        ],
+        6,
+      ),
+    ).toEqual([
+      { bases: ['10d6'], levels: [6, 7, 8, 9], step: '2d6', firstOnly: true },
+      { bases: ['5d6'], levels: [6, 7, 8, 9], step: '1d6', firstOnly: true },
+    ]);
+
+    expect(
+      textUpcastSteps(
+        ['Takes {@damage 4d4} acid damage now and {@damage 2d4} acid damage later.'],
+        [
+          'The damage (both initial and later) increases by {@dice 1d4} for each slot level above 2nd.',
+        ],
+        2,
+      ),
+    ).toEqual([
+      { bases: ['4d4', '2d4'], levels: [2, 3, 4, 5, 6, 7, 8, 9], step: '1d4', firstOnly: false },
+    ]);
+
+    expect(
+      textUpcastSteps(
+        ['Roll {@dice 5d8}; the total is how many hit points of creatures this spell can affect.'],
+        ['Roll an additional {@dice 2d8} for each slot level above 1st.'],
+        1,
+      ),
+    ).toEqual([
+      { bases: ['5d8'], levels: [1, 2, 3, 4, 5, 6, 7, 8, 9], step: '2d8', firstOnly: false },
+    ]);
+  });
+
+  it('handles capped dice steps while ignoring unrelated "maximum" phrases', () => {
+    expect(
+      textUpcastSteps(
+        ['Takes {@damage 2d8} cold damage.'],
+        [
+          'The damage increases by {@damage 1d8} for each slot level above 1st, to a maximum of {@damage 5d8}.',
+        ],
+        1,
+      ),
+    ).toEqual([{ bases: ['2d8'], levels: [1, 2, 3, 4], step: '1d8', firstOnly: false }]);
+
+    // Catapult: "maximum weight" is not a dice cap.
+    expect(
+      textUpcastSteps(
+        ['Takes {@damage 3d8} bludgeoning damage.'],
+        [
+          'The maximum weight of objects that you can target with this spell increases by 5 pounds, and the damage increases by {@dice 1d8}, for each slot level above 1st.',
+        ],
+        1,
+      ),
+    ).toEqual([
+      { bases: ['3d8'], levels: [1, 2, 3, 4, 5, 6, 7, 8, 9], step: '1d8', firstOnly: false },
+    ]);
+
+    // Blade of Blood and Bone: "hit point maximum" is not a dice cap.
+    expect(
+      textUpcastSteps(
+        ['The target takes {@damage 1d6} necrotic damage.'],
+        [
+          "The target's hit point maximum is reduced, and the damage increases by {@dice 1d6} for each slot level above 1st.",
+        ],
+        1,
+      ),
+    ).toEqual([
+      { bases: ['1d6'], levels: [1, 2, 3, 4, 5, 6, 7, 8, 9], step: '1d6', firstOnly: false },
+    ]);
+
+    // Multi-sentence cap, unrelated "up to 1d4 additional creatures", and two PER_SLOT clauses.
+    expect(
+      textUpcastSteps(
+        ['Takes {@damage 2d6} fire damage.'],
+        [
+          'The damage increases by {@dice 1d6} for each slot level above 1st. This increases to a maximum of {@damage 5d6}.',
+        ],
+        1,
+      ),
+    ).toEqual([{ bases: ['2d6'], levels: [1, 2, 3, 4], step: '1d6', firstOnly: false }]);
+
+    expect(
+      textUpcastSteps(
+        ['Takes {@damage 2d6} fire damage.'],
+        [
+          'You can target up to {@dice 1d4} additional creatures, and the damage increases by {@dice 1d6} for each slot level above 1st.',
+        ],
+        1,
+      ),
+    ).toEqual([
+      { bases: ['2d6'], levels: [1, 2, 3, 4, 5, 6, 7, 8, 9], step: '1d6', firstOnly: false },
+    ]);
+
+    expect(
+      textUpcastSteps(
+        ['Takes {@damage 1d8} force damage.'],
+        [
+          'The duration increases by 1 minute for each slot level above 2nd, and the damage increases by {@dice 1d8} for every two slot levels above 2nd.',
+        ],
+        2,
+      ),
+    ).toEqual([{ bases: ['1d8'], levels: [2, 4, 6, 8], step: '1d8', firstOnly: false }]);
+
+    // Multi-step cap on one die size does not drop a step on a different die size.
+    expect(
+      textUpcastSteps(
+        ['Takes {@damage 2d6} fire damage and {@damage 1d8} cold damage.'],
+        [
+          'The fire damage increases by {@dice 1d6} (to a maximum of {@damage 4d6}) and the cold damage increases by {@dice 1d8} for each slot level above 1st.',
+        ],
+        1,
+      ),
+    ).toEqual([
+      { bases: ['2d6'], levels: [1, 2, 3], step: '1d6', firstOnly: true },
+      { bases: ['1d8'], levels: [1, 2, 3, 4, 5, 6, 7, 8, 9], step: '1d8', firstOnly: true },
+    ]);
   });
 });

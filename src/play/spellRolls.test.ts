@@ -1285,6 +1285,108 @@ describe('upcasting from the text', () => {
     );
     expect(at(earlier, 5)).toEqual(['2d8']);
   });
+
+  it('scales every-two-slot-levels prose steps and modifiers before damage type', () => {
+    const spiritualWeapon: Entity = {
+      name: 'Spiritual Weapon',
+      level: 2,
+      entries: [
+        'On a hit, the target takes {@damage 1d8} + your spellcasting ability modifier force damage.',
+      ],
+      entriesHigherLevel: [
+        'When you cast this spell using a spell slot of 3rd level or higher, the damage increases by {@dice 1d8} for every two slot levels above 2nd.',
+      ],
+    };
+    const atMod = (slotLevel: number) =>
+      spellRollActions(spiritualWeapon, {
+        characterLevel: 7,
+        slotLevel,
+        abilityModifier: 4,
+      });
+    expect(atMod(2)).toEqual([
+      { expr: '1d8+4', label: 'Spiritual Weapon force damage', variant: 'damage' },
+    ]);
+    expect(atMod(3)[0]?.expr).toBe('1d8+4');
+    expect(atMod(4)[0]?.expr).toBe('2d8+4');
+    expect(atMod(6)[0]?.expr).toBe('3d8+4');
+  });
+
+  it('picks the highest matching "or higher" set-dice tier', () => {
+    const cruorwhip: Entity = {
+      name: 'Cruorwhip',
+      level: 1,
+      entries: ['The target takes {@damage 2d6} slashing damage.'],
+      entriesHigherLevel: [
+        'When cast using a spell slot of 3rd level or higher, the damage increases to {@damage 3d6}. When cast using a spell slot of 5th level or higher, the damage increases to {@damage 4d6}.',
+      ],
+    };
+    expect([1, 3, 4, 5, 7].map((slot) => at(cruorwhip, slot))).toEqual([
+      ['2d6'],
+      ['3d6'],
+      ['3d6'],
+      ['4d6'],
+      ['4d6'],
+    ]);
+  });
+
+  it('adds short "your spellcasting modifier" and "your proficiency bonus" after rolls', () => {
+    const celestial: Entity = {
+      name: 'Conjure Celestial',
+      level: 7,
+      entries: [
+        'A creature regains Hit Points equal to {@dice 4d12} plus your spellcasting modifier.',
+      ],
+    };
+    expect(spellRollActions(celestial, { characterLevel: 13, abilityModifier: 5 })).toEqual([
+      { expr: '4d12+5', label: 'Conjure Celestial healing', variant: 'heal' },
+    ]);
+
+    const ward: Entity = {
+      name: 'Aegis Pulse',
+      level: 1,
+      entries: ['The target takes {@damage 1d6} + your proficiency bonus force damage.'],
+    };
+    expect(spellRollActions(ward, { characterLevel: 5 })).toEqual([
+      { expr: '1d6+3', label: 'Aegis Pulse force damage', variant: 'damage' },
+    ]);
+    expect(spellRollActions(ward, { characterLevel: 17 })[0]?.expr).toBe('1d6+6');
+  });
+
+  it('scales Sleep, Wall of Ice, and capped tagged steps from prose', () => {
+    const sleep: Entity = {
+      name: 'Sleep',
+      level: 1,
+      entries: ['Roll {@dice 5d8}; the total is how many hit points of creatures it affects.'],
+      entriesHigherLevel: ['Roll an additional {@dice 2d8} for each slot level above 1st.'],
+    };
+    expect([1, 2, 3].map((s) => at(sleep, s))).toEqual([['5d8'], ['7d8'], ['9d8']]);
+
+    const wallOfIce: Entity = {
+      name: 'Wall of Ice',
+      level: 6,
+      entries: [
+        'Each creature takes {@damage 10d6} cold damage, or {@damage 5d6} cold damage passing through.',
+      ],
+      entriesHigherLevel: [
+        'The damage increases by {@dice 2d6} and {@dice 1d6} respectively for each slot level above 6th.',
+      ],
+    };
+    expect(at(wallOfIce, 6)).toEqual(['10d6', '5d6']);
+    expect(at(wallOfIce, 8)).toEqual(['14d6', '7d6']);
+
+    const cappedTagged: Entity = {
+      ...frostFingers,
+      entriesHigherLevel: [
+        'The damage increases by {@damage 1d8} for each slot level above 1st, to a maximum of {@damage 5d8}.',
+      ],
+    };
+    expect([1, 3, 4, 6].map((s) => at(cappedTagged, s))).toEqual([
+      ['2d8'],
+      ['4d8'],
+      ['5d8'],
+      ['5d8'],
+    ]);
+  });
 });
 
 describe('dice a spell writes about rather than rolls', () => {

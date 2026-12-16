@@ -10,6 +10,8 @@
 import { plainEntryText } from '../../data5e/entries/plainText';
 import {
   type Ability,
+  type ActionRollSpec,
+  type ActionRollTerm,
   type BonusAmount,
   type EffectInput,
   type EffectOrigin,
@@ -442,27 +444,242 @@ const TIME_AFTER_DICE =
 const STEP_BEFORE_DICE = /\d(?:st|nd|rd|th)?(?: level)? \($/;
 const STEP_AFTER_DICE = /^ at \d+(?:st|nd|rd|th) level/;
 
+/** A dynamic stat term in prose: "your proficiency bonus", "half your cleric level", "your wisdom modifier". */
+const STAT_TERM_CORE = `(proficiency bonus|rage damage bonus|spellcasting(?: ability)? modifier|(${ABILITY_NAME}) modifier|(?:(?:character|total) )?level|([a-z]{3,16}) level)(?: \\((?:round(?:ed)? (up|down)|minimum of (\\d+|one)(?:[^)]{0,30})?)\\))?`;
+const STAT_TERM_BODY = `(?:(twice|half)(?: of)? )?your ${STAT_TERM_CORE}`;
+const STAT_TERM_OPT_YOUR = `(?:(twice|half)(?: of)? )?(?:your )?${STAT_TERM_CORE}`;
+/** Dynamic die count: "roll a number of d4s equal to your proficiency bonus", "a number of d6s equal to your wisdom modifier". */
+const DYNAMIC_DICE = new RegExp(
+  `\\b(?:a number of |an amount of )?d(4|6|8|10|12)s? equal to ${STAT_TERM_BODY}`,
+  'g',
+);
+/** Pool die roll: "roll your martial arts die", "rolling a bardic inspiration die", "roll one psionic energy die". */
+const POOL_DIE =
+  /\broll(?:s|ing)? (?:an? |one |your )?(martial arts|bardic inspiration|superiority|psionic energy) die\b/g;
+/** A stat modifier right after a roll: "+ your dexterity modifier", "and add your wisdom modifier". */
+const TRAILING_STAT_MOD = new RegExp(`^\\s*(?:\\+|plus|and add)\\s+${STAT_TERM_BODY}`);
+/** A chained stat modifier after the first: "+ your monk level", "and monk level". */
+const TRAILING_STAT_MOD_CHAIN = new RegExp(`^\\s*(?:\\+|plus|and)\\s+${STAT_TERM_OPT_YOUR}`);
+/** Sentences describing passive weapon/unarmed damage replacements or riders, not action rolls. */
+const PASSIVE_RIDER_SENTENCE =
+  /\bin place of the normal damage\b|\binstead of the normal damage\b|\byour (?:melee |ranged )?(?:weapon attacks?|unarmed strikes?) deal\b|\bmending spell\b/;
+/** A stat modifier added to "the number/total rolled" in the same or next sentence. */
+const ROLLED_PLUS_MOD = new RegExp(
+  `\\b(?:the (?:number|total) rolled (?:\\+|plus) ${STAT_TERM_BODY}|${STAT_TERM_BODY} (?:\\+|plus) the (?:number|total) rolled)`,
+);
+
+/** Class names that cannot precede "level" in a stat term (e.g. "your spell level"). */
+const NOT_CLASS_LEVEL = new Set(['spell', 'slot', 'challenge', 'caster', 'exhaustion']);
+
+function parseStatTerm(
+  scale: string | undefined,
+  body: string | undefined,
+  abilityWord: string | undefined,
+  classWord: string | undefined,
+  roundWord: string | undefined,
+  minWord: string | undefined,
+): ActionRollTerm | undefined {
+  if (body === undefined) return undefined;
+  const round = roundWord === 'up' ? 'up' : 'down';
+  const min =
+    minWord === undefined ? undefined : minWord === 'one' ? 1 : Number.parseInt(minWord, 10);
+  if (body === 'proficiency bonus') {
+    if (scale === 'half') return { kind: 'halfProf', round };
+    return scale === 'twice' ? { kind: 'profBonus', mult: 2 } : { kind: 'profBonus' };
+  }
+  if (body === 'rage damage bonus') return { kind: 'rageDamage' };
+  if (body.startsWith('spellcasting')) {
+    return min !== undefined ? { kind: 'spellMod', min } : { kind: 'spellMod' };
+  }
+  if (abilityWord !== undefined) {
+    const ability = ABILITY_WORDS[abilityWord];
+    if (ability === undefined) return undefined;
+    return min !== undefined
+      ? { kind: 'abilityMod', ability, min }
+      : { kind: 'abilityMod', ability };
+  }
+  if (classWord !== undefined) {
+    if (NOT_CLASS_LEVEL.has(classWord)) return undefined;
+    if (scale === 'half') return { kind: 'halfClassLevel', className: classWord, round };
+    return scale === 'twice'
+      ? { kind: 'classLevel', className: classWord, mult: 2 }
+      : { kind: 'classLevel', className: classWord };
+  }
+  if (body.endsWith('level')) {
+    if (scale === 'half') return { kind: 'halfLevel', round };
+    return scale === 'twice' ? { kind: 'level', mult: 2 } : { kind: 'level' };
+  }
+  return undefined;
+}
+
+/** Immediate fallback count for level-based dynamic dice so direct proseScanFeature callers see a roll. */
+function immediateCount(term: ActionRollTerm, col: Collector): number | undefined {
+  const totalLevel = totalLevelOf(col);
+  const pb = totalLevel > 0 ? 2 + Math.floor((totalLevel - 1) / 4) : 2;
+  const classLvl = (name: string) => {
+    const matched = col.doc.classes
+      .filter((c) => c.ref.name.trim().toLowerCase() === name.toLowerCase())
+      .reduce((s, c) => s + c.levels, 0);
+    return matched > 0 ? matched : col.doc.classes.length === 1 ? totalLevel : 0;
+  };
+  switch (term.kind) {
+    case 'profBonus':
+      return pb * (term.mult ?? 1);
+    case 'halfProf':
+      return Math.max(1, term.round === 'up' ? Math.ceil(pb / 2) : Math.floor(pb / 2));
+    case 'level':
+      return totalLevel > 0 ? totalLevel * (term.mult ?? 1) : 1;
+    case 'halfLevel':
+      return Math.max(
+        1,
+        totalLevel > 0
+          ? term.round === 'up'
+            ? Math.ceil(totalLevel / 2)
+            : Math.floor(totalLevel / 2)
+          : 1,
+      );
+    case 'classLevel': {
+      const l = classLvl(term.className);
+      return l > 0 ? l * (term.mult ?? 1) : 1;
+    }
+    case 'halfClassLevel': {
+      const l = classLvl(term.className);
+      return Math.max(1, l > 0 ? (term.round === 'up' ? Math.ceil(l / 2) : Math.floor(l / 2)) : 1);
+    }
+    case 'rageDamage': {
+      const l = classLvl('barbarian') || totalLevel;
+      return l >= 16 ? 4 : l >= 9 ? 3 : 2;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** Read chained "+ your <stat>" / "and add your <stat>" / "and <stat>" modifiers after a roll. */
+function trailingStatMods(after: string): { adds: ActionRollTerm[]; consumed: number } {
+  const adds: ActionRollTerm[] = [];
+  let consumed = 0;
+  let rest = after;
+  for (let i = 0; i < 3; i++) {
+    const m = (i === 0 ? TRAILING_STAT_MOD : TRAILING_STAT_MOD_CHAIN).exec(rest);
+    if (m === null) break;
+    const term = parseStatTerm(m[1], m[2], m[3], m[4], m[5], m[6]);
+    if (term === undefined) break;
+    adds.push(term);
+    consumed += m[0].length;
+    rest = rest.slice(m[0].length);
+  }
+  return { adds, consumed };
+}
+
+/** Read a stat modifier added to "the number/total rolled" in a clause. */
+function rolledPlusMod(segment: string): ActionRollTerm | undefined {
+  const m = ROLLED_PLUS_MOD.exec(segment);
+  if (m === null) return undefined;
+  return (
+    parseStatTerm(m[1], m[2], m[3], m[4], m[5], m[6]) ??
+    parseStatTerm(m[7], m[8], m[9], m[10], m[11], m[12])
+  );
+}
+
+interface ActionRollMatch {
+  index: number;
+  length: number;
+  roll: string | undefined;
+  rollSpec: ActionRollSpec | undefined;
+  literal: boolean;
+}
+
+const POOL_KIND: Readonly<Record<string, NonNullable<ActionRollSpec['pool']>>> = {
+  'martial arts': 'martialArts',
+  'bardic inspiration': 'bardicInspiration',
+  superiority: 'superiority',
+  'psionic energy': 'psionicEnergy',
+};
+
+function sentenceAt(text: string, index: number): string {
+  const start = text.lastIndexOf('.', index) + 1;
+  const end = text.indexOf('.', index);
+  return text.slice(start, end === -1 ? undefined : end);
+}
+
 /**
  * The dice a chip's action rolls: the first from the sentence of its phrase on.
- * Later sentences count, since prose often names the damage after the action
- * ("you can take a Reaction to halve it. The attacker takes 2d10 ..."). Earlier
- * ones are taken as another benefit's ("you can roll 1d6 instead of 1d4"), as
- * all of them were in the release this was read against (v2.39.1). A span of
- * time, a level step or a cost to the character ("you take 1d10 force damage if
- * you end your turn inside") is skipped: none is the roll a player taps a chip for.
+ * Recognizes literal dice ("2d6"), dynamic-count dice ("a number of d4s equal
+ * to your proficiency bonus", as in Healing Hands), and pool dice ("roll your
+ * martial arts die"). Later sentences count, since prose often names the roll
+ * after the action. Spans of time, level steps, pool-size descriptions, passive
+ * weapon/unarmed riders and self-damage ("you take 1d10 force damage") are skipped.
  */
-function actionDice(text: string, phraseAt: number): RegExpExecArray | null {
+function actionRoll(text: string, phraseAt: number, col: Collector): ActionRollMatch | null {
   const sentenceStart = text.lastIndexOf('.', phraseAt) + 1;
+  const candidates: ActionRollMatch[] = [];
+
   for (const m of text.matchAll(DICE)) {
     if (m.index < sentenceStart) continue;
     const before = text.slice(Math.max(0, m.index - 16), m.index);
     const after = text.slice(m.index + m[0].length);
     if (TIME_AFTER_DICE.test(after) || STEP_AFTER_DICE.test(after)) continue;
     if (STEP_BEFORE_DICE.test(before)) continue;
-    if (/\byou take $/.test(before) && DAMAGE_AFTER_DICE.test(after)) continue;
-    return m;
+    if (PASSIVE_RIDER_SENTENCE.test(sentenceAt(text, m.index))) continue;
+    const { adds, consumed } = trailingStatMods(after);
+    if (/\byou take $/.test(before) && DAMAGE_AFTER_DICE.test(after.slice(consumed))) continue;
+    const roll = m[1]?.replace(/^d/, '1d').replaceAll(' ', '');
+    if (roll === undefined) continue;
+    candidates.push({
+      index: m.index,
+      length: m[0].length + consumed,
+      roll,
+      rollSpec: adds.length > 0 ? { base: roll, adds } : undefined,
+      literal: true,
+    });
+    break;
   }
-  return null;
+
+  for (const m of text.matchAll(DYNAMIC_DICE)) {
+    if (m.index < sentenceStart) continue;
+    const before = text.slice(Math.max(0, m.index - 40), m.index);
+    if (/\b(?:represented by|pool of|hit point dice)\b/.test(before)) continue;
+    const sides = Number(m[1]);
+    const countTerm = parseStatTerm(m[2], m[3], m[4], m[5], m[6], m[7]);
+    if (countTerm === undefined) continue;
+    const after = text.slice(m.index + m[0].length);
+    const { adds, consumed } = trailingStatMods(after);
+    const count = immediateCount(countTerm, col);
+    candidates.push({
+      index: m.index,
+      length: m[0].length + consumed,
+      roll: count !== undefined ? `${count}d${sides}` : undefined,
+      rollSpec: {
+        dynamic: { count: countTerm, sides },
+        ...(adds.length > 0 ? { adds } : {}),
+      },
+      literal: false,
+    });
+    break;
+  }
+
+  for (const m of text.matchAll(POOL_DIE)) {
+    if (m.index < sentenceStart) continue;
+    const before = text.slice(Math.max(0, m.index - 32), m.index);
+    if (/\b(?:when(?:ever)? you|requires you to)\s*$/.test(before)) continue;
+    const pool = POOL_KIND[m[1] ?? ''];
+    if (pool === undefined) continue;
+    const after = text.slice(m.index + m[0].length);
+    const { adds, consumed } = trailingStatMods(after);
+    candidates.push({
+      index: m.index,
+      length: m[0].length + consumed,
+      roll: undefined,
+      rollSpec: { pool, ...(adds.length > 0 ? { adds } : {}) },
+      literal: false,
+    });
+    break;
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => a.index - b.index);
+  return candidates[0] ?? null;
 }
 
 /**
@@ -554,11 +771,12 @@ const PLAIN_USE = new RegExp(
 
 /**
  * The plain action a feature with no limit earns a chip by, when `chipSave` reads a
- * save for it. Only prose with no named parts: those are choices or separate benefits,
- * and one's save is not what every use does. A slot the prose names first keeps the
- * chip, and anything less than a save read leaves the feature to `chipPhrase`.
+ * save for it or `actionRoll` reads a roll for it (e.g., Channel Divinity options
+ * or Ki/Focus actions whose pool lives on another feature). Only prose with no
+ * named parts: those are choices or separate benefits, and one's save or roll is
+ * not what every use does. A slot the prose names first keeps the chip.
  */
-function plainActionForcingSave(entries: unknown, text: string) {
+function plainActionForcingSaveOrRoll(entries: unknown, text: string, col: Collector) {
   const at = text.search(PLAIN_USE);
   if (
     at === -1 ||
@@ -566,13 +784,13 @@ function plainActionForcingSave(entries: unknown, text: string) {
     AS_BONUS_ACTION.test(text) ||
     REACTION_PHRASE.test(text) ||
     BONUS_GIVEN.test(text.slice(0, at)) ||
-    OPPORTUNITY_ATTACK.test(text.slice(0, at)) ||
-    !FORCED_SAVE.test(text.slice(at))
+    OPPORTUNITY_ATTACK.test(text.slice(0, at))
   ) {
     return undefined;
   }
   const phrase = { economy: 'action' as const, at };
-  return chipSave(entries, text, phrase) && phrase;
+  if (FORCED_SAVE.test(text.slice(at)) && chipSave(entries, text, phrase)) return phrase;
+  return actionRoll(text, at, col) !== null ? phrase : undefined;
 }
 
 const SKILL_NAME = SKILLS.map((s) => s.name.toLowerCase()).join('|');
@@ -792,34 +1010,74 @@ export function proseScanFeature(
 
   // A limit a counted spell owns still rules this out: the plain action is that casting.
   const phrase =
-    (detected === undefined ? plainActionForcingSave(entries, text) : undefined) ??
+    (detected === undefined ? plainActionForcingSaveOrRoll(entries, text, col) : undefined) ??
     chipPhrase(text, uses !== undefined);
-  // Limited-use features also get a roll chip, from the dice their action rolls.
-  const dice = uses !== undefined && phrase !== undefined ? actionDice(text, phrase.at) : null;
-  let roll = dice?.[1] ? dice[1].replace(/^d/, '1d').replaceAll(' ', '') : undefined;
-  const diceAt = dice?.index ?? 0;
+  // Any action chip gets a roll chip from the dice its action rolls (literal,
+  // dynamic count like Healing Hands' proficiency-bonus d4s, or a class pool die).
+  const found = phrase !== undefined ? actionRoll(text, phrase.at, col) : null;
+  let roll = found?.roll;
+  let rollSpec = found?.rollSpec;
+  const diceAt = found?.index ?? 0;
   const sentenceEnd = text.indexOf('.', diceAt);
   const diceSentence =
-    dice === null
+    found === null
       ? ''
       : text.slice(text.lastIndexOf('.', diceAt) + 1, sentenceEnd === -1 ? undefined : sentenceEnd);
-  const afterDice = dice === null ? '' : text.slice(diceAt + dice[0].length);
+  const nextSentenceStart = sentenceEnd === -1 ? -1 : sentenceEnd + 1;
+  const nextSentenceEnd = nextSentenceStart === -1 ? -1 : text.indexOf('.', nextSentenceStart);
+  const nextSentence =
+    nextSentenceStart === -1
+      ? ''
+      : text.slice(nextSentenceStart, nextSentenceEnd === -1 ? undefined : nextSentenceEnd);
+  // For two-sentence rolls ("roll a martial arts die. You regain hit points equal
+  // to the number rolled plus your proficiency bonus"), also pick up a modifier
+  // attached to "the number/total rolled" in the same or next sentence.
+  if (found !== null && (rollSpec?.adds === undefined || rollSpec.adds.length === 0)) {
+    const extra = rolledPlusMod(`${diceSentence}. ${nextSentence}`);
+    if (extra !== undefined) {
+      rollSpec = {
+        ...(rollSpec ?? (roll !== undefined ? { base: roll } : {})),
+        adds: [extra],
+      };
+    }
+  }
+  const afterDice = found === null ? '' : text.slice(diceAt + found.length);
+  const nextRefsRoll =
+    /\b(?:total|number|amount|result) rolled\b|\bthat roll\b|\bthe roll\b|\b(?:the|that) total\b/.test(
+      nextSentence,
+    );
   const dealsDamage =
-    dice !== null &&
+    found !== null &&
     (DAMAGE_AFTER_DICE.test(afterDice) ||
-      DAMAGE_BEFORE_DICE.test(text.slice(Math.max(0, diceAt - 30), diceAt)));
-  // Other dice in a sentence about regaining hit points are a heal.
+      DAMAGE_BEFORE_DICE.test(text.slice(Math.max(0, diceAt - 30), diceAt)) ||
+      (found.literal === false &&
+        /\b(?:takes?|deals?|inflicts?|determine the)\b[^.]{0,60}\bdamage\b|\bdamage\s+equal\s+to\b/.test(
+          diceSentence,
+        ) &&
+        !/\b(?:reduc(?:e|es|ing)|less)\b[^.]{0,30}\bdamage\b/.test(diceSentence)) ||
+      (nextRefsRoll &&
+        /\b(?:takes?|deals?)\b[^.]{0,60}\bdamage\b/.test(nextSentence) &&
+        !/\byou take\b/.test(nextSentence)));
+  const healsSentence = (s: string) =>
+    /\b(?:regain(?:s|ing)?|restor(?:es?|ing)|heals?|healing|returns? to life)\b[^.]{0,80}(?<!temporary )\bhit points?\b/.test(
+      s,
+    ) ||
+    (/\b(?:regain(?:s|ing)?|restor(?:es?|ing)|heals?|healing|returns? to life)\b/.test(s) &&
+      /(?<!temporary )\bhit points?\b/.test(s) &&
+      !/\btemporary hit points?\b/.test(s));
+  // Other dice in a sentence (or follow-up roll sentence, as in Healing Hands)
+  // about regaining/restoring hit points are a heal.
   const heals =
-    /\b(?:regain(?:s|ing)?|returns? to life)\b/.test(diceSentence) &&
-    /\bhit points?\b/.test(diceSentence) &&
-    !dealsDamage;
+    found !== null &&
+    !dealsDamage &&
+    (healsSentence(diceSentence) || (nextRefsRoll && healsSentence(nextSentence)));
   // Anything left is neither: a bonus die, temporary hit points, damage reduced.
-  const plainDice = dice !== null && !dealsDamage && !heals;
+  const plainDice = found !== null && !dealsDamage && !heals;
 
   // Level-scaled dice: use the biggest step the character's total level has
   // reached. Two phrasings: 2014 "3d6 at 6th level" and 2024 "levels 5 (2d10),
   // 11 (3d10)". Both give absolute dice for a level threshold.
-  if (roll !== undefined) {
+  if (roll !== undefined && found?.literal === true) {
     const totalLevel = totalLevelOf(col);
     const steps: Array<[number, string]> = [];
     // From the rolled die on: a step before it scales another benefit's die.
@@ -833,7 +1091,10 @@ export function proseScanFeature(
     }
     steps.sort((a, b) => a[0] - b[0]);
     for (const [stepLevel, stepDice] of steps) {
-      if (totalLevel >= stepLevel) roll = stepDice.replaceAll(' ', '');
+      if (totalLevel >= stepLevel) {
+        roll = stepDice.replaceAll(' ', '');
+        if (rollSpec?.base !== undefined) rollSpec = { ...rollSpec, base: roll };
+      }
     }
   }
 
@@ -841,7 +1102,7 @@ export function proseScanFeature(
   // chip reads its damage type from the rolled die onward, so one that rolls
   // nothing shows no type from another benefit's die.
   const dmgType = text
-    .slice(uses === undefined ? 0 : (dice?.index ?? text.length))
+    .slice(uses === undefined && found === null ? 0 : (found?.index ?? text.length))
     .match(new RegExp(`\\d+d\\d+(?: ?[+-] ?\\d+)? (${DAMAGE_TYPE_PATTERN}) damage`))?.[1];
   const area = text.match(
     /in a (\d+-foot-wide, \d+-foot-long line|\d+-foot(?:-radius)? (?:cone|line|sphere|cube|radius))/,
@@ -863,7 +1124,15 @@ export function proseScanFeature(
       col.add({
         kind: 'action',
         label: name,
-        ...(p === phrase ? { roll, heals, plainDice, note } : {}),
+        ...(p === phrase
+          ? {
+              roll,
+              ...(rollSpec !== undefined ? { rollSpec } : {}),
+              heals,
+              plainDice,
+              note,
+            }
+          : {}),
         save: opportunity ? undefined : chipSave(entries, ownText, p, p !== phrase),
         ...(spenders.includes(p.economy) ? {} : { spendsNoUse: true }),
         origin,
