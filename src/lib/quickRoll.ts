@@ -83,14 +83,21 @@ export function quickRollFrom(
     return;
   }
   // A cantrip's beams with "all at once" on: every beam rolls with the tap,
-  // into the hit picker. A weapon's attacks never do: a tap is one attack.
+  // into the hit picker. A weapon's attacks never do: a tap is one attack. A
+  // volley that must roll first (every dart before any lands) always does.
   const batch = options?.batch;
+  const forced = batch?.requireBatch === true;
   if (
-    batch?.quick === true &&
+    batch !== undefined &&
+    (forced || (batch.quick === true && isMultiAttackBatch())) &&
     batch.blockedReason === undefined &&
-    isMultiAttackBatch() &&
     (batch.max?.(null) ?? 1) > 1
   ) {
+    // Up to a count the player sets: the prompt asks how many first.
+    if (forced && batch.upTo === true) {
+      rollFrom(from, make, onLanded, options);
+      return;
+    }
     rollFrom(from, make, onLanded, { ...options, silent: true });
     if (heldRollStore.getState().held?.from === from) rollHeld();
     return;
@@ -131,7 +138,13 @@ export function quickRollFrom(
               }));
             };
       followUpStore.setState({
-        offer: { id: rollId, expr: crit ? critDice(after.expr) : after.expr, go, from },
+        offer: {
+          id: rollId,
+          expr: crit ? (after.critExpr ?? critDice(after.expr)) : after.expr,
+          ...(after.critExpr === undefined ? {} : { critExpr: after.critExpr }),
+          go,
+          from,
+        },
       });
     }
     const next = options?.next?.();

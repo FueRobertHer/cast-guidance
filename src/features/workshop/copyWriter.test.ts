@@ -265,6 +265,41 @@ describe('reading a stored copy back', () => {
     expect(changeCount(alert(), replaced)).toBe(1);
   });
 
+  it('saves, counts and drops attack roll rules as a part of its guidance', () => {
+    const rules = { count: 3, unit: 'dart', allMissOnOne: { selfDamagePerAttack: 1 } };
+    const draft = copyOf(alert(), (d) => {
+      d.castGuidance = { v: 1, spellAttack: rules };
+    });
+    for (const mode of ['changes', 'full'] as const) {
+      const out = writeEntry({ original: alert(), draft, source: 'MyHomebrew', mode });
+      expect(out.castGuidance).toMatchObject({ v: 1, spellAttack: rules });
+    }
+    expect(
+      writeEntry({
+        draft: { name: 'Darts', castGuidance: { v: 1, spellAttack: rules } },
+        source: 'X',
+        mode: 'changes',
+      }).castGuidance,
+    ).toEqual({ v: 1, spellAttack: rules });
+    expect(changeCount(alert(), draft)).toBe(1);
+    // A changed rule is one change; an empty block says nothing, and is not saved.
+    const original = copyOf(alert(), (d) => {
+      d.castGuidance = { v: 1, spellAttack: rules };
+    });
+    const edited = copyOf(original, (d) => {
+      d.castGuidance = { v: 1, spellAttack: { ...rules, count: 4 } };
+    });
+    expect(changeCount(original, edited)).toBe(1);
+    expect(changeCount(original, structuredClone(original))).toBe(0);
+    const empty = copyOf(alert(), (d) => {
+      d.castGuidance = { v: 1, spellAttack: {} };
+    });
+    expect(changeCount(alert(), empty)).toBe(0);
+    expect(
+      writeEntry({ original: alert(), draft: empty, source: 'X', mode: 'changes' }).castGuidance,
+    ).not.toHaveProperty('spellAttack');
+  });
+
   it('counts the changes that no longer fit a reworded original', () => {
     const draft = copyOf(alert(), (d) => {
       (d.entries as unknown[])[0] = 'You gain these benefits.';

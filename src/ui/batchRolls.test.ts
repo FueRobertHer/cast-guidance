@@ -6,20 +6,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setTableCrit } from '@/dice/roll';
 import type { DiceRollDetail, RollResult } from '@/dice/types';
 import { setMultiAttackBatch } from '@/lib/multiAttackPref';
+import { quickRollFrom, setQuickRoll } from '@/lib/quickRoll';
 import {
+  type AllMissRule,
   type BatchHit,
+  batchClaimed,
   batchSize,
   type DamageAsk,
   type DamageExtra,
+  damageFrom,
   declareHeld,
   foretellHeld,
   heldRollStore,
   installHeldRoll,
+  type RollBatch,
   resetHeldRoll,
   rollFrom,
   rollHeld,
+  spellDamageAsk,
+  weaponRoll,
 } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
+import { rollOffersStore } from '@/stores/rollOffers';
 import { perOf, rollBatchDamage, setHeldBatch, stepHeldBatch } from './batchRolls';
 import { d20Ask, type TurnExtra } from './d20Tests';
 
@@ -78,6 +86,8 @@ afterEach(() => {
   resetHeldRoll();
   rollLogStore.getState().clear();
   setMultiAttackBatch(false);
+  setQuickRoll(false);
+  rollOffersStore.setState({ pay: null });
   setTableCrit('doubleDice');
 });
 
@@ -340,5 +350,162 @@ describe('a batch’s damage, hit by hit', () => {
     setTableCrit('doubleTotal');
     groups = rollBatchDamage(ask([]), [], [hit(1, true), hit(2, false)], undefined, null);
     expect(groups.map((g) => g.rolls[0]?.total)).toEqual([(1 + 3) * 2, 1 + 3]);
+  });
+});
+
+/** Jim's Magic Missile's three darts: every dart rolls first, a 1 on any missing them all. */
+const darts = (rule: Partial<AllMissRule> = {}, over: Partial<RollBatch> = {}): RollBatch => ({
+  max: () => 3,
+  unit: 'dart',
+  requireBatch: true,
+  allMissOnOne: {
+    reason: 'All darts roll first: a 1 on any dart makes every dart miss.',
+    selfDamagePerAttack: 1,
+    damageType: 'force',
+    ...rule,
+  },
+  ...over,
+});
+
+describe("a volley that rolls first (Jim's Magic Missile)", () => {
+  it('starts on with the setting off, and the switch never turns it off', () => {
+    rollFrom(null, () => ray(), undefined, { batch: darts() });
+    expect(held()?.batchOn).toBe(true);
+    setHeldBatch(false);
+    expect(held()?.batchOn).toBe(true);
+    expect(batchSize(waiting())).toBe(3);
+  });
+
+  it('keeps every dart with a foretold d20, which goes on the first', () => {
+    rollOffersStore.setState({ pay: () => true });
+    const portent = () =>
+      d20Ask('1d20+5', {
+        label: "Jim's Magic Missile spell attack",
+        riders: {
+          dice: [],
+          offers: [],
+          advantage: [],
+          disadvantage: [],
+          foretold: [{ source: 'Portent', v: 15, pay: { kind: 'free' } as never }],
+        },
+        settlesOnNatural: true,
+        attack: { by: 'c1', of: "Jim's Magic Missile", critFrom: 20 },
+      });
+    rollFrom(null, portent, undefined, { batch: darts() });
+    foretellHeld(0);
+    expect(batchClaimed(waiting())).toBe(true);
+    expect(batchSize(waiting())).toBe(3);
+    // Portent's 15 is dart 1's d20; darts 2 and 3 roll theirs.
+    nextFaces(9, 11);
+    rollHeld();
+    const batch = heldRollStore.getState().batch;
+    const rolled = batch?.kind === 'hits' ? batch.rolls : [];
+    expect(rolled).toHaveLength(3);
+    expect(rolled[0]?.meta?.d20?.natural).toBe(15);
+    expect(rolled[0]?.meta?.foretold).toBeDefined();
+    expect(rolled[1]?.meta?.foretold).toBeUndefined();
+  });
+
+  it('lets no damage wait on it: the hits picked bring their damage', () => {
+    rollFrom(null, () => ray(), undefined, { batch: darts() });
+    damageFrom(null, () => spellDamageAsk({ expr: '2d4', label: 'Force', kind: 'damage' }, false));
+    expect(waiting().queued).toBeUndefined();
+    rollFrom(null, () => ({ expr: '2d4', total: 5, terms: [], at: 0 }), undefined, {
+      joins: { label: 'Force damage' },
+    });
+    expect(waiting().damage).toHaveLength(0);
+  });
+
+  it('says what a misfire costs for the count rolled, through the caster’s defenses', () => {
+    const apply = vi.fn();
+    const hurt = vi.fn((amount: number) => ({
+      taken: Math.floor(amount / 2),
+      why: `${String(amount)} force: halved`,
+      apply,
+    }));
+    rollFrom(null, () => ray(), undefined, { batch: darts({ hurt }) });
+    nextFaces(1, 1, 9, 1, 9, 1);
+    rollHeld();
+    const batch = heldRollStore.getState().batch;
+    expect(hurt).toHaveBeenCalledWith(3);
+    expect(batch?.allMissOnOne).toMatchObject({
+      unit: 'dart',
+      count: 3,
+      selfDamage: 3,
+      taken: 1,
+      damageType: 'force',
+      why: '3 force: halved',
+    });
+    expect(batch?.allMissOnOne?.applySelfDamage).toBe(apply);
+  });
+
+  it('offers nothing to take when the defenses stop all of it', () => {
+    const hurt = () => ({ taken: 0, why: '3 force: stops all of it', apply: vi.fn() });
+    rollFrom(null, () => ray(), undefined, { batch: darts({ hurt }) });
+    nextFaces(1, 1, 9, 1, 9, 1);
+    rollHeld();
+    const view = heldRollStore.getState().batch?.allMissOnOne;
+    expect(view?.taken).toBe(0);
+    expect(view?.applySelfDamage).toBeUndefined();
+  });
+
+  it('rolls every dart at a Quick Roll tap, the setting off', () => {
+    setQuickRoll(true);
+    nextFaces(10, 1, 11, 1, 12, 1);
+    quickRollFrom(null, () => ray(), undefined, { batch: darts() });
+    const batch = heldRollStore.getState().batch;
+    expect(held()).toBeNull();
+    expect(batch?.kind === 'hits' && batch.rolls).toHaveLength(3);
+  });
+
+  it('asks how many first under Quick Roll when the count is up to', () => {
+    setQuickRoll(true);
+    nextFaces();
+    quickRollFrom(null, () => ray(), undefined, { batch: darts({}, { upTo: true }) });
+    expect(held()?.batchOn).toBe(true);
+    expect(heldRollStore.getState().batch).toBeNull();
+  });
+});
+
+describe('a critical hit with dice of its own (critExpr)', () => {
+  const missile = (crit: boolean): DamageAsk => ({
+    ...spellDamageAsk(
+      { expr: '2d4', label: 'Force damage', kind: 'damage', critExpr: '5d4' },
+      crit,
+    ),
+  });
+
+  it('rolls 5d4 once on a crit, never 4d4 or 10d4, and marks it replaced', () => {
+    nextFaces(1, 2, 3, 4, 1);
+    const r = weaponRoll(missile(true));
+    expect(r.expr).toBe('5d4');
+    expect(dice(r)).toEqual([5]);
+    expect(r.total).toBe(11);
+    expect(r.meta).toMatchObject({ critical: true, critReplaced: true });
+  });
+
+  it('rolls the crit hit’s 5d4 and the other hit’s 2d4 in a batch', () => {
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation((buf) => {
+      if (buf instanceof Uint32Array) buf[0] = 0;
+      return buf;
+    });
+    const groups = rollBatchDamage(
+      missile(false),
+      [],
+      [hit(1, true), hit(2, false)],
+      undefined,
+      null,
+    );
+    expect(groups.map((g) => g.rolls.map((r) => r.expr))).toEqual([['5d4'], ['2d4']]);
+    expect(groups[0]?.rolls[0]?.meta?.critReplaced).toBe(true);
+    expect(groups[1]?.rolls[0]?.meta?.critical).toBeUndefined();
+  });
+
+  it('rolls under the table’s rule all the same: its own dice once', () => {
+    setTableCrit('maxPlusRoll');
+    nextFaces(1, 1, 1, 1, 1);
+    const r = weaponRoll(missile(true));
+    expect(r.total).toBe(5);
+    expect(r.meta?.critRule).toBeUndefined();
   });
 });

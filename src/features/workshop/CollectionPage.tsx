@@ -1007,6 +1007,7 @@ const FIELD_NAMES: Readonly<Record<string, string>> = {
   'castGuidance.amend': 'What it changes',
   'castGuidance.replace': 'Whether it replaces what it does',
   'castGuidance.moments': 'When it asks',
+  'castGuidance.spellAttack': 'Attack roll rules',
 };
 
 const fieldName = (f: string) =>

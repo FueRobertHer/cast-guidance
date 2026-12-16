@@ -1,6 +1,20 @@
 import type { Entity } from '@/data5e/copyMod';
 import { hasSpellAttack } from '../data5e/spellFacts';
+import { readSpellAttackRules, type StoredSpellAttack } from '../engine/castGuidance';
 import type { CharacterDoc } from '../engine/types';
+import { DAMAGE_TYPE_PATTERN } from '../engine/vocabulary';
+
+/**
+ * Every attack rolls first, and a 1 on any of them makes them all miss
+ * (Jim's Magic Missile): with `selfDamagePerAttack` of `damageType` to the
+ * caster for each attack, when the spell says so.
+ */
+export interface AllMissOnOne {
+  selfDamagePerAttack?: number;
+  damageType?: string;
+  /** The rule in a line, for the roll prompt. */
+  reason: string;
+}
 
 /**
  * How many attack rolls one cast of a spell makes, when it is more than one:
@@ -16,7 +30,16 @@ export interface SpellAttackPlan {
   upTo?: true;
   /** Each roll is against another creature, so the hits never add up on one. */
   distinctTargets?: true;
-  /** Why the rolls must be made one at a time (a 1 on one changes them all). */
+  /** The least d20 face that scores a critical hit (Blade of Disaster's 18). */
+  critFrom?: number;
+  /** Damage a critical hit rolls in place of doubling the dice (Jim's Magic Missile's `5d4`). */
+  critExpr?: string;
+  /** Every attack rolls first, and a 1 on any makes them all miss. */
+  allMissOnOne?: AllMissOnOne;
+  /**
+   * Why the rolls must be made one at a time: the text says a 1 or a critical
+   * hit changes things, in words the rules above cannot read.
+   */
   batchBlocked?: string;
 }
 
@@ -117,14 +140,70 @@ const NATURAL_ONE = /\b(?:is a|rolls? a|roll of) 1\b[^.]{0,160}\b(?:all|every|to
 /** "If the attack roll scores a critical hit, the target ... takes 5d4 ... instead". */
 const OWN_CRIT = /\bcritical hit\b[^.]{0,160}\binstead\b/i;
 
-function batchBlock(text: string, unit: string): string | undefined {
-  if (NATURAL_ONE.test(text)) {
-    return `A 1 on one attack roll changes every ${unit}, so roll them one by one.`;
-  }
-  if (OWN_CRIT.test(text)) {
-    return `A critical hit has its own damage here, so roll each ${unit} one by one.`;
-  }
-  return undefined;
+/** "you can make up to two melee spell attacks" (Blade of Disaster). */
+const MAKE_UP_TO = new RegExp(`\\bmake up to ${COUNT}\\s+(?:melee |ranged )?spell attacks\\b`, 'i');
+
+/**
+ * "If the attack roll for any missile is a 1, all missiles miss their targets
+ * and blow up in your face, dealing 1 force damage per missile to you": to the
+ * end of its sentence, where the damage to the caster is read.
+ */
+const ALL_MISS_ON_ONE =
+  /\bif the attack roll for any [a-z]{2,20} is a 1, (?:all|every) [a-z]{2,20} miss(?:es)?\b[^.]{0,200}/i;
+
+/** "dealing 1 force damage per missile to you", in the sentence above. */
+const SELF_DAMAGE = new RegExp(
+  `\\b(\\d{1,3}) (${DAMAGE_TYPE_PATTERN}) damage (?:per|for each) [a-z]{2,20} to you\\b`,
+  'i',
+);
+
+/** A dice expression as a spell's text writes one: `5d4`, `2d6 + 3`. */
+const DICE = '(\\d{1,2}d\\d{1,3}(?:\\s*[+-]\\s*\\d{1,3})?)';
+
+/**
+ * "If the attack roll scores a critical hit, the target ... takes 5d4 force
+ * damage instead", "On a critical hit, the target takes 4d6 instead".
+ */
+const CRIT_INSTEAD = new RegExp(
+  `\\bcritical hit\\b[^.]{0,160}?\\btakes ${DICE}(?![\\dd])[^.]{0,60}?\\binstead\\b`,
+  'i',
+);
+
+/**
+ * "On a critical hit, the blade deals an extra 8d12 force damage (for a total
+ * of 12d12 force damage)": the total, never the extra.
+ */
+const CRIT_TOTAL = new RegExp(
+  `\\bcritical hit\\b[^.]{0,200}?\\(for a total of ${DICE}(?![\\dd])`,
+  'i',
+);
+
+/** "This attack scores a critical hit if the number on the d20 is 18 or higher." */
+const CRIT_FROM =
+  /\bscores? a critical hit if the (?:number on the d20|d20 roll|d20) is (\d{1,2}) or higher\b/i;
+
+/** "All darts roll first: a 1 on any dart makes every dart miss." */
+function allMissReason(unit: string): string {
+  return `All ${unit}s roll first: a 1 on any ${unit} makes every ${unit} miss.`;
+}
+
+/** The critical hit rules a spell's text gives its attacks, whatever their count. */
+function proseCrit(text: string): { critFrom?: number; critExpr?: string } {
+  const out: { critFrom?: number; critExpr?: string } = {};
+  const from = Number.parseInt(CRIT_FROM.exec(text)?.[1] ?? '', 10);
+  if (Number.isInteger(from) && from >= 2 && from <= 20) out.critFrom = from;
+  const dice = CRIT_TOTAL.exec(text)?.[1] ?? CRIT_INSTEAD.exec(text)?.[1];
+  if (dice !== undefined) out.critExpr = dice.replaceAll(' ', '');
+  return out;
+}
+
+/** What a spell's text says a 1 on any of its attack rolls does, when this reads its words. */
+function proseAllMiss(text: string): Omit<AllMissOnOne, 'reason'> | undefined {
+  const sentence = ALL_MISS_ON_ONE.exec(text)?.[0];
+  if (sentence === undefined) return undefined;
+  const self = SELF_DAMAGE.exec(sentence);
+  if (self?.[1] === undefined || self[2] === undefined) return {};
+  return { selfDamagePerAttack: Number.parseInt(self[1], 10), damageType: self[2].toLowerCase() };
 }
 
 /** Eldritch Blast's beams: the most its tiers give at this character level. */
@@ -148,10 +227,86 @@ function levelTiers(
   return found ? { count: best.count, unit: best.unit } : undefined;
 }
 
+/** A spell's attack count as its text gives it, before an entry's own rules go over it. */
+interface ProseCount {
+  /** At the spell's own level; a cantrip's tiers give it at the character's level. */
+  base: number;
+  /** More for each slot level above the spell's own. */
+  perSlot: number;
+  unit: string;
+  upTo?: true;
+  distinctTargets?: true;
+}
+
+/** The text's attack count at this character level, read from its shape. */
+function proseCount(text: string, characterLevel: number): ProseCount | undefined {
+  const each = ATTACK_FOR_EACH.exec(text)?.[1]?.toLowerCase().replace(/s$/, '');
+  if (each !== undefined && !TARGET_WORDS.has(each)) {
+    // The spell's own noun ("for each shard") is read beside the common ones.
+    const p = UNITS.includes(each) ? COMMON : patternsFor([...UNITS, each]);
+    const tiers = levelTiers(text, p.atLevel, characterLevel);
+    if (tiers !== undefined) return { base: tiers.count, perSlot: 0, unit: tiers.unit };
+    const made = p.creates.exec(text);
+    const more = p.morePerSlot.exec(text);
+    const perSlot = countOf(more?.[1]) ?? 0;
+    // A spell that makes one at its own level says so only as "a blast".
+    const count = countOf(made?.[1]) ?? (more !== null ? 1 : undefined);
+    const unit = (made?.[2] ?? more?.[2])?.toLowerCase();
+    if (count !== undefined && unit !== undefined) return { base: count, perSlot, unit };
+  }
+  if (AGAINST_EACH.test(text)) {
+    const most = countOf(UP_TO.exec(text)?.[1]);
+    if (most !== undefined) {
+      return { base: most, perSlot: 0, unit: 'target', upTo: true, distinctTargets: true };
+    }
+  }
+  // Blade of Disaster's attacks may all strike one creature: not distinct targets.
+  const most = countOf(MAKE_UP_TO.exec(text)?.[1]);
+  if (most !== undefined) return { base: most, perSlot: 0, unit: 'attack', upTo: true };
+  return undefined;
+}
+
+/** A stored count at this character level: a table gives its highest row reached, else 1. */
+function storedCount(
+  count: StoredSpellAttack['count'],
+  characterLevel: number,
+): number | undefined {
+  if (count === undefined || typeof count === 'number') return count;
+  const atLevel = Math.max(characterLevel, 1);
+  let best: { level: number; n: number } | undefined;
+  for (const [key, n] of Object.entries(count.byLevel)) {
+    const level = Number(key);
+    if (level <= atLevel && (best === undefined || level > best.level)) best = { level, n };
+  }
+  return best?.n ?? 1;
+}
+
+/**
+ * The critical hit rules of `entity`'s spell attacks, whatever their count
+ * (a homebrew spell of one attack may have its own): an entry's own
+ * `castGuidance.spellAttack`, field by field, over what its text says.
+ * Undefined when neither changes a critical hit.
+ */
+export function spellAttackModifiers(
+  entity: Entity | undefined,
+): { critFrom?: number; critExpr?: string } | undefined {
+  if (entity === undefined || !hasSpellAttack(entity)) return undefined;
+  const stored = readSpellAttackRules(entity.castGuidance);
+  const prose = proseCrit(proseOf(entity));
+  const critFrom = stored?.critFrom ?? prose.critFrom;
+  const critExpr = stored?.critDice ?? prose.critExpr;
+  if (critFrom === undefined && critExpr === undefined) return undefined;
+  return {
+    ...(critFrom !== undefined ? { critFrom } : {}),
+    ...(critExpr !== undefined ? { critExpr } : {}),
+  };
+}
+
 /**
  * How many attack rolls a cast of `entity` makes, read from its text's shape
- * (never its name, so homebrew written the same way reads the same). Only a
- * spell with a spell attack has one; undefined when it makes a single roll.
+ * (never its name, so homebrew written the same way reads the same), with an
+ * entry's own `castGuidance.spellAttack` field by field over it. Only a spell
+ * with a spell attack has one; undefined when it makes a single roll.
  */
 export function spellAttackPlan(
   entity: Entity | undefined,
@@ -159,40 +314,42 @@ export function spellAttackPlan(
 ): SpellAttackPlan | undefined {
   if (entity === undefined || !hasSpellAttack(entity)) return undefined;
   const text = proseOf(entity);
+  const stored = readSpellAttackRules(entity.castGuidance);
   const baseLevel = typeof entity.level === 'number' ? entity.level : 0;
   const slotLevel = Math.max(baseLevel, options.slotLevel ?? baseLevel);
-  const plan = (count: number, unit: string, extra: Partial<SpellAttackPlan> = {}) => {
-    if (count <= 1) return undefined;
-    const blocked = batchBlock(text, unit);
-    return {
-      count,
-      unit,
-      ...extra,
-      ...(blocked !== undefined ? { batchBlocked: blocked } : {}),
-    } satisfies SpellAttackPlan;
-  };
+  const prose = proseCount(text, options.characterLevel);
 
-  const each = ATTACK_FOR_EACH.exec(text)?.[1]?.toLowerCase().replace(/s$/, '');
-  if (each !== undefined && !TARGET_WORDS.has(each)) {
-    // The spell's own noun ("for each shard") is read beside the common ones.
-    const p = UNITS.includes(each) ? COMMON : patternsFor([...UNITS, each]);
-    const tiers = levelTiers(text, p.atLevel, options.characterLevel);
-    if (tiers !== undefined) return plan(tiers.count, tiers.unit);
-    const made = p.creates.exec(text);
-    const more = p.morePerSlot.exec(text);
-    const perSlot = countOf(more?.[1]) ?? 0;
-    // A spell that makes one at its own level says so only as "a blast".
-    const count = countOf(made?.[1]) ?? (more !== null ? 1 : undefined);
-    const unit = (made?.[2] ?? more?.[2])?.toLowerCase();
-    if (count !== undefined && unit !== undefined) {
-      return plan(count + perSlot * (slotLevel - baseLevel), unit);
-    }
+  // A stored count holds alone: the text's rolls per slot add only to the
+  // text's own count. A stored `morePerSlot` adds to either.
+  const ownCount = storedCount(stored?.count, options.characterLevel);
+  const base = ownCount ?? prose?.base;
+  if (base === undefined) return undefined;
+  const perSlot = stored?.morePerSlot ?? (ownCount !== undefined ? 0 : (prose?.perSlot ?? 0));
+  const count = base + perSlot * (slotLevel - baseLevel);
+  if (count <= 1) return undefined;
+  const unit = stored?.unit?.toLowerCase() ?? prose?.unit ?? 'attack';
+
+  const plan: SpellAttackPlan = { count, unit };
+  if (stored?.upTo ?? prose?.upTo === true) plan.upTo = true;
+  if (stored?.distinctTargets ?? prose?.distinctTargets === true) {
+    plan.distinctTargets = true;
   }
-  if (AGAINST_EACH.test(text)) {
-    const most = countOf(UP_TO.exec(text)?.[1]);
-    if (most !== undefined) return plan(most, 'target', { upTo: true, distinctTargets: true });
+  const crit = spellAttackModifiers(entity);
+  if (crit?.critFrom !== undefined) plan.critFrom = crit.critFrom;
+  if (crit?.critExpr !== undefined) plan.critExpr = crit.critExpr;
+  const miss =
+    stored?.allMissOnOne === false ? undefined : (stored?.allMissOnOne ?? proseAllMiss(text));
+  if (miss !== undefined) plan.allMissOnOne = { ...miss, reason: allMissReason(unit) };
+  // Words about a 1 or a critical hit that the rules above cannot read keep
+  // the rolls one at a time, never batched past what the text says. When
+  // `allMissOnOne` is active (or explicitly turned off in stored rules), never
+  // block batching on unreadable prose rules.
+  if (miss === undefined && stored?.allMissOnOne !== false && NATURAL_ONE.test(text)) {
+    plan.batchBlocked = `A 1 on one attack roll changes every ${unit}, so roll them one by one.`;
+  } else if (miss === undefined && crit?.critExpr === undefined && OWN_CRIT.test(text)) {
+    plan.batchBlocked = `A critical hit has its own damage here, so roll each ${unit} one by one.`;
   }
-  return undefined;
+  return plan;
 }
 
 /**

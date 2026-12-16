@@ -917,7 +917,12 @@ function guidanceOver(below: unknown, change: unknown): Record<string, unknown> 
     for (const part of OWN_GUIDANCE) {
       if (!Object.hasOwn(change, part)) continue;
       const v = change[part];
-      if (v === false || v === null || (Array.isArray(v) && v.length === 0)) delete out[part];
+      const empty =
+        v === false ||
+        v === null ||
+        (Array.isArray(v) && v.length === 0) ||
+        (isRecord(v) && Object.keys(v).length === 0);
+      if (empty) delete out[part];
       else out[part] = v;
     }
     // Its parts are written in its own version, which the engine reads them by.

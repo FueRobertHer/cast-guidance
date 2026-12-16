@@ -448,7 +448,9 @@ export function RollToast({
 /** The rule a critical roll was counted under, and whether it is the open character's own. */
 function critRuleOf(rolls: readonly RollResult[]): CritDamage | undefined {
   const crit = rolls.find((r) => r.meta?.critical === true);
-  return crit === undefined ? undefined : (crit.meta?.critRule ?? 'doubleDice');
+  // A crit with dice of its own (Jim's Magic Missile's 5d4) was counted under no table rule.
+  if (crit === undefined || crit.meta?.critReplaced === true) return undefined;
+  return crit.meta?.critRule ?? 'doubleDice';
 }
 
 function RollResultToast({
@@ -816,7 +818,9 @@ function RollResultToast({
     setVisible(base);
     // Rerolled into a crit, the damage offered says it rolls its dice twice, as it will.
     if (damageOffer !== null && base.meta?.attack?.crit === true && struck?.crit !== true)
-      followUpStore.setState({ offer: { ...damageOffer, expr: critDice(damageOffer.expr) } });
+      followUpStore.setState({
+        offer: { ...damageOffer, expr: damageOffer.critExpr ?? critDice(damageOffer.expr) },
+      });
     const next = withAdded(base, rolled, added);
     rollLogStore.getState().replace(next);
     const done = o.to !== undefined ? `set to ${o.to}` : 'rerolled';
@@ -1618,9 +1622,12 @@ function RollPrompt({
   // Attacks that may roll all at once: the switch, unless a claim makes this one alone.
   const max = batchMax(held);
   const offersBatch = ask !== null && max > 1 && !batchClaimed(held);
+  // A volley that must roll first (Jim's Magic Missile): no switch, it always does.
+  const forced = ask !== null && max > 1 && held.batch?.requireBatch === true;
   const n = batchSize(held);
   const unit = held.batch?.unit ?? several?.unit ?? 'attack';
   const blocked = held.batch?.blockedReason;
+  const misfireNote = forced ? (held.batch?.allMissOnOne?.reason ?? '') : '';
   const castNote =
     cast === undefined
       ? ''
@@ -1634,9 +1641,14 @@ function RollPrompt({
               .filter((w) => w !== '')
               .join(' ');
   const together = n > 1 ? `Rolls all ${String(n)} ${unit}s at once, then you pick the hits.` : '';
-  const note =
+  const plainNote =
     cast !== undefined
-      ? [...costs, castNote, spends !== '' ? spends.replace(/^Spends/, 'Also spends') : leftNote]
+      ? [
+          ...costs,
+          castNote,
+          misfireNote,
+          spends !== '' ? spends.replace(/^Spends/, 'Also spends') : leftNote,
+        ]
           .filter((w) => w !== '')
           .join(' ')
       : costs.length > 0 || spends !== ''
@@ -1651,6 +1663,7 @@ function RollPrompt({
           : leftNote !== ''
             ? leftNote
             : (ask?.note ?? `Tap ${held.face?.text ?? 'it'} again to roll.`);
+  const note = cast !== undefined || misfireNote === '' ? plainNote : `${plainNote} ${misfireNote}`;
   // A cast with no d20: its header chip shows the dice at the level picked,
   // and its button says what it does.
   const dice = cast?.dice(picked);
@@ -1798,7 +1811,7 @@ function RollPrompt({
             )}
           </div>
         )}
-      {offersBatch && (
+      {offersBatch && !forced && (
         <div className="flex flex-wrap items-center gap-1.5">
           <Extra
             on={held.batchOn === true}
@@ -1810,7 +1823,7 @@ function RollPrompt({
           />
         </div>
       )}
-      {offersBatch && held.batchOn === true && held.batch?.upTo === true && (
+      {(offersBatch || forced) && held.batchOn === true && held.batch?.upTo === true && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="min-w-0 flex-1 basis-32 text-label text-ink" id={countId}>
             {`${unit.charAt(0).toUpperCase()}${unit.slice(1)}s`} (up to {max})
@@ -2141,7 +2154,8 @@ function DamagePrompt({
   // A batch's hits each roll it, a crit's twice.
   const hits = held.batchHits;
   const critHits = hits?.filter((h) => h.crit).length ?? 0;
-  const formula = `${hit.crit ? critDice(hit.expr) : hit.expr}${type}${[...folded, ...crits].join('')}${hits === undefined ? '' : `, ${String(hits.length)} ${hits.length === 1 ? 'hit' : 'hits'}`}`;
+  const own = hit.crit ? (hit.critExpr ?? critDice(hit.expr)) : hit.expr;
+  const formula = `${own}${type}${[...folded, ...crits].join('')}${hits === undefined ? '' : `, ${String(hits.length)} ${hits.length === 1 ? 'hit' : 'hits'}`}`;
   const apart = hit.extras.flatMap((x, i) => {
     if (!on(i) || !shown(x) || x.best === true || (x.folds === true && x.slot === undefined))
       return [];
@@ -2246,14 +2260,22 @@ function DamagePrompt({
       )}
       {hits !== undefined && critHits > 0 && (
         <p className="text-caption text-guide">
-          {`${String(critHits)} critical: ${critHits === 1 ? 'its' : 'their'} damage dice roll twice, and what goes once a turn goes on the first critical hit`}
+          {`${String(critHits)} critical: ${
+            hit.critExpr !== undefined
+              ? `${critHits === 1 ? 'it rolls' : 'each rolls'} ${hit.critExpr} instead of doubling`
+              : `${critHits === 1 ? 'its' : 'their'} damage dice roll twice`
+          }, and what goes once a turn goes on the first critical hit`}
         </p>
       )}
       {(hit.after !== undefined || hit.crit) && (
         <p className="text-caption text-guide">
           {[
             hit.after,
-            hit.crit ? 'Critical hit: every damage die rolls twice, the modifiers once' : '',
+            !hit.crit
+              ? ''
+              : hit.critExpr !== undefined
+                ? `Critical hit: rolls ${hit.critExpr} instead of doubling`
+                : 'Critical hit: every damage die rolls twice, the modifiers once',
           ]
             .filter((w) => w !== undefined && w !== '')
             .join(' · ')}

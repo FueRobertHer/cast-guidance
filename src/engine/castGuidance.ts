@@ -13,6 +13,8 @@
  * object, and keeps to the limits below: an imported file is hostile until
  * read.
  */
+// Relative, as every import here: the data audit reads this file under plain Bun.
+import { parseDice } from '../dice/parse';
 import { TABLE_RULES, type TableRuleChoices, type TableRuleId } from './tableRuleDefs';
 import type {
   Ability,
@@ -23,7 +25,7 @@ import type {
   EffectInput,
   RollFilter,
 } from './types';
-import { ABILITIES } from './vocabulary';
+import { ABILITIES, DAMAGE_TYPES } from './vocabulary';
 
 /** The version this build writes. It reads every version it ever shipped. */
 export const CAST_GUIDANCE_VERSION = 1;
@@ -668,4 +670,131 @@ export function guidanceVersion(raw: Record<string, unknown>): { v: number } | {
     return { problem: 'made with a newer Cast Guidance: update to use its mechanics' };
   }
   return { v };
+}
+
+// ---------------------------------------------------------------------------
+// Spell attack rules
+// ---------------------------------------------------------------------------
+
+/**
+ * How a spell's attack rolls work, where its prose says it otherwise or not at
+ * all (an entry's `castGuidance.spellAttack`): how many attack rolls one cast
+ * makes, what each is for, its own critical hit range and dice, and whether a
+ * 1 on any of them makes every one miss. Each field given here wins over what
+ * the spell's text reads as; the rest still come from the text.
+ */
+export interface StoredSpellAttack {
+  /** Attack rolls per cast (1 to 20), or a table by character level for a cantrip. */
+  count?: number | { byLevel: Record<string, number> };
+  /** More attack rolls for each slot level above the spell's own (0 to 10). */
+  morePerSlot?: number;
+  /** What each roll is for, singular: `ray`, `dart`, `beam`, `target` (letters, at most 20). */
+  unit?: string;
+  /** The count is a most: the player may pick fewer (false overrides prose). */
+  upTo?: boolean;
+  /** Each roll is against another creature, so hits never add up on one (false overrides prose). */
+  distinctTargets?: boolean;
+  /** The least d20 face that scores a critical hit with its attacks (2 to 20). */
+  critFrom?: number;
+  /** Damage a critical hit rolls in place of doubling the dice (`5d4`). */
+  critDice?: string;
+  /**
+   * Every attack rolls first, and a 1 on any makes them all miss: with
+   * `selfDamagePerAttack` of `damageType` to the caster for each attack, or
+   * `false` to override prose on a copy.
+   */
+  allMissOnOne?: false | { selfDamagePerAttack?: number; damageType?: string };
+}
+
+/** The bounds `readSpellAttackRules` keeps to. */
+const SPELL_ATTACK_LIMITS = {
+  count: 20,
+  morePerSlot: 10,
+  unitLength: 20,
+  selfDamage: 100,
+  /** Characters in `critDice`, checked before it is parsed. */
+  diceLength: 40,
+} as const;
+
+const intIn = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/** A dice expression that rolls at least one die and is not a bare minus. */
+function readDice(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const expr = v.trim();
+  if (expr === '' || expr.length > SPELL_ATTACK_LIMITS.diceLength) return undefined;
+  try {
+    const ast = parseDice(expr);
+    if (ast.multiplier !== undefined) return undefined;
+    return ast.terms.some((t) => t.kind === 'dice' && t.sign === 1) ? expr : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readAttackCount(v: unknown): StoredSpellAttack['count'] {
+  if (intIn(v, 1, SPELL_ATTACK_LIMITS.count)) return v;
+  const table = isRecord(v) ? own(v, 'byLevel') : undefined;
+  if (!isRecord(table)) return undefined;
+  const byLevel: Record<string, number> = {};
+  let rows = 0;
+  for (const [key, n] of Object.entries(table)) {
+    if (rows >= CAST_GUIDANCE_LIMITS.byLevelRows) break;
+    rows++;
+    if (!/^\d{1,2}$/.test(key) || !intIn(Number(key), 1, 20)) continue;
+    if (!intIn(n, 1, SPELL_ATTACK_LIMITS.count)) continue;
+    byLevel[String(Number(key))] = n;
+  }
+  return Object.keys(byLevel).length > 0 ? { byLevel } : undefined;
+}
+
+function readAllMissOnOne(v: unknown): StoredSpellAttack['allMissOnOne'] {
+  if (v === false) return false;
+  if (!isRecord(v)) return undefined;
+  const out: { selfDamagePerAttack?: number; damageType?: string } = {};
+  const self = own(v, 'selfDamagePerAttack');
+  if (intIn(self, 0, SPELL_ATTACK_LIMITS.selfDamage)) out.selfDamagePerAttack = self;
+  const type = own(v, 'damageType');
+  const lower = typeof type === 'string' ? type.trim().toLowerCase() : undefined;
+  if (lower !== undefined && (DAMAGE_TYPES as readonly string[]).includes(lower)) {
+    out.damageType = lower;
+  }
+  return out;
+}
+
+/**
+ * An entry's `castGuidance.spellAttack`, its known fields alone, each within
+ * its bounds; a field out of them is left out, never a crash. Undefined when
+ * the guidance is of a version this build cannot read, or nothing in it holds.
+ */
+export function readSpellAttackRules(raw: unknown): StoredSpellAttack | undefined {
+  if (!isRecord(raw) || 'problem' in guidanceVersion(raw)) return undefined;
+  const block = own(raw, 'spellAttack');
+  if (!isRecord(block)) return undefined;
+  const out: StoredSpellAttack = {};
+  const count = readAttackCount(own(block, 'count'));
+  if (count !== undefined) out.count = count;
+  const more = own(block, 'morePerSlot');
+  if (intIn(more, 0, SPELL_ATTACK_LIMITS.morePerSlot)) out.morePerSlot = more;
+  const unit = own(block, 'unit');
+  const trimmed = typeof unit === 'string' ? unit.trim() : '';
+  if (
+    trimmed !== '' &&
+    trimmed.length <= SPELL_ATTACK_LIMITS.unitLength &&
+    /^[A-Za-z ]+$/.test(trimmed)
+  ) {
+    out.unit = trimmed;
+  }
+  const upTo = own(block, 'upTo');
+  if (typeof upTo === 'boolean') out.upTo = upTo;
+  const distinctTargets = own(block, 'distinctTargets');
+  if (typeof distinctTargets === 'boolean') out.distinctTargets = distinctTargets;
+  const critFrom = own(block, 'critFrom');
+  if (intIn(critFrom, 2, 20)) out.critFrom = critFrom;
+  const critDice = readDice(own(block, 'critDice'));
+  if (critDice !== undefined) out.critDice = critDice;
+  const misfire = readAllMissOnOne(own(block, 'allMissOnOne'));
+  if (misfire !== undefined) out.allMissOnOne = misfire;
+  return Object.keys(out).length > 0 ? out : undefined;
 }

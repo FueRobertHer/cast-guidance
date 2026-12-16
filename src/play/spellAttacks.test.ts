@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '@/data5e/copyMod';
 import type { CharacterDoc } from '@/engine/types';
-import { flurryStrikeCount, formatAttackCount, spellAttackPlan } from './spellAttacks';
+import {
+  flurryStrikeCount,
+  formatAttackCount,
+  spellAttackModifiers,
+  spellAttackPlan,
+  spellScalesAttackCount,
+} from './spellAttacks';
 
 // The pinned release's own text for each spell (v2.42.0).
 const scorchingRay2014: Entity = {
@@ -87,6 +93,14 @@ const jimsMagicMissile: Entity = {
   level: 1,
   spellAttack: ['R'],
   entries: [
+    {
+      type: 'quote',
+      entries: [
+        "Jim's magic missile is an ancient and powerful spell, as well as being the name of my band in Wizard Academy.",
+      ],
+      by: 'Jim Darkmagic',
+    },
+    "Any apprentice wizard can cast a boring old magic missile. Sure, it always strikes its target. Yawn. Do away with the drudgery of your grandfather's magic with this improved version of the spell, as used by Jim Darkmagic!",
     'You create three twisting, whistling, hypoallergenic, gluten-free darts of magical force. Each dart targets a creature of your choice that you can see within range. Make a ranged spell attack for each missile. On a hit, a missile deals {@damage 2d4} force damage to its target.',
     'If the attack roll scores a critical hit, the target of that missile takes {@damage 5d4} force damage instead of you rolling damage twice for a critical hit. If the attack roll for any missile is a 1, all missiles miss their targets and blow up in your face, dealing 1 force damage per missile to you.',
   ],
@@ -98,6 +112,30 @@ const jimsMagicMissile: Entity = {
         'When you cast this spell using a spell slot of 2nd level or higher, the spell creates one more dart, and the royalty component increases by 1 gp, for each slot level above 1st.',
       ],
     },
+  ],
+};
+
+const bladeOfDisaster2020: Entity = {
+  name: 'Blade of Disaster',
+  source: 'TCE',
+  level: 9,
+  spellAttack: ['M'],
+  entries: [
+    'You create a blade-shaped planar rift about 3 feet long in an unoccupied space you can see within range. The blade lasts for the duration. When you cast this spell, you can make up to two melee spell attacks with the blade, each one against a creature, loose object, or structure within 5 feet of the blade. On a hit, the target takes {@damage 4d12} force damage. This attack scores a critical hit if the number on the {@dice d20} is 18 or higher. On a critical hit, the blade deals an extra {@damage 8d12} force damage (for a total of {@damage 12d12} force damage).',
+    'As a bonus action on your turn, you can move the blade up to 30 feet to an unoccupied space you can see and then make up to two melee spell attacks with it again.',
+    'The blade can harmlessly pass through any barrier, including a {@spell wall of force}.',
+  ],
+};
+
+const bladeOfDisaster2025: Entity = {
+  name: 'Blade of Disaster',
+  source: 'FRHoF',
+  level: 9,
+  spellAttack: ['M'],
+  entries: [
+    'You create a 3-foot-long blade-shaped planar rift that lasts for the duration. The rift appears within range in a space of your choice, and you can immediately make up to two melee spell attacks, each one against a creature or object within 5 feet of the rift. On a hit, the target takes {@damage 10d6} Force damage. This attack scores a {@variantrule Critical Hit|XPHB} if the number on the {@dice d20} is 18 or higher.',
+    'As a {@variantrule Bonus Action|XPHB} on your later turns, you can move the rift up to 60 feet and repeat the two attacks against a creature or an object within 5 feet of it. You can direct the attacks at the same target or at different ones.',
+    'The blade can harmlessly pass through any barrier, including ones created by spells like {@spell Wall of Force|XPHB}.',
   ],
 };
 
@@ -160,17 +198,43 @@ describe('spellAttackPlan', () => {
     });
   });
 
-  it('keeps a spell whose 1 or critical hit changes every dart one by one', () => {
-    const plan = spellAttackPlan(jimsMagicMissile, { characterLevel: 1, slotLevel: 1 });
-    expect(plan).toMatchObject({ count: 3, unit: 'dart' });
-    expect(plan?.batchBlocked).toBe(
-      'A 1 on one attack roll changes every dart, so roll them one by one.',
-    );
+  it('reads Jim’s Magic Missile: every dart rolls first, a 1 hurts, a critical hit rolls 5d4', () => {
+    expect(spellAttackPlan(jimsMagicMissile, { characterLevel: 1, slotLevel: 1 })).toEqual({
+      count: 3,
+      unit: 'dart',
+      critExpr: '5d4',
+      allMissOnOne: {
+        selfDamagePerAttack: 1,
+        damageType: 'force',
+        reason: 'All darts roll first: a 1 on any dart makes every dart miss.',
+      },
+    });
     // "one more dart, and the royalty component increases by 1 gp, for each slot level above 1st"
     expect(spellAttackPlan(jimsMagicMissile, { characterLevel: 5, slotLevel: 3 })?.count).toBe(5);
+    expect(spellScalesAttackCount(jimsMagicMissile)).toBe(true);
   });
 
-  it('says a spell whose critical hit has its own dice is rolled one by one', () => {
+  it.each([bladeOfDisaster2020, bladeOfDisaster2025])(
+    'reads $source Blade of Disaster: up to two attacks, a critical hit from 18',
+    (spell) => {
+      const plan = spellAttackPlan(spell, { characterLevel: 17, slotLevel: 9 });
+      expect(plan).toMatchObject({ count: 2, unit: 'attack', upTo: true, critFrom: 18 });
+      // Both attacks may strike one creature.
+      expect(plan).not.toHaveProperty('distinctTargets');
+      expect(plan).not.toHaveProperty('batchBlocked');
+      expect(spellScalesAttackCount(spell)).toBe(false);
+    },
+  );
+
+  it('reads the total a critical hit deals, never the extra', () => {
+    expect(spellAttackModifiers(bladeOfDisaster2020)).toEqual({ critFrom: 18, critExpr: '12d12' });
+    expect(spellAttackModifiers(bladeOfDisaster2025)).toEqual({ critFrom: 18 });
+    expect(spellAttackModifiers(jimsMagicMissile)).toEqual({ critExpr: '5d4' });
+    expect(spellAttackModifiers(scorchingRay2014)).toBeUndefined();
+    expect(spellAttackModifiers(undefined)).toBeUndefined();
+  });
+
+  it('reads a critical hit’s own dice in shorter words', () => {
     const own: Entity = {
       name: 'Homebrew Bolts',
       level: 1,
@@ -182,7 +246,48 @@ describe('spellAttackPlan', () => {
     expect(spellAttackPlan(own, { characterLevel: 1 })).toEqual({
       count: 2,
       unit: 'bolt',
+      critExpr: '4d6',
+    });
+  });
+
+  it('rolls one by one when it cannot read what a 1 or a critical hit does', () => {
+    const bolts = (rule: string): Entity => ({
+      name: 'Homebrew Bolts',
+      level: 1,
+      spellAttack: ['R'],
+      entries: [`You loose two bolts. Make a ranged spell attack for each bolt. ${rule}`],
+    });
+    expect(
+      spellAttackPlan(bolts('If you roll a 1 on any of them, every bolt turns on you.'), {
+        characterLevel: 1,
+      }),
+    ).toEqual({
+      count: 2,
+      unit: 'bolt',
+      batchBlocked: 'A 1 on one attack roll changes every bolt, so roll them one by one.',
+    });
+    expect(
+      spellAttackPlan(bolts('A critical hit stuns the target instead of dealing damage.'), {
+        characterLevel: 1,
+      }),
+    ).toEqual({
+      count: 2,
+      unit: 'bolt',
       batchBlocked: 'A critical hit has its own damage here, so roll each bolt one by one.',
+    });
+  });
+
+  it('reads all missing on a 1 with no damage to the caster', () => {
+    const fizzle: Entity = {
+      name: 'Fizzle Darts',
+      level: 1,
+      spellAttack: ['R'],
+      entries: [
+        'You create two darts. Make a ranged spell attack for each dart. If the attack roll for any dart is a 1, all darts miss.',
+      ],
+    };
+    expect(spellAttackPlan(fizzle, { characterLevel: 1 })?.allMissOnOne).toEqual({
+      reason: 'All darts roll first: a 1 on any dart makes every dart miss.',
     });
   });
 
@@ -296,6 +401,132 @@ describe('spellAttackPlan', () => {
     };
     expect(spellAttackPlan(hostile, { characterLevel: 5 })).toBeUndefined();
   }, 2000);
+
+  it('stays linear on long runs of the critical hit and misfire words', () => {
+    const hostile: Entity = {
+      name: 'Hostile',
+      level: 1,
+      spellAttack: ['R'],
+      entries: [
+        `${'critical hit takes 1d4 (for a total of '.repeat(20_000)} ${'if the attack roll for any dart is a 1, all darts miss dealing 1 force damage per '.repeat(10_000)} ${'make up to scores a critical hit if the number on the d20 is '.repeat(10_000)}`,
+      ],
+    };
+    expect(spellAttackPlan(hostile, { characterLevel: 5 })).toBeUndefined();
+    expect(spellAttackModifiers(hostile)).toBeUndefined();
+  }, 2000);
+});
+
+describe('an entry’s own attack roll rules', () => {
+  const guided = (spell: Entity, spellAttack: unknown, v = 1): Entity => ({
+    ...spell,
+    castGuidance: { v, spellAttack },
+  });
+
+  it('wins field by field over what the text says', () => {
+    const own = guided(jimsMagicMissile, {
+      unit: 'Bolt',
+      critDice: '6d4',
+      allMissOnOne: { selfDamagePerAttack: 2, damageType: 'fire' },
+    });
+    expect(spellAttackPlan(own, { characterLevel: 1, slotLevel: 2 })).toEqual({
+      count: 4,
+      unit: 'bolt',
+      critExpr: '6d4',
+      allMissOnOne: {
+        selfDamagePerAttack: 2,
+        damageType: 'fire',
+        reason: 'All bolts roll first: a 1 on any bolt makes every bolt miss.',
+      },
+    });
+    expect(spellAttackModifiers(guided(bladeOfDisaster2020, { critFrom: 19 }))).toEqual({
+      critFrom: 19,
+      critExpr: '12d12',
+    });
+  });
+
+  it('holds a stored count alone, and adds a stored count per slot to either', () => {
+    const fixed = guided(scorchingRay2014, { count: 2 });
+    expect(spellAttackPlan(fixed, { characterLevel: 5, slotLevel: 4 })).toEqual({
+      count: 2,
+      unit: 'ray',
+    });
+    expect(spellScalesAttackCount(fixed)).toBe(false);
+    const steeper = guided(scorchingRay2014, { morePerSlot: 2 });
+    expect(spellAttackPlan(steeper, { characterLevel: 5, slotLevel: 4 })?.count).toBe(7);
+    const both = guided(fireBolt, { count: 2, morePerSlot: 1, unit: 'spark' });
+    expect(spellAttackPlan({ ...both, level: 1 }, { characterLevel: 1, slotLevel: 3 })).toEqual({
+      count: 4,
+      unit: 'spark',
+    });
+  });
+
+  it('gives a homebrew cantrip its count by character level', () => {
+    const tiers = guided(fireBolt, {
+      count: { byLevel: { '1': 1, '5': 2, '11': 3, '17': 4 } },
+      unit: 'mote',
+      distinctTargets: true,
+    });
+    expect(spellAttackPlan(tiers, { characterLevel: 4 })).toBeUndefined();
+    expect(spellAttackPlan(tiers, { characterLevel: 11 })).toEqual({
+      count: 3,
+      unit: 'mote',
+      distinctTargets: true,
+    });
+    expect(spellScalesAttackCount(tiers)).toBe(true);
+    // A table starting past level 1 gives one below its first row.
+    const late = guided(fireBolt, { count: { byLevel: { '5': 2 } } });
+    expect(spellAttackPlan(late, { characterLevel: 1 })).toBeUndefined();
+    expect(spellAttackPlan(late, { characterLevel: 5 })).toEqual({ count: 2, unit: 'attack' });
+  });
+
+  it('gives a spell of one attack its critical hit rules, and no plan', () => {
+    const keen = guided(fireBolt, { critFrom: 19, critDice: '3d10' });
+    expect(spellAttackPlan(keen, { characterLevel: 5 })).toBeUndefined();
+    expect(spellAttackModifiers(keen)).toEqual({ critFrom: 19, critExpr: '3d10' });
+    expect(spellAttackPlan(guided(fireBolt, { count: 1 }), { characterLevel: 5 })).toBeUndefined();
+  });
+
+  it('is not read from guidance of a newer version, or on a spell with no attack', () => {
+    expect(
+      spellAttackPlan(guided(fireBolt, { count: 3 }, 2), { characterLevel: 5 }),
+    ).toBeUndefined();
+    expect(spellAttackModifiers(guided(fireBolt, { critFrom: 18 }, 2))).toBeUndefined();
+    expect(
+      spellAttackPlan(guided(magicMissile, { count: 3 }), { characterLevel: 5 }),
+    ).toBeUndefined();
+  });
+
+  it('keeps allMissOnOne active even when prose mentions an unreadable crit rule', () => {
+    const weird: Entity = {
+      name: 'Volatile Bolts',
+      level: 1,
+      spellAttack: ['R'],
+      entries: [
+        'You fire three bolts. Make a ranged spell attack for each bolt. On a critical hit, the target is stunned instead.',
+      ],
+      castGuidance: {
+        v: 1,
+        spellAttack: { allMissOnOne: { selfDamagePerAttack: 2, damageType: 'force' } },
+      },
+    };
+    const plan = spellAttackPlan(weird, { characterLevel: 1, slotLevel: 1 });
+    expect(plan?.batchBlocked).toBeUndefined();
+    expect(plan?.allMissOnOne).toEqual({
+      selfDamagePerAttack: 2,
+      damageType: 'force',
+      reason: 'All bolts roll first: a 1 on any bolt makes every bolt miss.',
+    });
+  });
+
+  it('lets explicit false in stored guidance turn off prose upTo, distinctTargets, and allMissOnOne', () => {
+    const plainBlade = guided(bladeOfDisaster2020, { upTo: false });
+    expect(spellAttackPlan(plainBlade, { characterLevel: 17, slotLevel: 9 })?.upTo).toBeUndefined();
+
+    const plainJmm = guided(jimsMagicMissile, { allMissOnOne: false });
+    const plan = spellAttackPlan(plainJmm, { characterLevel: 1, slotLevel: 1 });
+    expect(plan?.allMissOnOne).toBeUndefined();
+    expect(plan?.batchBlocked).toBeUndefined();
+  });
 });
 
 describe('flurryStrikeCount', () => {

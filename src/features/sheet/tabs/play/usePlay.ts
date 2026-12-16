@@ -53,6 +53,12 @@ export function usePlayModel(source: PlaySource): PlayModel | null {
     owedSoon,
   });
   const { hpNow, concentrationAsk } = model.force;
-  playNow.current = { charId: doc.id, play: doc.play, hp: hpNow, ask: concentrationAsk };
+  playNow.current = {
+    charId: doc.id,
+    play: doc.play,
+    hp: hpNow,
+    ask: concentrationAsk,
+    hpDelta: model.hp.hpDelta,
+  };
   return model;
 }

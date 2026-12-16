@@ -26,6 +26,14 @@ export function BatchRollToast({ batch }: { batch: BatchResult }) {
   );
 }
 
+/** The foot's damage button: roll the hits' damage, or take a misfire's. */
+const DANGER_PILL =
+  'inline-flex min-h-tap max-w-full items-center gap-1.5 rounded-pill bg-danger-soft px-3.5 font-bold text-danger text-label hover:brightness-112';
+
+/** The foot's quieter button: All missed, or the damage a house rule's hits leave beside Roll. */
+const OUTLINE_PILL =
+  'inline-flex min-h-tap max-w-full items-center gap-1.5 rounded-pill px-3.5 font-semibold text-ink text-label ring ring-line-strong ring-inset hover:bg-surface-hover';
+
 /** "ray" as a row's name starts: "Ray". */
 const head = (unit: string) => `${unit.charAt(0).toUpperCase()}${unit.slice(1)}`;
 
@@ -68,8 +76,11 @@ function BatchFrame({
   sub?: ReactNode;
   /** Takes focus as it opens, when the roll came from the keyboard; absent, the x does. */
   first?: { current: HTMLButtonElement | null };
-  /** Its controls, given what closes it. */
-  children: (close: () => void) => ReactNode;
+  /**
+   * Its controls, given what closes it. `then` runs once it has gone, before
+   * focus goes back: a prompt it opens (a concentration save) keeps the focus.
+   */
+  children: (close: (then?: () => void) => void) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const x = useRef<HTMLButtonElement | null>(null);
@@ -77,9 +88,12 @@ function BatchFrame({
   useLayoutEffect(() => {
     if (fromKeys.current) (first?.current ?? x.current)?.focus();
   }, [first]);
-  const close = () => {
+  const close = (then?: () => void) => {
     const inside = box.current?.contains(document.activeElement) === true;
     closeBatch();
+    then?.();
+    // A prompt opened as it closed (a concentration save) has the focus now.
+    if (heldRollStore.getState().held !== null) return;
     if (inside && batch.from?.isConnected === true) batch.from.focus();
   };
   return (
@@ -104,7 +118,7 @@ function BatchFrame({
           ref={x}
           type="button"
           aria-label="Close"
-          onClick={close}
+          onClick={() => close()}
           className="-mt-1 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-hover"
         >
           <X size={18} aria-hidden="true" />
@@ -146,14 +160,33 @@ function NextButton({ batch }: { batch: BatchResult }) {
 /** Hit batches already announced, so cancelling batch damage does not repeat them. */
 const announcedHitRolls = new WeakSet<readonly RollResult[]>();
 
+/**
+ * What a volley's 1 did (Jim's Magic Missile): "A dart rolled a 1: all 3 darts
+ * miss and deal 3 force damage to you." Undefined when no roll came up a 1, or
+ * the volley has no such rule.
+ */
+function misfireWords(batch: Extract<BatchResult, { kind: 'hits' }>): string | undefined {
+  const m = batch.allMissOnOne;
+  if (m === undefined || !batch.rolls.some((r) => naturalOf(r) === 1)) return undefined;
+  const all = `A ${m.unit} rolled a 1: all ${count(m.count, m.unit)} miss`;
+  if (m.selfDamage <= 0) return `${all}.`;
+  const type = m.damageType === undefined ? '' : ` ${m.damageType}`;
+  return `${all} and deal ${String(m.selfDamage)}${type} damage to you.`;
+}
+
 function HitPicker({ batch }: { batch: Extract<BatchResult, { kind: 'hits' }> }) {
+  // A 1 on any roll of a volley that rolls first makes every one miss: none starts picked.
+  const misfire = misfireWords(batch);
+  const view = misfire === undefined ? undefined : batch.allMissOnOne;
   const [selected, setSelected] = useState(() =>
-    batch.picked === undefined
-      ? batch.rolls.map((r) => r.meta?.attack?.crit === true)
-      : [...batch.picked],
+    batch.picked !== undefined
+      ? [...batch.picked]
+      : batch.rolls.map((r) => misfire === undefined && r.meta?.attack?.crit === true),
   );
   const [ask] = useState(() => batch.damage?.());
   const first = useRef<HTMLButtonElement | null>(null);
+  /** Taken once: a second tap while the first settles takes nothing more. */
+  const took = useRef(false);
   const unit = head(batch.unit);
   useEffect(() => {
     if (announcedHitRolls.has(batch.rolls)) return;
@@ -162,27 +195,59 @@ function HitPicker({ batch }: { batch: Extract<BatchResult, { kind: 'hits' }> })
       const f = flagOf(r);
       return `${unit} ${String(i + 1)}: ${String(r.total)}${f === undefined ? '' : `, ${f.word.replace('!', '')}`}`;
     });
+    const words = misfireWords(batch);
+    const why = batch.allMissOnOne?.why;
+    const ending =
+      words !== undefined
+        ? why !== undefined && why !== ''
+          ? `${words} ${why}`
+          : words
+        : `Pick the hits${ask === undefined ? '' : ', then roll damage'}.`;
     announce(
-      `${batch.label}: ${count(batch.rolls.length, batch.unit)}. ${rows.join('. ')}. Pick the hits${ask === undefined ? '' : ', then roll damage'}.`,
-      { key: 'roll', repeat: true },
+      `${batch.label}: ${count(batch.rolls.length, batch.unit)}. ${rows.join('. ')}. ${ending}`,
+      {
+        key: 'roll',
+        repeat: true,
+      },
     );
   }, [batch, unit, ask]);
   const k = selected.filter(Boolean).length;
   const crits = batch.rolls.filter((r, i) => selected[i] === true && r.meta?.attack?.crit === true);
+  const typeWord = view?.damageType === undefined ? '' : ` ${view.damageType}`;
+  const apply = view?.applySelfDamage;
+  /** Takes the volley's damage to the caster, the batch gone first. */
+  const takeIt = (close: (then?: () => void) => void) => {
+    if (took.current || apply === undefined) return;
+    took.current = true;
+    close(() => apply(batch.from));
+  };
+  const takeLabel = `Take ${String(view?.taken ?? 0)}${typeWord} damage`;
   return (
     <BatchFrame
       batch={batch}
-      name={`${batch.label}, pick the hits`}
+      name={`${batch.label}, ${misfire === undefined ? 'pick the hits' : 'all missed'}`}
       title={batch.label}
       sub={
         <span className="block text-caption text-ink-muted">
-          {count(batch.rolls.length, batch.unit)} · pick the hits
+          {count(batch.rolls.length, batch.unit)} ·{' '}
+          {misfire === undefined ? 'pick the hits' : `a 1 makes every ${batch.unit} miss`}
         </span>
       }
       first={first}
     >
       {(close) => (
         <>
+          {misfire !== undefined && view !== undefined && (
+            <div role="note" className="rounded-control bg-danger-soft px-3 py-2">
+              <p className="font-bold text-danger text-label">{misfire}</p>
+              {view.selfDamage > 0 && view.why !== '' && (
+                <p className="text-caption text-ink">{view.why}</p>
+              )}
+              {view.selfDamage > 0 && view.note !== undefined && (
+                <p className="text-caption text-ink">{view.note}</p>
+              )}
+            </div>
+          )}
           {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a fieldset of inputs */}
           <div role="group" aria-label="Select hits" className="flex flex-col gap-1.5">
             {batch.rolls.map((r, i) => {
@@ -231,25 +296,36 @@ function HitPicker({ batch }: { batch: Extract<BatchResult, { kind: 'hits' }> })
             })}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 border-line border-t pt-2">
-            {ask === undefined ? null : k > 0 ? (
-              <button
-                type="button"
-                onClick={() => rollBatchHits(selected)}
-                className="inline-flex min-h-tap max-w-full items-center gap-1.5 rounded-pill bg-danger-soft px-3.5 font-bold text-danger text-label hover:brightness-112"
-              >
+            {ask !== undefined && k > 0 && (
+              <button type="button" onClick={() => rollBatchHits(selected)} className={DANGER_PILL}>
                 <HeartCrack size={16} aria-hidden="true" className="shrink-0" />
                 Roll {ask.expr} · {count(k, 'hit')}
                 {crits.length > 0 ? `, ${String(crits.length)} critical` : ''}
               </button>
-            ) : (
+            )}
+            {/* The volley's damage to the caster: the one thing to do with none
+                picked, and still there, plainer, when the table counts hits anyway. */}
+            {view !== undefined && view.taken > 0 && apply !== undefined && (
               <button
                 type="button"
-                onClick={close}
-                className="inline-flex min-h-tap items-center rounded-pill px-3.5 font-semibold text-ink text-label ring ring-line-strong ring-inset hover:bg-surface-hover"
+                onClick={() => takeIt(close)}
+                className={k === 0 ? DANGER_PILL : OUTLINE_PILL}
               >
-                All missed
+                <HeartCrack size={16} aria-hidden="true" className="shrink-0" />
+                {takeLabel}
               </button>
             )}
+            {k === 0 &&
+              (view !== undefined && view.selfDamage > 0 && view.taken === 0 ? (
+                // Nothing gets through the caster's defenses: no HP change to make.
+                <button type="button" onClick={() => close()} className={OUTLINE_PILL}>
+                  Done: no damage
+                </button>
+              ) : ask !== undefined || view !== undefined ? (
+                <button type="button" onClick={() => close()} className={OUTLINE_PILL}>
+                  All missed
+                </button>
+              ) : null)}
             <NextButton batch={batch} />
           </div>
         </>

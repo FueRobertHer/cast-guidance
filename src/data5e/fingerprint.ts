@@ -41,7 +41,14 @@ export const NOT_WRITTEN: ReadonlySet<string> = new Set([
 ]);
 
 /** The parts of an entry's `castGuidance` that are its author's, not worked out by a save. */
-export const OWN_GUIDANCE = ['effects', 'drop', 'amend', 'replace', 'moments'] as const;
+export const OWN_GUIDANCE = [
+  'effects',
+  'drop',
+  'amend',
+  'replace',
+  'moments',
+  'spellAttack',
+] as const;
 
 /** JSON with its keys sorted, so two equal values always print the same. */
 export function stable(v: unknown): string {

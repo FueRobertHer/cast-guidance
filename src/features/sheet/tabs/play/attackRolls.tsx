@@ -68,7 +68,7 @@ export function attackRolls({
    * what the effects in play bring to that attack (Bless, Bardic Inspiration)
    * and what may be declared for the turn on it (Reckless Attack).
    * It is marked as the attack `of` (a weapon's or a spell's name) and whether
-   * it crit, inside the character's crit range: the damage that goes with it
+   * it crit, inside the character's crit range or the spell's own: the damage that goes with it
    * (`attackDamage`) reads that to roll its dice twice.
    */
   const rollAttack =
@@ -79,6 +79,8 @@ export function attackRolls({
       of: string,
       claims: readonly TurnExtra[] = [],
       weaponMode?: WeaponMode,
+      /** A spell's own crit range (Blade of Disaster's 18 to 20). */
+      spellCritFrom?: number,
     ) =>
     () =>
       d20Ask(d20Expr(modifier), {
@@ -94,6 +96,7 @@ export function attackRolls({
           critFrom: Math.min(
             sheet.critRange?.min ?? 20,
             test.kind === 'attack' && test.attack === 'weapon' ? critFrom : 20,
+            spellCritFrom ?? 20,
           ),
           ...(weaponMode === undefined ? {} : { weaponMode }),
         },

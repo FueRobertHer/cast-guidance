@@ -121,12 +121,34 @@ export function buildPlayModel(deps: PlayDeps): PlayModel {
     attackEffects: force.attackEffects,
   });
   const pay = payments({ sheet, doc, play, update, maxHp });
+  // Before the casting: a spell that hurts its caster (a misfire) takes it as the HP card does.
+  const hp = hpActions({
+    sheet,
+    play,
+    charId: doc.id,
+    update,
+    hpKey: hpAnnouncementKey(doc.id),
+    hpSheetFrom: deps.hpSheetFrom,
+    hpNumber: deps.hpNumber,
+    setHpSheet: deps.setHpSheet,
+    hpNow,
+    maxHp,
+    concentrationAsk: force.concentrationAsk,
+    rollConcentrationSave: force.rollConcentrationSave,
+    usedOf: pay.usedOf,
+    playNow: deps.playNow,
+    owedAfterSheet: deps.owedAfterSheet,
+    owedSoon: deps.owedSoon,
+  });
   const cast = casting({
     sheet,
     doc,
     update,
     entities,
     hpNow,
+    defenses: force.defenses,
+    hpDelta: hp.hpDelta,
+    playNow: deps.playNow,
     usedOf: pay.usedOf,
     spellEntity: lookups.spellEntity,
     spellLevelOf: lookups.spellLevelOf,
@@ -148,24 +170,6 @@ export function buildPlayModel(deps: PlayDeps): PlayModel {
     slotUse: pay.slotUse,
     usedOf: pay.usedOf,
     castableSpells: cast.castableSpells,
-  });
-  const hp = hpActions({
-    sheet,
-    play,
-    charId: doc.id,
-    update,
-    hpKey: hpAnnouncementKey(doc.id),
-    hpSheetFrom: deps.hpSheetFrom,
-    hpNumber: deps.hpNumber,
-    setHpSheet: deps.setHpSheet,
-    hpNow,
-    maxHp,
-    concentrationAsk: force.concentrationAsk,
-    rollConcentrationSave: force.rollConcentrationSave,
-    usedOf: pay.usedOf,
-    playNow: deps.playNow,
-    owedAfterSheet: deps.owedAfterSheet,
-    owedSoon: deps.owedSoon,
   });
   return {
     doc,

@@ -272,6 +272,38 @@ describe('a crit’s rule on the roll toast', () => {
     rollDamage(screen.getByTitle('Longsword slashing damage'));
     expect(screen.queryByRole('button', { name: /^Rule:/ })).toBeNull();
   });
+
+  it('names no rule on a crit with dice of its own, from its own crit range', async () => {
+    // A homebrew cantrip of one attack: a crit on 19 or 20 rolls 3d10 in place of 2d10.
+    const ruin: DataEntity = {
+      name: 'Ruin Bolt',
+      source: 'TST',
+      level: 0,
+      school: 'V',
+      time: [{ number: 1, unit: 'action' }],
+      spellAttack: ['R'],
+      entries: ['A bolt deals {@damage 1d10} force damage.'],
+      castGuidance: { v: 1, spellAttack: { critFrom: 19, critDice: '3d10' } },
+    };
+    const doc = sorcerer();
+    const refs = [{ name: 'Ruin Bolt', source: 'TST' }];
+    doc.spellcasting = { 'sorcerer|tst': { known: refs, prepared: refs } };
+    await renderSheet(doc, { extra: { spell: [ruin] } });
+    render(<RollToast ruleSheet={RuleSheet} />);
+    nextFaces(19);
+    rollOn(screen.getByTitle('Ruin Bolt spell attack'));
+    expect(rollLogStore.getState().rolls[0]?.meta?.attack?.crit).toBe(true);
+    nextFaces(4, 5, 6);
+    fireEvent.click(screen.getByRole('button', { name: /^Roll 3d10/ }));
+    const ask = screen.getByRole('group', { name: /, choose and roll$/ });
+    expect(ask.textContent).toContain('Critical hit: rolls 3d10 instead of doubling');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Roll' }));
+    const dealt = rollLogStore.getState().rolls[0];
+    expect(dealt?.expr).toBe('3d10');
+    expect(dealt?.total).toBe(15);
+    expect(dealt?.meta).toMatchObject({ critical: true, critReplaced: true });
+    expect(screen.queryByRole('button', { name: /^Rule:/ })).toBeNull();
+  });
 });
 
 describe('flanking on a melee spell attack', () => {

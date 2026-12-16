@@ -145,6 +145,25 @@ export function askedFor(asked: readonly AskedDefense[], type: string | null): A
   return asked.filter((a) => a.damageType === 'all' || a.damageType === type);
 }
 
+/**
+ * Damage the character's own spell deals them (Jim's Magic Missile's
+ * misfire): what gets through the defenses that always hold. One that holds
+ * only sometimes (Stoneskin: nonmagical) is the player's call, so it is named
+ * in `note` and left out.
+ */
+export function selfDamageAfter(
+  amount: number,
+  type: string | undefined,
+  defenses: Defenses,
+): { taken: number; why: string; note?: string } {
+  const { held, asked } = splitDefenses(defenses);
+  const { taken, why } = damageAfter(amount, type ?? null, false, held);
+  const maybe = askedFor(asked, type ?? null);
+  if (maybe.length === 0) return { taken, why };
+  const named = maybe.map((a) => `${a.origin} (${a.note})`).join(', ');
+  return { taken, why, note: `Not counted, as it holds only sometimes: ${named}.` };
+}
+
 /** The held defenses, plus the asked ones the player said hold. */
 export function withHolding(
   held: Defenses,

@@ -659,6 +659,39 @@ describe('a change’s guidance', () => {
     expect(after).not.toHaveProperty('replace');
   });
 
+  it('keeps, changes and clears its attack roll rules as a part of its own', () => {
+    const rules = { count: 3, unit: 'dart', critDice: '5d4' };
+    const was = shown(lance(speed(10), { spellAttack: rules }));
+    // Changing the text leaves the rules to the entry below, which an update reaches.
+    const text = writeChange('spell', was, { ...was, entries: ['A lance of white embers.'] });
+    expect(guidance(text)).not.toHaveProperty('spellAttack');
+    const updated = { ...rules, critDice: '6d4' };
+    expect(guidance(placed(text, lance(speed(10), { spellAttack: updated })))?.spellAttack).toEqual(
+      updated,
+    );
+
+    const mine = { ...rules, count: 4 };
+    const changed = writeChange('spell', was, {
+      ...was,
+      castGuidance: { ...guidance(was), spellAttack: mine },
+    });
+    expect(guidance(changed)).toMatchObject({
+      spellAttack: mine,
+      basedOnFields: { 'castGuidance.spellAttack': expect.any(String) },
+    });
+    expect(guidance(placed(changed, lance(speed(10), { spellAttack: rules })))).toMatchObject({
+      effects: speed(10),
+      spellAttack: mine,
+    });
+
+    const { spellAttack: _, ...without } = guidance(was) ?? {};
+    const cleared = writeChange('spell', was, { ...was, castGuidance: without });
+    expect(guidance(cleared)?.spellAttack).toBeNull();
+    const after = guidance(placed(cleared, lance(speed(10), { spellAttack: rules })));
+    expect(after).not.toHaveProperty('spellAttack');
+    expect(after?.effects).toEqual(speed(10));
+  });
+
   it('is read in the player’s version where the entry below says none', () => {
     const bare = {
       _meta: { sources: [{ json: 'HB' }] },
