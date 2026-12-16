@@ -7,9 +7,10 @@
  * A box left empty follows the spell's text, and shows what the text says in
  * grey; a box filled is the spell's own, written only where it differs.
  */
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { DAMAGE_TYPES } from '@/engine/vocabulary';
+import { Chip } from '@/ui/Chip';
 import { Select } from '@/ui/Select';
 import { fieldClass } from '@/ui/TextField';
 import type { Json } from '../editorTypes';
@@ -209,6 +210,9 @@ export function AttackRulesFields({
   const own = ownAttackRules(draft);
   const [open] = useState(() => hasAttackRules(rules));
   const [tierMode, setTierMode] = useState(() => level === 0 && tiered(rules.tiers));
+  const hasCrit = rules.critFrom < 20 || rules.critDice !== undefined;
+  const [showCrit, setShowCrit] = useState(false);
+  const critOpen = showCrit || hasCrit;
   const set = (patch: Partial<AttackRules>) =>
     change(withAttackRules(draft, { ...rules, ...patch }));
   const several = severalAttacks(rules);
@@ -216,6 +220,7 @@ export function AttackRulesFields({
   const fromText = hasAttackRules(text);
   const misfire = rules.misfire;
   const critKnown = CRIT_FROM.some(([n]) => n === rules.critFrom);
+  const showAddRow = !critOpen || (several && misfire === undefined);
   return (
     <details className="group col-span-2 rounded-control ring ring-line ring-inset" open={open}>
       <summary className="flex min-h-tap cursor-pointer list-none items-center gap-2 px-3 text-body-strong">
@@ -232,8 +237,8 @@ export function AttackRulesFields({
       <div className="grid grid-cols-2 items-end gap-2 px-3 pb-3">
         {fromText && (
           <p className="col-span-2 text-caption text-ink-muted">
-            Values in grey are what the spell’s text says. Type over one to change it; empty
-            follows the text again.
+            Values in grey are what the spell’s text says. Type over one to change it; empty follows
+            the text again.
           </p>
         )}
         {level === 0 && (
@@ -303,40 +308,68 @@ export function AttackRulesFields({
             />
           </>
         )}
-        <Field label="Critical hit on a d20 of">
-          <Select
-            value={String(rules.critFrom)}
-            onChange={(e) => set({ critFrom: Number(e.target.value) })}
-          >
-            {!critKnown && (
-              <option value={String(rules.critFrom)}>
-                {critRange(rules.critFrom)}, as written
-              </option>
-            )}
-            {CRIT_FROM.map(([n, label]) => (
-              <option key={n} value={String(n)}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <CritDiceField
-          own={own.critDice}
-          fromText={text.critDice}
-          dice={rules.critDice}
-          onChange={(dice) =>
-            set(dice === undefined ? { critDice: text.critDice } : { critDice: dice })
-          }
-        />
-        {(several || misfire !== undefined) && (
-          <Check
-            label="Any natural 1 makes all attacks miss"
-            checked={misfire !== undefined}
-            onChange={(on) => set({ misfire: on ? (text.misfire ?? {}) : undefined })}
-          />
+        {critOpen && (
+          <div className="col-span-2 grid grid-cols-2 items-end gap-2 border-line border-t pt-2.5">
+            <div className="col-span-2 flex items-center gap-2">
+              <span className="flex-1 font-semibold text-caption text-ink-muted">
+                Critical hit rules
+              </span>
+              {text.critDice === undefined && (
+                <button
+                  type="button"
+                  aria-label="Remove critical hit rules"
+                  onClick={() => {
+                    setShowCrit(false);
+                    set({ critFrom: 20, critDice: text.critDice });
+                  }}
+                  className="tap -my-2 -mr-1 rounded-full text-ink-muted hover:bg-surface-raised hover:text-ink"
+                >
+                  <X size={16} aria-hidden />
+                </button>
+              )}
+            </div>
+            <Field label="Critical hit on a d20 of">
+              <Select
+                value={String(rules.critFrom)}
+                onChange={(e) => set({ critFrom: Number(e.target.value) })}
+              >
+                {!critKnown && (
+                  <option value={String(rules.critFrom)}>
+                    {critRange(rules.critFrom)}, as written
+                  </option>
+                )}
+                {CRIT_FROM.map(([n, label]) => (
+                  <option key={n} value={String(n)}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <CritDiceField
+              own={own.critDice}
+              fromText={text.critDice}
+              dice={rules.critDice}
+              onChange={(dice) =>
+                set(dice === undefined ? { critDice: text.critDice } : { critDice: dice })
+              }
+            />
+          </div>
         )}
         {misfire !== undefined && (
-          <>
+          <div className="col-span-2 grid grid-cols-2 items-end gap-2 border-line border-t pt-2.5">
+            <div className="col-span-2 flex items-center gap-2">
+              <span className="flex-1 font-semibold text-caption text-ink-muted">
+                Any natural 1 makes all attacks miss
+              </span>
+              <button
+                type="button"
+                aria-label="Remove misfire on a 1"
+                onClick={() => set({ misfire: undefined })}
+                className="tap -my-2 -mr-1 rounded-full text-ink-muted hover:bg-surface-raised hover:text-ink"
+              >
+                <X size={16} aria-hidden />
+              </button>
+            </div>
             <NumberField
               label="Self-damage per attack"
               value={misfire.selfDamagePerAttack}
@@ -366,7 +399,27 @@ export function AttackRulesFields({
                 ))}
               </Select>
             </Field>
-          </>
+          </div>
+        )}
+        {showAddRow && (
+          <div className="-mx-1.5 col-span-2 flex flex-wrap pt-1">
+            {!critOpen && (
+              <Chip tone="outline" className="px-2.5" onClick={() => setShowCrit(true)}>
+                <Plus size={14} aria-hidden />
+                Critical hit rules
+              </Chip>
+            )}
+            {several && misfire === undefined && (
+              <Chip
+                tone="outline"
+                className="px-2.5"
+                onClick={() => set({ misfire: text.misfire ?? {} })}
+              >
+                <Plus size={14} aria-hidden />
+                Misfire on a 1
+              </Chip>
+            )}
+          </div>
         )}
       </div>
     </details>

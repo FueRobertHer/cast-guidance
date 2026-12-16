@@ -61,8 +61,7 @@ const section = (name: string) =>
 const box = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 const type = (label: string, value: string) => fireEvent.change(box(label), { target: { value } });
 const tick = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }));
-const ticked = (name: string) =>
-  (screen.getByRole('checkbox', { name }) as HTMLInputElement).checked;
+const addRule = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const save = (draft: Json, original?: Json) =>
   writeEntry({ original, draft, source: 'MyHomebrew', mode: original ? 'changes' : 'full' });
 const readBack = (saved: Json, original: Json) => {
@@ -161,19 +160,20 @@ describe('a new spell of one attack roll', () => {
     expect(screen.getByText('One attack')).toBeTruthy();
     expect(screen.getByText('Uses your spell attack bonus')).toBeTruthy();
     openRules();
-    // Several-attack fields wait for a second attack.
+    // Several-attack, crit, and misfire fields stay tucked behind their add pills.
     expect(screen.queryByLabelText('Label per attack')).toBeNull();
-    expect(
-      screen.queryByRole('checkbox', { name: 'Any natural 1 makes all attacks miss' }),
-    ).toBeNull();
+    expect(screen.queryByLabelText('Critical hit on a d20 of')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Misfire on a 1' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Critical hit rules' })).toBeTruthy();
     expect(draft().castGuidance).toBeUndefined();
   });
 
-  it('widens its critical hit range to 18 to 20, and back to normal removes the rules', () => {
+  it('widens its critical hit range to 18 to 20, and removing crit rules clears guidance', () => {
     const draft = mount(
       blankAttack('Keen Lance', ['Make a melee spell attack. {@damage 3d8} piercing damage.']),
     );
     openRules();
+    addRule('Critical hit rules');
     fireEvent.change(screen.getByLabelText('Critical hit on a d20 of'), {
       target: { value: '18' },
     });
@@ -184,10 +184,9 @@ describe('a new spell of one attack roll', () => {
     expect(screen.getByText(/critical hit on 18 to 20/)).toBeTruthy();
     expect(screen.getByText('Each cast: crit on 18 to 20.')).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('Critical hit on a d20 of'), {
-      target: { value: '20' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove critical hit rules' }));
     expect(draft().castGuidance).toBeUndefined();
+    expect(screen.queryByLabelText('Critical hit on a d20 of')).toBeNull();
   });
 });
 
@@ -202,8 +201,9 @@ describe("a Jim's Magic Missile of your own", () => {
     type('Attacks per cast', '3');
     type('Extra attacks per higher slot', '1');
     type('Label per attack', 'dart');
+    addRule('Critical hit rules');
     type('Critical hit damage', '5d4');
-    tick('Any natural 1 makes all attacks miss');
+    addRule('Misfire on a 1');
     type('Self-damage per attack', '1');
     fireEvent.change(screen.getByLabelText('Damage type'), { target: { value: 'force' } });
 
@@ -242,6 +242,7 @@ describe("a Jim's Magic Missile of your own", () => {
   it('clears its critical hit dice back to doubling, and refuses dice the sheet cannot roll', () => {
     const draft = mount(blankAttack('Sting', ['{@damage 1d6} piercing damage.']));
     openRules();
+    addRule('Critical hit rules');
     type('Critical hit damage', '3d6');
     expect(rulesOf(draft())).toEqual({ critDice: '3d6' });
     type('Critical hit damage', '3d6 x');
@@ -291,14 +292,14 @@ describe('a copy of a book spell', () => {
     expect(box('Attacks per cast').placeholder).toBe('3');
     expect(box('Attacks per cast').value).toBe('');
     expect(box('Critical hit damage').placeholder).toBe('5d4');
-    expect(ticked('Any natural 1 makes all attacks miss')).toBe(true);
+    expect(screen.getByText('Any natural 1 makes all attacks miss')).toBeTruthy();
     expect(box('Self-damage per attack').value).toBe('1');
     expect(draft().castGuidance).toBeUndefined();
   });
 
   it('writes false to turn off what the text says, and it holds when saved and read back', () => {
     const draft = mount(structuredClone(JIMS), { original: JIMS });
-    tick('Any natural 1 makes all attacks miss');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove misfire on a 1' }));
     tick('Different target for each');
     expect(rulesOf(draft())).toEqual({ allMissOnOne: false, distinctTargets: true });
     const saved = save(draft(), JIMS);
@@ -306,16 +307,20 @@ describe('a copy of a book spell', () => {
     const plan = spellAttackPlan(back, { characterLevel: 5, slotLevel: 1 });
     expect(plan?.allMissOnOne).toBeUndefined();
     expect(plan?.distinctTargets).toBe(true);
-    // Turned back on, the text's rule holds again and nothing of its own is left.
+    // Added back, the text's rule holds again and nothing of its own is left.
     cleanup();
     const again = mount(back, { original: JIMS });
-    tick('Any natural 1 makes all attacks miss');
+    addRule('Misfire on a 1');
     tick('Different target for each');
     expect(rulesOf(again())).toBeUndefined();
   });
 
-  it("keeps Scorching Ray's ray a slot when its count changes", () => {
+  it("keeps Scorching Ray's ray a slot when its count changes, without crit or misfire clutter", () => {
     const draft = mount(structuredClone(SCORCHING), { original: SCORCHING });
+    expect(screen.queryByLabelText('Critical hit on a d20 of')).toBeNull();
+    expect(screen.queryByText('Any natural 1 makes all attacks miss')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Critical hit rules' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Misfire on a 1' })).toBeTruthy();
     expect(box('Extra attacks per higher slot').placeholder).toBe('1');
     type('Attacks per cast', '4');
     expect(rulesOf(draft())).toEqual({ count: 4, morePerSlot: 1 });
@@ -400,8 +405,8 @@ describe("a copy's other flags", () => {
     const draft = mount(odd);
     expect(screen.getByText(/a 1 on any attack makes every attack miss/)).toBeTruthy();
     expect(screen.getByText(/all miss on a 1/)).toBeTruthy();
-    expect(ticked('Any natural 1 makes all attacks miss')).toBe(true);
-    tick('Any natural 1 makes all attacks miss');
+    expect(screen.getByText('Any natural 1 makes all attacks miss')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove misfire on a 1' }));
     expect(rulesOf(draft())).toEqual({ count: 3, allMissOnOne: false });
   });
 });
@@ -473,14 +478,14 @@ describe('withAttackRules', () => {
     });
   });
 
-  it('writes allMissOnOne: {} when ticking misfire without self-damage, and shows out-of-set critFrom as written', () => {
+  it('writes allMissOnOne: {} when adding misfire without self-damage, and shows out-of-set critFrom as written', () => {
     const start: Json = {
       ...blankAttack('Keen Volley', ['{@damage 1d6} force damage.']),
       castGuidance: { v: 1, spellAttack: { count: 2, critFrom: 17 } },
     };
     const draft = mount(start);
     expect(screen.getByRole('option', { name: '17 to 20, as written' })).toBeTruthy();
-    tick('Any natural 1 makes all attacks miss');
+    addRule('Misfire on a 1');
     expect(rulesOf(draft())).toEqual({ count: 2, critFrom: 17, allMissOnOne: {} });
   });
 
