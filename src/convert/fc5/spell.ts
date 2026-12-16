@@ -523,11 +523,19 @@ function upcastTag(el: XmlElement, spellLevel: number, capped: boolean): string 
 const ROLL = '\\{@(?:dice|damage) (\\d{1,3})d(\\d{1,3})\\}';
 /**
  * "increases by 1d10 when you reach 5th level (2d10), 11th level (3d10), and
- * 17th level (4d10)", and the 2024 "when you reach levels 5 (2d10), 11 (3d10),
- * and 17 (4d10)".
+ * 17th level (4d10)", "when you reach certain levels: 5th level (2d6), ...",
+ * and the 2024 "when you reach levels 5 (2d10), 11 (3d10), and 17 (4d10)".
  */
 const CANTRIP_STEPS = new RegExp(
-  `increases by ${ROLL} when you reach (?:5th level|levels? 5) \\(${ROLL}\\), (?:11th level|11) \\(${ROLL}\\),? and (?:17th level|17) \\(${ROLL}\\)`,
+  `increases by ${ROLL} when you reach (?:certain levels:\\s*)?(?:5(?:th)? level|levels? 5) \\(${ROLL}\\), (?:11(?:th)? level|11) \\(${ROLL}\\),? and (?:17(?:th)? level|17) \\(${ROLL}\\)`,
+  'i',
+);
+/**
+ * Two-outcome cantrip ladder (Toll the Dead): "increases by one die when you
+ * reach 5th level (2d8 or 2d12), 11th level (3d8 or 3d12), and 17th level (4d8 or 4d12)".
+ */
+const CANTRIP_TWO_OUTCOMES = new RegExp(
+  `increases by one die when you reach (?:certain levels:\\s*)?(?:5(?:th)? level|levels? 5) \\(${ROLL} or ${ROLL}\\), (?:11(?:th)? level|11) \\(${ROLL} or ${ROLL}\\),? and (?:17(?:th)? level|17) \\(${ROLL} or ${ROLL}\\)`,
   'i',
 );
 
@@ -539,8 +547,53 @@ const CANTRIP_STEPS = new RegExp(
 export function textCantripScaling(
   entries: Entry[],
   higher: Entry[],
-): Record<string, unknown> | undefined {
-  const m = CANTRIP_STEPS.exec(plainText([...entries, ...higher]));
+): Record<string, unknown> | Record<string, unknown>[] | undefined {
+  const all = plainText([...entries, ...higher]);
+  const main = plainText(entries);
+  const two = CANTRIP_TWO_OUTCOMES.exec(all);
+  if (two !== null) {
+    const s1 = two[2];
+    const s2 = two[4];
+    if (
+      s1 !== undefined &&
+      s2 !== undefined &&
+      [two[6], two[10]].every((s) => s === s1) &&
+      [two[8], two[12]].every((s) => s === s2)
+    ) {
+      const c1 = [Number(two[1]) - 1, Number(two[1]), Number(two[5]), Number(two[9])];
+      const c2 = [Number(two[3]) - 1, Number(two[3]), Number(two[7]), Number(two[11])];
+      if (
+        c1[0] === 1 &&
+        c1[1] === 2 &&
+        c1[2] === 3 &&
+        c1[3] === 4 &&
+        c2[0] === 1 &&
+        c2[1] === 2 &&
+        c2[2] === 3 &&
+        c2[3] === 4 &&
+        onlyRoll(main, 'damage', s1) === `1d${s1}` &&
+        onlyRoll(main, 'damage', s2) === `1d${s2}`
+      ) {
+        const typeOf = (base: string) =>
+          new RegExp(`\\{@damage ${base}\\} (${DAMAGE_TYPES.join('|')}) damage`, 'i')
+            .exec(main)?.[1]
+            ?.toLowerCase();
+        const t1 = typeOf(`1d${s1}`);
+        const t2 = typeOf(`1d${s2}`);
+        return [
+          {
+            label: t1 === undefined ? 'damage' : `${t1} damage`,
+            scaling: { '1': `1d${s1}`, '5': `2d${s1}`, '11': `3d${s1}`, '17': `4d${s1}` },
+          },
+          {
+            label: t2 === undefined ? 'damage (alternate)' : `${t2} damage (alternate)`,
+            scaling: { '1': `1d${s2}`, '5': `2d${s2}`, '11': `3d${s2}`, '17': `4d${s2}` },
+          },
+        ];
+      }
+    }
+  }
+  const m = CANTRIP_STEPS.exec(all);
   if (m === null) return undefined;
   const sides = m[2];
   if ([m[4], m[6], m[8]].some((s) => s !== sides)) return undefined;
@@ -550,7 +603,6 @@ export function textCantripScaling(
   const at17 = Number(m[7]);
   const counts = [at5 - step, at5, at11, at17];
   if (at5 - step !== step || at11 !== at5 + step || at17 !== at11 + step) return undefined;
-  const main = plainText(entries);
   const base = `${counts[0]}d${sides}`;
   if (onlyRoll(main, 'damage', sides ?? '') !== base) return undefined;
   const type = new RegExp(`\\{@damage ${base}\\} (${DAMAGE_TYPES.join('|')}) damage`, 'i')

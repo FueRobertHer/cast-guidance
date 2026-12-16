@@ -1496,22 +1496,28 @@ const DICE = /\b(\d+d\d+(?:\s?[+-]\s?\d+(?![\dd]))?)\b/g;
 const TYPE_WORD = `(?:${DAMAGE_TYPES.join('|')})`;
 /**
  * Dice that deal damage: "3d6 fire", "3d8 damage of the type you chose", "1d4
- * extra damage", "2d6 additional lightning or thunder damage", and the "1d4
- * less damage" a shrunken weapon deals, which 5etools tags as damage too.
+ * extra damage", "2d6 additional lightning or thunder damage", "1d8 + your
+ * spellcasting ability modifier force damage", and the "1d4 less damage" a
+ * shrunken weapon deals, which 5etools tags as damage too.
  */
 const DAMAGE_AFTER = new RegExp(
-  `^\\s+(?:${TYPE_WORD}\\b|(?:extra |additional |bonus |less )?(?:${TYPE_WORD}(?: or ${TYPE_WORD})? )?damage\\b)`,
+  `^\\s+(?:(?:\\+|plus)\\s+your\\s+(?:(?:[a-z]+\\s+){1,3}modifier|proficiency\\s+bonus)\\s+)?(?:${TYPE_WORD}\\b|(?:extra |additional |bonus |less )?(?:${TYPE_WORD}(?: or ${TYPE_WORD})? )?damage\\b)`,
   'i',
 );
-/** "roll a d4", which 5etools tags as `{@dice d4}`. */
-const ROLL_A_DIE = /\b(rolls? an? )(d\d{1,3})\b/gi;
+/** Damage stated right before the dice: "deals bludgeoning damage equal to 1d6", "damage increases to 3d8". */
+const DAMAGE_BEFORE = /\bdamage (?:equal to|is|increases? to|becomes?)\s+$/i;
+/** "roll a d4", "add a d4", which 5etools tags as `{@dice d4}`. */
+const ROLL_A_DIE = /\b((?:rolls?|adds?|subtracts?) an? )(d\d{1,3})\b/gi;
 
 function tagDice(text: string): string {
   return text
     .replace(DICE, (match: string, dice: string, offset: number, whole: string) => {
-      const after = whole.slice(offset + match.length, offset + match.length + 48);
+      const before = whole.slice(Math.max(0, offset - 32), offset);
+      const after = whole.slice(offset + match.length, offset + match.length + 96);
       const expr = dice.replace(/\s+/g, '');
-      return DAMAGE_AFTER.test(after) ? `{@damage ${expr}}` : `{@dice ${expr}}`;
+      return DAMAGE_AFTER.test(after) || DAMAGE_BEFORE.test(before)
+        ? `{@damage ${expr}}`
+        : `{@dice ${expr}}`;
     })
     .replace(ROLL_A_DIE, '$1{@dice $2}');
 }

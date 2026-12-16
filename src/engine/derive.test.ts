@@ -1642,3 +1642,102 @@ describe("deriveSheet: a granted spell's class", () => {
     expect(atWill?.className).toBeUndefined();
   });
 });
+
+describe('deriveSheet: dynamic action rolls', () => {
+  it('resolves Healing Hands with proficiency bonus (including overrides)', () => {
+    const doc = warriorDoc();
+    doc.customEffects.push({
+      kind: 'action',
+      economy: 'action',
+      label: 'Healing Hands',
+      roll: '2d4',
+      rollSpec: { dynamic: { count: { kind: 'profBonus' }, sides: 4 } },
+      heals: true,
+      plainDice: false,
+      origin: { label: 'Aasimar', uid: 'aasimar|xphb', type: 'race' },
+    });
+    // Warrior is level 5 -> PB +3 => 3d4
+    expect(deriveSheet(doc, ctx).actions.find((a) => a.label === 'Healing Hands')).toMatchObject({
+      roll: '3d4',
+      heals: true,
+    });
+    // Overridden PB +5 => 5d4
+    doc.overrides.profBonus = { value: 5 };
+    expect(deriveSheet(doc, ctx).actions.find((a) => a.label === 'Healing Hands')?.roll).toBe(
+      '5d4',
+    );
+  });
+
+  it('resolves stat modifiers, class levels, ability-mod counts, and pool dice', () => {
+    const doc = warriorDoc(); // Warrior 5, STR 16 (+3), DEX 16 (+3), CON 14 (+2), WIS 13 (+1), PB +3
+    doc.customEffects.push(
+      {
+        kind: 'action',
+        economy: 'reaction',
+        label: 'Deflect Blow',
+        roll: '1d10',
+        rollSpec: {
+          base: '1d10',
+          adds: [
+            { kind: 'abilityMod', ability: 'dex' },
+            { kind: 'classLevel', className: 'warrior' },
+          ],
+        },
+        plainDice: true,
+        origin: { label: 'Warrior', uid: 'warrior|tst', type: 'class' },
+      },
+      {
+        kind: 'unarmedDamage',
+        label: 'Unarmed Fighting',
+        dice: '1d10',
+        origin: { label: 'Fighter', uid: 'fighter|tst', type: 'class' },
+      },
+      {
+        kind: 'unarmedDamage',
+        label: 'Martial Arts',
+        dice: '1d8',
+        origin: { label: 'Warrior', uid: 'warrior|tst', type: 'class' },
+      },
+      {
+        kind: 'action',
+        economy: 'action',
+        label: 'Quickened Healing',
+        rollSpec: { pool: 'martialArts', adds: [{ kind: 'profBonus' }] },
+        heals: true,
+        origin: { label: 'Warrior', uid: 'warrior|tst', type: 'class' },
+      },
+      {
+        kind: 'resource',
+        key: 'bardic-inspiration',
+        label: 'Bardic Inspiration',
+        max: 3,
+        resetOn: 'short',
+        die: '1d8',
+        origin: { label: 'Bard', uid: 'bard|tst', type: 'class' },
+      },
+      {
+        kind: 'action',
+        economy: 'reaction',
+        label: 'Cutting Words',
+        rollSpec: { pool: 'bardicInspiration' },
+        plainDice: true,
+        origin: { label: 'Bard', uid: 'bard|tst', type: 'class' },
+      },
+      {
+        kind: 'action',
+        economy: 'bonus',
+        label: 'Wrath of the Sea',
+        rollSpec: { dynamic: { count: { kind: 'abilityMod', ability: 'str', min: 1 }, sides: 6 } },
+        origin: { label: 'Sea', uid: 'sea|tst', type: 'subclass' },
+      },
+    );
+    const sheet = deriveSheet(doc, ctx);
+    expect(sheet.actions.find((a) => a.label === 'Deflect Blow')?.roll).toBe('1d10+8');
+    expect(sheet.actions.find((a) => a.label === 'Quickened Healing')).toMatchObject({
+      roll: '1d8+3',
+      heals: true,
+    });
+    expect(sheet.actions.find((a) => a.label === 'Cutting Words')?.roll).toBe('1d8');
+    expect(sheet.actions.find((a) => a.label === 'Wrath of the Sea')?.roll).toBe('3d6');
+  });
+});

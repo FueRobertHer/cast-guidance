@@ -890,6 +890,44 @@ describe('convertSpell', () => {
       });
     });
 
+    it('gives a cantrip its ladder from "certain levels", missing ordinals, and two-outcome ladders', () => {
+      const mindSliver = spell(`
+        <name>Mind Sliver</name><level>0</level><school>EN</school><time>1 action</time><range>60 feet</range><duration>1 round</duration>
+        <text>The target takes 1d6 psychic damage.</text>
+        <text>This spell's damage increases by 1d6 when you reach certain levels: 5th level (2d6), 11th level (3d6), and 17th level (4d6).</text>
+      `);
+      expect(mindSliver.entity.scalingLevelDice).toEqual({
+        label: 'psychic damage',
+        scaling: { '1': '1d6', '5': '2d6', '11': '3d6', '17': '4d6' },
+      });
+
+      const poisonSpray = spell(`
+        <name>Poison Spray</name><level>0</level><school>C</school><time>1 action</time><range>10 feet</range><duration>Instantaneous</duration>
+        <text>The creature takes 1d12 poison damage.</text>
+        <text>This spell's damage increases by 1d12 when you reach 5th level (2d12), 11th level (3d12), and 17 level (4d12).</text>
+      `);
+      expect(poisonSpray.entity.scalingLevelDice).toEqual({
+        label: 'poison damage',
+        scaling: { '1': '1d12', '5': '2d12', '11': '3d12', '17': '4d12' },
+      });
+
+      const tollTheDead = spell(`
+        <name>Toll the Dead</name><level>0</level><school>N</school><time>1 action</time><range>60 feet</range><duration>Instantaneous</duration>
+        <text>The target takes 1d8 necrotic damage. If it is missing any of its hit points, it instead takes 1d12 necrotic damage.</text>
+        <text>The spell's damage increases by one die when you reach 5th level (2d8 or 2d12), 11th level (3d8 or 3d12), and 17th level (4d8 or 4d12).</text>
+      `);
+      expect(tollTheDead.entity.scalingLevelDice).toEqual([
+        {
+          label: 'necrotic damage',
+          scaling: { '1': '1d8', '5': '2d8', '11': '3d8', '17': '4d8' },
+        },
+        {
+          label: 'necrotic damage (alternate)',
+          scaling: { '1': '1d12', '5': '2d12', '11': '3d12', '17': '4d12' },
+        },
+      ]);
+    });
+
     it('gives a cantrip no ladder when its text describes something else', () => {
       const result = spell(`
         <name>Ember Beams</name><level>0</level><school>EV</school><time>1 action</time><range>120 feet</range><duration>Instantaneous</duration>

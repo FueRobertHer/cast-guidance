@@ -1708,11 +1708,13 @@ describe('proseScanFeature: which slot a feature takes', () => {
       ]);
     });
 
-    it('shows no dice or limit of its own', () => {
+    it('shows its dice with no limit of its own', () => {
       const text = `As an action, you roar. ${SAVE} A creature takes 2d6 thunder damage on a failure.`;
       const effects = scan('Trait', [text]);
       expect(effects.filter((e) => e.kind === 'resource')).toEqual([]);
-      expect(effects).toContainEqual(expect.objectContaining({ kind: 'action', roll: undefined }));
+      expect(effects).toContainEqual(
+        expect.objectContaining({ kind: 'action', roll: '2d6', heals: false, plainDice: false }),
+      );
     });
   });
 
@@ -2302,6 +2304,205 @@ describe('proseScanFeature rolls', () => {
     expect(chip?.economy).toBe('bonus');
     expect(chip?.roll).toBeUndefined();
     expect(chip?.note).toBe('fire');
+  });
+
+  it('reads dynamic proficiency-bonus dice and next-sentence healing (Healing Hands wording)', () => {
+    const prose =
+      "As a Magic action, you touch a creature and roll a number of d4s equal to your Proficiency Bonus. The creature regains a number of Hit Points equal to the total rolled. Once you use this trait, you can't use it again until you finish a Long Rest.";
+    expect(chipAtLevel(1, prose)).toMatchObject({
+      economy: 'action',
+      roll: '2d4',
+      rollSpec: { dynamic: { count: { kind: 'profBonus' }, sides: 4 } },
+      heals: true,
+      plainDice: false,
+    });
+    expect(chipAtLevel(5, prose)).toMatchObject({ roll: '3d4', heals: true });
+    expect(chipAtLevel(17, prose)).toMatchObject({ roll: '6d4', heals: true });
+  });
+
+  it('reads unlimited-use and shared-pool actions with dice and stat modifiers', () => {
+    const deflect = action(
+      'You can use your reaction to deflect the missile. When you do so, the damage you take from the attack is reduced by 1d10 + your Dexterity modifier + your monk level.',
+    );
+    expect(deflect).toMatchObject({
+      economy: 'reaction',
+      roll: '1d10',
+      rollSpec: {
+        base: '1d10',
+        adds: [
+          { kind: 'abilityMod', ability: 'dex' },
+          { kind: 'classLevel', className: 'monk' },
+        ],
+      },
+      heals: false,
+      plainDice: true,
+    });
+
+    const footwork = action(
+      'When you fail a Dexterity saving throw, you can use your reaction to roll a d4 and add it to the save.',
+    );
+    expect(footwork).toMatchObject({ economy: 'reaction', roll: '1d4', plainDice: true });
+
+    const balm = action(
+      'As an action, you can move up to your speed and restore a number of hit points to that creature equal to 2d6 + your Wisdom modifier.',
+    );
+    expect(balm).toMatchObject({
+      economy: 'action',
+      roll: '2d6',
+      rollSpec: { base: '2d6', adds: [{ kind: 'abilityMod', ability: 'wis' }] },
+      heals: true,
+      plainDice: false,
+    });
+  });
+
+  it('reads pool die rolls and next-sentence modifiers (Quickened Healing / Cutting Words)', () => {
+    const quickened = action(
+      'As an action, you can spend 2 ki points and roll a martial arts die. You regain a number of hit points equal to the number rolled plus your proficiency bonus.',
+    );
+    expect(quickened).toMatchObject({
+      economy: 'action',
+      rollSpec: { pool: 'martialArts', adds: [{ kind: 'profBonus' }] },
+      heals: true,
+      plainDice: false,
+    });
+
+    const cutting = action(
+      'You can take a reaction to expend one use of your Bardic Inspiration; roll a Bardic Inspiration die and subtract the number rolled from the attack roll.',
+    );
+    expect(cutting).toMatchObject({
+      economy: 'reaction',
+      rollSpec: { pool: 'bardicInspiration' },
+      heals: false,
+      plainDice: true,
+    });
+  });
+
+  it('does not treat pool-size descriptions as an action roll', () => {
+    const pool = action(
+      'You have a pool of fey energy represented by a number of d6s equal to your druid level. As a bonus action, you can touch an ally.',
+    );
+    expect(pool?.roll).toBeUndefined();
+    expect(pool?.rollSpec).toBeUndefined();
+  });
+
+  it('marks healing even when temporary hit points are also granted in the same sentence', () => {
+    const mixed = action(
+      'As a bonus action, you and one ally each regain 1d6 hit points and gain an equal number of temporary hit points.',
+    );
+    expect(mixed).toMatchObject({ roll: '1d6', heals: true, plainDice: false });
+  });
+
+  it('handles minimum-of-one, trailing class/PB damage classification, half-of, and avoids false next-sentence total', () => {
+    const minOne = action(
+      'As an action, you strike and a creature takes 1d6 + your Wisdom modifier (minimum of one) cold damage.',
+    );
+    expect(minOne).toMatchObject({
+      roll: '1d6',
+      rollSpec: { base: '1d6', adds: [{ kind: 'abilityMod', ability: 'wis', min: 1 }] },
+      heals: false,
+      plainDice: false,
+    });
+
+    const clericDmg = action(
+      'As an action, you flare and each hostile creature takes 2d10 + your cleric level radiant damage.',
+    );
+    expect(clericDmg).toMatchObject({
+      roll: '2d10',
+      rollSpec: { base: '2d10', adds: [{ kind: 'classLevel', className: 'cleric' }] },
+      heals: false,
+      plainDice: false,
+    });
+
+    const halfOf = action(
+      'As an action, you roll a martial arts die. You regain hit points equal to half of your cleric level plus the total rolled.',
+    );
+    expect(halfOf).toMatchObject({
+      rollSpec: {
+        pool: 'martialArts',
+        adds: [{ kind: 'halfClassLevel', className: 'cleric', round: 'down' }],
+      },
+      heals: true,
+    });
+
+    const summon = action(
+      'As a bonus action, you command the beast to strike. It deals 1d8 + its Strength modifier piercing damage.',
+    );
+    expect(summon?.rollSpec).toBeUndefined();
+
+    const tempHp = action(
+      'As a bonus action, you gain 1d8 temporary hit points. While you have fewer than half your total hit points, you regain 5 hit points at the start of your turn.',
+    );
+    expect(tempHp).toMatchObject({ roll: '1d8', heals: false, plainDice: true });
+  });
+
+  it('skips passive weapon/unarmed damage riders and handles 2014/2024 Cutting Words, Deflect Attacks, Divine Spark, and Wrath of the Sea', () => {
+    const shadowStep = action(
+      'As a bonus action, you can step into shadow. Your unarmed strikes deal 1d6 extra cold damage while you are hidden.',
+    );
+    expect(shadowStep?.roll).toBeUndefined();
+    expect(shadowStep?.rollSpec).toBeUndefined();
+
+    const cutting2014 = action(
+      "When a creature that you can see within 60 feet of you makes an attack roll, an ability check, or a damage roll, you can use your reaction to expend one of your uses of Bardic Inspiration, rolling a Bardic Inspiration die and subtracting the number rolled from the creature's roll.",
+    );
+    expect(cutting2014).toMatchObject({
+      economy: 'reaction',
+      rollSpec: { pool: 'bardicInspiration' },
+      heals: false,
+      plainDice: true,
+    });
+
+    const cutting2024 = action(
+      "When a creature that you can see within 60 feet of yourself makes a damage roll or succeeds on an ability check or attack roll, you can take a Reaction to expend one use of your Bardic Inspiration; roll your Bardic Inspiration die, and subtract the number rolled from the creature's roll, reducing the damage or potentially turning the success into a failure.",
+    );
+    expect(cutting2024).toMatchObject({
+      economy: 'reaction',
+      rollSpec: { pool: 'bardicInspiration' },
+      heals: false,
+      plainDice: true,
+    });
+
+    const deflect2024 = action(
+      "When an attack roll hits you and its damage includes Bludgeoning, Piercing, or Slashing damage, you can take a Reaction to reduce the attack's total damage against you. The reduction equals 1d10 plus your Dexterity modifier and Monk level.",
+    );
+    expect(deflect2024).toMatchObject({
+      economy: 'reaction',
+      roll: '1d10',
+      rollSpec: {
+        base: '1d10',
+        adds: [
+          { kind: 'abilityMod', ability: 'dex' },
+          { kind: 'classLevel', className: 'monk' },
+        ],
+      },
+      heals: false,
+      plainDice: true,
+    });
+
+    const divineSparkText =
+      'As a Magic action, you point your Holy Symbol at another creature you can see within 30 feet of yourself and focus divine energy at it. Roll 1d8 and add your Wisdom modifier. You either restore Hit Points to the creature equal to that total or force the creature to make a Constitution saving throw. On a failed save, the creature takes Necrotic or Radiant damage (your choice) equal to that total. You roll an additional d8 when you reach Cleric levels 7 (2d8), 13 (3d8), and 18 (4d8).';
+    expect(chipAtLevel(5, divineSparkText)).toMatchObject({
+      economy: 'action',
+      roll: '1d8',
+      rollSpec: { base: '1d8', adds: [{ kind: 'abilityMod', ability: 'wis' }] },
+      heals: true,
+      plainDice: false,
+    });
+    expect(chipAtLevel(7, divineSparkText)).toMatchObject({
+      roll: '2d8',
+      rollSpec: { base: '2d8', adds: [{ kind: 'abilityMod', ability: 'wis' }] },
+      heals: true,
+    });
+
+    const wrath = action(
+      'As a Bonus Action, you manifest an emanation. The target must succeed on a Constitution saving throw or take Cold damage. To determine the damage, roll a number of d6s equal to your Wisdom modifier (minimum of one die).',
+    );
+    expect(wrath).toMatchObject({
+      economy: 'bonus',
+      rollSpec: { dynamic: { count: { kind: 'abilityMod', ability: 'wis', min: 1 }, sides: 6 } },
+      heals: false,
+      plainDice: false,
+    });
   });
 });
 

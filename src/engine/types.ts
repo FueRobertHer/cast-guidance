@@ -533,6 +533,30 @@ export type BonusAmount =
  */
 export type ActionEconomy = 'action' | 'bonus' | 'reaction' | 'none';
 
+/** A dynamic count of dice or flat modifier resolved when the sheet is derived. */
+export type ActionRollTerm =
+  | { kind: 'profBonus'; mult?: number }
+  | { kind: 'halfProf'; round: 'down' | 'up' }
+  | { kind: 'abilityMod'; ability: Ability; min?: number }
+  | { kind: 'spellMod'; min?: number }
+  | { kind: 'level'; mult?: number }
+  | { kind: 'halfLevel'; round: 'down' | 'up' }
+  | { kind: 'classLevel'; className: string; mult?: number }
+  | { kind: 'halfClassLevel'; className: string; round: 'down' | 'up' }
+  | { kind: 'rageDamage' };
+
+/**
+ * How an action's roll is built once derived stats are known: fixed dice (`base`),
+ * a stat-scaled die count (`dynamic`, e.g. Healing Hands' proficiency bonus d4s),
+ * or a class/subclass pool die (`pool`), plus any stat-based flat modifiers (`adds`).
+ */
+export interface ActionRollSpec {
+  base?: string;
+  dynamic?: { count: ActionRollTerm; sides: number; flat?: number };
+  pool?: 'martialArts' | 'bardicInspiration' | 'superiority' | 'psionicEnergy';
+  adds?: ActionRollTerm[];
+}
+
 /**
  * The `resource` of a cost or a buy-back paid with a spell slot, which the player
  * picks by level as they pay (Divine Smite, Holy Nimbus's restore).
@@ -944,6 +968,8 @@ export type EffectInput = {
       economy: ActionEconomy;
       label: string;
       roll?: string;
+      /** Dynamic dice or modifier spec resolved in `deriveSheet` once stats are folded. */
+      rollSpec?: ActionRollSpec;
       /** The roll is hit points regained, not damage dealt. */
       heals?: boolean;
       /** The roll is neither damage nor healing: a bonus die, temporary hit points. */

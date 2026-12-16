@@ -5,7 +5,7 @@ import {
   setDiceOf,
   setsDice,
   tagLevels,
-  textUpcastTag,
+  textUpcastSteps,
 } from '../data5e/entries/upcast';
 import { singleDie } from '../dice/expr';
 import { DAMAGE_TYPE_PATTERN } from '../engine/vocabulary';
@@ -299,23 +299,21 @@ function upcastSteps(entity: Entity, baseLevel: number): UpcastStep[] {
       const step = stepOf(match, false);
       if (step !== undefined) steps.push(step);
     }
-    return steps;
+    if (steps.length > 0) return steps;
   }
-  const tag = textUpcastTag(entity.entries, entity.entriesHigherLevel, baseLevel);
-  const match = tag === undefined ? undefined : [...tag.matchAll(SCALE_TAG)][0];
-  const step =
-    match === undefined ? undefined : stepOf(match, /\binitial damage increases\b/i.test(higher));
-  return step === undefined ? [] : [step];
+  return textUpcastSteps(entity.entries, entity.entriesHigherLevel, baseLevel);
 }
 
 /**
  * The roll as cast with a higher slot. Dice a sentence sets for this slot
- * replace the roll (Shadow Blade's 3d8 at 3rd and 4th). Otherwise an upcast step grows
- * each of its base rolls, which a semicolon separates ("4d4;2d4": Acid Arrow's
- * initial and later damage), by its step once for each level it lists above
- * its lowest (and above the spell's own), up to the slot used: so "2,4,6,8"
- * adds nothing at 3rd level and one step at 4th. A list of another shape counts
- * every level above the spell's. `grown` holds the first-only steps already used.
+ * replace the roll (Shadow Blade's 3d8 at 3rd and 4th); when several "or
+ * higher" tiers match, the highest threshold wins. Otherwise an upcast step
+ * grows each of its base rolls, which a semicolon separates ("4d4;2d4": Acid
+ * Arrow's initial and later damage), by its step once for each level it lists
+ * above its lowest (and above the spell's own), up to the slot used: so
+ * "2,4,6,8" adds nothing at 3rd level and one step at 4th. A list of another
+ * shape counts every level above the spell's. `grown` holds the first-only
+ * steps already used.
  */
 function applySlotScaling(
   roll: TaggedRoll,
@@ -325,11 +323,16 @@ function applySlotScaling(
   baseLevel: number,
   slotLevel: number,
 ): TaggedRoll {
-  const at = set.find((s) => s.base === roll.expr && s.levels.includes(slotLevel));
-  if (at !== undefined) return { ...roll, expr: at.expr };
+  let bestSet: { min: number; expr: string } | undefined;
+  for (const s of set) {
+    if (s.base !== roll.expr || !s.levels.includes(slotLevel)) continue;
+    const min = Math.min(...s.levels);
+    if (bestSet === undefined || min >= bestSet.min) bestSet = { min, expr: s.expr };
+  }
+  if (bestSet !== undefined) return { ...roll, expr: bestSet.expr };
   for (const upcast of steps) {
     if (!upcast.bases.includes(roll.expr)) continue;
-    if (upcast.firstOnly && grown.has(upcast)) return roll;
+    if (upcast.firstOnly && grown.has(upcast)) continue;
     grown.add(upcast);
     const { levels } = upcast;
     // The printed roll is the spell's own level's, whatever lower level a tag lists.
@@ -343,11 +346,21 @@ function applySlotScaling(
   return roll;
 }
 
-function withAbilityModifier(roll: TaggedRoll, modifier: number | undefined): TaggedRoll {
+function withAbilityModifier(
+  roll: TaggedRoll,
+  modifier: number | undefined,
+  characterLevel: number,
+): TaggedRoll {
+  if (/^\s*(?:\+|plus)\s+your\s+proficiency\s+bonus/i.test(roll.after)) {
+    const pb = characterLevel > 0 ? 2 + Math.floor((characterLevel - 1) / 4) : 2;
+    return plus(roll, pb);
+  }
   if (modifier === undefined) return roll;
-  if (!/^\s*(?:\+|plus)\s+your spellcasting ability modifier/i.test(roll.after)) return roll;
+  if (!/^\s*(?:\+|plus)\s+your\s+spellcasting(?:\s+ability)?\s+modifier/i.test(roll.after)) {
+    return roll;
+  }
   if (modifier === 0) return roll;
-  return { ...roll, expr: `${roll.expr}${modifier > 0 ? '+' : ''}${modifier}` };
+  return plus(roll, modifier);
 }
 
 /**
@@ -407,8 +420,11 @@ function notRolledAtCast(roll: TaggedRoll): boolean {
   return NOT_ROLLED_AT_CAST.test(roll.sentence) && (roll.kind === 'damage' || !heals(roll));
 }
 
-/** A damage type and "damage" right after a roll: "3d6 necrotic damage". */
-const DAMAGE_TYPE_AFTER = new RegExp(`^\\s*(${DAMAGE_TYPE_PATTERN})\\s+damage`, 'i');
+/** A damage type and "damage" right after a roll (with an optional modifier between). */
+const DAMAGE_TYPE_AFTER = new RegExp(
+  `^\\s*(?:(?:\\+|plus)\\s+your\\s+(?:(?:[a-z]+\\s+){1,3}modifier|proficiency\\s+bonus)\\s+)?(${DAMAGE_TYPE_PATTERN})\\s+damage`,
+  'i',
+);
 
 function rollLabel(name: string, roll: TaggedRoll, scalingLabel?: string): string {
   if (scalingLabel !== undefined && scalingLabel !== '') return `${name} ${scalingLabel}`;
@@ -482,6 +498,7 @@ export function spellRollActions(
     const plain = withAbilityModifier(
       applySlotScaling(raw, steps, set, grown, baseLevel, slotLevel),
       options.abilityModifier,
+      options.characterLevel,
     );
     const label = rollLabel(name, plain, plain.scalingLabel);
     // A roll the spell states twice is one chip. Checked before a bonus is
