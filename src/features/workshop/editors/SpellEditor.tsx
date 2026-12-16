@@ -25,7 +25,8 @@ import { DAMAGE_TYPE_PATTERN, DAMAGE_TYPES } from '@/engine/vocabulary';
 import { ConcentrationMark } from '@/features/sheet/spellcastingMarks';
 import { spellMeta, spellSaves } from '@/features/sheet/spellMeta';
 import { entriesToText, textToEntries } from '@/lib/entriesText';
-import { spellRollActions } from '@/play/spellRolls';
+import { formatAttackCount, spellAttackModifiers, spellAttackPlan } from '@/play/spellAttacks';
+import { critOnlyDamageDice, spellRollActions } from '@/play/spellRolls';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { Select } from '@/ui/Select';
@@ -42,6 +43,13 @@ import {
   TextBlocks,
 } from '../fields';
 import {
+  attackRulesAtLevel,
+  attackRulesOf,
+  attackRulesSummary,
+  CANTRIP_TIERS,
+  critRange,
+} from '../spellAttackRules';
+import {
   escapeRe,
   type Finding,
   mapStrings,
@@ -55,6 +63,7 @@ import {
   withSentence,
   wordsOf,
 } from '../textReader';
+import { AttackRulesFields } from './AttackRulesFields';
 
 type Options = ReadonlyArray<readonly [string, string]>;
 
@@ -848,7 +857,10 @@ function About(props: EditorProps) {
           <Select
             value={String(level)}
             disabled={readOnly}
-            onChange={(e) => change(withLevel(draft, Number(e.target.value)))}
+            onChange={(e) => {
+              const to = Number(e.target.value);
+              change({ ...withLevel(draft, to), ...attackRulesAtLevel(draft, to) });
+            }}
           >
             {LEVELS.map(([v, t]) => (
               <option key={v} value={v}>
@@ -1342,7 +1354,12 @@ function Cards({ draft, change, readOnly }: EditorProps) {
   const level = typeof draft.level === 'number' ? draft.level : 0;
   const attack = strings(draft.spellAttack)[0];
   const save = strings(draft.savingThrow)[0];
-  const damage = damageRolls(draft);
+  // A critical hit's own dice ride on the attack (its rules, below), never a
+  // Damage card: the Spells tab rolls them only on a critical hit.
+  const critOnly = critOnlyDamageDice(draft);
+  const damage = damageRolls(draft).filter(
+    (r) => !critOnly.has(r.dice.replaceAll(' ', '').replace(/^d/i, '1d').toLowerCase()),
+  );
   const heals = healRolls(draft);
   const conditions = strings(draft.conditionInflict);
   const up = upcastOf(draft);
@@ -1360,14 +1377,21 @@ function Cards({ draft, change, readOnly }: EditorProps) {
   const cards: ReactNode[] = [];
 
   if (attack !== undefined) {
+    const rules = attackRulesSummary(attackRulesOf(draft), level);
     cards.push(
       <Card
         key="attack"
         title="Attack roll"
         line={`${attack === 'M' ? 'Melee' : 'Ranged'} spell attack`}
-        sub="Uses your spell attack bonus"
+        sub={`Uses your spell attack bonus${rules !== undefined ? ` · ${rules}` : ''}`}
         readOnly={readOnly}
-        onRemove={() => set({ spellAttack: undefined })}
+        // Its rules go with it: a spell with no attack roll has none to keep.
+        onRemove={() =>
+          set({
+            spellAttack: undefined,
+            castGuidance: guidanceWith(draft.castGuidance, { spellAttack: undefined }),
+          })
+        }
       >
         <Field label="Reach">
           <Select value={attack} onChange={(e) => set({ spellAttack: [e.target.value] })}>
@@ -1375,6 +1399,7 @@ function Cards({ draft, change, readOnly }: EditorProps) {
             <option value="M">Melee</option>
           </Select>
         </Field>
+        <AttackRulesFields draft={draft} change={change} />
       </Card>,
     );
   }
@@ -1701,6 +1726,54 @@ const TONE = {
   heal: 'bg-heal-soft text-heal',
 };
 
+/**
+ * A spell's attack rolls as the Spells tab rolls them, for the preview: how
+ * many and their dice, with their critical hit and misfire rules ("3 darts,
+ * 2d4 each · crit 5d4 · all miss on a 1"), how many a higher slot makes, and
+ * a cantrip's count at each tier. Read from the sheet's own plan, so a spell
+ * that adds rolls with no scaling tag shows them too.
+ */
+function attackPreview(
+  draft: Json,
+  rolls: ReadonlyArray<{ expr: string; variant: string; critExpr?: string }>,
+): { line?: string; higher?: string; tiers?: string } {
+  const level = typeof draft.level === 'number' ? draft.level : 0;
+  const plan = spellAttackPlan(draft, { characterLevel: SAMPLE.level, slotLevel: level });
+  const crit = spellAttackModifiers(draft);
+  const damage = rolls.find((r) => r.variant === 'damage');
+  const parts: string[] = [];
+  if (plan !== undefined) {
+    const count = formatAttackCount(plan.count, plan.unit, plan.upTo);
+    parts.push(damage !== undefined ? `${count}, ${damage.expr} each` : count);
+  }
+  if (crit?.critFrom !== undefined && crit.critFrom < 20) {
+    parts.push(`crit on ${critRange(crit.critFrom)}`);
+  }
+  const critDice = damage?.critExpr ?? crit?.critExpr;
+  if (critDice !== undefined) parts.push(`crit ${critDice}`);
+  if (plan?.allMissOnOne !== undefined) parts.push('all miss on a 1');
+  const out: { line?: string; higher?: string; tiers?: string } = {};
+  if (parts.length > 0) out.line = parts.join(' · ');
+  if (level > 0 && level < 9) {
+    const up = spellAttackPlan(draft, { characterLevel: SAMPLE.level, slotLevel: level + 1 });
+    if (up !== undefined && up.count !== (plan?.count ?? 1)) {
+      out.higher = formatAttackCount(up.count, up.unit, up.upTo);
+    }
+  }
+  if (level === 0) {
+    const tiers = CANTRIP_TIERS.map(
+      (l) => spellAttackPlan(draft, { characterLevel: l, slotLevel: 0 }) ?? { count: 1, unit: '' },
+    );
+    const unit = tiers.find((t) => t.unit !== '')?.unit;
+    if (unit !== undefined && new Set(tiers.map((t) => t.count)).size > 1) {
+      const counts = tiers.map((t) => String(t.count));
+      const upTo = tiers.some((t) => 'upTo' in t && t.upTo === true);
+      out.tiers = `At levels 1, 5, 11 and 17: ${upTo ? 'up to ' : ''}${counts.slice(0, 3).join(', ')} and ${counts[3] ?? ''} ${unit}s.`;
+    }
+  }
+  return out;
+}
+
 function Preview({ draft }: EditorProps) {
   const name = String(draft.name ?? '').trim() || 'Your spell';
   const level = typeof draft.level === 'number' ? draft.level : 0;
@@ -1720,6 +1793,11 @@ function Preview({ draft }: EditorProps) {
   const concentrates = durationOf(draft)?.concentration === true;
   const hasAttack = strings(draft.spellAttack).length > 0;
   const hasSave = spellSaves(draft).length > 0;
+  const attacks = attackPreview(draft, rolls);
+  const higherWords = [
+    ...higher.map((r) => r.expr),
+    ...(attacks.higher !== undefined ? [attacks.higher] : []),
+  ];
   return (
     <Section title="On the Spells tab">
       <div className="cg-card rounded-card bg-surface ring ring-line ring-inset">
@@ -1752,9 +1830,13 @@ function Preview({ draft }: EditorProps) {
       </div>
       <p className="text-caption text-ink-muted">
         As a 5th-level caster with +4 in their spellcasting ability would see it.
-        {higher.length > 0 &&
-          ` With a ${ordinal(level + 1)}-level slot: ${higher.map((r) => r.expr).join(', ')}.`}
+        {higherWords.length > 0 &&
+          ` With a ${ordinal(level + 1)}-level slot: ${higherWords.join(', ')}.`}
+        {attacks.tiers !== undefined && ` ${attacks.tiers}`}
       </p>
+      {attacks.line !== undefined && (
+        <p className="text-caption text-ink-muted">Each cast: {attacks.line}.</p>
+      )}
       {rolls.length === 0 && !hasAttack && !hasSave && (
         <p className="flex items-start gap-1.5 text-caption text-ink-muted">
           <CircleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />

@@ -1031,6 +1031,44 @@ The curated tables' comments gave these reasons beside their rows:
   printing's own wording. A trait has a curated row only for what prose cannot
   show: a standing number with no usage phrasing.
 
+## A spell's attack rules
+
+`spellAttack` on a spell's own `castGuidance` (a Workshop spell or copy) says
+how its attack rolls work where its text says it otherwise or not at all. It is
+read by `readSpellAttackRules` (`src/engine/castGuidance.ts`) and laid over the
+text by `spellAttackPlan` and `spellAttackModifiers` (`src/play/spellAttacks.ts`):
+
+```json
+{ "v": 1, "spellAttack": {
+  "count": 3, "morePerSlot": 1, "unit": "dart",
+  "critDice": "5d4",
+  "allMissOnOne": { "selfDamagePerAttack": 1, "damageType": "force" } } }
+```
+
+| Field | Takes | What the sheet does with it |
+|---|---|---|
+| `count` | 1 to 20, or `{ "byLevel": { "1": 1, "5": 2, "11": 3, "17": 4 } }` for a character-level table (offered on cantrips in the Workshop) | Attack rolls per cast; a table gives the highest row the character level reaches |
+| `morePerSlot` | 0 to 10 | More rolls for each slot level above the spell's own |
+| `unit` | letters and spaces, at most 20 | What each roll is called in the prompt: `ray`, `dart`, `target` |
+| `upTo` | `true` or `false` | The count is a most, so the prompt lets the player pick fewer |
+| `distinctTargets` | `true` or `false` | Each roll is against another creature, so hits never add up on one |
+| `critFrom` | 2 to 20 | The least d20 face that scores a critical hit with its attacks |
+| `critDice` | dice the sheet can roll (`5d4`, `2d6+3`), at most 40 characters | Rolled on a critical hit in place of doubling the first damage roll |
+| `allMissOnOne` | `{ selfDamagePerAttack?: 0 to 100, damageType? }` or `false` | Every roll is made first, and a 1 on any makes them all miss, with that damage to the caster per roll |
+
+- Each field given wins over what the text reads as, and the rest still come
+  from the text. A field out of its bounds is left out, never an error, and a
+  `v` above 1 is not read at all.
+- A `count` of its own drops the text's rolls per slot: give `morePerSlot`
+  beside it to keep them. `false` (on `upTo`, `distinctTargets` and
+  `allMissOnOne`) turns off what the text says on a copy. `critDice` has no
+  `false`: a copy of a spell whose text gives its own critical hit dice keeps
+  them.
+- The Workshop's Attack roll card writes it ("Attacks and critical hits"): a
+  box left empty follows the text, whose value it shows in grey, and only what
+  differs from the text is written (`src/features/workshop/spellAttackRules.ts`).
+  Taking the Attack roll card away takes the rules with it.
+
 ## Hit Point Die rows
 
 Two kinds of effect change what heals with Hit Point Dice, read as any other

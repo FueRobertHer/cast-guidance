@@ -443,6 +443,24 @@ function critOnly(roll: TaggedRoll): boolean {
 }
 
 /**
+ * The damage dice `spellRollActions` leaves off as a critical hit's alone
+ * (Jim's Magic Missile's 5d4, Blade of Disaster's 8d12 and 12d12), lowercased
+ * as their tags write them without spaces: what the Workshop's Damage cards
+ * leave out too. Dice also tagged as a roll of their own are not among them.
+ */
+export function critOnlyDamageDice(entity: Entity | undefined): Set<string> {
+  const out = new Set<string>();
+  if (entity === undefined || spellAttackModifiers(entity)?.critExpr === undefined) return out;
+  const rolls = taggedRolls(entity.entries).filter((roll) => roll.kind === 'damage');
+  const kept = new Set(rolls.filter((roll) => !critOnly(roll)).map((r) => r.expr.toLowerCase()));
+  for (const roll of rolls) {
+    const expr = roll.expr.toLowerCase();
+    if (critOnly(roll) && !kept.has(expr)) out.add(expr);
+  }
+  return out;
+}
+
+/**
  * A d20 a spell attack's text names in saying when it scores a critical hit
  * ("if the number on the d20 is 18 or higher"): the attack roll itself, not
  * a roll of its own. Blink's and Mirror Image's d20s are rolls, and say no such thing.
