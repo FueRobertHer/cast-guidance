@@ -430,11 +430,9 @@ the roll.
 A spell's rolls grow with the slot by its upcast tags, or by the step its text
 states (`src/data5e/entries/upcast.ts`).
 
-- Eleven levelled spells still roll their printed dice at every slot: two
-  rolls of the step's die (Enervation, Festering Blast and Negative Energy
-  Flood in AU, Emberstorm and Rune Strike in WoW), two steps (Leeching
-  Strike, Moonfire, Sigil of Flame), a cap (Throw Glaive), extra healing a
-  target regains (Tranquility), or a step per size (Animate Objects, 2024).
+- Two levelled spells still roll their printed dice at every slot: extra
+  healing a target regains (Tranquility) and a step per size (Animate Objects,
+  2024).
 - Holy Nova grows its damage but not its healing.
 
 Done when: every levelled spell whose text grows its dice rolls the grown dice
