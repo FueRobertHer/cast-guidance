@@ -21,11 +21,18 @@ import {
   type SpellcastingBlock,
 } from '@/engine/types';
 import { randomId } from '@/lib/randomId';
-import { spellAttackPlan } from '@/play/spellAttacks';
+import { type AllMissOnOne, spellAttackPlan } from '@/play/spellAttacks';
 import { type SpellRollAction, spellRollActions } from '@/play/spellRolls';
 import { rememberCastLevel } from '@/stores/castLevels';
 import type { DocUpdater } from '@/stores/characterSession';
-import type { AttackCount, CastDice, DamageExtra, HeldCast } from '@/stores/heldRoll';
+import type {
+  AllMissRule,
+  AttackCount,
+  CastDice,
+  DamageExtra,
+  HeldCast,
+  SelfHurt,
+} from '@/stores/heldRoll';
 import {
   type CastContext,
   type CastResource,
@@ -82,6 +89,12 @@ export interface SpellCast {
   outsideClass?: true | undefined;
   /** The registry's lookups: what a carried item's charges cast (`itemChargesOf`). */
   entities: ChargeLookup;
+  /**
+   * What the caster takes of damage of `damageType` their own spell deals them
+   * (Jim's Magic Missile's misfire), once their defenses have their say, and
+   * taking it. Absent where the sheet cannot take damage from the row.
+   */
+  selfHurt?: ((amount: number, damageType: string | undefined) => SelfHurt) | undefined;
 }
 
 const lower = (s: string) => s.trim().toLowerCase();
@@ -122,6 +135,19 @@ export function castOnceDamageBonuses(c: SpellCast): Array<{ source: string; amo
     .map((b) => ({ source: b.origin, amount: b.amount }));
 }
 
+/** A volley's rule that a 1 on any roll misses them all, with the caster's defenses to read its damage. */
+function missRule(c: SpellCast, miss: AllMissOnOne): AllMissRule {
+  const hurtBy = c.selfHurt;
+  return {
+    reason: miss.reason,
+    ...(miss.selfDamagePerAttack === undefined
+      ? {}
+      : { selfDamagePerAttack: miss.selfDamagePerAttack }),
+    ...(miss.damageType === undefined ? {} : { damageType: miss.damageType }),
+    ...(hurtBy === undefined ? {} : { hurt: (amount: number) => hurtBy(amount, miss.damageType) }),
+  };
+}
+
 /**
  * The attack rolls a cast of this row's spell makes at `slotLevel`, when it
  * makes more than one (Scorching Ray's rays, Eldritch Blast's beams).
@@ -130,12 +156,14 @@ export function castAttackCount(c: SpellCast, slotLevel: number): AttackCount | 
   if (!c.attack) return undefined;
   const plan = spellAttackPlan(c.entity, { characterLevel: c.sheet.totalLevel, slotLevel });
   if (plan === undefined) return undefined;
+  const miss = plan.allMissOnOne;
   return {
     count: plan.count,
     unit: plan.unit,
     ...(plan.upTo === true ? { upTo: true as const } : {}),
     ...(plan.batchBlocked === undefined ? {} : { batchBlocked: plan.batchBlocked }),
     ...(plan.distinctTargets === true ? { distinctTargets: true as const } : {}),
+    ...(miss === undefined ? {} : { allMissOnOne: missRule(c, miss) }),
     slotLevel,
   };
 }
@@ -515,7 +543,12 @@ export function castDiceAt(c: SpellCast, level: number, label?: string): CastDic
         : rolls[0];
   if (roll === undefined) return undefined;
   const kind = roll.variant === 'dice' ? undefined : roll.variant;
-  return { expr: roll.expr, label: roll.label, kind };
+  return {
+    expr: roll.expr,
+    label: roll.label,
+    kind,
+    ...(roll.critExpr === undefined ? {} : { critExpr: roll.critExpr }),
+  };
 }
 
 /**

@@ -55,6 +55,8 @@ export interface RollChipProps {
    */
   damageAfter?: {
     expr: string;
+    /** What a crit rolls in place of `expr` twice (Jim's Magic Missile's `5d4`). */
+    critExpr?: string | undefined;
     label?: string;
     withAttack?: RollChipProps['withAttack'];
     ask?: (() => DamageAsk) | undefined;
@@ -192,15 +194,21 @@ const PLAIN_D20 = /^1d20([+-]\d+)?$/;
 
 /**
  * A chip's own roll, made at once. Damage that goes with an attack that crit
- * rolls its dice twice, with `critDice` after them.
+ * rolls its dice twice, with `critDice` after them, or its own `critExpr` once
+ * in their place.
  */
 function chipRoll(
   expr: string,
   label: string | undefined,
   variant: NonNullable<RollChipProps['variant']>,
   withAttack: RollChipProps['withAttack'],
+  critExpr?: string,
 ): RollResult {
   const crit = variant === 'damage' && withAttack !== undefined && critFor(withAttack);
+  if (crit && critExpr !== undefined) {
+    const own = roll(critExpr, { label, kind: KIND[variant] });
+    return { ...own, meta: { ...own.meta, critical: true, critReplaced: true } };
+  }
   const result = roll(expr, {
     label,
     kind: KIND[variant],
@@ -310,8 +318,11 @@ export function RollChip({
       ? undefined
       : {
           expr: after.expr,
+          ...(after.critExpr === undefined ? {} : { critExpr: after.critExpr }),
           go: () =>
-            rollFrom(null, () => chipRoll(after.expr, after.label, 'damage', after.withAttack)),
+            rollFrom(null, () =>
+              chipRoll(after.expr, after.label, 'damage', after.withAttack, after.critExpr),
+            ),
           ask: after.ask,
         };
   const onRoll = (event: MouseEvent<HTMLButtonElement>) => open(event.currentTarget);

@@ -85,6 +85,8 @@ export interface CastDice {
   kind: 'damage' | 'heal' | undefined;
   /** Damage riding on an attack that crit, asked as it rolls: its dice roll twice (a smite). */
   crit?: boolean;
+  /** What a critical hit rolls in place of doubling `expr` (Jim's Magic Missile's `5d4`). */
+  critExpr?: string | undefined;
   /**
    * Makes the roll itself, where the dice alone do not say how it lands: a
    * Hit Point Die under the character's rules (Periapt of Wound Closure).
@@ -148,6 +150,51 @@ export interface AttackCount {
   batchBlocked?: string | undefined;
   /** Each roll is against another target (Steel Wind Strike). */
   distinctTargets?: true | undefined;
+  /** Every roll is made first, and a 1 on any makes them all miss (Jim's Magic Missile). */
+  allMissOnOne?: AllMissRule | undefined;
+}
+
+/**
+ * What the caster takes of their own spell's damage, once their defenses have
+ * their say (`damageAfter`): `why` says what changed it, `note` a defense that
+ * holds only sometimes and so was not applied. `apply` takes it, when there is
+ * any to take.
+ */
+export interface SelfHurt {
+  taken: number;
+  why: string;
+  note?: string | undefined;
+  apply?: ((from: HTMLElement | null) => void) | undefined;
+}
+
+/**
+ * A volley whose rolls are all made first, a 1 on any of them making every
+ * one miss (Jim's Magic Missile): the rule in a line, and what it deals the
+ * caster per roll. `hurt` reads the caster's defenses against `amount`, when
+ * the sheet can take damage from here.
+ */
+export interface AllMissRule {
+  reason: string;
+  selfDamagePerAttack?: number | undefined;
+  damageType?: string | undefined;
+  hurt?: ((amount: number) => SelfHurt) | undefined;
+}
+
+/**
+ * A misfired volley as the hit picker shows it: how many rolled, what the
+ * caster takes (`selfDamage` as written, `taken` after their defenses), and
+ * taking it.
+ */
+export interface MisfireView {
+  unit: string;
+  count: number;
+  selfDamage: number;
+  taken: number;
+  damageType?: string | undefined;
+  why: string;
+  note?: string | undefined;
+  reason: string;
+  applySelfDamage?: ((from: HTMLElement | null) => void) | undefined;
 }
 
 /**
@@ -167,6 +214,13 @@ export interface RollBatch {
   blockedReason?: string | undefined;
   /** Quick Roll may roll them all at once with a tap (a cantrip's beams). */
   quick?: true | undefined;
+  /**
+   * They are always rolled all at once (Jim's Magic Missile: every dart rolls
+   * first), whatever the setting or a claim on the first says.
+   */
+  requireBatch?: true | undefined;
+  /** A 1 on any of them makes them all miss, and what that deals the caster. */
+  allMissOnOne?: AllMissRule | undefined;
   /** In place of `onLanded`, once for the batch: what the attacks mark and spend. */
   onBatchLanded?: ((count: number, rolls: readonly RollResult[]) => void) | undefined;
 }
@@ -189,6 +243,8 @@ export type BatchResult = {
   distinct: boolean;
   from: HTMLElement | null;
   next?: (() => NextAttack | undefined) | undefined;
+  /** The volley's rule that a 1 on any roll makes every one miss, with what it costs the caster. */
+  allMissOnOne?: MisfireView | undefined;
 } & (
   | {
       kind: 'hits';
@@ -219,6 +275,8 @@ export type BatchResult = {
 export interface FollowUp {
   /** The damage's dice as its chip shows them ("1d12+4"). */
   expr: string;
+  /** What a critical hit rolls in place of doubling `expr`. */
+  critExpr?: string | undefined;
   go: () => void;
   /**
    * The damage prompt its `go` opens. Damage tapped while the attack waits
@@ -381,6 +439,11 @@ export interface DamageAsk {
   crit: boolean;
   /** More dice a crit adds, after the weapon's (Savage Attacks). */
   critDice?: { dice: string; source: string } | undefined;
+  /**
+   * What a crit rolls in place of `expr` twice (Jim's Magic Missile's `5d4`),
+   * the modifiers in it already.
+   */
+  critExpr?: string | undefined;
   extras: readonly DamageExtra[];
   /**
    * Makes what the player typed an extra: kept on the weapon, or for this roll
@@ -492,7 +555,14 @@ export const heldRollStore = createStore<{
 /** The damage a hit just landed offers, until it is rolled or another roll offers its own. */
 export const followUpStore = createStore<{
   /** `from`: the attack's control, where focus goes back once the damage is rolled. */
-  offer: { id: string; expr: string; go: () => void; from: HTMLElement | null } | null;
+  offer: {
+    id: string;
+    expr: string;
+    /** What a crit rolls in place of `expr` twice, should a reroll turn the hit into one. */
+    critExpr?: string | undefined;
+    go: () => void;
+    from: HTMLElement | null;
+  } | null;
   /** The next attack of the Attack action, offered on the roll `id` (a miss, or the damage). */
   next?: {
     id: string;
@@ -646,6 +716,15 @@ export function rollFrom(
     return;
   }
   if (held?.ask?.attack === true && joins !== undefined) {
+    // A volley rolled all at once first has no one attack to roll with: its
+    // damage comes from the hits picked.
+    if (held.batch?.requireBatch === true && batchMax(held) > 1) {
+      announce('Roll the attacks first, then pick the hits for damage.', {
+        key: 'roll',
+        repeat: true,
+      });
+      return;
+    }
     // Made once the attack lands, so a crit there doubles it.
     const ofCast = held.cast !== undefined && joins.of === held.cast.spell;
     join(held, make as () => RollResult, onLanded, joins.label, ofCast);
@@ -673,7 +752,9 @@ export function rollFrom(
         afterHit,
         next,
         ...(weapon === undefined ? {} : { weapon }),
-        ...(batch === undefined ? {} : { batch, batchOn: isMultiAttackBatch() }),
+        ...(batch === undefined
+          ? {}
+          : { batch, batchOn: batch.requireBatch === true || isMultiAttackBatch() }),
         hit: null,
         hitOn: [],
       },
@@ -770,6 +851,14 @@ export function damageFrom(
     return;
   }
   if (held?.ask?.attack === true) {
+    // A volley rolled all at once first: its damage comes from the hits picked.
+    if (held.batch?.requireBatch === true && batchMax(held) > 1) {
+      announce('Roll the attacks first, then pick the hits for damage.', {
+        key: 'roll',
+        repeat: true,
+      });
+      return;
+    }
     heldRollStore.setState({
       held: { ...held, queued: { make, onLanded, face, from, of, label } },
     });
@@ -819,7 +908,11 @@ function holdDamage(
     },
   }));
   const after = ask.after === undefined ? '' : `${ask.after}. `;
-  const crit = ask.crit ? 'Critical hit: every damage die rolls twice. ' : '';
+  const crit = !ask.crit
+    ? ''
+    : ask.critExpr !== undefined
+      ? `Critical hit: rolls ${ask.critExpr} instead of doubling. `
+      : 'Critical hit: every damage die rolls twice. ';
   announce(`${after}${ask.label}. ${crit}Choose, then Roll.`, { key: 'roll', repeat: true });
 }
 
@@ -915,6 +1008,8 @@ export function withDice(
  */
 /** The weapon's own damage: its dice twice on a crit, the crit's own dice after (Savage Attacks). */
 export function weaponRoll(hit: DamageAsk): RollResult {
+  if (hit.crit && hit.critExpr !== undefined)
+    return replacedCrit(hit.critExpr, hit.label, 'damage');
   const r = roll(hit.expr, {
     label: hit.label,
     kind: 'damage',
@@ -1043,9 +1138,25 @@ export function cancelHeldCast(id: string): void {
   if (heldRollStore.getState().held?.cast?.id === id) heldRollStore.setState({ held: null });
 }
 
-/** A cast spell's dice at its level: twice the dice on a crit. */
+/**
+ * A critical hit's own dice, rolled once in place of the doubled ones (Jim's
+ * Magic Missile's `5d4`): marked critical, and as replaced, so no table rule
+ * names it.
+ */
+function replacedCrit(
+  expr: string,
+  label: string,
+  kind: 'damage' | 'heal' | undefined,
+): RollResult {
+  const r = roll(expr, { label, kind });
+  return { ...r, meta: { ...r.meta, critical: true, critReplaced: true } };
+}
+
+/** A cast spell's dice at its level: twice the dice on a crit, or its own crit dice. */
 function rollCastDice(dice: CastDice, crit: boolean): RollResult {
   if (dice.make !== undefined) return dice.make();
+  if (crit && dice.critExpr !== undefined)
+    return replacedCrit(dice.critExpr, dice.label, dice.kind);
   return roll(dice.expr, {
     label: dice.label,
     kind: dice.kind,
@@ -1290,9 +1401,34 @@ export function batchMax(held: HeldRoll): number {
 
 /** How many attacks Roll makes now: all of the batch while it is on and nothing claims otherwise. */
 export function batchSize(held: HeldRoll): number {
-  if (held.batchOn !== true || batchClaimed(held)) return 1;
+  // A volley that must roll first rolls whole, a claim on the first (Portent) and all.
+  const forced = held.batch?.requireBatch === true;
+  if (held.batchOn !== true || (!forced && batchClaimed(held))) return 1;
   const max = batchMax(held);
   return held.batch?.upTo === true ? Math.max(1, Math.min(held.batchCount ?? max, max)) : max;
+}
+
+/**
+ * A batch's rule that a 1 on any roll makes every one miss, for the `count`
+ * rolled: what it deals the caster as written, and after their defenses.
+ */
+function misfireView(batch: RollBatch | undefined, count: number): MisfireView | undefined {
+  const rule = batch?.allMissOnOne;
+  if (batch === undefined || rule === undefined) return undefined;
+  const selfDamage = Math.max(0, (rule.selfDamagePerAttack ?? 0) * count);
+  const hurt = selfDamage > 0 ? rule.hurt?.(selfDamage) : undefined;
+  const taken = hurt?.taken ?? selfDamage;
+  return {
+    unit: batch.unit,
+    count,
+    selfDamage,
+    taken,
+    ...(rule.damageType === undefined ? {} : { damageType: rule.damageType }),
+    why: hurt?.why ?? '',
+    ...(hurt?.note === undefined ? {} : { note: hurt.note }),
+    reason: rule.reason,
+    ...(taken > 0 && hurt?.apply !== undefined ? { applySelfDamage: hurt.apply } : {}),
+  };
 }
 
 /**
@@ -1370,6 +1506,8 @@ export function rollHeld(): void {
             ? isDeclared
             : isDeclared.map((on, i) => on && ask.thisTurn[i]?.paid === undefined),
         dropUnnamed: rollOffersStore.getState().before,
+        // A foretold number paid for (Portent) is the first attack's d20.
+        ...(k === 0 && foretold !== null ? { foretold } : {}),
       });
       return {
         ...r,
@@ -1397,6 +1535,7 @@ export function rollHeld(): void {
     const own = cast?.dice(picked);
     const newest = rollLogStore.getState().rolls[0];
     if (newest !== undefined) lastAttack = { id: newest.id ?? id, next: held.next };
+    const allMissOnOne = misfireView(held.batch, n);
     heldRollStore.setState((s) => ({
       seq: s.seq + 1,
       batch: {
@@ -1408,6 +1547,7 @@ export function rollHeld(): void {
         distinct: held.batch?.distinctTargets === true,
         from: held.from,
         next: held.next,
+        ...(allMissOnOne === undefined ? {} : { allMissOnOne }),
         rolls,
         damage:
           own !== undefined
@@ -1466,6 +1606,7 @@ export function rollHeld(): void {
     castDamage !== undefined
       ? {
           expr: castDamage.expr,
+          ...(castDamage.critExpr === undefined ? {} : { critExpr: castDamage.critExpr }),
           go: () => undefined,
           ask: () => spellDamageAsk(castDamage, critNow(), cast?.damageExtras?.()),
         }
@@ -1504,7 +1645,13 @@ export function rollHeld(): void {
             holdDamage(held.from, hit, undefined, undefined);
           };
     followUpStore.setState({
-      offer: { id, expr: crit ? critDice(after.expr) : after.expr, go, from: held.from },
+      offer: {
+        id,
+        expr: crit ? (after.critExpr ?? critDice(after.expr)) : after.expr,
+        ...(after.critExpr === undefined ? {} : { critExpr: after.critExpr }),
+        go,
+        from: held.from,
+      },
     });
   }
   // The Attack action's next attack, hit or miss: the table may say a hit missed
@@ -1528,6 +1675,7 @@ export function spellDamageAsk(
     expr: dice.expr,
     parts: '',
     crit,
+    ...(dice.critExpr === undefined ? {} : { critExpr: dice.critExpr }),
     extras,
     addOwn: ownForThisRoll,
   };

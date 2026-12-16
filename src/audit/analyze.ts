@@ -213,12 +213,16 @@ export function analyzeDataset(input: AnalyzeInput): AuditReport {
           generatedRolls += actions.length;
           hasRoll ||= actions.length > 0;
           for (const action of actions) {
-            try {
-              parseDice(action.expr);
-            } catch (error) {
-              invalidSpellRolls.push(
-                `${String(spell.name)}|${String(spell.source)} character L${characterLevel}, slot L${slotLevel}, modifier ${String(abilityModifier)}: ${action.expr} (${String(error)})`,
-              );
+            // A critical hit's own dice (`critExpr`) are rolled too, so they are judged alike.
+            for (const expr of [action.expr, action.critExpr]) {
+              if (expr === undefined) continue;
+              try {
+                parseDice(expr);
+              } catch (error) {
+                invalidSpellRolls.push(
+                  `${String(spell.name)}|${String(spell.source)} character L${characterLevel}, slot L${slotLevel}, modifier ${String(abilityModifier)}: ${expr} (${String(error)})`,
+                );
+              }
             }
           }
         }

@@ -7,15 +7,22 @@ import {
   tagLevels,
   textUpcastSteps,
 } from '../data5e/entries/upcast';
+import { hasSpellAttack } from '../data5e/spellFacts';
 import { singleDie } from '../dice/expr';
 import { DAMAGE_TYPE_PATTERN } from '../engine/vocabulary';
-import { spellAttackPlan, spellScalesAttackCount } from './spellAttacks';
+import { spellAttackModifiers, spellAttackPlan, spellScalesAttackCount } from './spellAttacks';
 
 export interface SpellRollAction {
   expr: string;
   label: string;
   /** `heal` for dice its label calls healing (DS-001), so they show green. */
   variant: 'dice' | 'damage' | 'heal';
+  /**
+   * The spell's first damage roll only: what a critical hit rolls in place of
+   * doubling `expr` (Jim's Magic Missile's `5d4`), with the same modifier and
+   * flat bonuses `expr` carries.
+   */
+  critExpr?: string;
 }
 
 export interface SpellRollOptions {
@@ -420,6 +427,34 @@ function notRolledAtCast(roll: TaggedRoll): boolean {
   return NOT_ROLLED_AT_CAST.test(roll.sentence) && (roll.kind === 'damage' || !heals(roll));
 }
 
+/**
+ * A sentence about the damage of a critical hit alone: "If the attack roll
+ * scores a critical hit, the target ... takes 5d4 force damage instead", "On a
+ * critical hit, the blade deals an extra 8d12 force damage (for a total of
+ * 12d12 force damage)". Its dice are the spell's `critExpr`, rolled on a
+ * critical hit in place of the damage roll, never a chip of their own.
+ */
+function critOnly(roll: TaggedRoll): boolean {
+  return (
+    roll.kind === 'damage' &&
+    /\bcritical hit\b/i.test(roll.sentence) &&
+    /\binstead\b|\bextra\b|\bfor a total of\b/i.test(roll.sentence)
+  );
+}
+
+/**
+ * A d20 a spell attack's text names in saying when it scores a critical hit
+ * ("if the number on the d20 is 18 or higher"): the attack roll itself, not
+ * a roll of its own. Blink's and Mirror Image's d20s are rolls, and say no such thing.
+ */
+function describesAttackD20(roll: TaggedRoll): boolean {
+  return (
+    roll.kind === 'dice' &&
+    roll.expr.toLowerCase() === '1d20' &&
+    /\bcritical hit\b|\bnumber on the\b[^.]{0,20}\bd20\b/i.test(roll.sentence)
+  );
+}
+
 /** A damage type and "damage" right after a roll (with an optional modifier between). */
 const DAMAGE_TYPE_AFTER = new RegExp(
   `^\\s*(?:(?:\\+|plus)\\s+your\\s+(?:(?:[a-z]+\\s+){1,3}modifier|proficiency\\s+bonus)\\s+)?(${DAMAGE_TYPE_PATTERN})\\s+damage`,
@@ -455,7 +490,13 @@ export function spellRollActions(
   // mishaps, the DM's table rolls or a cost paid later. Dropped before the
   // rolls below are counted or deduplicated, so a die the spell also states
   // elsewhere keeps its chip. The dice stay in its text (`SpellInfoSheet`).
-  const tagged = taggedRolls(entity.entries);
+  // A spell attack's own critical hit dice ride on its damage roll
+  // (`critExpr`), and the d20 its text names is the attack roll: neither is a chip.
+  const crit = spellAttackModifiers(entity)?.critExpr;
+  const attacks = hasSpellAttack(entity);
+  const tagged = taggedRolls(entity.entries).filter(
+    (roll) => !(attacks && describesAttackD20(roll)) && !(crit !== undefined && critOnly(roll)),
+  );
   const primary = testsATarget(entity) ? tagged : tagged.filter((roll) => !notRolledAtCast(roll));
   const scalesAttacks = spellScalesAttackCount(entity);
   // A cantrip that scales by adding attack rolls (Eldritch Blast's beams) keeps
@@ -506,13 +547,26 @@ export function spellRollActions(
     const key = `${plain.kind}|${plain.expr}|${label}`.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    const roll =
-      plain.kind === 'damage' ? plus(plain, each + (damageRolls === 0 ? once : 0)) : plain;
+    const bonus = each + (damageRolls === 0 ? once : 0);
+    const roll = plain.kind === 'damage' ? plus(plain, bonus) : plain;
     // Damage first: a spell that hurts and heals (Vampiric Touch) still
     // rolls its damage dice as damage.
     const variant = roll.kind === 'damage' ? 'damage' : heals(roll) ? 'heal' : 'dice';
+    // The critical hit's dice take the first damage roll's place, so they
+    // carry what it adds: the modifier its text adds, and the flat bonuses.
+    const critExpr =
+      crit !== undefined && variant === 'damage' && damageRolls === 0
+        ? plus(
+            withAbilityModifier(
+              { ...raw, expr: crit },
+              options.abilityModifier,
+              options.characterLevel,
+            ),
+            bonus,
+          ).expr
+        : undefined;
     if (roll.kind === 'damage') damageRolls++;
-    out.push({ expr: roll.expr, label, variant });
+    out.push({ expr: roll.expr, label, variant, ...(critExpr !== undefined ? { critExpr } : {}) });
   }
   return out;
 }

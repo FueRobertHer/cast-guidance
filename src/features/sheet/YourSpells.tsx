@@ -4,8 +4,9 @@ import type { Entity } from '@/data5e/copyMod';
 import { hasSpellAttack, needsConcentration } from '@/data5e/spellFacts';
 import { d20Expr } from '@/dice/expr';
 import { d20Effects } from '@/engine/conditions';
+import { knockedOut } from '@/engine/effectLife';
 import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
-import { rollEffects } from '@/engine/playRules';
+import { defensesInForce, rollEffects } from '@/engine/playRules';
 import {
   type Ability,
   type CharacterDoc,
@@ -16,9 +17,18 @@ import {
 } from '@/engine/types';
 import { signed } from '@/lib/signed';
 import { type ConditionLimits, conditionLimits } from '@/play/conditionEffects';
-import { conditionsInForce, hpLimits, saveDcLoweredBy, saveDcRaisedBy } from '@/play/effectsInPlay';
+import {
+  conditionsInForce,
+  hpLimits,
+  saveDcLoweredBy,
+  saveDcRaisedBy,
+  withMoments,
+} from '@/play/effectsInPlay';
+import { spellAttackModifiers } from '@/play/spellAttacks';
 import { countPrepared, spellLimits } from '@/play/spellTrim';
 import type { DocUpdater } from '@/stores/characterSession';
+import type { SelfHurt } from '@/stores/heldRoll';
+import { type Notice, notify } from '@/stores/notices';
 import { Badge, badgeClass } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { chipClass } from '@/ui/Chip';
@@ -48,6 +58,7 @@ import {
   type SpellCast,
 } from './castPlan';
 import { castingEconomy } from './castResources';
+import { selfDamageAfter } from './HpSheet';
 import { RollEffectCue } from './RollEffectCue';
 import { pricedRollEffects } from './rollPrice';
 import { classifyKnown, OVER } from './SpellManager';
@@ -55,6 +66,7 @@ import { SpellSlots } from './SpellSlots';
 import { EndButton, NoSpellsCue, SaveDcBadge } from './spellcastingMarks';
 import { findSpell, spellShelved, useSpellData } from './spellData';
 import { spellMeta, spellSaves } from './spellMeta';
+import { applyHp, concentrationOwed, type OwedSave } from './tabs/play/hp';
 import { GrantUsesBadge, SpellRowLine } from './tabs/play/SpellRowLine';
 import { spellRowModel } from './tabs/play/spellRows';
 import { useConditionEntry } from './useConditionEntry';
@@ -120,6 +132,8 @@ interface RowContext {
     className?: string,
     range?: 'melee' | 'ranged',
     ability?: Ability,
+    /** The spell's own crit range (Blade of Disaster's 18 to 20). */
+    critFrom?: number,
   ) => () => D20Ask;
   /** The conditions on the attack chips. */
   wear: ChipWear;
@@ -138,6 +152,8 @@ interface RowContext {
   entities: SpellCast['entities'];
   /** Finds a homebrew condition's entry, so one a cast's moment adds settles HP (`hpLimits`). */
   conditionEntry: (name: string) => unknown;
+  /** Damage a spell deals its caster (a misfire), through their defenses (`SpellCast.selfHurt`). */
+  selfHurt: NonNullable<SpellCast['selfHurt']>;
 }
 
 /** Prepares a class's known spell, or unprepares it, as Choose's Prepare does. */
@@ -211,6 +227,7 @@ function SlotSpellRow({
     abilityModifier: sheet.abilities[block.ability].mod,
     attack: hasSpellAttack(entity),
     entities: ctx.entities,
+    selfHurt: ctx.selfHurt,
     ritual,
   };
   const model = spellRowModel(entity, cast, { block }, ctx.limits);
@@ -253,6 +270,7 @@ function SlotSpellRow({
                   spell.className,
                   a.range,
                   block.ability,
+                  spellAttackModifiers(entity)?.critFrom,
                 ),
               wear: ctx.wear,
               castWear: ctx.castWear,
@@ -355,6 +373,7 @@ function InnateSpellRow({
     numbers: grantNumbersKey(grant),
     attack: hasSpellAttack(entity) && numbers.attack !== undefined,
     entities: ctx.entities,
+    selfHurt: ctx.selfHurt,
   };
   const model = spellRowModel(entity, cast, { grant }, ctx.limits);
   const meta = spellMeta(entity, { withLevel: true, concentrating: model.running });
@@ -378,6 +397,7 @@ function InnateSpellRow({
             spell.className,
             a.range,
             grant.ability,
+            spellAttackModifiers(entity)?.critFrom,
           ),
         wear: ctx.wear,
         castWear: ctx.castWear,
@@ -721,6 +741,7 @@ export function YourSpells({
       className?: string,
       range?: 'melee' | 'ranged',
       ability?: Ability,
+      spellCritFrom?: number,
     ) =>
     () =>
       d20Ask(d20Expr(modifier), {
@@ -740,9 +761,62 @@ export function YourSpells({
           doc.play,
         ),
         settlesOnNatural: true,
-        attack: { by: doc.id, of, critFrom: sheet.critRange?.min },
+        attack: {
+          by: doc.id,
+          of,
+          critFrom: Math.min(sheet.critRange?.min ?? 20, spellCritFrom ?? 20),
+        },
       });
   const limits = conditionLimits(conditions, doc.rulesVersion);
+  const defenses = defensesInForce(sheet, conditions, doc.rulesVersion);
+  /**
+   * Damage the character's own spell deals them (Jim's Magic Missile's
+   * misfire), through the defenses that always hold. Play's HP card is not
+   * here, so it lands as one change: temp HP first, a drop to 0 knocking
+   * them out, and the concentration save it owes said in the notice.
+   */
+  const selfHurt = (amount: number, damageType: string | undefined): SelfHurt => {
+    const { taken, why, note } = selfDamageAfter(amount, damageType, defenses);
+    const kind = damageType === undefined ? '' : ` ${damageType}`;
+    return {
+      taken,
+      why,
+      ...(note === undefined ? {} : { note }),
+      apply: () => {
+        if (taken <= 0) return;
+        const hp = hpLimits(sheet, doc.rulesVersion, conditionEntry);
+        const after: {
+          currentHp: number;
+          tempHp: number;
+          save: OwedSave | null;
+          out?: ReturnType<typeof knockedOut>;
+        } = { currentHp: doc.play.currentHp, tempHp: doc.play.tempHp, save: null };
+        update(
+          (d) => {
+            applyHp(d.play, -taken, sheet.maxHp.value);
+            // Dropping to 0 knocks them out: concentration ends, and what 0 HP sets off fires.
+            if (d.play.currentHp === 0) after.out = knockedOut(d.play, hp);
+            else after.save = concentrationOwed(d.play, taken, doc.rulesVersion);
+            after.currentHp = d.play.currentHp;
+            after.tempHp = d.play.tempHp;
+          },
+          `Took ${String(taken)}${kind} damage`,
+        );
+        const { save } = after;
+        const took: Notice = {
+          title: `Took ${String(taken)}${kind} damage`,
+          detail: [
+            `${String(after.currentHp)} HP${after.tempHp > 0 ? `, ${String(after.tempHp)} temp` : ''}`,
+            save === null ? '' : `Roll a ${save.label} for ${save.focus.label}`,
+          ]
+            .filter((w) => w !== '')
+            .join('. '),
+          tone: 'info',
+        };
+        notify(withMoments(took, after.out?.moments) ?? took);
+      },
+    };
+  };
   const entityOf = (ref: { name: string; source: string }) =>
     findSpell(registry, ref.name, ref.source, doc.rulesVersion);
   const ctx: RowContext = {
@@ -759,6 +833,7 @@ export function YourSpells({
     dcRaisedBy: (block) => saveDcRaisedBy(block, built),
     dcLoweredBy: (block) => saveDcLoweredBy(block, built),
     entities,
+    selfHurt,
   };
 
   // Always prepared grants cast with a class's slots, so they sit in its list.

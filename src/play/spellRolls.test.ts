@@ -1447,3 +1447,124 @@ describe('dice a spell writes about rather than rolls', () => {
     expect(roll(['La cible subit {@damage 2d6}sévères blessures.'])).toEqual(['2d6']);
   });
 });
+
+describe('a spell attack’s own critical hit rules', () => {
+  // The pinned release's own text (v2.42.0).
+  const jimsMagicMissile: Entity = {
+    name: "Jim's Magic Missile",
+    source: 'AI',
+    level: 1,
+    spellAttack: ['R'],
+    entries: [
+      'You create three twisting, whistling, hypoallergenic, gluten-free darts of magical force. Each dart targets a creature of your choice that you can see within range. Make a ranged spell attack for each missile. On a hit, a missile deals {@damage 2d4} force damage to its target.',
+      'If the attack roll scores a critical hit, the target of that missile takes {@damage 5d4} force damage instead of you rolling damage twice for a critical hit. If the attack roll for any missile is a 1, all missiles miss their targets and blow up in your face, dealing 1 force damage per missile to you.',
+    ],
+  };
+  const bladeOfDisaster2020: Entity = {
+    name: 'Blade of Disaster',
+    source: 'TCE',
+    level: 9,
+    spellAttack: ['M'],
+    entries: [
+      'You create a blade-shaped planar rift about 3 feet long in an unoccupied space you can see within range. The blade lasts for the duration. When you cast this spell, you can make up to two melee spell attacks with the blade, each one against a creature, loose object, or structure within 5 feet of the blade. On a hit, the target takes {@damage 4d12} force damage. This attack scores a critical hit if the number on the {@dice d20} is 18 or higher. On a critical hit, the blade deals an extra {@damage 8d12} force damage (for a total of {@damage 12d12} force damage).',
+    ],
+  };
+  const bladeOfDisaster2025: Entity = {
+    name: 'Blade of Disaster',
+    source: 'FRHoF',
+    level: 9,
+    spellAttack: ['M'],
+    entries: [
+      'You create a 3-foot-long blade-shaped planar rift that lasts for the duration. The rift appears within range in a space of your choice, and you can immediately make up to two melee spell attacks, each one against a creature or object within 5 feet of the rift. On a hit, the target takes {@damage 10d6} Force damage. This attack scores a {@variantrule Critical Hit|XPHB} if the number on the {@dice d20} is 18 or higher.',
+    ],
+  };
+
+  it('rolls Jim’s Magic Missile’s 5d4 on a critical hit, never as a chip of its own', () => {
+    expect(spellRollActions(jimsMagicMissile, { characterLevel: 3, slotLevel: 2 })).toEqual([
+      {
+        expr: '2d4',
+        label: "Jim's Magic Missile force damage",
+        variant: 'damage',
+        critExpr: '5d4',
+      },
+    ]);
+  });
+
+  it('rolls Blade of Disaster’s total on a critical hit, and shows no d20 or extra dice', () => {
+    expect(spellRollActions(bladeOfDisaster2020, { characterLevel: 17, slotLevel: 9 })).toEqual([
+      {
+        expr: '4d12',
+        label: 'Blade of Disaster force damage',
+        variant: 'damage',
+        critExpr: '12d12',
+      },
+    ]);
+    expect(spellRollActions(bladeOfDisaster2025, { characterLevel: 17, slotLevel: 9 })).toEqual([
+      { expr: '10d6', label: 'Blade of Disaster Force damage', variant: 'damage' },
+    ]);
+  });
+
+  it('adds to the critical hit’s dice what it adds to the damage roll', () => {
+    const [darts] = spellRollActions(jimsMagicMissile, {
+      characterLevel: 3,
+      damageBonuses: [{ amount: 2 }, { amount: 5, oneRoll: true }],
+    });
+    // A one-roll bonus is left out of a spell of several attack rolls, on both.
+    expect(darts).toMatchObject({ expr: '2d4+2', critExpr: '5d4+2' });
+    const keen: Entity = {
+      name: 'Keen Bolt',
+      level: 1,
+      spellAttack: ['R'],
+      entries: [
+        'Make a ranged spell attack. On a hit, the target takes {@damage 1d10} + your spellcasting ability modifier force damage.',
+      ],
+      castGuidance: { v: 1, spellAttack: { critDice: '3d10' } },
+    };
+    expect(
+      spellRollActions(keen, {
+        characterLevel: 1,
+        abilityModifier: 3,
+        damageBonuses: [{ amount: 2 }, { amount: 1, oneRoll: true }],
+      }),
+    ).toEqual([
+      { expr: '1d10+6', label: 'Keen Bolt force damage', variant: 'damage', critExpr: '3d10+6' },
+    ]);
+  });
+
+  it('keeps the d20 of a spell that rolls one, and extra dice not of a critical hit', () => {
+    const blink: Entity = {
+      name: 'Blink',
+      source: 'PHB',
+      level: 3,
+      entries: [
+        'Roll a {@dice d20} at the end of each of your turns for the duration of the spell. On a roll of 11 or higher, you vanish from your current plane of existence.',
+      ],
+    };
+    const mirrorImage: Entity = {
+      name: 'Mirror Image',
+      source: 'PHB',
+      level: 2,
+      entries: [
+        "Each time a creature targets you with an attack during the spell's duration, roll a {@dice d20} to determine whether the attack instead targets one of your duplicates.",
+      ],
+    };
+    expect(spellRollActions(blink, { characterLevel: 5 })).toEqual([
+      { expr: '1d20', label: 'Blink roll', variant: 'dice' },
+    ]);
+    expect(spellRollActions(mirrorImage, { characterLevel: 5 })).toEqual([
+      { expr: '1d20', label: 'Mirror Image roll', variant: 'dice' },
+    ]);
+    const smite: Entity = {
+      name: 'Searing Bolt',
+      level: 1,
+      spellAttack: ['R'],
+      entries: [
+        'On a hit, the target takes {@damage 2d6} fire damage. If the target is a plant, it takes an extra {@damage 1d6} fire damage instead.',
+      ],
+    };
+    expect(spellRollActions(smite, { characterLevel: 1 }).map((a) => a.expr)).toEqual([
+      '2d6',
+      '1d6',
+    ]);
+  });
+});

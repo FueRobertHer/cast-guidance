@@ -23,6 +23,8 @@ import { rollLogStore } from '@/stores/rollLog';
 /** Rolls the waiting attacks all at once, or one by one. */
 export function setHeldBatch(on: boolean): void {
   const { held } = heldRollStore.getState();
+  // A volley that must roll first (Jim's Magic Missile) is never rolled one by one.
+  if (!on && held?.batch?.requireBatch === true) return;
   if (held?.batch !== undefined && held.batchOn !== on)
     heldRollStore.setState({ held: { ...held, batchOn: on } });
 }

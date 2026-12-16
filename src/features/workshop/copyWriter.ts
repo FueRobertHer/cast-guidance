@@ -124,6 +124,17 @@ export interface WriteInput {
   mode: SaveMode;
 }
 
+/**
+ * A guidance part as a save keeps it, or undefined when it says nothing:
+ * `replace` on, `spellAttack` with a rule in it, any other part a list with
+ * something in it.
+ */
+function keptPart(part: (typeof OWN_GUIDANCE)[number], v: unknown): unknown {
+  if (part === 'replace') return v === true ? true : undefined;
+  if (part === 'spellAttack') return isRecord(v) && Object.keys(v).length > 0 ? v : undefined;
+  return Array.isArray(v) && v.length > 0 ? v : undefined;
+}
+
 /** The `castGuidance` a saved entry carries, or undefined when it has nothing to say. */
 function guidanceFor(draft: Json, original: Json | undefined): Json | undefined {
   const raw = own(draft, 'castGuidance');
@@ -135,8 +146,8 @@ function guidanceFor(draft: Json, original: Json | undefined): Json | undefined 
   if (typeof basedOn === 'string') out.basedOn = basedOn;
   if (typeof print === 'string') out.basedOnFingerprint = print;
   for (const key of OWN_GUIDANCE) {
-    const v = own(mine, key);
-    if (key === 'replace' ? v === true : Array.isArray(v) && v.length > 0) out[key] = v;
+    const v = keptPart(key, own(mine, key));
+    if (v !== undefined) out[key] = v;
   }
   return Object.keys(out).length > 1 ? out : undefined;
 }
@@ -263,25 +274,25 @@ export function changeKey(type: string, change: Json): string {
   return identityKey(type, { ...copy, ...change });
 }
 
-/** A guidance part as `guidanceFor` writes it: a list with something in it, or `replace` on. */
+/** A guidance part as `guidanceFor` writes it (`keptPart`). */
 function partOf(g: unknown, part: (typeof OWN_GUIDANCE)[number]): unknown {
-  const v = isRecord(g) ? own(g, part) : undefined;
-  if (part === 'replace') return v === true ? true : undefined;
-  return Array.isArray(v) && v.length > 0 ? v : undefined;
+  return keptPart(part, isRecord(g) ? own(g, part) : undefined);
 }
 
 /**
  * The guidance parts the draft changes, each whole: the registry lays them over
  * the entry's own guidance part by part, so the parts left alone follow the
- * entry below as it updates. A part the draft empties is stored empty, which
- * clears it there.
+ * entry below as it updates. A part the draft empties is stored empty (`null`
+ * for `spellAttack`), which clears it there.
  */
 function changedGuidance(was: unknown, now: unknown): Json {
   const out: Json = {};
   for (const part of OWN_GUIDANCE) {
     const a = partOf(was, part);
     const b = partOf(now, part);
-    if (!same(a, b)) out[part] = b ?? (part === 'replace' ? false : []);
+    if (!same(a, b)) {
+      out[part] = b ?? (part === 'replace' ? false : part === 'spellAttack' ? null : []);
+    }
   }
   return out;
 }
@@ -340,13 +351,9 @@ export function changeCount(original: Json, draft: Json): number {
     n += Array.isArray(many) ? many.length : 1;
   }
   // What the player said about the sheet: effects, drops, prices on what it
-  // inherits, leaving the original's mechanics out, moments. Each that differs
-  // is one change.
-  const said = (e: Json, key: string) => {
-    const g = own(e, 'castGuidance');
-    const v = isRecord(g) ? own(g, key) : undefined;
-    return key === 'replace' ? v === true : Array.isArray(v) ? v : [];
-  };
+  // inherits, leaving the original's mechanics out, moments, attack roll rules.
+  // Each that differs is one change.
+  const said = (e: Json, key: (typeof OWN_GUIDANCE)[number]) => partOf(own(e, 'castGuidance'), key);
   for (const key of OWN_GUIDANCE) if (!same(said(original, key), said(draft, key))) n += 1;
   return n;
 }

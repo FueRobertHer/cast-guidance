@@ -47,6 +47,8 @@ export interface PlayNow {
   play: PlayState;
   hp: HpLimits;
   ask: InForce['concentrationAsk'];
+  /** The newest render's HP mutator, for async callers like a misfire toast tap. */
+  hpDelta?: HpActions['hpDelta'];
 }
 
 /** What the HP card does: damage, healing and temp HP, and saying where HP ended up. */

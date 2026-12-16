@@ -1,3 +1,4 @@
+import type { RefObject } from 'react';
 import { hasSpellAttack } from '@/data5e/spellFacts';
 import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
 import type { CharacterDoc, DerivedSheet, SpellcastingBlock } from '@/engine/types';
@@ -8,8 +9,11 @@ import {
   ritualWay,
   type SpellCast,
 } from '@/features/sheet/castPlan';
+import { selfDamageAfter } from '@/features/sheet/HpSheet';
 import type { useSpellData } from '@/features/sheet/spellData';
 import type { DocUpdater } from '@/stores/characterSession';
+import type { SelfHurt } from '@/stores/heldRoll';
+import type { HpActions, PlayNow } from './hpActions';
 import type { InForce } from './inForce';
 import type { Payments } from './payments';
 import type { SpellLookups } from './spellLookups';
@@ -21,6 +25,9 @@ export function casting({
   update,
   entities,
   hpNow,
+  defenses,
+  hpDelta,
+  playNow,
   usedOf,
   spellEntity,
   spellLevelOf,
@@ -31,7 +38,9 @@ export function casting({
   doc: CharacterDoc;
   update: DocUpdater;
   entities: ReturnType<typeof useSpellData>['entities'];
-} & Pick<InForce, 'hpNow'> &
+  playNow?: RefObject<PlayNow | null>;
+} & Pick<InForce, 'hpNow' | 'defenses'> &
+  Pick<HpActions, 'hpDelta'> &
   Pick<Payments, 'usedOf'> &
   Pick<
     SpellLookups,
@@ -41,6 +50,22 @@ export function casting({
   const alwaysPrepared = new Set(
     sheet.grantedSpells.filter((g) => g.usage === 'prepared').map((g) => g.name.toLowerCase()),
   );
+  /**
+   * Damage the character's own spell deals them (Jim's Magic Missile's
+   * misfire): through the defenses that always hold, taken as a hit from the
+   * HP card is (temp HP first, Relentless Endurance, a concentration save).
+   */
+  const selfHurt = (amount: number, damageType: string | undefined): SelfHurt => {
+    const { taken, why, note } = selfDamageAfter(amount, damageType, defenses);
+    return {
+      taken,
+      why,
+      ...(note === undefined ? {} : { note }),
+      apply: (from) => {
+        if (taken > 0) void (playNow?.current?.hpDelta ?? hpDelta)(-taken, from);
+      },
+    };
+  };
   /** A class spell's cast, as its row and a hit's damage prompt (a smite) both make it. */
   const classSpellCast = (
     sc: SpellcastingBlock,
@@ -64,6 +89,7 @@ export function casting({
       abilityModifier: sheet.abilities[sc.ability].mod,
       attack: hasSpellAttack(entity),
       entities,
+      selfHurt,
     };
   };
   /**
@@ -115,6 +141,7 @@ export function casting({
       numbers: grantNumbersKey(g),
       attack: numbers.attack !== undefined && hasSpellAttack(entity),
       entities,
+      selfHurt,
     };
     return { cast, remaining, limited };
   };

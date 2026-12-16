@@ -8,6 +8,7 @@ import { plural } from '@/lib/describeRemoval';
 import { setSpellFiltersOpen, useSpellFiltersOpen } from '@/lib/playPrefs';
 import { signed } from '@/lib/signed';
 import { saveDcLoweredBy, saveDcRaisedBy } from '@/play/effectsInPlay';
+import { spellAttackModifiers } from '@/play/spellAttacks';
 import { Badge } from '@/ui/Badge';
 import { ButtonCount, buttonClass } from '@/ui/Button';
 import { EconomyIcon } from '@/ui/EconomyIcon';
@@ -403,6 +404,9 @@ function PlaySpellLine({ r }: { r: PlaySpellRow }) {
             `${ref.name} spell attack`,
             spellAttackTest(a, block.className, block.ability),
             ref.name,
+            [],
+            undefined,
+            spellAttackModifiers(entity)?.critFrom,
           ),
         wear: attackChipWear,
         castWear,

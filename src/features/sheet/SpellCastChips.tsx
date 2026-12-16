@@ -12,6 +12,7 @@ import {
 } from '@/stores/attackVolley';
 import { useCastLevel } from '@/stores/castLevels';
 import {
+  type AttackCount,
   attackInPlay,
   cancelHeld,
   cancelHeldCast,
@@ -56,6 +57,16 @@ const CAST = 'Cast ·';
 /** "2 of 3", "2 of up to 5": which roll of a cast's several this is. */
 function rollOf(n: number, total: number, upTo: boolean | undefined): string {
   return `${String(n)} of ${upTo === true ? 'up to ' : ''}${String(total)}`;
+}
+
+/**
+ * A volley whose rolls are all made first, a 1 on any of them missing them all
+ * (Jim's Magic Missile): always rolled at once, with the rule and what it costs.
+ */
+function mustRollFirst(
+  n: AttackCount | undefined,
+): Pick<RollBatch, 'requireBatch' | 'allMissOnOne'> {
+  return n?.allMissOnOne === undefined ? {} : { requireBatch: true, allMissOnOne: n.allMissOnOne };
 }
 
 /** The title of a casting control nothing can pay for (DS SpellRow). */
@@ -225,7 +236,12 @@ export function SpellCastChips({
     (running ? (runningLevel ?? cast.level) : (last ?? start));
   const damageAsk = (roll: SpellRollAction) => (): DamageAsk =>
     spellDamageAsk(
-      { expr: roll.expr, label: roll.label, kind: 'damage' },
+      {
+        expr: roll.expr,
+        label: roll.label,
+        kind: 'damage',
+        ...(roll.critExpr === undefined ? {} : { critExpr: roll.critExpr }),
+      },
       critNow(),
       onceExtras(damageLevel()),
     );
@@ -238,6 +254,7 @@ export function SpellCastChips({
     if (dice === undefined) return undefined;
     return {
       expr: dice.expr,
+      ...(dice.critExpr === undefined ? {} : { critExpr: dice.critExpr }),
       go: () => undefined,
       ask: () => spellDamageAsk(dice, critNow(), onceExtras(slotLevel)),
     };
@@ -290,6 +307,7 @@ export function SpellCastChips({
         unit: v.unit,
         ...(v.upTo === true ? { upTo: true as const } : {}),
         ...(several0?.distinctTargets === true ? { distinctTargets: true as const } : {}),
+        ...mustRollFirst(several0),
         blockedReason: several0?.batchBlocked,
         onBatchLanded: (count) => {
           for (let i = 0; i < count; i++) advanceVolley(rowId);
@@ -354,8 +372,11 @@ export function SpellCastChips({
         ? {
             max: () => several.count,
             unit: several.unit,
-            quick: true,
+            // Up to a count (Blade of Disaster's turn): Quick Roll leaves the
+            // player to stop short, so it never rolls them all at a tap.
+            ...(several.upTo === true ? { upTo: true as const } : { quick: true as const }),
             ...(several.distinctTargets === true ? { distinctTargets: true as const } : {}),
+            ...mustRollFirst(several),
             blockedReason: several.batchBlocked,
             onBatchLanded: (count) => castSeveral(count),
           }
@@ -364,6 +385,7 @@ export function SpellCastChips({
               unit: several0.unit,
               ...(several0.upTo === true ? { upTo: true as const } : {}),
               ...(several0.distinctTargets === true ? { distinctTargets: true as const } : {}),
+              ...mustRollFirst(several0),
               blockedReason: several0.batchBlocked,
               // The cast started a volley of one roll made: they are all made.
               onBatchLanded: () => endVolley(rowId),
@@ -420,6 +442,7 @@ export function SpellCastChips({
             : {
                 damageAfter: {
                   expr: hitDamage.expr,
+                  ...(hitDamage.critExpr === undefined ? {} : { critExpr: hitDamage.critExpr }),
                   label: hitDamage.label,
                   withAttack,
                   ask: damageAsk(hitDamage),

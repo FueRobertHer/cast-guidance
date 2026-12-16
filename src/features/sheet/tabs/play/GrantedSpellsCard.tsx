@@ -9,6 +9,7 @@ import {
 } from '@/features/sheet/castPlan';
 import { spellSaves } from '@/features/sheet/spellMeta';
 import { plural } from '@/lib/describeRemoval';
+import { spellAttackModifiers } from '@/play/spellAttacks';
 import { Badge } from '@/ui/Badge';
 import { cardClass } from '@/ui/surfaces';
 import { rowPoolKeys } from './grantPools';
@@ -126,6 +127,9 @@ export function GrantedSpellsCard() {
                     `${g.name} spell attack`,
                     spellAttackTest(a, g.className, g.ability),
                     g.name,
+                    [],
+                    undefined,
+                    spellAttackModifiers(entity)?.critFrom,
                   ),
                 wear: attackChipWear,
                 castWear,

@@ -135,6 +135,11 @@ export interface RollResult {
     /** A critical roll's house rule, when not the dice twice (`CritDamage`), for the toast to name. */
     critRule?: Exclude<CritDamage, 'doubleDice'>;
     /**
+     * A critical hit that rolled dice of its own in place of the doubled ones
+     * (Jim's Magic Missile's `5d4`): no table rule counted it.
+     */
+    critReplaced?: true;
+    /**
      * Present when the roll leads with a d20; powers nat 20/1 highlighting.
      * `set`: a feature set the kept d20 to `natural` (Reliable Talent's 10),
      * so it counts as that number but is no natural 20 or 1 to name.

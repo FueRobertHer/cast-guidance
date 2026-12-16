@@ -7,13 +7,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAnnouncerState, resetAnnouncer } from '@/stores/announcer';
 import {
+  type AllMissRule,
   cancelHeld,
   type DamageAsk,
+  heldRollStore,
   installHeldRoll,
   resetHeldRoll,
   rollFrom,
 } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
+import { rollOffersStore } from '@/stores/rollOffers';
 import { d20Ask } from './d20Tests';
 import { RollToast } from './RollToast';
 
@@ -58,6 +61,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   resetHeldRoll();
   rollLogStore.getState().clear();
+  rollOffersStore.setState({ pay: undefined });
 });
 
 /** Rolls three Longsword attacks at once: a 19, a natural 20 and a 7. */
@@ -213,5 +217,208 @@ describe('the hit picker', () => {
     );
     expect(pay).toHaveBeenCalledTimes(1);
     expect(screen.getByText('16')).toBeTruthy();
+  });
+});
+
+/** Jim's Magic Missile's darts: every one rolls first, and a 1 on any misses them all. */
+const dart = () =>
+  d20Ask('1d20+5', {
+    label: "Jim's Magic Missile spell attack",
+    settlesOnNatural: true,
+    attack: { by: 'c1', of: "Jim's Magic Missile", critFrom: 20 },
+  });
+
+const missile = (): DamageAsk => ({
+  kind: 'damage',
+  label: 'Force damage',
+  expr: '2d4',
+  critExpr: '5d4',
+  damageType: 'force',
+  parts: '',
+  crit: false,
+  extras: [],
+});
+
+/** Rolls three darts, the faces given, under `rule`. */
+function rollDarts(faces: number[], rule: Partial<AllMissRule> = {}) {
+  render(<RollToast />);
+  act(() => {
+    rollFrom(null, dart, undefined, {
+      afterHit: { expr: '2d4', critExpr: '5d4', go: () => undefined, ask: missile },
+      batch: {
+        max: () => 3,
+        unit: 'dart',
+        requireBatch: true,
+        allMissOnOne: {
+          reason: 'All darts roll first: a 1 on any dart makes every dart miss.',
+          selfDamagePerAttack: 1,
+          damageType: 'force',
+          ...rule,
+        },
+      },
+    });
+  });
+  const ask = screen.getByRole('group', { name: /, choose and roll$/ });
+  expect(within(ask).queryByRole('button', { name: /^Roll all at once/ })).toBeNull();
+  expect(ask.textContent).toContain('All darts roll first: a 1 on any dart makes every dart miss.');
+  nextFaces(...faces);
+  fireEvent.click(within(ask).getByRole('button', { name: 'Roll 3 darts' }));
+}
+
+const dartRow = (n: number) =>
+  within(screen.getByRole('group', { name: 'Select hits' })).getByRole('button', {
+    name: new RegExp(`^Dart ${String(n)}, `),
+  });
+const foot = (name: string | RegExp) => screen.queryByRole('button', { name });
+
+describe('a volley that misfires on a 1', () => {
+  it('picks nothing, the natural 20 included, and says why with no "!"', async () => {
+    rollDarts([20, 1, 9], {
+      hurt: (amount) => ({ taken: amount, why: '', apply: vi.fn() }),
+    });
+    expect([1, 2, 3].map((n) => dartRow(n).getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'false',
+      'false',
+    ]);
+    const group = screen.getByRole('group', {
+      name: "Jim's Magic Missile spell attack, all missed",
+    });
+    const note = within(group).getByRole('note');
+    expect(note.className).toContain('bg-danger-soft');
+    expect(note.className).toContain('rounded-control');
+    expect(note.textContent).toBe(
+      'A dart rolled a 1: all 3 darts miss and deal 3 force damage to you.',
+    );
+    expect(group.textContent).toContain('3 darts · a 1 makes every dart miss');
+    // Said after the prompt's words, past the announcer's throttle.
+    await waitFor(
+      () =>
+        expect(
+          getAnnouncerState()
+            .messages.map((m) => m.text)
+            .join(' '),
+        ).toContain('A dart rolled a 1: all 3 darts miss and deal 3 force damage to you.'),
+      { timeout: 3000 },
+    );
+  });
+
+  it('takes the damage with one tap, the batch gone first, once', () => {
+    const order: string[] = [];
+    const apply = vi.fn(() => {
+      order.push(heldRollStore.getState().batch === null ? 'gone' : 'open');
+    });
+    rollDarts([20, 1, 9], {
+      hurt: (amount) => ({ taken: amount - 1, why: '3 force: Tiefling halves it to 2.', apply }),
+    });
+    expect(screen.getByRole('note').textContent).toContain('3 force: Tiefling halves it to 2.');
+    expect(foot('All missed')).toBeTruthy();
+    const take = foot('Take 2 force damage');
+    expect(take?.className).toContain('bg-danger-soft');
+    if (take === null) throw new Error('no Take button');
+    fireEvent.click(take);
+    fireEvent.click(take);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['gone']);
+    expect(screen.queryByRole('group', { name: 'Select hits' })).toBeNull();
+  });
+
+  it('speaks the defense adjustment alongside the misfire announcement', async () => {
+    rollDarts([1, 12, 9], {
+      hurt: (amount) => ({
+        taken: amount - 1,
+        why: '3 force: Tiefling halves it to 2.',
+        apply: vi.fn(),
+      }),
+    });
+    await waitFor(
+      () =>
+        expect(
+          getAnnouncerState()
+            .messages.map((m) => m.text)
+            .join(' '),
+        ).toContain('3 force: Tiefling halves it to 2.'),
+      { timeout: 3000 },
+    );
+  });
+
+  it('triggers a misfire when a foretold Portent 1 lands on the first dart', () => {
+    rollOffersStore.setState({ pay: () => true });
+    const ask = () =>
+      d20Ask('1d20+5', {
+        label: "Jim's Magic Missile attack",
+        riders: {
+          dice: [],
+          offers: [],
+          advantage: [],
+          disadvantage: [],
+          foretold: [{ source: 'Portent', v: 1, pay: { kind: 'free' } as never }],
+        },
+        settlesOnNatural: true,
+        attack: { by: 'c1', of: "Jim's Magic Missile", critFrom: 20 },
+      });
+    render(<RollToast />);
+    act(() => {
+      rollFrom(null, ask, undefined, {
+        batch: {
+          max: () => 3,
+          unit: 'dart',
+          requireBatch: true,
+          allMissOnOne: {
+            selfDamagePerAttack: 1,
+            damageType: 'force',
+            reason: 'All darts roll first: a 1 on any dart makes every dart miss.',
+            hurt: (amount) => ({ taken: amount, why: '', apply: vi.fn() }),
+          },
+        },
+      });
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Portent.*1/i }));
+    nextFaces(15, 16);
+    fireEvent.click(screen.getByRole('button', { name: /Roll 3 darts/i }));
+    expect(screen.getByRole('note').textContent).toContain(
+      'A dart rolled a 1: all 3 darts miss and deal 3 force damage to you.',
+    );
+    expect(foot('Take 3 force damage')).toBeTruthy();
+  });
+
+  it('says Done when the defenses stop all of it, changing no HP', () => {
+    const apply = vi.fn();
+    rollDarts([1, 12, 9], {
+      hurt: () => ({ taken: 0, why: '3 force: Golem stops all of it.', apply }),
+    });
+    expect(foot(/^Take /)).toBeNull();
+    const done = foot('Done: no damage');
+    if (done === null) throw new Error('no Done button');
+    fireEvent.click(done);
+    expect(apply).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group', { name: 'Select hits' })).toBeNull();
+  });
+
+  it('says only that they all miss when the rule deals the caster nothing', () => {
+    rollDarts([1, 12, 9], { selfDamagePerAttack: 0 });
+    expect(screen.getByRole('note').textContent).toBe('A dart rolled a 1: all 3 darts miss.');
+    expect(foot(/^Take /)).toBeNull();
+    expect(foot('All missed')).toBeTruthy();
+  });
+
+  it('still lets the table pick hits, with Take quieter beside the damage', () => {
+    rollDarts([20, 1, 9], { hurt: (amount) => ({ taken: amount, why: '', apply: vi.fn() }) });
+    fireEvent.click(dartRow(1));
+    const roll = foot('Roll 2d4 · 1 hit, 1 critical');
+    expect(roll?.className).toContain('bg-danger-soft');
+    expect(foot('Take 3 force damage')?.className).not.toContain('bg-danger-soft');
+    expect(foot('All missed')).toBeNull();
+  });
+
+  it('rolls a crit dart’s 5d4 and the rest 2d4, with no misfire', () => {
+    rollDarts([20, 12, 9]);
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(dartRow(1).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(dartRow(2));
+    nextFaces(1, 1, 1, 1, 1, 2, 2);
+    fireEvent.click(screen.getByRole('button', { name: 'Roll 2d4 · 2 hits, 1 critical' }));
+    const dealt = rollLogStore.getState().rolls.filter((r) => r.kind === 'damage');
+    expect(dealt.map((r) => r.expr).sort()).toEqual(['2d4', '5d4']);
   });
 });
