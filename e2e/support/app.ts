@@ -339,14 +339,16 @@ export async function gotoRosterSettled(
 /**
  * Waits until no finite animation or transition is running: a sheet has slid
  * in, a toast has settled. Infinite ones (a spinner) are left out, since they
- * never end. A check made mid-animation sees half-faded colours and moving
- * boxes.
+ * never end, and so is the roll toast's timer bar (`toast-timer`), which
+ * drains for as long as a result stays up and moves nothing else. A check made
+ * mid-animation sees half-faded colours and moving boxes.
  */
 export async function animationsSettled(page: Page): Promise<void> {
   await page.waitForFunction(() =>
     document
       .getAnimations()
       .filter((a) => a.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY)
+      .filter((a) => !(a instanceof CSSAnimation && a.animationName === 'toast-timer'))
       .every((a) => a.playState !== 'running'),
   );
 }

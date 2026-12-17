@@ -34,13 +34,41 @@ describe('tokens that follow others', () => {
     expect(derive(input({ 'radius-card': '4px' }))).toEqual({});
   });
 
-  it('moves the hover, the label and the tint with the action colour, and nothing else', () => {
+  it('moves the hover, the labels and the tint with the action colour, and nothing else', () => {
     const out = derive(input({ brand: '#5ee0c8' }));
-    expect(Object.keys(out).sort()).toEqual(['brand-hover', 'on-brand', 'roll-soft']);
+    expect(Object.keys(out).sort()).toEqual([
+      'brand-hover',
+      'on-brand',
+      'on-heal',
+      'on-roll',
+      'roll-soft',
+    ]);
+    // `roll` follows `brand` (the shared alias, with no base aliases given),
+    // so its label and tint are worked out from the new action colour.
+    expect(out['on-roll']).toBe(out['on-brand']);
+    expect(out['roll-soft']).toBe(derive(input({ roll: '#5ee0c8' }))['roll-soft']);
     // The page keeping its lightness, the roles keep the base's tuning.
     expect(derive(input({ bg: '#000000' }))).not.toHaveProperty('danger');
     // A light action on a dark card takes the card's colour for its label.
     expect(out['on-brand']).toBe(DARK.surface);
+  });
+
+  it('labels a roll set apart from the action, and healing, in whichever reads better', () => {
+    const roll = derive(input({ roll: '#d8e4ff' }));
+    expect(Object.keys(roll).sort()).toEqual(['on-roll', 'roll-soft']);
+    expect(roll['on-roll']).toBe(DARK.surface);
+    const heal = derive(input({ heal: '#0b3d1f' }));
+    expect(heal['on-heal']).toBe(DARK.ink);
+    expect(contrast(String(heal['on-heal']), '#0b3d1f')).toBeGreaterThanOrEqual(4.5);
+    // Parchment's roll is its own blue: a new action colour leaves it, and its label, alone.
+    const PARCHMENT = tokens('parchment');
+    const parchment = derive(input({ brand: '#f0d080' }, PARCHMENT));
+    expect(parchment['on-roll']).toBe(PARCHMENT.surface);
+    expect(parchment['on-brand']).toBe(PARCHMENT.ink);
+  });
+
+  it('gives the toast’s shadow to a page that turns over, as it does the others', () => {
+    expect(derive(input({ bg: '#f4f0e8' }))['shadow-toast']).toBe(LIGHT['shadow-toast']);
   });
 
   it('never overrides a token set by hand', () => {

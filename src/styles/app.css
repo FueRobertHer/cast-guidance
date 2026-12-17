@@ -40,15 +40,20 @@
   --color-ward-soft: var(--cg-ward-soft);
   --color-roll: var(--cg-roll);
   --color-roll-soft: var(--cg-roll-soft);
+  --color-on-roll: var(--cg-on-roll);
+  --color-on-heal: var(--cg-on-heal);
+  --color-surface-toast: var(--cg-surface-toast);
+  --color-line-toast: var(--cg-line-toast);
   --color-arcane: var(--cg-arcane);
   --color-arcane-soft: var(--cg-arcane-soft);
   --color-meter-mid: var(--cg-meter-mid);
   --color-scrim: var(--cg-scrim);
 
-  /* Only floating things cast shadows: the dice button (`float`),
-     sheets, dialogs and the roll toast (`overlay`). Cards sit flat in dark. */
+  /* Only floating things cast shadows: the dice button (`float`), sheets and
+     dialogs (`overlay`), and the roll toast (`toast`). Cards sit flat in dark. */
   --shadow-float: var(--cg-shadow-float);
   --shadow-overlay: var(--cg-shadow-overlay);
+  --shadow-toast: var(--cg-shadow-toast);
   --shadow-card: var(--cg-shadow-card);
 
   /*
@@ -547,6 +552,28 @@ select.appearance-none option {
 }
 
 /*
+ * The roll toast's timer: a bar that drains from full to empty, toward its
+ * left end, over the time a finished result stays up. The toast sets its
+ * duration and pauses it (`animation-play-state`) while it is held, and hides
+ * the bar under reduced motion, since the rule below would empty it at once.
+ */
+@keyframes toast-timer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.toast-timer-bar {
+  transform-origin: left;
+  animation-name: toast-timer;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+/*
  * Reduced motion, app-wide (A11Y-003). Someone who asks their device for less
  * motion gets none: sheets and dialogs appear in place instead of sliding,
  * toasts land without moving, and nothing spins or fades. The roll toast and
@@ -606,6 +633,7 @@ select.appearance-none option {
     --cg-shadow-card: 0 0 #0000;
     --cg-shadow-float: 0 0 #0000;
     --cg-shadow-overlay: 0 0 #0000;
+    --cg-shadow-toast: 0 0 #0000;
   }
 
   nav,

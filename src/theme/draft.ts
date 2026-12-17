@@ -81,7 +81,15 @@ function keepEdges(draft: Draft, tables: Tables): Draft {
 
 /** The tokens the draft writes: those set by hand and those following them. */
 export function draftTokens(draft: Draft, tables: Tables): Record<string, TokenValue> {
-  return { ...deriveFor(draft, tables), ...draft.own };
+  const tokens: Record<string, TokenValue> = { ...deriveFor(draft, tables), ...draft.own };
+  // A Parchment file with `brand` and no `roll` triggers themeVars()'s legacy
+  // repair (drawing rolls in `brand`). Write Parchment's roll explicitly so
+  // new and re-saved Parchment drafts keep their blue rolls.
+  if (draft.base === 'parchment' && tokens.brand !== undefined && tokens.roll === undefined) {
+    const baseRoll = tables.byId.parchment.roll;
+    if (baseRoll !== undefined) tokens.roll = baseRoll;
+  }
+  return tokens;
 }
 
 /** The draft as a theme file. */
@@ -111,12 +119,16 @@ export function shown(draft: Draft, tables: Tables, name: string): Shown {
   if (own !== undefined) return { value: own, how: 'own' };
   const derived = deriveFor(draft, tables)[name];
   if (derived !== undefined) return { value: derived, how: 'follows', follows: FOLLOWS[name]?.[0] };
-  // An alias in the base (or `roll` everywhere) follows at runtime: show what it follows.
-  const alias = tables.aliases[draft.base][name] ?? ALIASES[name];
+  // An alias in the base follows at runtime: show what it follows. The shared
+  // aliases (`roll` is `brand`) count only where the base sets no value of its
+  // own, as Parchment does for `roll`.
+  const baseValue = tables.byId[draft.base][name];
+  const alias =
+    tables.aliases[draft.base][name] ?? (baseValue === undefined ? ALIASES[name] : undefined);
   if (alias !== undefined) {
     return { ...shown(draft, tables, alias), how: 'follows', follows: alias };
   }
-  return { value: tables.byId[draft.base][name] ?? '', how: 'base' };
+  return { value: baseValue ?? '', how: 'base' };
 }
 
 export type Edit = { draft: Draft } | { error: string };
@@ -172,12 +184,29 @@ export function draftFromTheme(
   const own: Record<string, TokenValue> = Object.fromEntries(
     names.map((n) => [n, file.tokens[n] as TokenValue]),
   );
+  // Match themeVars()'s legacy Parchment repair when opening a pre-2026-12 file
+  // that set `brand` without `roll`, so the editor shows the roll colour drawn.
+  if (
+    file.base === 'parchment' &&
+    file.tokens.brand !== undefined &&
+    file.tokens.roll === undefined
+  ) {
+    own.roll = file.tokens.brand;
+  }
   // Opened, it has to draw as it did: a token the file leaves out stays the
   // base's rather than start following, and a token the file sets keeps its
   // value. Pinning one can move another, so until nothing changes.
   // What the file draws for a token: its own value, else the base's, else
   // what a base alias of it names.
   const drawn = (name: string, depth = 0): TokenValue | undefined => {
+    if (
+      name === 'roll' &&
+      file.base === 'parchment' &&
+      file.tokens.brand !== undefined &&
+      file.tokens.roll === undefined
+    ) {
+      return file.tokens.brand;
+    }
     const v = file.tokens[name] ?? input.base[name];
     if (v !== undefined || depth > 8) return v;
     const to = input.baseAliases[name];

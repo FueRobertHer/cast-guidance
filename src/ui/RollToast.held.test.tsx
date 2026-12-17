@@ -13,7 +13,7 @@ import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
 import { d20Ask } from '@/ui/d20Tests';
 import { RollChip } from './RollChip';
-import { OFFER_WAIT_MS, RollToast, withItsDamage } from './RollToast';
+import { RollToast, withItsDamage } from './RollToast';
 
 /** The faces the next dice show, in order (the roller draws from crypto). */
 function nextFaces(...faces: number[]) {
@@ -117,7 +117,7 @@ describe('the roll prompt', () => {
     expect(document.activeElement).toBe(roll());
     expect(rollLogStore.getState().rolls).toHaveLength(1); // the damage alone
     // It never times out: nothing has happened yet.
-    act(() => vi.advanceTimersByTime(OFFER_WAIT_MS * 2));
+    act(() => vi.advanceTimersByTime(120_000));
     expect(prompt('Athletics check')).toBeTruthy();
   });
 
@@ -547,13 +547,14 @@ describe("a hit's damage offered after it", () => {
     expect(document.activeElement).toBe(from);
   });
 
-  it('offers it doubled on a crit, and keeps the toast up while it waits', () => {
+  it('offers it doubled on a crit, and keeps the toast up while it waits, past a minute', () => {
     render(<RollToast />);
     swing(() => {});
     nextFaces(20, 2);
     fireEvent.click(roll());
     expect(screen.getByRole('button', { name: 'Roll 2d12+4' })).toBeTruthy();
-    act(() => vi.advanceTimersByTime(OFFER_WAIT_MS - 1));
+    expect(screen.getByText(/^Doubled for the crit/)).toBeTruthy();
+    act(() => vi.advanceTimersByTime(120_000));
     expect(screen.getByRole('button', { name: 'Roll 2d12+4' })).toBeTruthy();
   });
 

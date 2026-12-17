@@ -149,7 +149,7 @@ describe('a roll with a set on offer', () => {
     expect(rollLogStore.getState().rolls[0]?.meta?.attack?.crit).toBe(true);
     expect(screen.getByRole('button', { name: 'Roll 2d4' })).toBeTruthy();
     // A crit, but no natural 20: the d20 was set, not rolled.
-    expect(screen.getByText('Critical hit!')).toBeTruthy();
+    expect(screen.getByText('Critical hit')).toBeTruthy();
     expect(screen.queryByText('Natural 20!')).toBeNull();
     expect(rollTone(rollLogStore.getState().rolls[0] as RollResult)).toBe('crit');
     act(() => vi.advanceTimersByTime(THROTTLE_MS));

@@ -296,7 +296,7 @@ describe('the roll prompt casting a spell', () => {
     nextFaces(20);
     fireEvent.click(screen.getByRole('button', { name: /^Reroll with Seeking Spell/ }));
     // The offer opens the damage prompt, crit as the reroll left it; Roll rolls it.
-    fireEvent.click(screen.getByRole('button', { name: 'Roll 4d10' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage · 4d10' }));
     const prompt = screen.getByRole('group', { name: 'Ray Lance fire damage, choose and roll' });
     expect(prompt.textContent).toContain('4d10');
     expect(rolls()[0]?.label).toBe('Ray Lance spell attack');

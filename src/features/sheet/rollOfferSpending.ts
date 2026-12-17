@@ -8,10 +8,11 @@ import { sheetRules } from '@/engine/rules';
 import type { ActiveEffect, CharacterDoc, DerivedSheet, PlayState } from '@/engine/types';
 import { hpLimits, momentLines, withMoments } from '@/play/effectsInPlay';
 import type { DocUpdater } from '@/stores/characterSession';
-import { cancelHeld } from '@/stores/heldRoll';
+import { cancelHeld, followUpStore } from '@/stores/heldRoll';
 import { noticeStore, notify } from '@/stores/notices';
 import { rollLogStore } from '@/stores/rollLog';
 import { type PaidExtra, rollOffersStore } from '@/stores/rollOffers';
+import { rollToastUiStore } from '@/stores/rollToastUi';
 import { payOffer, refundOffer } from './rollPrice';
 import { useConditionEntry } from './useConditionEntry';
 
@@ -145,6 +146,19 @@ export function useRollOfferSpending(
     };
   }, [before]);
 
+  // The sheet closes, or another character opens: whatever the toast still
+  // waits on (a prompt, a hit's damage, dice to add, the next attack) was this
+  // character's, so it goes unseen rather than outlive them.
+  const docId = doc?.id;
+  useEffect(() => {
+    if (docId === undefined) return;
+    return () => {
+      cancelHeld();
+      followUpStore.setState({ offer: null, next: null, reroll: null });
+      rollToastUiStore.getState().dismiss();
+    };
+  }, [docId]);
+
   // A natural 20 or 1 on a d20 test the sheet rolled (one that says its kind,
   // `meta.test`) fires the character's `natural20` or `natural1` moments, once
   // a roll: rolls already in the log when the sheet opens or the character
@@ -155,7 +169,6 @@ export function useRollOfferSpending(
   // that logged the roll (a concentration save is logged inside an update), in
   // a change with no name of its own, so the history row keeps the step's name
   // ("Attacked with Longsword") when the two land together.
-  const docId = doc?.id;
   useEffect(() => {
     if (docId === undefined) return;
     let seq = rollLogStore.getState().seq;

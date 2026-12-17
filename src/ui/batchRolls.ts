@@ -81,6 +81,8 @@ export function rollBatchDamage(
 
 /** The damage lands, every hit's at once, and the toast shows it in place of the hits. */
 function landBatchDamage(groups: HitDamage[], was: BatchResult, ask?: DamageAsk): void {
+  // The hits give way to their own damage first, so its landing replaces nothing.
+  heldRollStore.setState({ batch: null });
   rollLogStore.getState().appendMany(groups.flatMap((g) => g.rolls));
   const first = groups[0];
   const r = ask?.reroll;

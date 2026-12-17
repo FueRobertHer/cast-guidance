@@ -456,6 +456,7 @@ describe('every backed-up preference in a backup', () => {
     'cast-guidance:quick-roll': '1',
     'cast-guidance:remember-weapon-mode': '1',
     'cast-guidance:multi-attack-batch': '1',
+    'cast-guidance:roll-toast-dismiss': '10',
     'cast-guidance:saves-on-play': '1',
   };
   for (const id of TABLE_RULE_IDS) {

@@ -143,6 +143,7 @@ export function quickRollFrom(
           expr: crit ? (after.critExpr ?? critDice(after.expr)) : after.expr,
           ...(after.critExpr === undefined ? {} : { critExpr: after.critExpr }),
           go,
+          ...(ask === undefined ? {} : { opens: true }),
           from,
         },
       });

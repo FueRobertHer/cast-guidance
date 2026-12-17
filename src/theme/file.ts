@@ -291,13 +291,26 @@ function cssValue(name: string, value: TokenValue): string {
   return String(value);
 }
 
-/** The custom properties a file sets over its base, by full name (its choices aside). */
+/**
+ * The custom properties a file sets over its base, by full name (its choices aside).
+ *
+ * A read-time repair, kept until at least 2027-12 (CLAUDE.md's twelve months):
+ * Parchment's `roll` followed `brand` until 2026-12, when it took a blue of its
+ * own. A Parchment theme saved before then that set `brand` but not `roll`
+ * also saved a `roll-soft` tinted from that brand, so its rolls keep drawing
+ * in its brand rather than in the new blue under the old tint.
+ */
 export function themeVars(file: ThemeFile): Record<string, string> {
-  return Object.fromEntries(
+  const vars: Record<string, string> = Object.fromEntries(
     Object.entries(file.tokens)
       .filter(([name]) => KIND.get(name) !== 'choice')
       .map(([name, value]) => [`--cg-${name}`, cssValue(name, value)]),
   );
+  const { brand, roll } = file.tokens;
+  if (file.base === 'parchment' && brand !== undefined && roll === undefined) {
+    vars['--cg-roll'] = cssValue('brand', brand);
+  }
+  return vars;
 }
 
 /** The fonts a file names, as ids (some may be library fonts, libraryFonts.ts). */

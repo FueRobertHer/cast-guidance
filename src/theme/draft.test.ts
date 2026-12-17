@@ -46,13 +46,39 @@ describe('a theme being made', () => {
     const d = edit(draftFromBuiltIn('dark'), 'brand', '#5EE0C8');
     expect(shown(d, tables, 'brand')).toEqual({ value: '#5ee0c8', how: 'own' });
     expect(shown(d, tables, 'brand-hover')).toMatchObject({ how: 'follows', follows: 'brand' });
-    // `roll` is `brand` in every built-in: it follows at runtime, never written.
+    // `roll` is `brand` in Dark: it follows at runtime, never written.
     expect(shown(d, tables, 'roll')).toEqual({
       value: '#5ee0c8',
       how: 'follows',
       follows: 'brand',
     });
     expect(draftTokens(d, tables)).not.toHaveProperty('roll');
+    // The toast's ground and the labels on its buttons follow the same way.
+    expect(shown(d, tables, 'surface-toast')).toMatchObject({ how: 'follows', follows: 'surface' });
+    expect(shown(d, tables, 'line-toast')).toMatchObject({
+      how: 'follows',
+      follows: 'line-strong',
+    });
+    expect(shown(d, tables, 'on-heal')).toMatchObject({ how: 'follows', follows: 'heal' });
+    expect(shown(d, tables, 'on-roll')).toMatchObject({ how: 'follows', follows: 'roll' });
+    // Before `brand` moves, `on-heal` and `on-roll` alias `on-brand`.
+    const untouched = draftFromBuiltIn('dark');
+    expect(shown(untouched, tables, 'on-heal')).toMatchObject({
+      how: 'follows',
+      follows: 'on-brand',
+    });
+    expect(shown(untouched, tables, 'on-roll')).toMatchObject({
+      how: 'follows',
+      follows: 'on-brand',
+    });
+  });
+
+  it('shows Parchment’s own roll colour as its base’s, not as following the action', () => {
+    const d = draftFromBuiltIn('parchment');
+    expect(shown(d, tables, 'roll')).toEqual({ value: '#26476b', how: 'base' });
+    expect(shown(d, tables, 'roll-soft')).toEqual({ value: '#dde6ee', how: 'base' });
+    // Its other aliases still follow.
+    expect(shown(d, tables, 'focus')).toMatchObject({ how: 'follows', follows: 'guide' });
   });
 
   it('writes a valid file, with the following values plain in it', () => {
@@ -130,6 +156,24 @@ describe('a theme being made', () => {
     }
     const saved = draftFile(d, tables).tokens;
     for (const [name, value] of Object.entries(saved)) expect(value, name).toBe(drawn(name));
+    // Saving a Parchment draft writes `roll` explicitly so themeVars() keeps rolls blue.
+    expect(saved.roll).toBe(tables.byId.parchment.roll);
+  });
+
+  it('keeps new Parchment drafts blue when only brand changes, and preserves legacy Parchment roll repair', () => {
+    const pale = draftFile(edit(draftFromBuiltIn('parchment'), 'brand', '#f0d080'), tables);
+    expect(pale.tokens.roll).toBe(tables.byId.parchment.roll);
+    expect(pale.tokens['on-roll']).toBe(tables.byId.parchment.surface);
+
+    const legacy = parseThemeFile({
+      castGuidanceTheme: 1,
+      name: 'Old Parchment',
+      base: 'parchment',
+      tokens: { brand: '#336633' },
+    });
+    if (!legacy.ok) throw new Error(legacy.reason);
+    const opened = draftFromTheme(legacy.theme.file, tables);
+    expect(shown(opened, tables, 'roll').value).toBe('#336633');
   });
 
   it('keeps High contrast’s edges when its page or ink change', () => {

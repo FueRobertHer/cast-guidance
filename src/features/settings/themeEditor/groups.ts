@@ -26,7 +26,17 @@ export const EDITOR_GROUPS: readonly EditorGroup[] = [
   {
     id: 'grounds',
     title: 'Page and surfaces',
-    tokens: ['surface-raised', 'surface-hover', 'line', 'line-strong', 'track', 'edge', 'scrim'],
+    tokens: [
+      'surface-raised',
+      'surface-hover',
+      'line',
+      'line-strong',
+      'track',
+      'edge',
+      'scrim',
+      'surface-toast',
+      'line-toast',
+    ],
   },
   { id: 'text', title: 'Text', tokens: ['ink-muted', 'ink-faint'] },
   {
@@ -37,6 +47,7 @@ export const EDITOR_GROUPS: readonly EditorGroup[] = [
       'on-brand',
       'roll',
       'roll-soft',
+      'on-roll',
       'guide',
       'guide-soft',
       'focus',
@@ -46,6 +57,7 @@ export const EDITOR_GROUPS: readonly EditorGroup[] = [
       'danger-soft',
       'heal',
       'heal-soft',
+      'on-heal',
       'ward',
       'ward-soft',
       'arcane',
@@ -80,7 +92,11 @@ export const EDITOR_GROUPS: readonly EditorGroup[] = [
       'border-strong',
     ],
   },
-  { id: 'shadows', title: 'Shadows', tokens: ['shadow-card', 'shadow-float', 'shadow-overlay'] },
+  {
+    id: 'shadows',
+    title: 'Shadows',
+    tokens: ['shadow-card', 'shadow-float', 'shadow-overlay', 'shadow-toast'],
+  },
   { id: 'icons', title: 'Icons', tokens: ['icon-stroke'] },
   {
     id: 'decor',

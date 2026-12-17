@@ -117,7 +117,7 @@ const opportunity = (weapon: string, face: number) => {
 /** Opens the damage prompt a hit's toast offers. */
 const offeredDamage = (expr: string, label: string) => {
   nextFaces();
-  fireEvent.click(button(`Roll ${expr}`));
+  fireEvent.click(button(`Damage · ${expr}`));
   return prompt(label);
 };
 
@@ -224,7 +224,7 @@ describe('an opportunity attack', () => {
     expect(saved.play.turn).toMatchObject({ action: false, reaction: true, offOnce: [] });
     expect(saved.play.turn?.attacks).toBeUndefined();
     // Its hit offers the damage, and no next attack, Extra Attack or not.
-    expect(button('Roll 1d8+3')).toBeTruthy();
+    expect(button('Damage · 1d8+3')).toBeTruthy();
     expect(nextAttack()).toBeNull();
   });
 

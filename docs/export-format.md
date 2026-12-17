@@ -175,10 +175,14 @@ different envelope from the character export, with its own version
 - **What it holds.** Every character (without its `revision`), every homebrew
   collection, the settings kept in the database, and the preferences kept in
   `localStorage`: the theme choice, the condition-motion switch, the onboarding
-  state, Quick Roll, Remember weapon mode, Roll multi-attacks all at once, the
-  Play saves strip and each table rule. Only a theme choice of `system`, `light`
-  or `dark` is restored; themes people made, which Play sections a character has
-  folded, and the mode each weapon was last used in stay on their device.
+  state, Quick Roll, Remember weapon mode, Roll multi-attacks all at once,
+  Auto-dismiss roll results, the Play saves strip and each table rule. Only a
+  theme choice of `system`, `light` or `dark` is restored; themes people made,
+  which Play sections a character has folded, and the mode each weapon was last
+  used in stay on their device. Auto-dismiss roll results
+  (`cast-guidance:roll-toast-dismiss`) is `off` or whole seconds from `2` to
+  `60`, with no key for the default of 6 seconds; any other value in a file
+  leaves the choice as it is.
 - **What it leaves out.** The device's database id and the cached dataset state
   (`dbInstance`, `dataTag`, `dataTagRollback`, `dataTagRejected`,
   `dataTagList`), the game content the device shows (`contentScope`: the free

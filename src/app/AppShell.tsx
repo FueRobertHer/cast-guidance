@@ -180,8 +180,8 @@ export function AppShell() {
       <ThemeKeepBanner />
       <Outlet />
       <DialogHost />
-      <NoticeToast />
       <RollToastMount />
+      <NoticeToast />
       <OfflineReadyNotice />
       <AnalyticsMount />
     </div>

@@ -47,6 +47,7 @@ import { houseRulesWords, useAppRules } from './HouseRulesSection';
 import { MultiAttackSwitch } from './MultiAttackSwitch';
 import { QuickRollSwitch } from './QuickRollSwitch';
 import { RememberWeaponModeSwitch } from './RememberWeaponModeSwitch';
+import { RollToastDismissSetting } from './RollToastDismissSetting';
 import { booksShownWords, useBooksShown } from './SourcesSection';
 import { ThemeFiles } from './ThemeFiles';
 import { ThemePicker } from './ThemePicker';
@@ -333,6 +334,9 @@ function RulesAndContent() {
         </div>
         <div className="-mx-4 border-line border-t px-4 pt-4">
           <MultiAttackSwitch />
+        </div>
+        <div className="-mx-4 border-line border-t px-4 pt-4">
+          <RollToastDismissSetting />
         </div>
       </div>
     </section>

@@ -97,7 +97,10 @@ The names are `src/theme/vocabulary.ts`, without the `--cg-` the CSS uses.
 card, `surface-hover` their hover and pressed step, `line` decorative
 hairlines, `line-strong` the edge of an outlined control, `track` the empty
 part of a meter, `edge` the resting edge of a filled control with no border,
-`scrim` behind an open sheet.
+`scrim` behind an open sheet, `surface-toast` the roll toast's ground and
+`line-toast` its edge. In the built-ins `surface-toast` follows `surface` and
+`line-toast` follows `line-strong` (`ink` in High contrast), unless a theme
+sets them.
 
 **Text** (colour): `ink` anything to be read, `ink-muted` labels and
 metadata, `ink-faint` disabled labels and placeholders.
@@ -105,13 +108,18 @@ metadata, `ink-faint` disabled labels and placeholders.
 **Roles** (colour): `brand` action, `brand-hover` its hover, `on-brand` words
 on it; `guide` guidance and `guide-soft` its tint; `focus` the focus ring;
 `danger`, `danger-fill` (destructive buttons), `on-danger` (words on them) and
-`danger-soft`; `heal` and `heal-soft`; `ward` (temporary hit points) and
-`ward-soft`; `roll` and `roll-soft` (rolls); `arcane` and `arcane-soft`
+`danger-soft`; `heal`, `heal-soft` and `on-heal` (words on heal buttons);
+`ward` (temporary hit points) and `ward-soft`; `roll`, `roll-soft` and
+`on-roll` (rolls, and words on roll buttons); `arcane` and `arcane-soft`
 (spellcasting); `meter-mid` a meter half spent; and the HP card's cues:
 `hp-trail` the pale piece of the bar a hit took, `hp-bloom` the bright piece
 healing gave, `hp-sheen` the glint across temp HP. In the built-ins `focus` and
-`meter-mid` follow `guide`, and `roll` follows `brand`, unless a theme sets
-them.
+`meter-mid` follow `guide`, `on-roll` and `on-heal` follow `on-brand`, and
+`roll` follows `brand`, unless a theme sets them. Parchment is the exception
+for `roll`: it has an ink blue of its own (`#26476b`, with `roll-soft`
+`#dde6ee`), so a roll never reads as its oxblood action or its crimson danger.
+A Parchment theme saved before that change which sets `brand` but not `roll`
+keeps rolling in its `brand`, as it was made to.
 
 **Conditions** (colour): each condition's colour and the tint it lays on a
 roll: `cx-poisoned`, `cx-poisoned-soft`, `cx-paralyzed`, `cx-paralyzed-soft`,
@@ -124,7 +132,8 @@ roll: `cx-poisoned`, `cx-poisoned-soft`, `cx-paralyzed`, `cx-paralyzed-soft`,
 `cx-edge-hover`, a roll chip's edge on hover.
 
 **Shadows** (shadow): `shadow-card` under cards, `shadow-float` under the
-dice button, `shadow-overlay` under sheets, dialogs and the roll toast.
+dice button, `shadow-overlay` under sheets and dialogs, `shadow-toast` under
+the roll toast.
 
 **Type**: `font-sans` everything but titles, `font-display` names and
 titles (font); `weight-normal`, `weight-semibold`, `weight-bold` (weight);

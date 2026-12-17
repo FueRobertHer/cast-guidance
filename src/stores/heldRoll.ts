@@ -464,6 +464,13 @@ export interface DamageAsk {
   reroll?: { source: string; pay: () => void; used?: boolean | undefined } | undefined;
   /** A weapon's ways to attack: the prompt's mode control and Off-hand, and the damage in each. */
   weapon?: DamageWeapon | undefined;
+  /**
+   * The roll prompt showed the weapon's modes for the attack this damage
+   * follows, so the damage prompt leaves its own mode control out. Never set
+   * when Quick Roll skipped that prompt: the damage prompt is then the only
+   * place to pick two-handed or the off hand.
+   */
+  weaponModeShown?: boolean | undefined;
 }
 
 /** A roll made and not yet landed: what the control does then, and what making it put off. */
@@ -515,6 +522,8 @@ export interface HeldRoll {
   next?: (() => NextAttack | undefined) | undefined;
   /** A weapon's ways to attack, which the prompt's mode control picks between. */
   weapon?: HeldWeapon | undefined;
+  /** Rolled in the same tick it was asked (a Quick Roll batch): no prompt was ever shown. */
+  silent?: true | undefined;
   /**
    * A damage prompt waiting (`damageFrom`): the weapon's damage and its
    * extras, which of them are on (`hitOn`). A slot-paid extra put on brings its
@@ -561,6 +570,8 @@ export const followUpStore = createStore<{
     /** What a crit rolls in place of `expr` twice, should a reroll turn the hit into one. */
     critExpr?: string | undefined;
     go: () => void;
+    /** `go` opens the damage prompt, rather than rolling the damage at once. */
+    opens?: boolean | undefined;
     from: HTMLElement | null;
   } | null;
   /** The next attack of the Attack action, offered on the roll `id` (a miss, or the damage). */
@@ -589,6 +600,26 @@ export const followUpStore = createStore<{
     pay: () => void;
   } | null;
 }>(() => ({ offer: null, next: null, reroll: null }));
+
+/**
+ * Says what another roll is about to replace without a word: a prompt still
+ * waiting, or hits rolled all at once and not yet picked from. A roll the
+ * player rolls or closes themselves says nothing here.
+ */
+function sayReplaced(): void {
+  const { held, batch } = heldRollStore.getState();
+  const what =
+    held === null || held.batchHits !== undefined
+      ? undefined
+      : (held.ask?.label ?? held.hit?.label ?? held.cast?.spell);
+  const words =
+    what !== undefined
+      ? `${what}: not rolled, another roll took its place.`
+      : batch?.kind === 'hits' || held?.batchHits !== undefined
+        ? `${batch?.label ?? 'Attacks'}: rolled hits cleared by another roll.`
+        : undefined;
+  if (words !== undefined) announce(words, { key: 'roll-replaced', repeat: true });
+}
 
 /** The log takes it, what making it put off happens, then what the control does. */
 function land({ result, onLanded, effects }: Pending): void {
@@ -732,6 +763,7 @@ export function rollFrom(
   }
   const { value, effects } = made(make);
   if (isD20Ask(value)) {
+    sayReplaced();
     heldRollStore.setState((s) => ({
       seq: s.seq + 1,
       held: {
@@ -752,6 +784,7 @@ export function rollFrom(
         afterHit,
         next,
         ...(weapon === undefined ? {} : { weapon }),
+        ...(silent === true ? { silent } : {}),
         ...(batch === undefined
           ? {}
           : { batch, batchOn: batch.requireBatch === true || isMultiAttackBatch() }),
@@ -791,6 +824,7 @@ export function castFrom(
     rollHeld();
     return;
   }
+  sayReplaced();
   heldRollStore.setState((s) => ({
     seq: s.seq + 1,
     held: {
@@ -885,6 +919,7 @@ function holdDamage(
   onLanded: Landed | undefined,
   face: RollFace | undefined,
 ): void {
+  sayReplaced();
   heldRollStore.setState((s) => ({
     seq: s.seq + 1,
     held: {
@@ -1321,6 +1356,7 @@ function rebuildDamage(held: HeldRoll, hit: DamageAsk, mode: WeaponMode, offHand
     ...(held.batchHits === undefined ? {} : { crit: false }),
     ...(hit.after === undefined ? {} : { after: hit.after }),
     ...(hit.next === undefined ? {} : { next: hit.next }),
+    ...(hit.weaponModeShown === true ? { weaponModeShown: true } : {}),
   };
   const hitOn = carried(hit.extras, held.hitOn, next.extras, (x) => x.key, startsOn);
   const slotOn = next.extras.some((x, i) => hitOn[i] === true && x.slot !== undefined);
@@ -1635,12 +1671,19 @@ export function rollHeld(): void {
   if (after !== undefined && held.damage.length === 0 && !missed) {
     const { ask } = after;
     // The prompt it opens says the attack it follows, as the log has it then.
+    // The prompt showed the weapon's modes, so the damage prompt need not ask again.
+    const modeShown =
+      held.silent !== true && held.weapon !== undefined && held.weapon.options.length > 1;
     const go =
       ask === undefined
         ? after.go
         : () => {
             const shown = rollLogStore.getState().rolls.find((r) => r.id === id);
-            const hit = { ...ask(), after: shown === undefined ? undefined : attackWords(shown) };
+            const hit = {
+              ...ask(),
+              after: shown === undefined ? undefined : attackWords(shown),
+              ...(modeShown ? { weaponModeShown: true } : {}),
+            };
             // No face: the attack chip it goes back to is no control that rolls it.
             holdDamage(held.from, hit, undefined, undefined);
           };
@@ -1650,6 +1693,7 @@ export function rollHeld(): void {
         expr: crit ? (after.critExpr ?? critDice(after.expr)) : after.expr,
         ...(after.critExpr === undefined ? {} : { critExpr: after.critExpr }),
         go,
+        ...(ask === undefined ? {} : { opens: true }),
         from: held.from,
       },
     });
@@ -1765,7 +1809,9 @@ let unsubscribeRollLog: (() => void) | null = null;
 export function installHeldRoll(): () => void {
   installs += 1;
   unsubscribeRollLog ??= rollLogStore.subscribe((state, prev) => {
-    if (state.seq !== prev.seq) cancelHeld();
+    if (state.seq === prev.seq) return;
+    sayReplaced();
+    cancelHeld();
   });
   let released = false;
   return () => {

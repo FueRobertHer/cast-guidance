@@ -57,6 +57,16 @@ function over(fg: string, alpha: number, ground: string): string {
   return `#${mix.join('')}`;
 }
 
+/** A colour under CSS `brightness(factor)`, each sRGB channel scaled and clamped. */
+function brightened(hex: string, factor: number): string {
+  const channels = [1, 3, 5].map((i) =>
+    Math.min(255, Math.round(Number.parseInt(hex.slice(i, i + 2), 16) * factor))
+      .toString(16)
+      .padStart(2, '0'),
+  );
+  return `#${channels.join('')}`;
+}
+
 /** Each failing pair as `theme: fg on ground (ratio)`, so a failure names them all. */
 function below(min: number, pairs: ReadonlyArray<readonly [string, string]>): string[] {
   return THEMES.flatMap((theme) =>
@@ -70,11 +80,11 @@ function below(min: number, pairs: ReadonlyArray<readonly [string, string]>): st
 const cross = (fgs: readonly string[], grounds: readonly string[]) =>
   fgs.flatMap((fg) => grounds.map((ground) => [fg, ground] as const));
 
-/** The grounds text sits on: the page, a card, a raised control. */
-const GROUNDS = ['bg', 'surface', 'surface-raised'] as const;
+/** The grounds text sits on: the page, a card, a raised control, the roll toast. */
+const GROUNDS = ['bg', 'surface', 'surface-raised', 'surface-toast'] as const;
 
 describe('design token contrast, every built-in theme (DS-001)', () => {
-  it('holds every text colour to 4.5:1 on the page, a card and a raised control', () => {
+  it('holds every text colour to 4.5:1 on the page, a card, a raised control and the roll toast', () => {
     const text = ['ink', 'ink-muted', 'brand', 'guide', 'danger', 'heal', 'ward', 'roll', 'arcane'];
     expect(below(4.5, cross(text, GROUNDS))).toEqual([]);
   });
@@ -100,6 +110,9 @@ describe('design token contrast, every built-in theme (DS-001)', () => {
         ['on-danger', 'danger-fill'],
         // The roll prompt's Heal, for a spell that heals.
         ['on-brand', 'heal'],
+        // The roll toast's main action, by role: a roll, a heal.
+        ['on-roll', 'roll'],
+        ['on-heal', 'heal'],
         // The danger banner's main action: the fill's red on a white button.
         ['danger-fill', 'on-danger'],
         // A spell's concentration mark while it is being concentrated on.
@@ -108,6 +121,28 @@ describe('design token contrast, every built-in theme (DS-001)', () => {
         ['bg', 'ink'],
       ]),
     ).toEqual([]);
+  });
+
+  it('holds the labels on the roll toast’s filled buttons to 4.5:1 when hovered (brightness 1.08)', () => {
+    const failing = THEMES.flatMap((theme) =>
+      (
+        [
+          ['on-roll', 'roll'],
+          ['on-danger', 'danger-fill'],
+          ['on-heal', 'heal'],
+        ] as const
+      ).flatMap(([fg, fill]) => {
+        const ground = brightened(colour(theme, fill), 1.08);
+        const ratio = contrast(colour(theme, fg), ground);
+        return ratio < 4.5 ? [`${theme}: ${fg} on hovered ${fill} (${ratio.toFixed(2)})`] : [];
+      }),
+    );
+    expect(failing).toEqual([]);
+  });
+
+  it('brightens the way CSS does, clamped at white', () => {
+    expect(brightened('#808080', 1.08)).toBe('#8a8a8a');
+    expect(brightened('#fafafa', 1.08)).toBe('#ffffff');
   });
 
   it('holds the snackbar’s detail line, at 75% of its ink, to 4.5:1', () => {
@@ -129,6 +164,10 @@ describe('design token contrast, every built-in theme (DS-001)', () => {
         ['on-danger', 'danger-fill'],
         // A meter's fill on its track.
         ...cross(['heal', 'meter-mid', 'danger', 'ward'], ['track']),
+        // The roll toast's edge, on the toast and on what it floats over.
+        ...cross(['line-toast'], ['surface', 'surface-toast', 'bg']),
+        // The roll toast's timer: its fill on its track.
+        ['ink-muted', 'line'],
       ]),
     ).toEqual([]);
   });

@@ -1,3 +1,6 @@
+import { afterEach } from 'vitest';
+import { resetArming, setArmingMs } from '@/ui/toastFrame';
+
 // Vitest setup file (vite.config.ts `test.setupFiles`), run in every test file.
 // jsdom 31 brought three browser features the tests were written without; this
 // file keeps the environment they expect. It does nothing under `node`.
@@ -34,3 +37,13 @@ if (typeof window !== 'undefined') {
     return selectors === ':focus-visible' ? false : matches.call(this, selectors);
   } as typeof matches;
 }
+
+// The roll toast's forward button ignores a tap within 300ms of the step
+// before it (`usePrimaryArming`). Tests click as fast as code runs, so the
+// window is off here; a test of the guard sets it back (toastFrame.test.ts),
+// and it is put back to off after every test so that one never leaks.
+setArmingMs(0);
+afterEach(() => {
+  setArmingMs(0);
+  resetArming();
+});

@@ -8,7 +8,7 @@ import { getAnnouncerState, resetAnnouncer, THROTTLE_MS } from '@/stores/announc
 import { followUpStore } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
-import { OFFER_WAIT_MS, ROLL_TOAST_MS, RollToast, rerollPrices } from './RollToast';
+import { ROLL_TOAST_MS, RollToast, rerollPrices } from './RollToast';
 
 /** The faces the next dice show, in order (the roller draws from crypto). */
 function nextFaces(...faces: number[]) {
@@ -179,18 +179,22 @@ describe('a roll with a reroll on offer', () => {
     expect(screen.queryByText('WIS save')).toBeNull();
   });
 
-  it('waits a minute for a reroll, and the x keeps the roll as it is', () => {
+  it('waits for a reroll past a minute, until settled or closed', () => {
     render(<RollToast />);
     act(() => rollLogStore.getState().append(save([focus])));
     act(() => vi.advanceTimersByTime(ROLL_TOAST_MS + 100));
     expect(group()).not.toBeNull();
-    act(() => vi.advanceTimersByTime(OFFER_WAIT_MS));
-    expect(group()).toBeNull();
-
-    act(() => rollLogStore.getState().append(save([focus])));
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this roll as it is' }));
+    act(() => vi.advanceTimersByTime(120_000));
+    expect(group()).not.toBeNull();
+    // The hit points change: the reroll stops waiting, and the roll goes on time.
+    act(() => rollOffersStore.getState().expire());
     expect(screen.queryByRole('button', { name: /^Reroll with/ })).toBeNull();
     act(() => vi.advanceTimersByTime(ROLL_TOAST_MS + 100));
+    expect(screen.queryByText('WIS save')).toBeNull();
+
+    // The x closes it at once.
+    act(() => rollLogStore.getState().append(save([focus])));
+    fireEvent.click(screen.getByRole('button', { name: 'Close roll result' }));
     expect(screen.queryByText('WIS save')).toBeNull();
   });
 
