@@ -11,6 +11,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiceRollDetail, RollResult } from '@/dice/types';
 import type { CharacterDoc, DataEntity } from '@/engine/types';
+import { setQuickRoll } from '@/lib/quickRoll';
 import { setRememberWeaponMode } from '@/lib/weaponModePref';
 import { rollLogStore } from '@/stores/rollLog';
 import { RollToast } from '@/ui/RollToast';
@@ -34,6 +35,7 @@ beforeEach(() => {
   rollLogStore.getState().clear();
 });
 afterEach(async () => {
+  setQuickRoll(false);
   vi.restoreAllMocks();
   await resetSheetHarness();
 });
@@ -189,16 +191,31 @@ describe('a weapon with more than one way to attack', () => {
     expect(rolls()[0]?.label).toBe('Spear (thrown) attack');
     expect(rolls()[0]?.meta?.attack).toMatchObject({ of: 'Spear', weaponMode: 'thrown' });
 
-    // Its hit offers the thrown damage, and the damage prompt opens thrown.
+    // Its hit offers the thrown damage, and the damage prompt opens thrown,
+    // with no mode control: the attack's prompt asked it already.
     nextFaces();
-    fireEvent.click(button('Roll 1d6+3'));
+    fireEvent.click(button('Damage · 1d6+3'));
     const damage = prompt('Spear piercing damage (thrown)');
-    expect(segments(damage)).toEqual(['1H · 1d6', '2H · 1d8', 'Thrown · 20/60 *']);
+    expect(within(damage).queryByRole('group', { name: 'Weapon mode' })).toBeNull();
     nextFaces(4);
     press(damage, 'Roll');
     expect(rolls()[0]?.label).toBe('Spear piercing damage (thrown)');
     expect(dice(rolls()[0])).toEqual(['d6 [4]']);
     expect(mods(rolls()[0])).toEqual([3]);
+  });
+
+  it('keeps the mode control on the damage prompt when Quick Roll skipped the attack prompt', async () => {
+    setQuickRoll(true);
+    await renderSheet(warrior(['Spear']), world);
+    render(<RollToast />);
+    // The attack rolls with the tap: no prompt showed its modes.
+    nextFaces(15);
+    fireEvent.click(attack('Spear'));
+    expect(rolls()[0]?.label).toBe('Spear attack');
+    nextFaces();
+    fireEvent.click(button('Damage · 1d6+3'));
+    const damage = prompt('Spear piercing damage');
+    expect(segments(damage)).toEqual(['1H · 1d6 *', '2H · 1d8', 'Thrown · 20/60']);
   });
 
   it('carries the mode an attack was rolled in to its damage chip and the next attack', async () => {
@@ -348,7 +365,7 @@ describe('the Off-hand and opportunity attack claims', () => {
     expect(nextAttack()).toBeNull();
 
     nextFaces();
-    fireEvent.click(button('Roll 1d4'));
+    fireEvent.click(button('Damage · 1d4'));
     const damage = prompt('Dagger piercing damage (off hand)');
     // The prompt keeps the claim, which can be taken back.
     expect(pressed(claim(damage, OFF_HAND) as HTMLElement)).toBe(true);
@@ -383,7 +400,7 @@ describe('the Off-hand and opportunity attack claims', () => {
     press(prompt('Dagger attack'), OFF_HAND);
     nextFaces(15);
     press(prompt('Dagger (off hand) attack'), 'Roll');
-    expect(button('Roll 1d4+3')).toBeTruthy();
+    expect(button('Damage · 1d4+3')).toBeTruthy();
   });
 
   it('keeps it with Two-Weapon Fighting picked as a class picks a fighting style', async () => {

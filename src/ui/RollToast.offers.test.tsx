@@ -7,7 +7,7 @@ import type { RollOffer, RollResult } from '@/dice/types';
 import { getAnnouncerState, resetAnnouncer, THROTTLE_MS } from '@/stores/announcer';
 import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
-import { OFFER_WAIT_MS, offerPrices, ROLL_TOAST_MS, RollToast, withAdded } from './RollToast';
+import { offerPrices, ROLL_TOAST_MS, RollToast, withAdded } from './RollToast';
 
 /** The faces the next dice show, in order (the roller draws from crypto). */
 function nextFaces(...faces: number[]) {
@@ -216,38 +216,43 @@ describe('a roll with dice on offer', () => {
     expect(
       screen.getByRole('button', { name: 'Tactical Mind, 6 added. Tap to take it off' }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this roll as it is' }));
-    act(() => vi.advanceTimersByTime(ROLL_TOAST_MS + 100));
+    // The x closes it at once: no timer to wait out.
+    fireEvent.click(screen.getByRole('button', { name: 'Close roll result' }));
     expect(screen.queryByRole('group', { name: 'Roll result' })).toBeNull();
   });
 
-  it('waits a minute for a die, then goes; kept as it is, it goes as any roll does', () => {
+  it('waits for a die past a minute; the hit points changing settles it, then it goes', () => {
     render(<RollToast />);
     act(() => rollLogStore.getState().append(save));
     act(() => vi.advanceTimersByTime(ROLL_TOAST_MS + 100));
     expect(screen.queryByRole('group', { name: 'Roll result' })).not.toBeNull();
-    act(() => vi.advanceTimersByTime(OFFER_WAIT_MS));
-    expect(screen.queryByRole('group', { name: 'Roll result' })).toBeNull();
-
-    act(() => rollLogStore.getState().append(save));
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this roll as it is' }));
+    act(() => vi.advanceTimersByTime(120_000));
+    expect(screen.getByRole('button', { name: 'Add Bardic Inspiration, +d8' })).toBeTruthy();
+    // Settled: the die stops waiting, the roll stays, then hides on its timer.
+    act(() => rollOffersStore.getState().expire());
     expect(screen.queryByRole('button', { name: /Bardic/ })).toBeNull();
+    expect(screen.getByText('DEX save')).toBeTruthy();
     act(() => vi.advanceTimersByTime(ROLL_TOAST_MS + 100));
+    expect(screen.queryByText('DEX save')).toBeNull();
+
+    // Closed from the x, it goes now.
+    act(() => rollLogStore.getState().append(save));
+    fireEvent.click(screen.getByRole('button', { name: 'Close roll result' }));
     expect(screen.queryByText('DEX save')).toBeNull();
   });
 
-  it('goes on time after the x took the focus and the pointer with it', () => {
-    // A pressed button takes focus (Chrome, Firefox); the x then leaves with
-    // the dice, and no blur says so.
+  it('goes on time once settled, though the dice took the focus and the pointer with them', () => {
+    // A pressed chip takes focus (Chrome, Firefox); it then leaves with the
+    // dice as the hit points change, and no blur says so.
     render(<RollToast />);
     act(() => rollLogStore.getState().append(save));
-    const x = screen.getByRole('button', { name: 'Keep this roll as it is' });
-    // The mouse that pressed it entered a group that is gone, so no leave comes.
+    const chip = screen.getByRole('button', { name: 'Add Bardic Inspiration, +d8' });
+    // The mouse that pressed it entered a group whose dice are gone, so no leave comes.
     fireEvent.pointerEnter(screen.getByRole('group', { name: 'Roll result' }), {
       pointerType: 'mouse',
     });
-    act(() => x.focus());
-    fireEvent.click(x);
+    act(() => chip.focus());
+    act(() => rollOffersStore.getState().expire());
     act(() => vi.advanceTimersByTime(ROLL_TOAST_MS + 100));
     expect(screen.queryByText('DEX save')).toBeNull();
   });

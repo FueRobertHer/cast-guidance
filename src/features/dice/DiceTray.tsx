@@ -6,6 +6,7 @@ import type { RollKind, RollResult } from '@/dice/types';
 import { relativeTime } from '@/lib/relativeTime';
 import { type DiceTrayView, diceTrayStore, useDiceTray } from '@/stores/diceTray';
 import { rollLogStore, useRollLog } from '@/stores/rollLog';
+import { useRollToastUi } from '@/stores/rollToastUi';
 import { Button } from '@/ui/Button';
 import { D20Icon } from '@/ui/D20Icon';
 import { RollDetail } from '@/ui/RollDetail';
@@ -249,6 +250,10 @@ const TILE_CAPTION = 'font-semibold text-[0.6875rem] text-ink-muted leading-3.5'
  * notices rise above it.
  */
 function DockButton() {
+  // The roll toast's forward button is the one loud button while it shows:
+  // the dice button steps down to an outline, staying where it is (and its
+  // `data-dice-dock` with it), so the toast above it never moves.
+  const quiet = useRollToastUi((s) => s.hasPrimary);
   return (
     <Sheet.Trigger asChild>
       <button
@@ -259,7 +264,11 @@ function DockButton() {
         // Out of sight while a modal sheet holds the page (`data-aria-hidden`, on
         // the button or a box around it), where it sat bright beside the
         // sheet; still focusable, so the tray closing can hand focus back to it.
-        className="fixed right-4 bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 flex size-dock items-center justify-center rounded-full bg-brand text-on-brand shadow-float transition-all duration-200 hover:bg-brand-hover active:scale-92 lg:bottom-6 data-aria-hidden:opacity-0 [[data-aria-hidden]_&]:opacity-0"
+        className={`fixed right-4 bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 flex size-dock items-center justify-center rounded-full shadow-float transition-all duration-200 active:scale-92 lg:bottom-6 data-aria-hidden:opacity-0 [[data-aria-hidden]_&]:opacity-0 ${
+          quiet
+            ? 'bg-surface text-ink-muted ring ring-line-strong ring-inset hover:bg-surface-hover'
+            : 'bg-brand text-on-brand hover:bg-brand-hover'
+        }`}
       >
         <D20Icon size={24} />
       </button>

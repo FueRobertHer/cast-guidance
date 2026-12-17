@@ -611,6 +611,17 @@ describe('SettingsPage data and privacy', () => {
     const toggle = screen.getByRole('switch', { name: 'Quick roll' });
     expect(section.contains(toggle)).toBe(true);
   });
+
+  it('offers Auto-dismiss roll results right below the multi-attack switch', () => {
+    render(<SettingsPage />);
+    const section = screen.getByRole('heading', { name: 'Rules & content' }).closest('section');
+    if (section === null) throw new Error('no Rules & content section');
+    const multi = screen.getByRole('switch', { name: 'Roll multi-attacks all at once' });
+    const dismiss = screen.getByRole('switch', { name: 'Auto-dismiss roll results' });
+    expect(section.contains(dismiss)).toBe(true);
+    const switches = Array.from(section.querySelectorAll('[role="switch"]'));
+    expect(switches.indexOf(dismiss)).toBe(switches.indexOf(multi) + 1);
+  });
 });
 
 describe('SettingsPage rows into the Workshop', () => {

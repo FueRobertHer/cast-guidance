@@ -12,11 +12,20 @@ const ICON: Record<Notice['tone'], LucideIcon> = {
 };
 
 /**
+ * Where the notice sits: at its own height, or above the roll toast where the
+ * toast is taller (its foot, plus `--roll-toast-h` and `--roll-toast-gap`,
+ * which `ToastShell` publishes while it shows), and never so high that it
+ * leaves the top of the screen. Each for a phone and a wide screen, with the
+ * dice button on screen and without, as the toast's own foot is (FRAME).
+ */
+const NOTICE_BOTTOM =
+  'bottom-[min(max(calc(10.5rem+env(safe-area-inset-bottom)),calc(76px+env(safe-area-inset-bottom)+var(--roll-toast-h,0px)+var(--roll-toast-gap,0px))),calc(100dvh-6rem))] lg:bottom-[min(max(10.5rem,calc(1.5rem+var(--roll-toast-h,0px)+var(--roll-toast-gap,0px))),calc(100dvh-6rem))] [:root:has([data-dice-dock])_&]:bottom-[min(max(calc(14.25rem+env(safe-area-inset-bottom)),calc(136px+env(safe-area-inset-bottom)+var(--roll-toast-h,0px)+var(--roll-toast-gap,0px))),calc(100dvh-6rem))] lg:[:root:has([data-dice-dock])_&]:bottom-[min(max(11.25rem,calc(5.25rem+var(--roll-toast-h,0px)+var(--roll-toast-gap,0px))),calc(100dvh-6rem))]';
+
+/**
  * App-wide snackbar for one-shot notices (rest summaries, imports, …), in the
- * snackbar's inverted style (DS-001). Sits above the roll toast, which is
- * higher where the dice button is on screen, so the two can coexist: a
- * concentration save puts up both at once, and the roll would otherwise cover
- * whether concentration held.
+ * snackbar's inverted style (DS-001). Sits above the roll toast, however tall
+ * the toast grows, so the two can coexist: a concentration save puts up both
+ * at once, and the roll would otherwise cover whether concentration held.
  */
 export function NoticeToast() {
   const seq = useNotices((s) => s.seq);
@@ -44,7 +53,7 @@ export function NoticeToast() {
     <div
       data-testid="notice-toast"
       {...snackbar}
-      className={`${snackbar.className} fixed inset-x-4 bottom-[calc(10.5rem+env(safe-area-inset-bottom))] z-30 lg:right-6 lg:left-auto lg:w-80 [:root:has([data-dice-dock])_&]:bottom-[calc(14.25rem+env(safe-area-inset-bottom))] lg:[:root:has([data-dice-dock])_&]:bottom-45`}
+      className={`${snackbar.className} fixed inset-x-4 z-30 lg:right-6 lg:left-auto lg:w-80 ${NOTICE_BOTTOM}`}
     >
       <Icon size={18} aria-hidden="true" className="mt-0.5 shrink-0 self-start" />
       <div className="min-w-0">

@@ -7,6 +7,7 @@ import type { RollResult } from '@/dice/types';
 import { relativeTime } from '@/lib/relativeTime';
 import { diceTrayStore } from '@/stores/diceTray';
 import { rollLogStore } from '@/stores/rollLog';
+import { rollToastUiStore } from '@/stores/rollToastUi';
 import { namelessControls } from '../../../tests-fixtures/a11y';
 import { DiceTray, TICK_MS } from './DiceTray';
 
@@ -31,6 +32,7 @@ afterEach(() => {
   rollLogStore.getState().clear();
   diceTrayStore.getState().setMode('normal');
   diceTrayStore.getState().setOpen(false);
+  rollToastUiStore.getState().setHasPrimary(false);
 });
 
 const tray = () => screen.getByRole('dialog', { name: 'Dice' });
@@ -62,6 +64,19 @@ describe('DiceTray', () => {
     render(<DiceTray dock />);
     const button = screen.getByRole('button', { name: 'Dice tray' });
     expect(button.hasAttribute('data-dice-dock')).toBe(true);
+  });
+
+  it('steps back to a quiet outline while the roll toast shows a forward button', () => {
+    render(<DiceTray dock />);
+    const button = screen.getByRole('button', { name: 'Dice tray' });
+    expect(button.className).toContain('bg-brand');
+    act(() => rollToastUiStore.getState().setHasPrimary(true));
+    expect(button.className).not.toContain('bg-brand');
+    expect(button.className).toContain('ring-line-strong');
+    // Still the dock the toasts rise above.
+    expect(button.hasAttribute('data-dice-dock')).toBe(true);
+    act(() => rollToastUiStore.getState().setHasPrimary(false));
+    expect(button.className).toContain('bg-brand');
   });
 
   it('stays put as the page scrolls down, over the page rather than tucked away', async () => {

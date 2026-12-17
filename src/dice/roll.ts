@@ -75,6 +75,10 @@ export function setTableCrit(rule: CritDamage): void {
   tableCrit = rule;
 }
 
+export function getTableCrit(): CritDamage {
+  return tableCrit;
+}
+
 /**
  * One term's value. On a critical hit its dice count twice: rolled again, or
  * (`maxPlusRoll`) at their maximum and then rolled.

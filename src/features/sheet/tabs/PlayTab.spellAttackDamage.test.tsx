@@ -142,7 +142,7 @@ describe("a spell attack's damage", () => {
     nextFaces(15);
     rollOn(screen.getByTitle('Fire Dart spell attack'));
     nextFaces();
-    fireEvent.click(button('Roll 1d10'));
+    fireEvent.click(button('Damage · 1d10'));
     const group = prompt('Fire Dart fire damage');
     expect(rolls()).toHaveLength(1);
     nextFaces(7);
@@ -158,7 +158,7 @@ describe("a spell attack's damage", () => {
     nextFaces(20);
     rollOn(screen.getByTitle('Fire Dart spell attack'));
     nextFaces();
-    fireEvent.click(button('Roll 2d10'));
+    fireEvent.click(button('Damage · 2d10'));
     const group = prompt('Fire Dart fire damage');
     expect(group.textContent).toContain('2d10');
     expect(group.textContent).toContain('Critical hit: every damage die rolls twice');
@@ -213,7 +213,7 @@ describe('the next attack, right after the attack roll', () => {
     nextFaces(15);
     rollOn(attack('Longsword'));
     expect((await sheet.history())[0]).toBe('Attacked with Longsword');
-    expect(button('Roll 1d8+3')).toBeTruthy();
+    expect(button('Damage · 1d8+3')).toBeTruthy();
     expect(nextAttack()?.textContent).toContain('Attack 2 of 2');
 
     fireEvent.click(nextAttack() as HTMLElement);

@@ -223,6 +223,28 @@ describe('drawing a theme file', () => {
     });
   });
 
+  it('keeps a Parchment theme saved before its own roll colour rolling in its brand', () => {
+    const old: ThemeFile = {
+      castGuidanceTheme: 1,
+      name: 'Old paper',
+      base: 'parchment',
+      tokens: { brand: '#3a5a2a', 'roll-soft': '#dde4d6' },
+    };
+    expect(themeVars(old)).toEqual({
+      '--cg-brand': '#3a5a2a',
+      '--cg-roll-soft': '#dde4d6',
+      '--cg-roll': '#3a5a2a',
+    });
+    // A roll of its own wins, as does any other base, and no brand means nothing to keep.
+    expect(themeVars({ ...old, tokens: { ...old.tokens, roll: '#112233' } })['--cg-roll']).toBe(
+      '#112233',
+    );
+    expect(themeVars({ ...old, base: 'light' })).not.toHaveProperty('--cg-roll');
+    expect(themeVars({ ...old, tokens: { 'roll-soft': '#dde4d6' } })).not.toHaveProperty(
+      '--cg-roll',
+    );
+  });
+
   it('takes its ground and bar colour from its own page, not its base', () => {
     expect(themeScheme(midnight)).toBe('light');
     expect(themePageColour(midnight)).toBe('#f4f0e8');
@@ -254,9 +276,12 @@ describe('a built-in theme as a file', () => {
     const back = parsed(JSON.parse(JSON.stringify(out)));
     expect(back.dropped).toEqual([]);
     expect(back.file.tokens).toEqual(out.tokens);
-    // The aliases stay aliases: they follow the role they name.
-    for (const alias of ['roll', 'focus', 'meter-mid'])
+    // The aliases stay aliases: they follow the token they name.
+    for (const alias of ['focus', 'meter-mid', 'surface-toast', 'line-toast', 'on-roll', 'on-heal'])
       expect(out.tokens).not.toHaveProperty(alias);
+    // `roll` too, but for Parchment, which gives it a blue of its own.
+    if (theme.id === 'parchment') expect(out.tokens.roll).toBe('#26476b');
+    else expect(out.tokens).not.toHaveProperty('roll');
   });
 
   it.each(BUILT_IN_THEMES)('draws $label from its file just as themes.css does', (theme) => {

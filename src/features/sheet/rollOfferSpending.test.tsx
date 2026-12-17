@@ -15,9 +15,10 @@ import {
 } from '@/engine/types';
 import { setOneUseDice } from '@/lib/oneUseDice';
 import type { DocUpdater } from '@/stores/characterSession';
-import { heldRollStore, rollFrom } from '@/stores/heldRoll';
+import { followUpStore, heldRollStore, rollFrom } from '@/stores/heldRoll';
 import { noticeStore } from '@/stores/notices';
 import { type PaidExtra, rollOffersStore } from '@/stores/rollOffers';
+import { rollToastUiStore } from '@/stores/rollToastUi';
 import { setAppTableRule, useAppTableRules } from '@/stores/tableRules';
 import { d20Ask } from '@/ui/d20Tests';
 import { useRollOfferSpending } from './rollOfferSpending';
@@ -100,6 +101,27 @@ describe('useRollOfferSpending', () => {
     expect(rollOffersStore.getState().spend).not.toBeNull();
     s.hook.unmount();
     expect(rollOffersStore.getState().spend).toBeNull();
+  });
+
+  it('drops the sheet’s waiting roll and offers, and closes the toast, when the sheet closes', () => {
+    const s = openSheet([]);
+    const chip = document.createElement('button');
+    document.body.appendChild(chip);
+    act(() => rollFrom(chip, () => d20Ask('1d20+3', { label: 'Athletics check' })));
+    const go = () => {};
+    act(() =>
+      followUpStore.setState({
+        offer: { id: 'r1', expr: '1d8', go, from: chip },
+        next: { id: 'r1', words: '+7', go, from: chip },
+      }),
+    );
+    const dismissed = rollToastUiStore.getState().dismissed;
+    s.hook.unmount();
+    expect(heldRollStore.getState().held).toBeNull();
+    expect(followUpStore.getState().offer).toBeNull();
+    expect(followUpStore.getState().next).toBeNull();
+    expect(rollToastUiStore.getState().dismissed).toBe(dismissed + 1);
+    chip.remove();
   });
 
   it('stops the dice waiting when hit points change, and only then', () => {

@@ -426,7 +426,7 @@ describe('2014 Great Weapon Master', () => {
     expect(swing?.meta?.attack?.claimed).toEqual(['Great Weapon Master']);
 
     nextFaces();
-    fireEvent.click(screen.getByRole('button', { name: 'Roll 2d6+3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage · 2d6+3' }));
     group = prompt('Greatsword slashing damage');
     expect(pressed(extra(group, /^\+10 Great Weapon Master, claimed/))).toBe(true);
     nextFaces(2, 5);
@@ -439,7 +439,7 @@ describe('2014 Great Weapon Master', () => {
     nextFaces(20);
     press(group, 'Roll');
     nextFaces();
-    fireEvent.click(screen.getByRole('button', { name: 'Roll 4d6+3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage · 4d6+3' }));
     group = prompt('Greatsword slashing damage');
     expect(group.textContent).toContain('4d6+3 slashing + 10 Great Weapon Master');
     nextFaces(1, 2, 3, 4);
@@ -457,7 +457,7 @@ describe('2014 Great Weapon Master', () => {
     expect(rolls()[0]?.total).toBe(20);
     expect(rolls()[0]?.meta?.attack?.claimed).toBeUndefined();
     nextFaces();
-    fireEvent.click(screen.getByRole('button', { name: 'Roll 2d6+3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage · 2d6+3' }));
     const group = prompt('Greatsword slashing damage');
     noExtra(group, /Great Weapon Master/);
     expect(group.textContent).not.toContain('Great Weapon Master');

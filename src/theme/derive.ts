@@ -51,6 +51,7 @@ const BY_LIGHTNESS = [
   'shadow-card',
   'shadow-float',
   'shadow-overlay',
+  'shadow-toast',
 ] as const;
 
 /** What each following token follows, first the one a person would name. */
@@ -67,7 +68,9 @@ export const FOLLOWS: Readonly<Record<string, readonly string[]>> = {
   'ink-faint': ['ink', 'bg'],
   'brand-hover': ['brand', 'ink'],
   'on-brand': ['brand', 'surface', 'ink'],
-  'roll-soft': ['brand', 'surface'],
+  'on-roll': ['roll', 'brand'],
+  'on-heal': ['heal', 'brand'],
+  'roll-soft': ['roll', 'brand', 'surface'],
   'guide-soft': ['guide', 'surface'],
   'danger-fill': ['danger'],
   'on-danger': ['danger-fill'],
@@ -118,7 +121,9 @@ export function derive(input: DeriveInput): Record<string, TokenValue> {
   const value = (name: string, seen = 0): string => {
     const v = own[name] ?? out[name] ?? base[name];
     if (v !== undefined) return String(v);
-    const to = aliases[name];
+    // The base's own aliases first, then those every built-in shares, so
+    // `roll` reads as `brand` even when no base aliases are given.
+    const to = aliases[name] ?? ALIASES[name];
     return to !== undefined && seen < 8 ? value(to, seen + 1) : '';
   };
   const lightPage = isLight(value('bg'));
@@ -160,11 +165,14 @@ export function derive(input: DeriveInput): Record<string, TokenValue> {
 
   // Action, and the labels on the filled grounds.
   set('brand-hover', towards('brand', 'ink', 0.2));
-  set('on-brand', () =>
-    contrast(value('surface'), value('brand')) >= contrast(value('ink'), value('brand'))
+  /** The card or the ink, whichever reads better on `fill`. */
+  const labelOn = (fill: string) => () =>
+    contrast(value('surface'), value(fill)) >= contrast(value('ink'), value(fill))
       ? value('surface')
-      : value('ink'),
-  );
+      : value('ink');
+  set('on-brand', labelOn('brand'));
+  set('on-roll', labelOn('roll'));
+  set('on-heal', labelOn('heal'));
   set('danger-fill', () => fillFor(value('danger')));
   // White once it reads at 4.5:1, as every built-in has it; black only where it cannot.
   set('on-danger', () =>
@@ -172,7 +180,7 @@ export function derive(input: DeriveInput): Record<string, TokenValue> {
   );
 
   // Each role's tint.
-  set('roll-soft', tint('brand'));
+  set('roll-soft', tint('roll'));
   for (const role of ['guide', 'danger', 'heal', 'ward', 'arcane']) set(`${role}-soft`, tint(role));
 
   // The HP card's cues.

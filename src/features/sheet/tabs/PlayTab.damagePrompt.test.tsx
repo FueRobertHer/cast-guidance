@@ -247,7 +247,7 @@ describe('Extra Attack', () => {
     expect((await sheet.history())[0]).toBe('Attacked with Longsword (2 of 2)');
     // The second attack is the last: its hit offers the damage, and nothing after.
     expect(screen.queryByRole('button', { name: /^Next attack/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Roll 1d8+3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage · 1d8+3' }));
     nextFaces(4);
     press(prompt('Longsword slashing damage'), 'Roll');
     expect(rolls()[0]?.label).toBe('Longsword slashing damage');
@@ -263,7 +263,7 @@ describe('Extra Attack', () => {
     // say it missed its AC. The damage offer opens the damage prompt.
     expect(nextAttack().textContent).toContain('Attack 2 of 2');
     nextFaces();
-    fireEvent.click(screen.getByRole('button', { name: 'Roll 1d8+3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage · 1d8+3' }));
     const group = prompt('Longsword slashing damage');
     expect(group.textContent).toContain('Longsword attack: 21');
     nextFaces(4);
@@ -280,7 +280,7 @@ describe('Extra Attack', () => {
     nextFaces(15);
     rollOn(attack('Longsword'));
     nextFaces();
-    fireEvent.click(screen.getByRole('button', { name: 'Roll 1d8+3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage · 1d8+3' }));
     const group = prompt('Longsword slashing damage');
     // Opened from the hit's offer, no chip rolls it: Roll does.
     expect(group.textContent).toContain('Choose what to add, then Roll.');
@@ -352,7 +352,9 @@ describe('a once-a-turn add', () => {
     const used = extra(again, /^\+2d6 Sneaky Strike, once a turn, used this turn/);
     expect(pressed(used)).toBe(false);
     fireEvent.click(used);
-    expect(again.textContent).toContain('Sneaky Strike was used this turn already.');
+    // Said once, on the chip itself, and not again in the prompt's note.
+    expect(pressed(extra(again, /^\+2d6 Sneaky Strike, once a turn, used this turn/))).toBe(true);
+    expect(again.textContent?.match(/used this turn/g)).toHaveLength(1);
     press(again, 'Cancel this roll');
 
     // A new turn offers it fresh.

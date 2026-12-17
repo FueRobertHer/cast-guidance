@@ -31,9 +31,14 @@
  * - roles, each a text colour with a `-soft` tint to sit on: `brand` action
  *   (one primary button per screen, the dice button; labels on it are
  *   `on-brand`), `guide` guidance and the focus ring, `danger` damage and
- *   errors (`danger-fill` with `on-danger` for destructive buttons), `heal`,
- *   `ward` temporary HP, `roll` (the brand blue) for rolls, `arcane` for
- *   spellcasting resources. Selection is never a hue: it is `ink`.
+ *   errors (`danger-fill` with `on-danger` for destructive buttons), `heal`
+ *   (labels on it are `on-heal`), `ward` temporary HP, `roll` for rolls
+ *   (`brand` in most themes, a blue of its own in Parchment; labels on it are
+ *   `on-roll`), `arcane` for spellcasting resources. Selection is never a
+ *   hue: it is `ink`.
+ * - the roll toast: `surface-toast` its ground and `line-toast` its edge,
+ *   which follow `surface` and `line-strong` (`ink` in High contrast) until a
+ *   theme sets them, and `shadow-toast` under it.
  *
  * src/styles/contrast.test.ts holds every pairing the spec promises to its
  * ratio in every built-in theme; the axe gate (e2e/a11y) measures the
@@ -80,10 +85,18 @@
   /* No shadow, written as a transparent one: `none` is not valid inside the
      comma list Tailwind builds when a card also takes a ring. */
   --cg-shadow-card: 0 0 #0000;
-  /* Aliases of a role above, resolved per theme; every theme sets them. */
+  /* The roll toast floats over the sheet and the dice button, so it casts the
+     deepest shadow; its edge is a ring in `line-toast`, so a page of any colour
+     gets no halo it does not match. */
+  --cg-shadow-toast: 0 18px 40px #000000cc, 0 4px 12px #00000080;
+  /* Aliases of another token, resolved per theme; every theme sets them. */
   --cg-focus: var(--cg-guide);
   --cg-roll: var(--cg-brand);
   --cg-meter-mid: var(--cg-guide);
+  --cg-surface-toast: var(--cg-surface);
+  --cg-line-toast: var(--cg-line-strong);
+  --cg-on-roll: var(--cg-on-brand);
+  --cg-on-heal: var(--cg-on-brand);
   /* Hover's edge on a roll chip: none on dark ground. */
   --cg-cx-edge-hover: transparent;
 }
@@ -200,9 +213,14 @@
   --cg-shadow-overlay: 0 16px 40px #1c1a1629, 0 2px 6px #1c1a1614;
   /* Paper on paper needs an edge: cards take a shadow in light only. */
   --cg-shadow-card: 0 1px 2px #1c1a160f;
+  --cg-shadow-toast: 0 16px 38px #1c1a1638, 0 4px 10px #1c1a161f;
   --cg-focus: var(--cg-guide);
   --cg-roll: var(--cg-brand);
   --cg-meter-mid: var(--cg-guide);
+  --cg-surface-toast: var(--cg-surface);
+  --cg-line-toast: var(--cg-line-strong);
+  --cg-on-roll: var(--cg-on-brand);
+  --cg-on-heal: var(--cg-on-brand);
   /* A roll chip's tint on a cream card lifts to near white on hover, so it
      keeps the strong line there (ui/chipFace.css). */
   --cg-cx-edge-hover: var(--cg-line-strong);
@@ -271,7 +289,10 @@
   --cg-heal-soft: #dfe8cd;
   --cg-ward: #1d566a;
   --cg-ward-soft: #d6e5e2;
-  --cg-roll-soft: #f1dccf;
+  /* Rolls in an ink blue of their own, so a roll never reads as oxblood's
+     action or crimson's danger. */
+  --cg-roll: #26476b;
+  --cg-roll-soft: #dde6ee;
   --cg-arcane: #5a3888;
   --cg-arcane-soft: #e8dcea;
   --cg-hp-trail: #d9968b;
@@ -281,9 +302,13 @@
   --cg-shadow-card: 0 1px 2px #3b2a1414, 0 0 0 1px #3b2a140a;
   --cg-shadow-float: 0 6px 16px #3b2a1429, 0 2px 4px #3b2a141a;
   --cg-shadow-overlay: 0 16px 40px #3b2a1433, 0 2px 6px #3b2a141a;
+  --cg-shadow-toast: 0 16px 38px #3b2a1440, 0 4px 10px #3b2a1424;
   --cg-focus: var(--cg-guide);
-  --cg-roll: var(--cg-brand);
   --cg-meter-mid: var(--cg-guide);
+  --cg-surface-toast: var(--cg-surface);
+  --cg-line-toast: var(--cg-line-strong);
+  --cg-on-roll: var(--cg-on-brand);
+  --cg-on-heal: var(--cg-on-brand);
   --cg-cx-edge-hover: var(--cg-line-strong);
   --cg-font-sans: "Literata", Georgia, "Times New Roman", serif;
   --cg-font-display: "Alegreya", "Literata", Georgia, serif;
@@ -346,9 +371,14 @@
   --cg-shadow-card: 0 1px 2px #1018280d;
   --cg-shadow-float: 0 4px 12px #1018281a, 0 1px 2px #10182814;
   --cg-shadow-overlay: 0 12px 32px #10182824, 0 2px 6px #10182814;
+  --cg-shadow-toast: 0 14px 36px #10182830, 0 4px 10px #1018281c;
   --cg-focus: var(--cg-guide);
   --cg-roll: var(--cg-brand);
   --cg-meter-mid: var(--cg-guide);
+  --cg-surface-toast: var(--cg-surface);
+  --cg-line-toast: var(--cg-line-strong);
+  --cg-on-roll: var(--cg-on-brand);
+  --cg-on-heal: var(--cg-on-brand);
   --cg-cx-edge-hover: var(--cg-line-strong);
   --cg-font-sans: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --cg-font-display: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -413,9 +443,14 @@
   --cg-shadow-card: 0 0 0 1px #8f8f8f;
   --cg-shadow-float: 0 0 0 2px #ffffff;
   --cg-shadow-overlay: 0 0 0 2px #ffffff;
+  --cg-shadow-toast: 0 16px 36px #000000;
   --cg-focus: var(--cg-guide);
   --cg-roll: var(--cg-brand);
   --cg-meter-mid: var(--cg-guide);
+  --cg-surface-toast: var(--cg-surface);
+  --cg-line-toast: var(--cg-ink);
+  --cg-on-roll: var(--cg-on-brand);
+  --cg-on-heal: var(--cg-on-brand);
   --cg-cx-edge-hover: var(--cg-ink);
   --cg-font-sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
   --cg-font-display: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;

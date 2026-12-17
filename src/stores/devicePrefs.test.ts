@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { devicePrefKeys } from '@/lib/devicePref';
+import {
+  getRollToastDismiss,
+  ROLL_TOAST_DISMISS_KEY,
+  setRollToastDismiss,
+} from '@/lib/rollToastDismissPref';
 import { BACKED_UP_PREFS } from './devicePrefs';
 import list from './devicePrefs.ts?raw';
 
@@ -28,6 +33,27 @@ describe('the backed-up preference list', () => {
     const listed = new Set(BACKED_UP_PREFS.map((pref) => pref.key));
     const missing = devicePrefKeys().filter((key) => !listed.has(key));
     expect(missing).toEqual([]);
+  });
+
+  it('restores the roll toast auto-dismiss only from off or whole seconds from 2 to 60', () => {
+    const pref = BACKED_UP_PREFS.find((p) => p.key === ROLL_TOAST_DISMISS_KEY);
+    if (pref === undefined) throw new Error('the roll toast auto-dismiss is not backed up');
+    try {
+      pref.restore('15');
+      expect(getRollToastDismiss()).toBe(15);
+      // A value from a newer build, or a hand-edited one, leaves the choice as it is.
+      for (const raw of ['', 'never', '1', '61', '7.5', 'NaN']) {
+        pref.restore(raw);
+        expect(getRollToastDismiss(), raw).toBe(15);
+      }
+      pref.restore('off');
+      expect(getRollToastDismiss()).toBe('off');
+      // A backup without the key brings back the default.
+      pref.restore(null);
+      expect(getRollToastDismiss()).toBe(6);
+    } finally {
+      setRollToastDismiss(6);
+    }
   });
 
   it('imports every module that calls devicePref(, so none is left out by a missed import', () => {

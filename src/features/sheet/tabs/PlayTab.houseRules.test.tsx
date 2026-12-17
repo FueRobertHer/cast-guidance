@@ -294,7 +294,7 @@ describe('a crit’s rule on the roll toast', () => {
     rollOn(screen.getByTitle('Ruin Bolt spell attack'));
     expect(rollLogStore.getState().rolls[0]?.meta?.attack?.crit).toBe(true);
     nextFaces(4, 5, 6);
-    fireEvent.click(screen.getByRole('button', { name: /^Roll 3d10/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Damage · 3d10/ }));
     const ask = screen.getByRole('group', { name: /, choose and roll$/ });
     expect(ask.textContent).toContain('Critical hit: rolls 3d10 instead of doubling');
     fireEvent.click(within(ask).getByRole('button', { name: 'Roll' }));

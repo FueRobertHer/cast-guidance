@@ -275,7 +275,7 @@ describe('a spell of several attack rolls, all at once', () => {
     expect(misfire.textContent).not.toMatch(/miss!|you!/);
     expect(within(misfire).getByRole('button', { name: 'All missed' })).toBeTruthy();
     const take = within(misfire).getByRole('button', { name: 'Take 3 force damage' });
-    expect(take.className).toContain('bg-danger-soft');
+    expect(take.className).toContain('bg-danger-fill');
     take.focus();
     nextFaces();
     fireEvent.click(take);
@@ -627,7 +627,7 @@ describe('a critical hit with dice of its own, under Quick Roll', () => {
     nextFaces(19);
     fireEvent.click(chip('Ruin Bolt'));
     expect(rolls()[0]?.meta?.attack?.crit).toBe(true);
-    expect(button('Roll 3d10')).toBeTruthy();
-    noButton('Roll 2d10');
+    expect(button('Damage · 3d10')).toBeTruthy();
+    noButton('Damage · 2d10');
   });
 });

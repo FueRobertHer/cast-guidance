@@ -156,7 +156,7 @@ describe('a leveled spell of several attack rolls (Scorching Ray)', () => {
 
     // Its damage is the spell's, and ray 3 follows it.
     nextFaces();
-    fireEvent.click(button('Roll 2d6'));
+    fireEvent.click(button('Damage · 2d6'));
     const damage = prompt(/^Scorching Ray fire damage, choose and roll$/);
     nextFaces(3, 4);
     press(damage, 'Roll');
@@ -289,7 +289,7 @@ describe("a cast's once-per-cast damage bonus (Empowered Evocation)", () => {
     nextFaces(18);
     press(prompt(/^Scorching Ray spell attack, choose and roll$/), /^Roll( 1 of 3)?$/);
     nextFaces();
-    fireEvent.click(button('Roll 2d6'));
+    fireEvent.click(button('Damage · 2d6'));
     return prompt(/^Scorching Ray fire damage, choose and roll$/);
   };
 
@@ -376,7 +376,7 @@ describe("a cantrip's several beams (Eldritch Blast)", () => {
     press(prompt(/^Eldritch Blast spell attack/), 'Roll');
     expect(nextOffer()?.textContent).toBe('Next beam· 2 of 3');
     nextFaces();
-    fireEvent.click(button('Roll 1d10'));
+    fireEvent.click(button('Damage · 1d10'));
     nextFaces(6);
     press(prompt(/^Eldritch Blast force damage, choose and roll$/), 'Roll');
     expect(nextOffer()?.textContent).toBe('Next beam· 2 of 3');

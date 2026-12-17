@@ -18,7 +18,8 @@ import {
 import { rollLogStore } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
 import { d20Ask } from './d20Tests';
-import { RollToast } from './RollToast';
+import { ROLL_TOAST_MS, RollToast } from './RollToast';
+import { ARMING_MS, resetArming, setArmingMs } from './toastFrame';
 
 /** The faces the next dice show, in order (the roller draws from crypto). */
 function nextFaces(...faces: number[]) {
@@ -64,12 +65,33 @@ afterEach(() => {
   rollOffersStore.setState({ pay: undefined });
 });
 
+/** The damage with a rider to add, so its button opens the damage prompt. */
+const withAdd = (): DamageAsk => ({
+  ...damage(),
+  extras: [
+    {
+      key: 'sneak',
+      dice: '2d6',
+      source: 'Sneak Attack',
+      label: 'Sneak Attack',
+      kind: 'add',
+      tag: 'once a turn',
+    },
+  ],
+});
+
+/** A tap, as a pointer makes it: pressed, then clicked (`detail` 1). */
+const tap = (el: HTMLElement) => {
+  fireEvent.pointerDown(el);
+  fireEvent.click(el, { detail: 1 });
+};
+
 /** Rolls three Longsword attacks at once: a 19, a natural 20 and a 7. */
-function rollThree() {
+function rollThree(ask: () => DamageAsk = damage) {
   render(<RollToast />);
   act(() => {
     rollFrom(null, swing, undefined, {
-      afterHit: { expr: '1d8+3', go: () => undefined, ask: damage },
+      afterHit: { expr: '1d8+3', go: () => undefined, ask },
       batch: { max: () => 3, unit: 'attack' },
     });
   });
@@ -92,6 +114,7 @@ describe('the hit picker', () => {
     expect(row(2).getAttribute('aria-pressed')).toBe('true');
     expect(row(3).getAttribute('aria-pressed')).toBe('false');
     expect(row(1).className).toContain('ring-ink');
+    expect(row(1).className).toContain('bg-surface-raised');
     expect(row(3).className).not.toContain('ring-ink');
     // Said once, every total and what its d20 settled (A11Y-002).
     await waitFor(() =>
@@ -113,12 +136,18 @@ describe('the hit picker', () => {
     expect(screen.queryByRole('group', { name: 'Select hits' })).toBeNull();
   });
 
-  it('closes from its x, a 44px target', () => {
+  it('closes from its x, a 44px target, and says the rolled hits are gone', async () => {
     rollThree();
-    const x = screen.getByRole('button', { name: 'Close' });
+    const x = screen.getByRole('button', { name: 'Close and discard rolled hits' });
     expect(x.className).toContain('size-11');
     fireEvent.click(x);
     expect(screen.queryByRole('group', { name: 'Select hits' })).toBeNull();
+    expect(heldRollStore.getState().batch).toBeNull();
+    await waitFor(
+      () =>
+        expect(getAnnouncerState().messages.map((m) => m.text)).toContain('Rolled hits discarded.'),
+      { timeout: 3000 },
+    );
   });
 
   it("rolls the hits' damage, each crit's twice, in one toast with its total", () => {
@@ -153,19 +182,6 @@ describe('the hit picker', () => {
 
   it('keeps manual hit picks when cancelling the batch damage prompt', () => {
     render(<RollToast />);
-    const withAdd = (): DamageAsk => ({
-      ...damage(),
-      extras: [
-        {
-          key: 'sneak',
-          dice: '2d6',
-          source: 'Sneak Attack',
-          label: 'Sneak Attack',
-          kind: 'add',
-          tag: 'once a turn',
-        },
-      ],
-    });
     act(() => {
       rollFrom(null, swing, undefined, {
         afterHit: { expr: '1d8+3', go: () => undefined, ask: withAdd },
@@ -178,12 +194,59 @@ describe('the hit picker', () => {
     // Manually add Attack 3 and unpick Attack 1.
     fireEvent.click(row(1));
     fireEvent.click(row(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Roll 1d8+3 · 2 hits, 1 critical' }));
-    // Cancel the damage prompt: the hit picker returns with those exact picks.
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel this roll' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage · 2 hits, 1 critical' }));
+    // Back from the damage prompt: the hit picker returns with those exact picks.
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the hits' }));
     expect(row(1).getAttribute('aria-pressed')).toBe('false');
     expect(row(2).getAttribute('aria-pressed')).toBe('true');
     expect(row(3).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('goes back to the hits on Esc from the damage prompt, discarding nothing', () => {
+    rollThree(withAdd);
+    fireEvent.click(screen.getByRole('button', { name: 'Damage · 2 hits, 2 critical' }));
+    const prompt = screen.getByRole('group', { name: /choose and roll$/ });
+    fireEvent.keyDown(prompt, { key: 'Escape' });
+    expect(screen.getByRole('group', { name: 'Select hits' })).toBeTruthy();
+    expect(row(1).getAttribute('aria-pressed')).toBe('true');
+    expect(row(2).getAttribute('aria-pressed')).toBe('true');
+    expect(heldRollStore.getState().batch).not.toBeNull();
+  });
+
+  it('discards the hits from the damage prompt’s x, saying so', async () => {
+    rollThree(withAdd);
+    fireEvent.click(screen.getByRole('button', { name: 'Damage · 2 hits, 2 critical' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close and discard rolled hits' }));
+    expect(screen.queryByRole('group', { name: 'Select hits' })).toBeNull();
+    expect(screen.queryByRole('group', { name: /choose and roll$/ })).toBeNull();
+    expect(heldRollStore.getState().batch).toBeNull();
+    await waitFor(
+      () =>
+        expect(getAnnouncerState().messages.map((m) => m.text)).toContain('Rolled hits discarded.'),
+      { timeout: 3000 },
+    );
+  });
+
+  it('ignores a second tap that lands on the damage prompt’s Roll just after', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    setArmingMs(ARMING_MS);
+    resetArming();
+    rollThree(withAdd);
+    // The picker was pressed into place by Roll 3 attacks: its own window first.
+    tap(screen.getByRole('button', { name: 'Damage · 2 hits, 2 critical' }));
+    expect(screen.queryByRole('group', { name: /choose and roll$/ })).toBeNull();
+    vi.advanceTimersByTime(ARMING_MS + 1);
+    tap(screen.getByRole('button', { name: 'Damage · 2 hits, 2 critical' }));
+    const prompt = screen.getByRole('group', { name: /choose and roll$/ });
+    const rolled = rollLogStore.getState().rolls.length;
+    tap(within(prompt).getByRole('button', { name: 'Roll' }));
+    expect(rollLogStore.getState().rolls.length).toBe(rolled);
+    expect(screen.getByRole('group', { name: /choose and roll$/ })).toBe(prompt);
+
+    vi.advanceTimersByTime(ARMING_MS + 1);
+    nextFaces(4, 5, 6, 1, 2);
+    tap(within(prompt).getByRole('button', { name: 'Roll' }));
+    expect(rollLogStore.getState().rolls.length).toBeGreaterThan(rolled);
   });
 
   it('offers 2014 Savage Attacker reroll on batch damage and keeps the higher roll', () => {
@@ -217,6 +280,72 @@ describe('the hit picker', () => {
     );
     expect(pay).toHaveBeenCalledTimes(1);
     expect(screen.getByText('16')).toBeTruthy();
+  });
+
+  it('stays while its reroll waits, then goes on the timer once used', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    render(<RollToast />);
+    const withReroll = (): DamageAsk => ({
+      ...damage(),
+      reroll: { source: 'Savage Attacker', pay: () => undefined },
+    });
+    act(() => {
+      rollFrom(null, swing, undefined, {
+        afterHit: { expr: '1d8+3', go: () => undefined, ask: withReroll },
+        batch: { max: () => 2, unit: 'attack' },
+      });
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Roll all at once/ }));
+    nextFaces(14, 15);
+    fireEvent.click(screen.getByRole('button', { name: 'Roll 2 attacks' }));
+    fireEvent.click(row(1));
+    fireEvent.click(row(2));
+    nextFaces(1, 3);
+    fireEvent.click(screen.getByRole('button', { name: 'Roll 1d8+3 · 2 hits' }));
+    const result = () => screen.queryByRole('group', { name: /, damage$/ });
+    expect(document.querySelector('[data-toast-timer]')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(5 * 60_000);
+    });
+    expect(result()).not.toBeNull();
+
+    nextFaces(7);
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: "Reroll the weapon's dice with Savage Attacker, keeping the higher",
+      }),
+    );
+    expect(document.querySelector('[data-toast-timer]')).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(ROLL_TOAST_MS);
+    });
+    expect(result()).toBeNull();
+  });
+});
+
+describe('one attack, step by step', () => {
+  it('ignores a second tap that lands on the hit’s Damage just after Roll', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    setArmingMs(ARMING_MS);
+    resetArming();
+    render(<RollToast />);
+    act(() => {
+      rollFrom(null, swing, undefined, {
+        afterHit: { expr: '1d8+3', go: () => undefined, ask: withAdd },
+      });
+    });
+    // Opened from the sheet, not pressed into place: Roll takes a tap at once.
+    nextFaces(15);
+    tap(screen.getByRole('button', { name: 'Roll' }));
+    const damageButton = screen.getByRole('button', { name: 'Damage · 1d8+3' });
+    tap(damageButton);
+    expect(screen.queryByRole('group', { name: /choose and roll$/ })).toBeNull();
+
+    vi.advanceTimersByTime(ARMING_MS + 1);
+    tap(screen.getByRole('button', { name: 'Damage · 1d8+3' }));
+    expect(
+      screen.getByRole('group', { name: 'Longsword slashing damage, choose and roll' }),
+    ).toBeTruthy();
   });
 });
 
@@ -314,7 +443,7 @@ describe('a volley that misfires on a 1', () => {
     expect(screen.getByRole('note').textContent).toContain('3 force: Tiefling halves it to 2.');
     expect(foot('All missed')).toBeTruthy();
     const take = foot('Take 2 force damage');
-    expect(take?.className).toContain('bg-danger-soft');
+    expect(take?.className).toContain('bg-danger-fill');
     if (take === null) throw new Error('no Take button');
     fireEvent.click(take);
     fireEvent.click(take);
@@ -406,8 +535,10 @@ describe('a volley that misfires on a 1', () => {
     rollDarts([20, 1, 9], { hurt: (amount) => ({ taken: amount, why: '', apply: vi.fn() }) });
     fireEvent.click(dartRow(1));
     const roll = foot('Roll 2d4 · 1 hit, 1 critical');
-    expect(roll?.className).toContain('bg-danger-soft');
-    expect(foot('Take 3 force damage')?.className).not.toContain('bg-danger-soft');
+    expect(roll?.className).toContain('bg-danger-fill');
+    // Never two danger-red buttons: Take steps down to an outline.
+    expect(foot('Take 3 force damage')?.className).not.toContain('bg-danger-fill');
+    expect(foot('Take 3 force damage')?.className).toContain('ring-line-strong');
     expect(foot('All missed')).toBeNull();
   });
 

@@ -1,9 +1,12 @@
 import {
+  ArrowLeft,
   Check,
+  ChevronRight,
   ChevronsUp,
   Dices,
   HeartCrack,
   HeartPlus,
+  type LucideProps,
   Plus,
   RefreshCw,
   SlidersHorizontal,
@@ -15,8 +18,6 @@ import {
 import {
   type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  type PointerEvent as ReactPointerEvent,
   type RefObject,
   Suspense,
   useCallback,
@@ -29,7 +30,7 @@ import {
 import { useStore } from 'zustand';
 import { parseDice } from '@/dice/parse';
 import { canReroll, rawTotal, rerollD20, withRaw } from '@/dice/reroll';
-import { roll } from '@/dice/roll';
+import { getTableCrit, roll } from '@/dice/roll';
 import type {
   CritDamage,
   DiceRollDetail,
@@ -41,6 +42,7 @@ import type {
 import { TABLE_RULE_DEFS } from '@/engine/tableRuleDefs';
 import type { CharacterDoc } from '@/engine/types';
 import { DAMAGE_TYPE_PATTERN, DAMAGE_TYPES } from '@/engine/vocabulary';
+import { DEFAULT_ROLL_TOAST_SECONDS, useRollToastDismiss } from '@/lib/rollToastDismissPref';
 import { signed } from '@/lib/signed';
 import { announce } from '@/stores/announcer';
 import {
@@ -80,6 +82,7 @@ import {
 } from '@/stores/heldRoll';
 import { rollLogStore, useRollLog } from '@/stores/rollLog';
 import { rollOffersStore } from '@/stores/rollOffers';
+import { rollToastUiStore } from '@/stores/rollToastUi';
 import { BatchRollToast } from './BatchRollToast';
 import { rollHeldBatchDamage, setHeldBatch, stepHeldBatch } from './batchRolls';
 import { ChipFace } from './ChipFace';
@@ -90,19 +93,21 @@ import { ROLL_MODES } from './rollModes';
 import { critWithoutNatural20, naturalOf, ROLL_INK, type RollTone, rollTone } from './rollTone';
 import { SegmentedControl } from './SegmentedControl';
 import { fieldClass, TextField } from './TextField';
-import { FRAME, PROMPT_FITS } from './toastFrame';
+import { OUTLINE, PRIMARY, PRIMARY_SHAPE, type ToastAccent, ToastShell } from './ToastShell';
+import { EDGE, PROMPT_FITS, useDismissTimer, usePrimaryArming, useToastHold } from './toastFrame';
 
 /**
- * The toast's edge and its tile. A plain result has the `line` hairline every
- * floating panel has; a nat 20 or nat 1 a 2px edge in its colour instead.
+ * The toast's edge, its top bar and its tile. A plain result has the toast's
+ * hairline; a nat 20 or nat 1 a 2px edge in its colour instead, with the top
+ * bar to match.
  */
-const TONE: Record<RollTone, { edge: string; tile: string }> = {
-  d20: { edge: 'ring ring-line', tile: 'bg-roll-soft text-roll' },
-  dice: { edge: 'ring ring-line', tile: 'bg-roll-soft text-roll' },
-  damage: { edge: 'ring ring-line', tile: 'bg-danger-soft text-danger' },
-  heal: { edge: 'ring ring-line', tile: 'bg-heal-soft text-heal' },
-  crit: { edge: 'ring-strong ring-heal', tile: 'bg-heal-soft text-heal' },
-  fumble: { edge: 'ring-strong ring-danger', tile: 'bg-danger-soft text-danger' },
+const TONE: Record<RollTone, { edge: string; accent: ToastAccent; tile: string }> = {
+  d20: { edge: EDGE, accent: 'roll', tile: 'bg-roll-soft text-roll' },
+  dice: { edge: EDGE, accent: 'roll', tile: 'bg-roll-soft text-roll' },
+  damage: { edge: EDGE, accent: 'danger', tile: 'bg-danger-soft text-danger' },
+  heal: { edge: EDGE, accent: 'heal', tile: 'bg-heal-soft text-heal' },
+  crit: { edge: 'ring-strong ring-heal', accent: 'heal', tile: 'bg-heal-soft text-heal' },
+  fumble: { edge: 'ring-strong ring-danger', accent: 'danger', tile: 'bg-danger-soft text-danger' },
 };
 
 type Term = RollResult['terms'][number];
@@ -260,10 +265,12 @@ export function withItsDamage(
   return newest === undefined ? undefined : { roll: newest, damage: [] };
 }
 
-/** How long a roll stays up (DS-001 RollToast), unless hovered or focused. */
-export const ROLL_TOAST_MS = 4000;
-/** How long offered dice wait to be added, at most (the buffs canvas, Dice A). */
-export const OFFER_WAIT_MS = 60_000;
+/**
+ * How long a finished roll stays up by default (DS-001 RollToast), unless
+ * hovered or focused: Settings' "Auto-dismiss roll results" may make it
+ * longer, shorter or never. Offers still to decide never time out.
+ */
+export const ROLL_TOAST_MS = DEFAULT_ROLL_TOAST_SECONDS * 1000;
 
 /** A die rolled for an offer: once per toast, so taking it off and on keeps it. */
 interface Rolled {
@@ -374,9 +381,11 @@ export type CritRuleSheet = ComponentType<{
  * where the dice button is on screen (Play and Stats), just above it, so the
  * two never cover each other.
  *
- * It stays four seconds, and waits while the pointer is on it or it has
- * focus, so a slow reader can finish it (WCAG 2.2.1). On the sheet's pages it
- * is a button that opens the dice tray's history.
+ * It stays as long as Settings says (six seconds unless changed, or until
+ * closed), a bar running down the time, and waits while a mouse rests on it
+ * or it has focus, so a slow reader can finish it (WCAG 2.2.1). On the
+ * sheet's pages its header is a button that opens the dice tray's history,
+ * once nothing is left to decide.
  *
  * The toast itself is no live region. It remounts for every roll, and a
  * region that mounts with its text is announced unreliably, so the result is
@@ -388,7 +397,7 @@ export type CritRuleSheet = ComponentType<{
  * A roll an effect offers dice to (Guidance, Bardic Inspiration) is a group:
  * the history button and the dice are siblings (the buffs canvas, Dice A). A
  * die tapped rolls once and joins the total, which is said again; tapped
- * again it comes off and its use comes back. The dice wait a minute at most,
+ * again it comes off and its use comes back. The dice wait for the player,
  * until the toast closes, another roll comes, or the hit points change. A roll
  * made from the keyboard moves focus to the first die (or a hit's damage);
  * Esc closes, and focus goes back.
@@ -470,6 +479,7 @@ function RollResultToast({
 }) {
   const seq = useRollLog((s) => s.seq);
   const opensTray = useDiceTray((s) => s.mounted > 0);
+  const choice = useRollToastDismiss();
   const [visible, setVisible] = useState<RollResult | null>(null);
   // Damage that went with the shown attack, landed after it.
   const [joined, setJoined] = useState<readonly RollResult[]>([]);
@@ -486,27 +496,25 @@ function RollResultToast({
   const [added, setAdded] = useState<readonly boolean[]>([]);
   // Which offered rerolls were made: each once a roll, and the new roll stands.
   const [rerolledWith, setRerolledWith] = useState<readonly boolean[]>([]);
-  // Kept as it is (the x), or no longer waiting (hit points changed).
+  // No longer waiting: the hit points changed.
   const [settled, setSettled] = useState(false);
   const expired = useStore(rollOffersStore, (s) => s.expired);
   const expiredAt = useRef(expired);
+  // The sheet closed, or another character opened: the toast goes unseen.
+  const dismissed = useStore(rollToastUiStore, (s) => s.dismissed);
+  const dismissedAt = useRef(dismissed);
   // A keyboard roll with dice on offer: focus goes to the first, and back on Esc.
   const firstOffer = useRef<HTMLButtonElement | null>(null);
   const focusOffer = useRef(false);
   const returnTo = useRef<HTMLElement | null>(null);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
   // The roll last shown, so only a new roll shows (and is said), and never
   // one made before this mounted (or, loaded late, before the shell did).
   const shown = useRef(since ?? seq);
-  const toast = useRef<HTMLElement | null>(null);
-  const setToast = (el: HTMLElement | null) => {
-    toast.current = el;
-  };
+  const toast = useRef<HTMLDivElement | null>(null);
+  const hold = useToastHold(toast);
+  const { release, reset } = hold;
   // What had focus before the toast was pressed, for the tray to return to.
   const before = useRef<HTMLElement | null>(null);
-  // What last pressed the toast: a tap leaves `:hover` behind.
-  const pressedBy = useRef<string | null>(null);
   /** Keep `el` as what had focus before the toast, when it is outside it. */
   const keepBefore = (el: EventTarget | null) => {
     if (el instanceof HTMLElement && el !== document.body && !toast.current?.contains(el)) {
@@ -534,10 +542,8 @@ function RollResultToast({
     setSettled(false);
     expiredAt.current = rollOffersStore.getState().expired;
     // The last toast is gone, and with it whatever pointer or focus it had.
-    setHovered(false);
-    setFocused(false);
+    reset();
     before.current = null;
-    pressedBy.current = null;
     const active = document.activeElement;
     const offering =
       (shownRoll.meta?.offers?.length ?? 0) > 0 ||
@@ -549,7 +555,7 @@ function RollResultToast({
     focusOffer.current = fromKeys;
     returnTo.current = fromKeys ? (active as HTMLElement) : null;
     announce(toastAnnouncement(shownRoll, damage), { key: 'roll', repeat: true });
-  }, [seq]);
+  }, [seq, reset]);
 
   // A roll starts waiting: the last toast gives way to it, focus goes to Roll.
   useEffect(() => {
@@ -559,9 +565,8 @@ function RollResultToast({
       heldRollStore.setState({ batch: null });
     setVisible(null);
     setJoined([]);
-    setHovered(false);
-    setFocused(false);
-  }, [heldSeq]);
+    release();
+  }, [heldSeq, release]);
   const batchSeq = batch?.seq;
   // A Quick Roll batch skips the prompt in one tick, so `heldSeq` never moves:
   // drop any earlier toast here too so closing the batch never brings it back.
@@ -569,31 +574,45 @@ function RollResultToast({
     if (batchSeq === undefined) return;
     setVisible(null);
     setJoined([]);
-    setHovered(false);
-    setFocused(false);
-  }, [batchSeq]);
+    release();
+  }, [batchSeq, release]);
   useLayoutEffect(() => {
     if (heldSeq !== undefined) rollButton.current?.focus();
   }, [heldSeq]);
 
-  // The dice stop waiting (the x, or the hit points changed). The group gives
-  // way to the plain toast and takes the focus and pointer in it with it, and
-  // an element removed while React commits sends no blur or leave: so the hold
-  // lets go here (the timer holds again for a mouse still resting on it), and
-  // focus goes back where the roll came from.
-  const letGo = useCallback(() => {
+  // The hit points changed: the offers stop waiting, and the toast becomes a
+  // finished result, to hide on its timer. The offers take the focus and
+  // pointer in them with them, and an element removed while React commits
+  // sends no blur or leave: so the hold lets go here (the timer holds again
+  // for a mouse still resting on it), and focus goes back where the roll came
+  // from.
+  const settle = useCallback(() => {
     const inside = toast.current?.contains(document.activeElement) === true;
     setSettled(true);
-    setFocused(false);
-    setHovered(false);
+    release();
     const back = returnTo.current ?? before.current;
     if (inside && back?.isConnected === true) back.focus();
-  }, []);
-
-  // The hit points changed: the dice stop waiting.
+  }, [release]);
   useEffect(() => {
-    if (expired !== expiredAt.current) letGo();
-  }, [expired, letGo]);
+    if (expired !== expiredAt.current) settle();
+  }, [expired, settle]);
+
+  // The x, or Esc: the toast goes now, offers and all, and focus goes back.
+  const close = useCallback(() => {
+    const inside = toast.current?.contains(document.activeElement) === true;
+    const back = returnTo.current ?? before.current;
+    setVisible(null);
+    release();
+    if (inside && back?.isConnected === true) back.focus();
+  }, [release]);
+
+  useEffect(() => {
+    if (dismissed === dismissedAt.current) return;
+    dismissedAt.current = dismissed;
+    setVisible(null);
+    setJoined([]);
+    release();
+  }, [dismissed, release]);
 
   useLayoutEffect(() => {
     if (!focusOffer.current || firstOffer.current === null) return;
@@ -609,7 +628,7 @@ function RollResultToast({
   const crits = struck !== undefined && (visible?.meta?.d20?.natural === 20 || struck.crit);
   const misses = struck !== undefined && visible?.meta?.d20?.natural === 1;
   const open = offers.map((_, i) => !(crits || misses) || added[i] === true);
-  // A hit's damage, offered until it is rolled or the toast is kept as it is.
+  // A hit's damage, offered until it is rolled or the hit points change.
   const damageOffer =
     !settled &&
     !misses &&
@@ -641,26 +660,17 @@ function RollResultToast({
     damageOffer !== null ||
     nextOffer !== null ||
     damageReroll !== null;
-  const held = hovered || focused;
-  useEffect(() => {
-    if (visible === null || held) return;
-    if (deciding) {
-      const timer = setTimeout(() => setVisible(null), OFFER_WAIT_MS);
-      return () => clearTimeout(timer);
-    }
-    const timer = setTimeout(() => {
-      // A toast that rose under a resting mouse has had no enter event. Only
-      // where there is hover, and never after a finger or pen pressed it: a
-      // tapped element keeps `:hover`, on a phone or a touchscreen laptop.
-      const resting =
-        window.matchMedia?.('(hover: hover)').matches === true &&
-        (pressedBy.current === null || pressedBy.current === 'mouse') &&
-        toast.current?.matches(':hover') === true;
-      if (resting) setHovered(true);
-      else setVisible(null);
-    }, ROLL_TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [visible, held, deciding]);
+  // Undecided, it waits for the player; finished, it hides as Settings says.
+  const timer = useDismissTimer(
+    visible !== null && waiting === null && batch === null && !deciding,
+    choice,
+    hold,
+    () => setVisible(null),
+    visible,
+  );
+  const arm = usePrimaryArming(
+    `${String(seq)}:${damageOffer !== null ? 'damage' : nextOffer !== null ? 'next' : ''}`,
+  );
 
   if (waiting !== null) {
     return waiting.hit !== null ? (
@@ -696,10 +706,9 @@ function RollResultToast({
   const allCrit = sum?.parts.every((r) => r.meta?.critical === true) === true;
   const total = split ? sum.total : current.total;
 
-  // Where it floats and its edge, then how its row is laid out.
-  const frame = `${FRAME} ${TONE[tone].edge}`;
-  // Spans, shown as blocks, since the toast may be a button.
-  const body = (
+  // The header: the tile, the words and the total. Spans, shown as blocks,
+  // since the header may be a button.
+  const headline = (
     <>
       <span
         className={`flex size-11 shrink-0 items-center justify-center rounded-tile ${TONE[tone].tile}`}
@@ -714,7 +723,7 @@ function RollResultToast({
             {split ? damageHeadline(current) : (current.label ?? current.expr)}
           </span>
           {nat === 20 && flag('Natural 20!', 'text-heal')}
-          {critWithoutNatural20(current) && flag('Critical hit!', 'text-heal')}
+          {critWithoutNatural20(current) && flag('Critical hit', 'text-heal')}
           {nat === 1 && flag('Natural 1', 'text-danger')}
           {/* Damage a crit doubled: why the dice show twice what the chip says. */}
           {(split ? sumCrit : current.meta?.critical === true) && flag('Critical', 'text-danger')}
@@ -746,19 +755,6 @@ function RollResultToast({
       </span>
     </>
   );
-  // A mouse only: a tap fires a mouse enter with no leave after it, which
-  // would hold the toast up until the next tap somewhere else.
-  const hold = {
-    onPointerEnter: (event: ReactPointerEvent) => {
-      if (event.pointerType === 'mouse') setHovered(true);
-    },
-    onPointerLeave: (event: ReactPointerEvent) => {
-      if (event.pointerType === 'mouse') setHovered(false);
-    },
-    onPointerDown: (event: ReactPointerEvent) => {
-      pressedBy.current = event.pointerType;
-    },
-  };
 
   /** Add an offered die, rolling it the first time, or take it off again. */
   const toggle = (i: number) => {
@@ -874,8 +870,31 @@ function RollResultToast({
     announce(`${cue}. ${said}`, { key: 'roll', repeat: true });
   };
 
+  /** Rolls the hit's damage, or opens its prompt; focus goes back where the roll came from. */
+  const goDamage = () => {
+    if (damageOffer === null) return;
+    // The button goes with the toast it was in: focus goes back where the
+    // roll came from, as the x sends it.
+    const inside = toast.current?.contains(document.activeElement) === true;
+    const back = damageOffer.from ?? returnTo.current ?? before.current;
+    followUpStore.setState({ offer: null });
+    damageOffer.go();
+    if (inside && back?.isConnected === true && heldRollStore.getState().held === null)
+      back.focus();
+  };
+  /** Opens the next attack's prompt. */
+  const goNext = () => {
+    if (nextOffer === null) return;
+    const inside = toast.current?.contains(document.activeElement) === true;
+    const back = nextOffer.from ?? returnTo.current ?? before.current;
+    followUpStore.setState({ next: null });
+    nextOffer.go();
+    if (inside && back?.isConnected === true && heldRollStore.getState().held === null)
+      back.focus();
+  };
+
   // The dice an effect offers, after the roll: tap to add, tap again to take
-  // off. Then a hit's damage, rolled as its chip rolls it, and the rerolls.
+  // off. Then the weapon's dice to reroll, and the rerolls.
   const prices = [
     offerPrices(offers.filter((_, i) => open[i])),
     rerollPrices(rerolls.filter((_, i) => rerollable[i])),
@@ -886,12 +905,19 @@ function RollResultToast({
   const shownReroll = rerolls.map((_, i) => rerollable[i] === true || rerolledWith[i] === true);
   const firstReroll = shownReroll.indexOf(true);
   const firstOpen = open.indexOf(true);
-  const offerRow = (firstOpen >= 0 ||
-    damageOffer !== null ||
-    nextOffer !== null ||
-    damageReroll !== null ||
-    firstReroll >= 0) && (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 border-line border-t pt-2">
+  // Which control takes focus first, for a roll made from the keyboard.
+  const focusFirst =
+    firstOpen >= 0
+      ? 'offer'
+      : damageOffer !== null
+        ? 'damage'
+        : damageReroll !== null
+          ? 'weapon'
+          : nextOffer !== null
+            ? 'next'
+            : 'reroll';
+  const offerRow = (firstOpen >= 0 || damageReroll !== null || firstReroll >= 0) && (
+    <div className="flex flex-wrap items-center gap-1.5">
       {offers.map((o, i) => {
         if (open[i] !== true) return null;
         const on = added[i] === true;
@@ -911,8 +937,7 @@ function RollResultToast({
           >
             {on && r !== undefined ? (
               <>
-                +{r.value} {o.source}
-                <X size={14} aria-hidden="true" className="shrink-0" />
+                <Check size={14} aria-hidden="true" className="shrink-0" />+{r.value} {o.source}
               </>
             ) : (
               <>
@@ -925,28 +950,9 @@ function RollResultToast({
           </button>
         );
       })}
-      {damageOffer !== null && (
-        <button
-          ref={firstOpen < 0 ? firstOffer : undefined}
-          type="button"
-          onClick={() => {
-            // The button goes with the toast it was in: focus goes back where
-            // the roll came from, as the x sends it.
-            const inside = toast.current?.contains(document.activeElement) === true;
-            const back = damageOffer.from ?? returnTo.current ?? before.current;
-            followUpStore.setState({ offer: null });
-            damageOffer.go();
-            if (inside && back?.isConnected === true) back.focus();
-          }}
-          className="inline-flex min-h-tap items-center gap-1.5 rounded-pill bg-danger-soft px-3.5 font-bold text-danger text-label hover:brightness-112"
-        >
-          <HeartCrack size={16} aria-hidden="true" className="shrink-0" />
-          Roll {damageOffer.expr}
-        </button>
-      )}
       {damageReroll !== null && (
         <button
-          ref={firstOpen < 0 && damageOffer === null ? firstOffer : undefined}
+          ref={focusFirst === 'weapon' ? firstOffer : undefined}
           type="button"
           aria-label={`Reroll the weapon's dice with ${damageReroll.source}, keeping the higher`}
           onClick={rerollWeapon}
@@ -959,38 +965,13 @@ function RollResultToast({
           </span>
         </button>
       )}
-      {nextOffer !== null && (
-        <button
-          ref={
-            firstOpen < 0 && damageOffer === null && damageReroll === null ? firstOffer : undefined
-          }
-          type="button"
-          onClick={() => {
-            const inside = toast.current?.contains(document.activeElement) === true;
-            const back = nextOffer.from ?? returnTo.current ?? before.current;
-            followUpStore.setState({ next: null });
-            nextOffer.go();
-            if (inside && back?.isConnected === true && heldRollStore.getState().held === null)
-              back.focus();
-          }}
-          className="inline-flex min-h-tap items-center gap-1.5 rounded-pill bg-roll-soft px-3.5 font-bold text-label text-roll hover:brightness-112"
-        >
-          <D20Icon size={16} aria-hidden="true" className="shrink-0" />
-          {nextOffer.label ?? 'Next attack'}
-          <span className="font-normal">· {nextOffer.words}</span>
-        </button>
-      )}
       {rerolls.map(
         (o, i) =>
           shownReroll[i] && (
             <button
               // biome-ignore lint/suspicious/noArrayIndexKey: a reroll's place is its identity in this roll
               key={i}
-              ref={
-                i === firstReroll && firstOpen < 0 && damageOffer === null && nextOffer === null
-                  ? firstOffer
-                  : undefined
-              }
+              ref={i === firstReroll && focusFirst === 'reroll' ? firstOffer : undefined}
               type="button"
               aria-label={
                 rerolledWith[i] !== true
@@ -1030,29 +1011,31 @@ function RollResultToast({
           ),
       )}
       {prices !== '' && <p className="basis-full text-caption text-ink-muted">{prices}</p>}
-      {deciding && (
-        <button
-          type="button"
-          aria-label="Keep this roll as it is"
-          onClick={letGo}
-          className="ml-auto inline-flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface-hover"
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-      )}
     </div>
+  );
+  // The hit's crit rule, stated beside the damage offer so players know what
+  // will happen when they press Damage. Matches the active table crit rule.
+  const activeCritRule = getTableCrit();
+  const critNote = damageOffer !== null && crits && damageOffer.critExpr === undefined && (
+    <p className="text-caption text-guide">
+      {activeCritRule === 'doubleDice'
+        ? 'Doubled for the crit: every damage die rolls twice, the modifiers once.'
+        : `Critical damage: ${TABLE_RULE_DEFS.critDamage.values[activeCritRule].words}.`}
+    </p>
   );
 
   // What each roll under the headline rolled and its total: the damage that
   // went with the attack, or every part of damage rolled alone, the weapon's
   // first. Each type rolls apart since the target resists each on its own, so
   // every part keeps its type and its number. Under an attack, damage in parts
-  // heads its rows with what it comes to, as large as the attack's total.
+  // heads its rows with what it comes to, as large as the attack's total. One
+  // grid, so every total stands in the header total's column, the x's width
+  // kept clear beside them.
   const rows = split ? [current, ...joined] : joined;
   const damageRows = rows.length > 0 && (
-    <div className="mt-2 flex flex-col gap-1 border-line border-t pt-2 pl-14">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_44px] items-baseline gap-x-3 gap-y-1 pl-14">
       {sum !== undefined && !split && (
-        <div className="flex items-center justify-between gap-3">
+        <>
           <span className="block min-w-0">
             <span className="flex items-baseline gap-1.5">
               <span className="min-w-0 truncate text-body-strong">
@@ -1064,18 +1047,16 @@ function RollResultToast({
           </span>
           <span
             key={sum.total}
-            className={`shrink-0 text-stat tabular-nums motion-safe:animate-total-in ${ROLL_INK.damage}`}
+            className={`text-right text-stat tabular-nums motion-safe:animate-total-in ${ROLL_INK.damage}`}
           >
             {sum.total}
           </span>
-        </div>
+          <span />
+        </>
       )}
       {rows.map((d, i) => (
-        <div
-          // biome-ignore lint/suspicious/noArrayIndexKey: the damage rolls' order is fixed once landed
-          key={i}
-          className="flex items-baseline justify-between gap-3"
-        >
+        // biome-ignore lint/suspicious/noArrayIndexKey: the damage rolls' order is fixed once landed
+        <div key={i} className="contents">
           <span className="min-w-0 break-words text-dice-small text-ink-muted tabular-nums">
             {d.label ?? d.expr}
             {d.meta?.critical === true && (sum === undefined || !allCrit) ? ', critical' : ''}:{' '}
@@ -1086,10 +1067,11 @@ function RollResultToast({
             )}
           </span>
           <span
-            className={`shrink-0 text-title-sheet tracking-[inherit] tabular-nums ${ROLL_INK[rollTone(d)]}`}
+            className={`text-right text-title-sheet tracking-[inherit] tabular-nums ${ROLL_INK[rollTone(d)]}`}
           >
             {d.total}
           </span>
+          <span />
         </div>
       ))}
     </div>
@@ -1108,7 +1090,7 @@ function RollResultToast({
     onRule !== undefined &&
     sheetDoc !== null &&
     (rolledBy === undefined || rolledBy === sheetDoc.id) && (
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 border-line border-t pt-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           aria-haspopup="dialog"
@@ -1119,8 +1101,7 @@ function RollResultToast({
           onClick={() => {
             const back = returnTo.current ?? before.current;
             setVisible(null);
-            setHovered(false);
-            setFocused(false);
+            release();
             onRule(ownCrit, back);
           }}
           className="inline-flex min-h-tap items-center gap-1.5 rounded-pill bg-surface-raised px-3 font-semibold text-label text-ink hover:bg-surface-hover"
@@ -1137,90 +1118,114 @@ function RollResultToast({
       </div>
     );
 
-  // Keyed on the roll counter so a second roll while the first is still up
-  // replays the animation instead of silently swapping the number. The dice
-  // button marks itself `data-dice-dock` (DiceTray); its top is 128px up, and
-  // the toast clears it by 8.
-  const grouped = offerRow !== false || damageRows !== false || ruleRow !== false;
-  const history = opensTray && (
-    <button
-      key={grouped ? undefined : seq}
-      ref={grouped ? undefined : setToast}
-      type="button"
-      // Named as it is said, not by its brackets, and for where it leads.
-      aria-label={`${toastAnnouncement(current, joined)}. Open roll history`}
-      className={grouped ? `${ROW} w-full` : `${frame} ${ROW}`}
-      {...(grouped ? {} : hold)}
-      // A pressed button takes focus before its click, or never (Safari), so
-      // what had it is read on the press; from the keyboard, as it arrives.
-      onPointerDown={(event) => {
-        if (!grouped) hold.onPointerDown(event);
-        const el = document.activeElement;
-        if (el instanceof HTMLElement && el !== document.body && !toast.current?.contains(el)) {
-          before.current = el;
-        }
-      }}
-      onFocus={(event) => {
-        setFocused(true);
-        if (
-          event.relatedTarget instanceof HTMLElement &&
-          !toast.current?.contains(event.relatedTarget)
-        )
-          before.current = event.relatedTarget;
-      }}
-      onBlur={grouped ? undefined : () => setFocused(false)}
-      onClick={() => {
-        diceTrayStore.getState().show('history', before.current);
-        setVisible(null);
-        setHovered(false);
-        setFocused(false);
-      }}
-    >
-      {body}
-    </button>
-  );
-  if (!grouped) {
-    if (history !== false) return history;
-    return (
-      <div key={seq} ref={setToast} className={`${frame} ${ROW}`} {...hold}>
-        {body}
-      </div>
+  // The header opens the roll history, once nothing is left to decide: a tap
+  // near the total must never drop an offer still waiting.
+  const header =
+    opensTray && !deciding ? (
+      <button
+        type="button"
+        // Named as it is said, not by its brackets, and for where it leads.
+        aria-label={`${toastAnnouncement(current, joined)}. Open roll history`}
+        className={`${ROW} w-full rounded-control`}
+        // A pressed button takes focus before its click, or never (Safari), so
+        // what had it is read on the press; from the keyboard, as it arrives.
+        onPointerDown={() => keepBefore(document.activeElement)}
+        onFocus={(event) => keepBefore(event.relatedTarget)}
+        onClick={() => {
+          diceTrayStore.getState().show('history', before.current);
+          setVisible(null);
+          release();
+        }}
+      >
+        {headline}
+      </button>
+    ) : (
+      <div className={ROW}>{headline}</div>
     );
-  }
-  // Esc lets the dice go with the toast, and focus goes back where it was.
-  const onKeyDown = (event: ReactKeyboardEvent) => {
-    if (event.key !== 'Escape') return;
-    event.stopPropagation();
-    const back = returnTo.current ?? before.current;
-    setVisible(null);
-    setHovered(false);
-    setFocused(false);
-    if (back?.isConnected === true) back.focus();
-  };
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a group of controls, not a fieldset of inputs
-    <div
-      key={seq}
-      ref={setToast}
-      role="group"
-      aria-label="Roll result"
-      className={frame}
-      {...hold}
-      onKeyDown={onKeyDown}
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => {
-        if (
-          !(event.relatedTarget instanceof Node) ||
-          !event.currentTarget.contains(event.relatedTarget)
+  // The forward step, bottom-right: the hit's damage, else the next attack.
+  // Beside the damage, the next attack waits on the left, quieter.
+  const footer = (damageOffer !== null || nextOffer !== null) && (
+    <>
+      {damageOffer !== null && nextOffer !== null && (
+        <button
+          ref={focusFirst === 'next' ? firstOffer : undefined}
+          type="button"
+          onClick={goNext}
+          className={OUTLINE}
+        >
+          <D20Icon size={16} aria-hidden="true" className="shrink-0" />
+          {nextOffer.label ?? 'Next attack'}
+          <span className="font-normal">· {nextOffer.words}</span>
+        </button>
+      )}
+      {damageOffer !== null ? (
+        <button
+          ref={focusFirst === 'damage' ? firstOffer : undefined}
+          type="button"
+          {...arm(goDamage)}
+          className={`${PRIMARY_SHAPE} ${PRIMARY.danger}`}
+        >
+          <HeartCrack size={16} aria-hidden="true" className="shrink-0" />
+          {damageOffer.opens === true ? `Damage · ${damageOffer.expr}` : `Roll ${damageOffer.expr}`}
+          {damageOffer.opens === true && (
+            <ChevronRight size={16} aria-hidden="true" className="shrink-0" />
+          )}
+        </button>
+      ) : (
+        nextOffer !== null && (
+          <button
+            ref={focusFirst === 'next' ? firstOffer : undefined}
+            type="button"
+            {...arm(goNext)}
+            className={`${PRIMARY_SHAPE} ${PRIMARY.roll}`}
+          >
+            <D20Icon size={16} aria-hidden="true" className="shrink-0" />
+            {nextOffer.label ?? 'Next attack'}
+            <span className="font-normal">· {nextOffer.words}</span>
+          </button>
         )
-          setFocused(false);
+      )}
+    </>
+  );
+  const hasBody =
+    damageRows !== false || offerRow !== false || critNote !== false || ruleRow !== false;
+
+  // Keyed on the roll counter so a second roll while the first is still up
+  // replays the animation instead of silently swapping the number.
+  return (
+    <ToastShell
+      key={seq}
+      boxRef={toast}
+      name="Roll result"
+      accent={TONE[tone].accent}
+      edge={TONE[tone].edge}
+      className={PROMPT_FITS}
+      title={header}
+      close={{ label: 'Close roll result', onClose: close }}
+      body={
+        hasBody && (
+          <>
+            {damageRows}
+            {offerRow}
+            {critNote}
+            {ruleRow}
+          </>
+        )
+      }
+      footer={footer}
+      hasPrimary={footer !== false}
+      timer={timer}
+      rootProps={{
+        ...hold.pointer,
+        ...hold.focus,
+        // Esc lets the dice go with the toast, and focus goes back where it was.
+        onKeyDown: (event: ReactKeyboardEvent) => {
+          if (event.key !== 'Escape') return;
+          event.stopPropagation();
+          close();
+        },
       }}
-    >
-      {history !== false ? history : <div className={ROW}>{body}</div>}
-      {damageRows}
-      {offerRow}
-      {ruleRow}
-    </div>
+    />
   );
 }
 
@@ -1351,51 +1356,6 @@ function PromptHeader({ face, setAside }: { face: RollFace | undefined; setAside
   );
 }
 
-/**
- * A prompt's top row: the control that rolled (`PromptHeader`), the words for
- * what rolls, and Cancel. In a prompt under 15rem wide (text at about 110% or
- * more on a 320px phone, 130% on a 375px one) the words take a line of their
- * own under the chip and Cancel, the chip's words wrapping where it is still
- * too wide: side by side, the three left the words no width and pushed Cancel
- * past the prompt (WCAG 1.4.4 and 1.4.10). Wider, the words keep room for a
- * word a line, the chip narrowing first.
- */
-function PromptTop({
-  face,
-  setAside,
-  cancel,
-  onCancel,
-  children,
-}: {
-  face: RollFace | undefined;
-  setAside: boolean;
-  /** Cancel's accessible name. */
-  cancel: string;
-  onCancel: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="@container">
-      <div className="flex items-center gap-3 text-left @max-[15rem]:grid @max-[15rem]:grid-cols-[minmax(0,1fr)_auto] @max-[15rem]:gap-y-1">
-        <span className="flex @max-[15rem]:col-start-1 @max-[15rem]:row-start-1">
-          <PromptHeader face={face} setAside={setAside} />
-        </span>
-        <span className="block min-w-20 flex-1 @max-[15rem]:col-span-2 @max-[15rem]:row-start-2 @max-[15rem]:min-w-0">
-          {children}
-        </span>
-        <button
-          type="button"
-          aria-label={cancel}
-          onClick={onCancel}
-          className="-mt-1 -mr-2 inline-flex size-11 shrink-0 items-center justify-center self-start rounded-full text-ink-muted hover:bg-surface-hover @max-[15rem]:col-start-2 @max-[15rem]:row-start-1"
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /** The header chip's plain colour, as the chip it copies has it. */
 const FACE_TONE = {
   roll: 'bg-roll-soft text-roll',
@@ -1465,8 +1425,14 @@ function CastTiles({ held }: { held: HeldRoll }) {
  */
 const UNDER_A_SHEET = 'data-aria-hidden:opacity-0 [[data-aria-hidden]_&]:opacity-0';
 
+/** Whether a prompt steps out of sight under a modal sheet: not one a sheet asked. */
+function hidesUnderSheet(held: HeldRoll): boolean {
+  return held.from?.closest('[role="dialog"]') == null;
+}
+
+/** A prompt's frame classes: its height cap, and how it hides under a sheet. */
 function promptFrame(held: HeldRoll): string {
-  return held.from?.closest('[role="dialog"]') != null ? FRAME : `${FRAME} ${UNDER_A_SHEET}`;
+  return hidesUnderSheet(held) ? `${PROMPT_FITS} ${UNDER_A_SHEET}` : PROMPT_FITS;
 }
 
 /**
@@ -1514,8 +1480,13 @@ function useKeepInSight(
     const from = held.from;
     const el = box.current;
     if (from?.isConnected !== true || el === null) return;
+    // Side by side, nothing to clear: a chip in the left column on a wide
+    // screen, beside a prompt at the right.
+    const was = from.getBoundingClientRect();
+    const is = el.getBoundingClientRect();
+    if (was.width > 0 && is.width > 0 && (was.right <= is.left || was.left >= is.right)) return;
     // Where the prompt settles: its rise in (a transform) is not counted.
-    const over = from.getBoundingClientRect().bottom - el.offsetTop;
+    const over = was.bottom - el.offsetTop;
     if (over <= 0) return;
     const page = document.scrollingElement;
     if (page !== null) {
@@ -1674,7 +1645,7 @@ function RollPrompt({
   const line = cast?.line(picked);
   const verb = cast?.verb ?? 'Cast';
   const label = ask?.label ?? `${verb} ${cast?.spell ?? ''}`;
-  const go =
+  const go: { word: string; icon: ComponentType<LucideProps>; accent: ToastAccent } =
     ask !== null
       ? {
           word:
@@ -1684,13 +1655,15 @@ function RollPrompt({
                 ? 'Roll'
                 : `Roll 1 of ${several.upTo === true ? 'up to ' : ''}${String(several.count)}`,
           icon: D20Icon,
-          tone: GO.roll,
+          accent: 'roll',
         }
       : dice === undefined
-        ? { word: verb, icon: Sparkles, tone: GO.roll }
+        ? { word: verb, icon: Sparkles, accent: 'roll' }
         : dice.kind === 'heal'
-          ? { word: 'Heal', icon: HeartPlus, tone: GO.heal }
-          : { word: 'Roll', icon: dice.kind === 'damage' ? HeartCrack : D20Icon, tone: GO.roll };
+          ? { word: 'Heal', icon: HeartPlus, accent: 'heal' }
+          : dice.kind === 'damage'
+            ? { word: 'Roll', icon: HeartCrack, accent: 'danger' }
+            : { word: 'Roll', icon: D20Icon, accent: 'roll' };
   const GoIcon = go.icon;
   const leave = (act: () => void) => {
     const inside = box.current?.contains(document.activeElement) === true;
@@ -1698,196 +1671,203 @@ function RollPrompt({
     act();
     if (inside && back?.isConnected === true) back.focus();
   };
+  const arm = usePrimaryArming(held.seq);
   useKeepInSight(held, box, held.damage.length);
   useEscapeFromPage(box, held);
+  const extras =
+    ask !== null &&
+    (ask.foretold.length > 0 ||
+      ask.rollsIn.length > 0 ||
+      ask.once.length > 0 ||
+      ask.thisTurn.length > 0);
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a group of controls, not a fieldset of inputs
-    <div
+    <ToastShell
       key={held.seq}
-      ref={box}
-      role="group"
-      aria-label={`${label}, choose and ${several === undefined && n === 1 ? go.word.toLowerCase() : 'roll'}`}
-      className={`${promptFrame(held)} ${TONE.d20.edge} ${PROMPT_FITS} flex flex-col gap-2`}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
-        event.stopPropagation();
-        leave(cancelHeld);
+      boxRef={box}
+      name={`${label}, choose and ${several === undefined && n === 1 ? go.word.toLowerCase() : 'roll'}`}
+      accent={go.accent}
+      className={promptFrame(held)}
+      hidesUnderSheet={hidesUnderSheet(held)}
+      lead={<PromptHeader face={face} setAside={setAside} />}
+      title={
+        <>
+          {/* Whole, unlike a result's: nothing here competes with it. */}
+          <span className="block break-words text-body-strong">{label}</span>
+          <span className="block text-dice-small text-ink-muted tabular-nums">
+            {ask === null
+              ? (line ?? '')
+              : `${ask.formula(choice)}${line === undefined ? '' : `, ${line}`}`}
+          </span>
+        </>
+      }
+      close={{
+        label: ask === null ? `Cancel this ${verb.toLowerCase()}` : 'Cancel this roll',
+        onClose: () => leave(cancelHeld),
       }}
-    >
-      <PromptTop
-        face={face}
-        setAside={setAside}
-        cancel={ask === null ? `Cancel this ${verb.toLowerCase()}` : 'Cancel this roll'}
-        onCancel={() => leave(cancelHeld)}
-      >
-        {/* Whole, unlike a result's: nothing here competes with it. */}
-        <span className="block break-words text-body-strong">{label}</span>
-        <span className="block text-dice-small text-ink-muted tabular-nums">
-          {ask === null
-            ? (line ?? '')
-            : `${ask.formula(choice)}${line === undefined ? '' : `, ${line}`}`}
-        </span>
-      </PromptTop>
-      <CastTiles held={held} />
-      {/* A weapon with more than one way to attack: the grip, or a throw. */}
-      {ask !== null && held.weapon !== undefined && held.weapon.options.length > 1 && (
-        <SegmentedControl
-          label="Weapon mode"
-          options={held.weapon.options}
-          value={held.weapon.mode}
-          onChange={setHeldWeaponMode}
-          block
-        />
-      )}
-      {/* A foretold d20 is not rolled: there is no mode to pick. */}
-      {ask !== null && told === undefined && (
-        <SegmentedControl
-          label="Roll mode"
-          options={ROLL_MODES}
-          value={held.mode}
-          onChange={setHeldMode}
-          block
-        />
-      )}
-      {why !== '' && <p className="text-caption text-guide">{why}</p>}
-      {ask !== null &&
-        (ask.foretold.length > 0 ||
-          ask.rollsIn.length > 0 ||
-          ask.once.length > 0 ||
-          ask.thisTurn.length > 0) && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {ask.foretold.map((f, i) => (
-              <Extra
-                // biome-ignore lint/suspicious/noArrayIndexKey: an extra's place is its identity in this roll
-                key={`told${i}`}
-                on={held.foretold === i}
-                source={`${f.source} ${f.v}`}
-                when="foretold"
-                holds={`${f.v} in place of the d20`}
-                onClick={() => foretellHeld(i)}
-              />
-            ))}
-            {ask.rollsIn.map((d, i) => (
-              <Extra
-                // biome-ignore lint/suspicious/noArrayIndexKey: an extra's place is its identity in this roll
-                key={`in${i}`}
-                on={held.rollsIn[i] === true}
-                dice={d.dice}
-                source={d.source}
-                when="rolls in"
-                onClick={() => toggleHeldRollIn(i)}
-              />
-            ))}
-            {ask.once.map((o, i) => (
-              <Extra
-                // biome-ignore lint/suspicious/noArrayIndexKey: an extra's place is its identity in this roll
-                key={`once${i}`}
-                on={held.named[i] === true}
-                dice={o.dice}
-                source={o.source}
-                // A feature's own die is paid for: what it pays is said to a screen reader.
-                when={o.pay !== undefined ? 'paid' : 'once'}
-                holds={o.pay !== undefined ? offerPrices([o]) : undefined}
-                onClick={() => nameHeldDie(i)}
-              />
-            ))}
-            {ask.thisTurn.map((t, i) =>
-              // With a foretold d20 there is no mode for a claim of it alone to give.
-              told !== undefined && modeAlone(t) ? null : (
+      rootProps={{
+        onKeyDown: (event) => {
+          if (event.key !== 'Escape') return;
+          event.stopPropagation();
+          leave(cancelHeld);
+        },
+      }}
+      hasPrimary
+      body={
+        <>
+          <CastTiles held={held} />
+          {/* A weapon with more than one way to attack: the grip, or a throw. */}
+          {ask !== null && held.weapon !== undefined && held.weapon.options.length > 1 && (
+            <SegmentedControl
+              label="Weapon mode"
+              options={held.weapon.options}
+              value={held.weapon.mode}
+              onChange={setHeldWeaponMode}
+              block
+            />
+          )}
+          {/* A foretold d20 is not rolled: there is no mode to pick. */}
+          {ask !== null && told === undefined && (
+            <SegmentedControl
+              label="Roll mode"
+              options={ROLL_MODES}
+              value={held.mode}
+              onChange={setHeldMode}
+              block
+            />
+          )}
+          {why !== '' && <p className="text-caption text-guide">{why}</p>}
+          {extras && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {ask.foretold.map((f, i) => (
                 <Extra
                   // biome-ignore lint/suspicious/noArrayIndexKey: an extra's place is its identity in this roll
-                  key={`turn${i}`}
-                  on={held.declared[i] === true}
-                  bonus={t.bonus}
-                  source={t.source}
-                  // Flanking holds for this roll alone, when an ally stands across.
-                  when={t.tag ?? (t.thisRoll === true ? 'this roll' : 'this turn')}
-                  holds={t.thisRoll === true ? t.cost : undefined}
-                  variant={t.variant}
-                  icon={t.icon}
-                  onClick={() => declareHeld(i)}
+                  key={`told${i}`}
+                  on={held.foretold === i}
+                  source={`${f.source} ${f.v}`}
+                  when="foretold"
+                  holds={`${f.v} in place of the d20`}
+                  onClick={() => foretellHeld(i)}
                 />
-              ),
-            )}
-          </div>
-        )}
-      {offersBatch && !forced && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Extra
-            on={held.batchOn === true}
-            source="Roll all at once"
-            when={`${held.batch?.upTo === true ? 'up to ' : ''}${String(max)} ${unit}s`}
-            variant="context"
-            icon="dices"
-            onClick={() => setHeldBatch(held.batchOn !== true)}
-          />
-        </div>
-      )}
-      {(offersBatch || forced) && held.batchOn === true && held.batch?.upTo === true && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="min-w-0 flex-1 basis-32 text-label text-ink" id={countId}>
-            {`${unit.charAt(0).toUpperCase()}${unit.slice(1)}s`} (up to {max})
-          </span>
-          {/* biome-ignore lint/a11y/useSemanticElements: a stepper's buttons and its count, not a fieldset */}
-          <div role="group" aria-labelledby={countId} className="flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-label={`Fewer ${unit}s`}
-              disabled={n <= 1}
-              onClick={() => stepHeldBatch(-1)}
-              className="inline-flex size-11 items-center justify-center rounded-full font-bold text-ink text-title-sheet tracking-[inherit] ring ring-line-strong ring-inset hover:bg-surface-hover unavailable:cursor-default unavailable:bg-surface-raised unavailable:text-ink-faint unavailable:ring-0"
-            >
-              {'\u2212'}
-            </button>
-            <span
-              className="min-w-8 text-center text-title-sheet tracking-[inherit] tabular-nums"
-              aria-live="polite"
-            >
-              {n}
-            </span>
-            <button
-              type="button"
-              aria-label={`More ${unit}s`}
-              disabled={n >= max}
-              onClick={() => stepHeldBatch(1)}
-              className="inline-flex size-11 items-center justify-center rounded-full font-bold text-ink text-title-sheet tracking-[inherit] ring ring-line-strong ring-inset hover:bg-surface-hover unavailable:cursor-default unavailable:bg-surface-raised unavailable:text-ink-faint unavailable:ring-0"
-            >
-              +
-            </button>
-          </div>
-        </div>
-      )}
-      {held.damage.length > 0 && (
-        <p className="text-dice-small text-ink-muted">
-          {held.damage.length === 1
-            ? 'Damage rolls with the attack'
-            : `${held.damage.length} damage rolls go with the attack`}
-        </p>
-      )}
-      {held.queued !== undefined && (
-        <p className="text-dice-small text-ink-muted">Damage asks once the attack hits</p>
-      )}
-      {/* "Roll 1 of 3" is longer: at 320px with text at 200% it takes a line
-          of its own rather than crush the note. */}
-      <div
-        className={`flex items-center gap-3 border-line border-t pt-2 ${several === undefined && n === 1 ? '' : 'flex-wrap'}`}
-      >
-        <p
-          className={`min-w-0 flex-1 text-caption text-ink-muted ${several === undefined && n === 1 ? '' : 'basis-40'}`}
-        >
-          {note}
-        </p>
-        <button
-          ref={rollButton}
-          type="button"
-          onClick={() => leave(rollHeld)}
-          className={`inline-flex min-h-tap items-center gap-1.5 rounded-pill px-5 font-bold text-label ${several === undefined && n === 1 ? 'shrink-0 whitespace-nowrap' : 'ml-auto max-w-full'} ${go.tone}`}
-        >
-          <GoIcon size={16} aria-hidden="true" />
-          {go.word}
-        </button>
-      </div>
-    </div>
+              ))}
+              {ask.rollsIn.map((d, i) => (
+                <Extra
+                  // biome-ignore lint/suspicious/noArrayIndexKey: an extra's place is its identity in this roll
+                  key={`in${i}`}
+                  on={held.rollsIn[i] === true}
+                  dice={d.dice}
+                  source={d.source}
+                  when="rolls in"
+                  onClick={() => toggleHeldRollIn(i)}
+                />
+              ))}
+              {ask.once.map((o, i) => (
+                <Extra
+                  // biome-ignore lint/suspicious/noArrayIndexKey: an extra's place is its identity in this roll
+                  key={`once${i}`}
+                  on={held.named[i] === true}
+                  dice={o.dice}
+                  source={o.source}
+                  // A feature's own die is paid for: what it pays is said to a screen reader.
+                  when={o.pay !== undefined ? 'paid' : 'once'}
+                  holds={o.pay !== undefined ? offerPrices([o]) : undefined}
+                  onClick={() => nameHeldDie(i)}
+                />
+              ))}
+              {ask.thisTurn.map((t, i) =>
+                // With a foretold d20 there is no mode for a claim of it alone to give.
+                told !== undefined && modeAlone(t) ? null : (
+                  <Extra
+                    // biome-ignore lint/suspicious/noArrayIndexKey: an extra's place is its identity in this roll
+                    key={`turn${i}`}
+                    on={held.declared[i] === true}
+                    bonus={t.bonus}
+                    source={t.source}
+                    // Flanking holds for this roll alone, when an ally stands across.
+                    when={t.tag ?? (t.thisRoll === true ? 'this roll' : 'this turn')}
+                    holds={t.thisRoll === true ? t.cost : undefined}
+                    variant={t.variant}
+                    icon={t.icon}
+                    onClick={() => declareHeld(i)}
+                  />
+                ),
+              )}
+            </div>
+          )}
+          {offersBatch && !forced && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Extra
+                on={held.batchOn === true}
+                source="Roll all at once"
+                when={`${held.batch?.upTo === true ? 'up to ' : ''}${String(max)} ${unit}s`}
+                variant="context"
+                icon="dices"
+                onClick={() => setHeldBatch(held.batchOn !== true)}
+              />
+            </div>
+          )}
+          {(offersBatch || forced) && held.batchOn === true && held.batch?.upTo === true && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="min-w-0 flex-1 basis-32 text-label text-ink" id={countId}>
+                {`${unit.charAt(0).toUpperCase()}${unit.slice(1)}s`} (up to {max})
+              </span>
+              {/* biome-ignore lint/a11y/useSemanticElements: a stepper's buttons and its count, not a fieldset */}
+              <div role="group" aria-labelledby={countId} className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={`Fewer ${unit}s`}
+                  disabled={n <= 1}
+                  onClick={() => stepHeldBatch(-1)}
+                  className="inline-flex size-11 items-center justify-center rounded-full font-bold text-ink text-title-sheet tracking-[inherit] ring ring-line-strong ring-inset hover:bg-surface-hover unavailable:cursor-default unavailable:bg-surface-raised unavailable:text-ink-faint unavailable:ring-0"
+                >
+                  {'−'}
+                </button>
+                <span
+                  className="min-w-8 text-center text-title-sheet tracking-[inherit] tabular-nums"
+                  aria-live="polite"
+                >
+                  {n}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`More ${unit}s`}
+                  disabled={n >= max}
+                  onClick={() => stepHeldBatch(1)}
+                  className="inline-flex size-11 items-center justify-center rounded-full font-bold text-ink text-title-sheet tracking-[inherit] ring ring-line-strong ring-inset hover:bg-surface-hover unavailable:cursor-default unavailable:bg-surface-raised unavailable:text-ink-faint unavailable:ring-0"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          )}
+          {held.damage.length > 0 && (
+            <p className="text-dice-small text-ink-muted">
+              {held.damage.length === 1
+                ? 'Damage rolls with the attack'
+                : `${held.damage.length} damage rolls go with the attack`}
+            </p>
+          )}
+          {held.queued !== undefined && (
+            <p className="text-dice-small text-ink-muted">Damage asks once the attack hits</p>
+          )}
+        </>
+      }
+      footer={
+        <>
+          {/* The note gives the button room: with text at 200%, or a longer
+              word ("Roll 1 of 3"), the button takes a line of its own. */}
+          <p className="min-w-0 flex-1 basis-40 text-caption text-ink-muted">{note}</p>
+          <button
+            ref={rollButton}
+            type="button"
+            {...arm(() => leave(rollHeld))}
+            className={`${PRIMARY_SHAPE} ${PRIMARY[go.accent]}`}
+          >
+            <GoIcon size={16} aria-hidden="true" />
+            {go.word}
+          </button>
+        </>
+      }
+    />
   );
 }
 
@@ -1896,12 +1876,6 @@ function severalWords(n: AttackCount): string {
   const units = `${String(n.count)} ${n.unit}s`;
   return n.upTo === true ? `up to ${units}` : `all ${units}`;
 }
-
-/** The prompt's main button: the roll blue, or the heal green for a spell that heals. */
-const GO = {
-  roll: 'bg-brand text-on-brand hover:bg-brand-hover',
-  heal: 'bg-heal text-on-brand hover:brightness-112',
-} as const;
 
 /** Can this be rolled? Read, never rolled: a die rolled here would be one the toast never shows. */
 function rollable(expr: string): boolean {
@@ -2169,14 +2143,10 @@ function DamagePrompt({
   );
   const slotOn = hit.extras.some((x, i) => on(i) && x.slot !== undefined);
   const comesOff = hit.extras.filter((x, i) => on(i) && x.kind === 'own' && x.tag === 'next hit');
-  const notes = hit.extras.flatMap((x, i) => {
-    if (!on(i) || !shown(x)) return [];
-    const said = [
-      x.note === undefined ? '' : `${x.source}: ${x.note}.`,
-      x.usedThisTurn === true ? `${x.source} was used this turn already.` : '',
-    ];
-    return said.filter((n) => n !== '');
-  });
+  // A rider used this turn already says so on its own chip, so not again here.
+  const notes = hit.extras.flatMap((x, i) =>
+    on(i) && shown(x) && x.note !== undefined ? [`${x.source}: ${x.note}.`] : [],
+  );
   const spends = [
     slotOn && cast !== undefined ? cast.note(picked) : '',
     adds.length > 0 ? `Adds ${andWords(adds.map((x) => x.source))}.` : '',
@@ -2208,130 +2178,161 @@ function DamagePrompt({
     act();
     if (inside && back?.isConnected === true) back.focus();
   };
+  const arm = usePrimaryArming(held.seq);
+  // A batch's hits were rolled: Back (and Esc) keeps them, the x lets them go.
+  const back = () => leave(() => cancelHeld(true));
+  const discard = () => {
+    leave(() => cancelHeld());
+    announce('Rolled hits discarded.', { key: 'roll', repeat: true });
+  };
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a group of controls, not a fieldset of inputs
-    <div
+    <ToastShell
       key={held.seq}
-      ref={box}
-      role="group"
-      aria-label={`${hit.label}, choose and roll`}
-      className={`${promptFrame(held)} ${hit.crit ? TONE.crit.edge : TONE.damage.edge} ${PROMPT_FITS} flex flex-col gap-2`}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
-        event.stopPropagation();
-        leave(() => cancelHeld(held.batchHits !== undefined));
-      }}
-    >
-      <PromptTop
-        face={face}
-        setAside={false}
-        cancel="Cancel this roll"
-        onCancel={() => leave(() => cancelHeld(held.batchHits !== undefined))}
-      >
-        <span className="block break-words text-body-strong">{hit.label}</span>
-        <span className="block text-dice-small text-ink-muted tabular-nums">{formula}</span>
-        {hit.parts !== '' && <span className="block text-caption text-ink-muted">{hit.parts}</span>}
-        {apart.length > 0 && (
-          <span className="block text-dice-small text-ink-muted tabular-nums">
-            Then {apart.join(', ')}
-          </span>
-        )}
-      </PromptTop>
-      {weapon !== undefined && weapon.options.length > 1 && (
-        <SegmentedControl
-          label="Weapon mode"
-          options={weapon.options}
-          value={weapon.mode}
-          onChange={setHeldDamageMode}
-          block
-        />
-      )}
-      {weapon !== undefined && offHandHere && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Extra
-            on={weapon.offHand}
-            source="Off-hand"
-            when={weapon.offHandTag ?? 'bonus action'}
-            variant="context"
-            icon="swords"
-            onClick={toggleHeldOffHand}
-          />
-        </div>
-      )}
-      {hits !== undefined && critHits > 0 && (
-        <p className="text-caption text-guide">
-          {`${String(critHits)} critical: ${
-            hit.critExpr !== undefined
-              ? `${critHits === 1 ? 'it rolls' : 'each rolls'} ${hit.critExpr} instead of doubling`
-              : `${critHits === 1 ? 'its' : 'their'} damage dice roll twice`
-          }, and what goes once a turn goes on the first critical hit`}
-        </p>
-      )}
-      {(hit.after !== undefined || hit.crit) && (
-        <p className="text-caption text-guide">
-          {[
-            hit.after,
-            !hit.crit
-              ? ''
-              : hit.critExpr !== undefined
-                ? `Critical hit: rolls ${hit.critExpr} instead of doubling`
-                : 'Critical hit: every damage die rolls twice, the modifiers once',
-          ]
-            .filter((w) => w !== undefined && w !== '')
-            .join(' · ')}
-        </p>
-      )}
-      {hit.extras.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {hit.extras.map((x, i) =>
-            !shown(x) ? null : (
-              <DamageExtraChip
-                key={x.key}
-                extra={x}
-                dice={diceOf(x)}
-                on={on(i)}
-                onClick={() => toggleHeldExtra(i)}
-                onRemove={x.remove === undefined ? undefined : () => removeHeldExtra(i)}
-              />
-            ),
+      boxRef={box}
+      name={`${hit.label}, choose and roll`}
+      accent="danger"
+      edge={hit.crit ? TONE.crit.edge : EDGE}
+      className={promptFrame(held)}
+      hidesUnderSheet={hidesUnderSheet(held)}
+      lead={<PromptHeader face={face} setAside={false} />}
+      title={
+        <>
+          <span className="block break-words text-body-strong">{hit.label}</span>
+          <span className="block text-dice-small text-ink-muted tabular-nums">{formula}</span>
+          {hit.parts !== '' && (
+            <span className="block text-caption text-ink-muted">{hit.parts}</span>
           )}
-        </div>
-      )}
-      {slotOn && <CastTiles held={held} />}
-      {notes.length > 0 && <p className="text-caption text-ink-muted">{notes.join(' ')}</p>}
-      {hit.addOwn !== undefined &&
-        (adding ? (
-          <AddDamageForm
-            keeps={hit.keeps === true}
-            onAdd={(own) => {
-              addHeldDamage(own);
-              setAdding(false);
-              rollButton.current?.focus();
-            }}
-            onCancel={() => setAdding(false)}
-          />
-        ) : (
+          {apart.length > 0 && (
+            <span className="block text-dice-small text-ink-muted tabular-nums">
+              Then {apart.join(', ')}
+            </span>
+          )}
+        </>
+      }
+      close={
+        hits === undefined
+          ? { label: 'Cancel this roll', onClose: () => leave(() => cancelHeld()) }
+          : { label: 'Close and discard rolled hits', onClose: discard }
+      }
+      rootProps={{
+        onKeyDown: (event) => {
+          if (event.key !== 'Escape') return;
+          event.stopPropagation();
+          // Never the rolled hits: Esc goes back to them.
+          if (hits === undefined) leave(() => cancelHeld());
+          else back();
+        },
+      }}
+      hasPrimary
+      body={
+        <>
+          {/* The roll prompt asked the weapon's mode already: it is not asked twice. */}
+          {weapon !== undefined && weapon.options.length > 1 && hit.weaponModeShown !== true && (
+            <SegmentedControl
+              label="Weapon mode"
+              options={weapon.options}
+              value={weapon.mode}
+              onChange={setHeldDamageMode}
+              block
+            />
+          )}
+          {weapon !== undefined && offHandHere && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Extra
+                on={weapon.offHand}
+                source="Off-hand"
+                when={weapon.offHandTag ?? 'bonus action'}
+                variant="context"
+                icon="swords"
+                onClick={toggleHeldOffHand}
+              />
+            </div>
+          )}
+          {hits !== undefined && critHits > 0 && (
+            <p className="text-caption text-guide">
+              {`${String(critHits)} critical: ${
+                hit.critExpr !== undefined
+                  ? `${critHits === 1 ? 'it rolls' : 'each rolls'} ${hit.critExpr} instead of doubling`
+                  : `${critHits === 1 ? 'its' : 'their'} damage dice roll twice`
+              }, and what goes once a turn goes on the first critical hit`}
+            </p>
+          )}
+          {(hit.after !== undefined || hit.crit) && (
+            <p className="text-caption text-guide">
+              {[
+                hit.after,
+                !hit.crit
+                  ? ''
+                  : hit.critExpr !== undefined
+                    ? `Critical hit: rolls ${hit.critExpr} instead of doubling`
+                    : 'Critical hit: every damage die rolls twice, the modifiers once',
+              ]
+                .filter((w) => w !== undefined && w !== '')
+                .join(' · ')}
+            </p>
+          )}
+          {hit.extras.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {hit.extras.map((x, i) =>
+                !shown(x) ? null : (
+                  <DamageExtraChip
+                    key={x.key}
+                    extra={x}
+                    dice={diceOf(x)}
+                    on={on(i)}
+                    onClick={() => toggleHeldExtra(i)}
+                    onRemove={x.remove === undefined ? undefined : () => removeHeldExtra(i)}
+                  />
+                ),
+              )}
+            </div>
+          )}
+          {slotOn && <CastTiles held={held} />}
+          {notes.length > 0 && <p className="text-caption text-ink-muted">{notes.join(' ')}</p>}
+          {hit.addOwn !== undefined &&
+            (adding ? (
+              <AddDamageForm
+                keeps={hit.keeps === true}
+                onAdd={(own) => {
+                  addHeldDamage(own);
+                  setAdding(false);
+                  rollButton.current?.focus();
+                }}
+                onCancel={() => setAdding(false)}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                className="inline-flex min-h-tap items-center gap-1.5 self-start rounded-pill px-3 font-semibold text-ink text-label ring ring-line-strong ring-inset hover:bg-surface-hover"
+              >
+                <Plus size={14} aria-hidden="true" className="shrink-0" />
+                Add damage
+              </button>
+            ))}
+          {/* What it spends, last: the footer keeps its left for Back. */}
+          <p className="text-caption text-ink-muted">{note}</p>
+        </>
+      }
+      footer={
+        <>
+          {hits !== undefined && (
+            <button type="button" aria-label="Back to the hits" onClick={back} className={OUTLINE}>
+              <ArrowLeft size={16} aria-hidden="true" className="shrink-0" />
+              Hits
+            </button>
+          )}
           <button
+            ref={rollButton}
             type="button"
-            onClick={() => setAdding(true)}
-            className="inline-flex min-h-tap items-center gap-1.5 self-start rounded-pill px-3 font-semibold text-ink text-label ring ring-line-strong ring-inset hover:bg-surface-hover"
+            {...arm(() => leave(hits === undefined ? rollHeld : rollHeldBatchDamage))}
+            className={`${PRIMARY_SHAPE} ${PRIMARY.danger}`}
           >
-            <Plus size={14} aria-hidden="true" className="shrink-0" />
-            Add damage
+            <HeartCrack size={16} aria-hidden="true" />
+            Roll
           </button>
-        ))}
-      <div className="flex items-center gap-3 border-line border-t pt-2">
-        <p className="min-w-0 flex-1 text-caption text-ink-muted">{note}</p>
-        <button
-          ref={rollButton}
-          type="button"
-          onClick={() => leave(hits === undefined ? rollHeld : rollHeldBatchDamage)}
-          className={`inline-flex min-h-tap shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill px-5 font-bold text-label ${GO.roll}`}
-        >
-          <HeartCrack size={16} aria-hidden="true" />
-          Roll
-        </button>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }

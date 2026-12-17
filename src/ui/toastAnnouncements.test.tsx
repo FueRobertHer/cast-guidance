@@ -97,7 +97,7 @@ describe('RollToast', () => {
       meta: { d20: { natural: 19 }, attack: { by: 'c1', of: 'Longsword', crit: true } },
     };
     act(() => rollLogStore.getState().append(swing));
-    expect(screen.getByText('Critical hit!')).toBeTruthy();
+    expect(screen.getByText('Critical hit')).toBeTruthy();
     expect(screen.queryByText('Natural 20!')).toBeNull();
     expect(spoken().at(-1)).toBe('Longsword attack, critical hit: 24. Rolled 19, plus 5');
     act(() => vi.advanceTimersByTime(THROTTLE_MS));
@@ -285,6 +285,22 @@ describe('NoticeToast', () => {
     expect(toast?.closest(LIVE)).toBeNull();
     expect(toast?.querySelector(LIVE)).toBeNull();
     expect(spoken()).toEqual(['Short rest. Restored Second Wind']);
+  });
+
+  it('sits above the roll toast by the height the toast publishes, on every screen', () => {
+    render(<NoticeToast />);
+    act(() => notify({ title: 'Short rest', tone: 'info' }));
+    const bottoms = screen
+      .getByTestId('notice-toast')
+      .className.split(' ')
+      .filter((c) => c.includes('bottom-'));
+    // A phone and a wide screen, each with the dice button on screen and without.
+    expect(bottoms).toHaveLength(4);
+    for (const c of bottoms) {
+      expect(c).toContain('var(--roll-toast-h,0px)+var(--roll-toast-gap,0px)');
+      // Never pushed off the top of the screen.
+      expect(c).toContain('calc(100dvh-6rem)');
+    }
   });
 
   it('says a repeated notice again, once the key has been quiet', () => {

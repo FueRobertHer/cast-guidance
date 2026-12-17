@@ -4,6 +4,7 @@ import type { DevicePref } from '@/lib/devicePref';
 import { multiAttackBatchPref } from '@/lib/multiAttackPref';
 import { showSavesPref } from '@/lib/playPrefs';
 import { quickRollPref } from '@/lib/quickRoll';
+import { isValidRollToastDismissRaw, rollToastDismissPref } from '@/lib/rollToastDismissPref';
 import { setThemeChoice, THEME_KEY, type ThemeChoice } from '@/lib/theme';
 import { rememberWeaponModePref } from '@/lib/weaponModePref';
 import { ONBOARDING_KEY, onboardingStore } from './onboarding';
@@ -82,6 +83,8 @@ export const BACKED_UP_PREFS: readonly BackedUpPref[] = [
   restoring(quickRollPref),
   restoring(rememberWeaponModePref),
   restoring(multiAttackBatchPref),
+  // Only `off` or whole seconds from 2 to 60; anything else is left alone.
+  restoring(rollToastDismissPref, isValidRollToastDismissRaw),
   // One setting for every character.
   restoring(showSavesPref),
   // A value the rule does not have is left alone, as one from a newer build.
