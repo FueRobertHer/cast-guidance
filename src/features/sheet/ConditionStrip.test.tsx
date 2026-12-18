@@ -14,11 +14,12 @@ import {
   type DerivedSheet,
   newCharacterDoc,
 } from '@/engine/types';
+import { getAnnouncerState, resetAnnouncer } from '@/stores/announcer';
 import type { DocUpdater } from '@/stores/characterSession';
 import { conditionSheetStore } from '@/stores/conditionSheet';
 import { noticeStore } from '@/stores/notices';
 import { namelessControls } from '../../../tests-fixtures/a11y';
-import { ConditionStrip, effectTab } from './ConditionStrip';
+import { ConditionStrip, effectTab, PUT_BACK_AFTER_MS } from './ConditionStrip';
 
 // Rules text in both editions, so the sheet is seen to pick the character's.
 vi.mock('@/data5e/hooks', () => {
@@ -84,7 +85,8 @@ function renderStrip(
     effects?: ActiveEffect[];
     immune?: DerivedSheet['conditionImmunities'];
     edition?: CharacterDoc['rulesVersion'];
-    concentrating?: string;
+    /** What they concentrate on: a label, or a label and the level it was cast at. */
+    concentrating?: string | NonNullable<CharacterDoc['play']['concentratingOn']>;
     moments?: MomentsInForce;
   } = {},
 ) {
@@ -94,7 +96,10 @@ function renderStrip(
       d.rulesVersion = edition;
       d.play.conditions = conditions;
       if (effects !== undefined) d.play.activeEffects = effects;
-      if (concentrating !== undefined) d.play.concentratingOn = { label: concentrating };
+      if (concentrating !== undefined) {
+        d.play.concentratingOn =
+          typeof concentrating === 'string' ? { label: concentrating } : concentrating;
+      }
       return d;
     });
     // The recipe runs at once, as the session store runs it.
@@ -117,6 +122,7 @@ function renderStrip(
           {(doc.play.activeEffects ?? []).map((e) => `${e.name}${e.off ? ' off' : ''}`).join(', ')}
         </p>
         <output data-testid="stored">{JSON.stringify(doc.play.activeEffects ?? [])}</output>
+        <output data-testid="focus">{JSON.stringify(doc.play.concentratingOn ?? null)}</output>
         <ConditionStrip doc={doc} sheet={sheet} update={update} tab={tab} leading={leading} />
       </>
     );
@@ -587,17 +593,22 @@ describe('effects in play on the strip', () => {
     ).toBeTruthy();
   });
 
-  it('lists them under Helping you in the Effects sheet, where a tap ends one', async () => {
+  it('lists the starters alone under Helping you, where a tap ends one, and the rest in On you now', async () => {
     renderStrip([], { effects: [bless, shield] });
     fireEvent.click(button('Add an effect'));
     const picker = within(await screen.findByRole('dialog', { name: 'Effects' }));
     expect(picker.getByRole('heading', { name: 'Helping you' })).toBeTruthy();
+    // Shield of Faith is no starter: it is in On you now, not among the chips.
+    expect(picker.queryByRole('button', { name: 'Shield of Faith', pressed: true })).toBeNull();
+    expect(
+      within(picker.getByRole('list', { name: 'On you now' })).getByRole('button', {
+        name: 'Remove Shield of Faith',
+      }),
+    ).toBeTruthy();
     fireEvent.click(picker.getByRole('button', { name: '+d4 Bless', pressed: true }));
     expect(effectsLine()).toBe('Effects Shield of Faith');
     // Bless is a starter, so its chip stays where it was, ready to add again.
     expect(picker.getByRole('button', { name: '+d4 Bless', pressed: false })).toBeTruthy();
-    fireEvent.click(picker.getByRole('button', { name: 'Shield of Faith', pressed: true }));
-    expect(picker.queryByRole('button', { name: 'Shield of Faith' })).toBeNull();
   });
 
   it('counts the chips out of sight on its end, which still opens the Effects sheet', async () => {
@@ -814,5 +825,273 @@ describe('the starter list under Helping you', () => {
     fireEvent.click(dice.getByRole('button', { name: 'd10' }));
     const { id: _, ...want } = { ...bardicEffect('b1', '2024', 'd10'), off: true, turnsLeft: 2 };
     expect(stored()).toEqual([want]);
+  });
+});
+
+describe('On you now, at the head of the Effects sheet', () => {
+  const openPicker = async () => {
+    fireEvent.click(button('Add an effect'));
+    return within(await screen.findByRole('dialog', { name: 'Effects' }));
+  };
+  type Scope = Awaited<ReturnType<typeof openPicker>>;
+  const onNow = (picker: Scope) => within(picker.getByRole('list', { name: 'On you now' }));
+  /** Its chips' buttons, by what they do: "Remove Poisoned", "Put back Bless". */
+  const chips = (picker: Scope) =>
+    onNow(picker)
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label'));
+  const search = (picker: Scope, words: string) =>
+    fireEvent.change(picker.getByRole('searchbox', { name: 'Search effects' }), {
+      target: { value: words },
+    });
+  /** The chips on the strip behind the sheet, by their names. */
+  const behind = () =>
+    within(screen.getByRole('list', { name: 'Active effects', hidden: true }))
+      .getAllByRole('button', { hidden: true })
+      .map((b) => b.getAttribute('aria-label') ?? b.textContent);
+  const guardPassed = () => new Promise((done) => setTimeout(done, PUT_BACK_AFTER_MS + 50));
+  const raw = () => JSON.parse(screen.getByTestId('stored').textContent ?? '[]') as ActiveEffect[];
+  const cursed: ActiveEffect = {
+    id: 'curse',
+    name: 'Cursed',
+    parts: [{ kind: 'acBonus', amount: -2 }],
+  };
+
+  it('comes first, under the search, with every chip the strip has, marked as there', async () => {
+    renderStrip(
+      [{ id: 'Poisoned' }, { id: 'Exhaustion', level: 2 }, { id: 'Prone', ignored: true }],
+      {
+        effects: [bless, cursed],
+      },
+    );
+    const picker = await openPicker();
+    expect(picker.getAllByRole('heading', { level: 3 })[0]?.textContent).toBe('On you now');
+    const list = onNow(picker);
+    expect(list.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Poisoned',
+      'Exhausted 2',
+      'Prone off',
+      '+d4 Bless',
+      'Cursed',
+    ]);
+    expect(chips(picker)).toEqual([
+      'Remove Poisoned',
+      'Remove Exhaustion',
+      'Remove Prone',
+      'Remove Bless',
+      'Remove Cursed',
+    ]);
+    // An effect that only hinders has the debuff's red edge, as on the strip.
+    const edge = (name: string) =>
+      list
+        .getByRole('button', { name: `Remove ${name}` })
+        .closest('li')
+        ?.className.split(' ');
+    expect(edge('Cursed')).toContain('ring-danger');
+    expect(edge('Bless')).not.toContain('ring-danger');
+    // No name opens anything here: the x is the chip's one control, thumb-sized.
+    for (const x of list.getAllByRole('button')) expect(x.className.split(' ')).toContain('tap');
+  });
+
+  it('marks a condition an immunity holds off with its shield, and says why', async () => {
+    renderStrip([{ id: 'Poisoned' }], {
+      immune: [{ condition: 'Poisoned', origin: 'Periapt of Proof against Poison' }],
+    });
+    const picker = await openPicker();
+    const chip = onNow(picker).getByRole('listitem');
+    expect(chip.textContent).toBe('Poisoned off, held off by Periapt of Proof against Poison');
+    expect(chip.querySelector('svg.text-ward')).not.toBeNull();
+  });
+
+  it('holds what was on while the player taps, and catches up as the view is entered again', async () => {
+    renderStrip([{ id: 'Poisoned' }], { effects: [shield] });
+    let picker = await openPicker();
+    expect(chips(picker)).toEqual(['Remove Poisoned', 'Remove Shield of Faith']);
+
+    fireEvent.click(picker.getByRole('button', { name: 'Blinded' }));
+    fireEvent.click(picker.getByRole('button', { name: '+d4 Bless', pressed: false }));
+    fireEvent.click(picker.getByRole('button', { name: 'Increase exhaustion' }));
+    // Each shows where it was tapped, and none joins the row above it yet.
+    expect(picker.getByRole('button', { name: 'Blinded', pressed: true })).toBeTruthy();
+    expect(chips(picker)).toEqual(['Remove Poisoned', 'Remove Shield of Faith']);
+    // One taken off below stays in the row, struck through, to put back.
+    fireEvent.click(picker.getByRole('button', { name: 'Poisoned', pressed: true }));
+    expect(chips(picker)).toEqual(['Put back Poisoned', 'Remove Shield of Faith']);
+    const struck = onNow(picker).getByRole('button', { name: 'Put back Poisoned' }).closest('li');
+    expect(struck?.querySelector('.line-through')?.textContent).toBe('Poisoned');
+
+    // A search typed and cleared is the view entered again.
+    search(picker, 'zzz');
+    expect(picker.queryByRole('list', { name: 'On you now' })).toBeNull();
+    search(picker, '');
+    expect(chips(picker)).toEqual([
+      'Remove Blinded',
+      'Remove Exhaustion',
+      'Remove Shield of Faith',
+      'Remove Bless',
+    ]);
+
+    // So is the sheet opened again.
+    fireEvent.click(onNow(picker).getByRole('button', { name: 'Remove Blinded' }));
+    expect(chips(picker)[0]).toBe('Put back Blinded');
+    await closeSheet();
+    picker = await openPicker();
+    expect(chips(picker)).toEqual(['Remove Exhaustion', 'Remove Shield of Faith', 'Remove Bless']);
+  });
+
+  it('ends one from its x, keeping focus there as it turns into Put back, and puts the same one back', async () => {
+    resetAnnouncer();
+    const kept = { ...shield, turnsLeft: 3, off: true };
+    renderStrip([], { effects: [kept] });
+    const picker = await openPicker();
+    const x = onNow(picker).getByRole('button', { name: 'Remove Shield of Faith' });
+    x.focus();
+    fireEvent.click(x);
+    expect(effectsLine()).toBe('Effects ');
+    // The same button, still focused: focus never goes behind the sheet.
+    const back = onNow(picker).getByRole('button', { name: 'Put back Shield of Faith' });
+    expect(back).toBe(x);
+    expect(document.activeElement).toBe(x);
+
+    // A second tap at once is the x's double tap, not a Put back.
+    fireEvent.click(back);
+    expect(effectsLine()).toBe('Effects ');
+    await guardPassed();
+    fireEvent.click(back);
+    // The one ended, not a new one: its id, its turns left, still off.
+    expect(raw()).toEqual([kept]);
+    expect(back.getAttribute('aria-label')).toBe('Remove Shield of Faith');
+    expect(document.activeElement).toBe(back);
+    await waitFor(() =>
+      expect(getAnnouncerState().messages.map((m) => m.text)).toEqual(
+        expect.arrayContaining(['Shield of Faith removed', 'Shield of Faith put back']),
+      ),
+    );
+
+    // A second tap at once is Put back's double tap, not the x.
+    fireEvent.click(back);
+    expect(raw()).toEqual([kept]);
+    await guardPassed();
+    // Ended again within moments, it is said again: a new event, not a repeat.
+    fireEvent.click(back);
+    expect(effectsLine()).toBe('Effects ');
+    const said = (text: string) =>
+      getAnnouncerState().messages.filter((m) => m.text === text).length;
+    await waitFor(() => expect(said('Shield of Faith removed')).toBe(2));
+  });
+
+  it('puts an effect back as stored, in its place, with the concentration it held at its level', async () => {
+    // Enlarged answers to the spell its caster concentrates on, cast at 3rd
+    // level; one of its parts is one this version cannot read.
+    const enlarged = {
+      id: 'big',
+      name: 'Enlarged',
+      same: 'Enlarge/Reduce',
+      parts: [
+        { kind: 'acBonus', amount: 1 },
+        { kind: 'fromLater', amount: 2 },
+      ],
+      lasts: { minutes: 1, concentration: true },
+      mine: true,
+    } as unknown as ActiveEffect;
+    renderStrip([], {
+      effects: [bless, enlarged, cursed],
+      concentrating: { label: 'Enlarge/Reduce', level: 3 },
+    });
+    const focus = () => JSON.parse(screen.getByTestId('focus').textContent ?? 'null') as unknown;
+    const picker = await openPicker();
+    const was = raw();
+    fireEvent.click(onNow(picker).getByRole('button', { name: 'Remove Enlarged' }));
+    expect(raw().map((e) => e.id)).toEqual(['bless', 'curse']);
+    expect(focus()).toBeNull();
+
+    await guardPassed();
+    fireEvent.click(onNow(picker).getByRole('button', { name: 'Put back Enlarged' }));
+    expect(raw()).toEqual(was);
+    expect(focus()).toEqual({ label: 'Enlarge/Reduce', level: 3 });
+  });
+
+  it('puts a condition back as it was, as one switched back on, firing no moment', async () => {
+    const read = readMoments(
+      [
+        {
+          at: 'conditionAdded',
+          condition: 'Prone',
+          do: [{ kind: 'cue', text: 'Standing costs half your speed', tone: 'help' }],
+        },
+      ],
+      'Grim Resolve',
+    );
+    const scope = {
+      level: 3,
+      classLevel: 3,
+      prof: 2,
+      hp: 20,
+      maxHp: 20,
+      mod: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
+      score: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    };
+    renderStrip([{ id: 'Prone' }, { id: 'Exhaustion', level: 3 }], {
+      moments: { moments: read.moments, scope, pools: [], hpWhenDerived: 20 },
+    });
+    try {
+      const picker = await openPicker();
+      fireEvent.click(onNow(picker).getByRole('button', { name: 'Remove Exhaustion' }));
+      fireEvent.click(onNow(picker).getByRole('button', { name: 'Remove Prone' }));
+      expect(screen.queryByRole('list', { name: 'Active effects', hidden: true })).toBeNull();
+      await guardPassed();
+      fireEvent.click(onNow(picker).getByRole('button', { name: 'Put back Exhaustion' }));
+      fireEvent.click(onNow(picker).getByRole('button', { name: 'Put back Prone' }));
+      // At its level, in its place, and no "added" moment: it is no new condition.
+      expect(behind()).toEqual(['Prone', 'Remove Prone', 'Exhausted 3', 'Remove Exhaustion']);
+      expect(noticeStore.getState().notice).toBeNull();
+      expect(chips(picker)).toEqual(['Remove Prone', 'Remove Exhaustion']);
+    } finally {
+      noticeStore.getState().clear();
+    }
+  });
+
+  it('ends what a condition put back ends, as one switched back on does, and keeps one off off', async () => {
+    renderStrip([{ id: 'Stunned' }, { id: 'Prone', ignored: true }], {
+      concentrating: 'Hold Person',
+    });
+    try {
+      const picker = await openPicker();
+      fireEvent.click(onNow(picker).getByRole('button', { name: 'Remove Stunned' }));
+      fireEvent.click(onNow(picker).getByRole('button', { name: 'Remove Prone' }));
+      await guardPassed();
+      fireEvent.click(onNow(picker).getByRole('button', { name: 'Put back Stunned' }));
+      expect(screen.getByText(/^Concentrating on/, { selector: 'p' }).textContent).toBe(
+        'Concentrating on nothing',
+      );
+      expect(noticeStore.getState().notice).toMatchObject({ title: 'Concentration broken' });
+      // Switched off when it ended, it comes back off.
+      fireEvent.click(onNow(picker).getByRole('button', { name: 'Put back Prone' }));
+      expect(behind()).toEqual(['Stunned', 'Remove Stunned', 'Prone off', 'Remove Prone']);
+    } finally {
+      noticeStore.getState().clear();
+    }
+  });
+
+  it('knows a starter added again by its name, and its x ends the one now in play', async () => {
+    renderStrip([], { effects: [bless, { ...bless, id: 'bless2' }] });
+    const picker = await openPicker();
+    expect(chips(picker)).toEqual(['Remove Bless', 'Remove Bless']);
+    fireEvent.click(
+      onNow(picker).getAllByRole('button', { name: 'Remove Bless' })[0] as HTMLElement,
+    );
+    // The other Bless is its own chip's, by its id: it does not stand in.
+    expect(chips(picker)).toEqual(['Put back Bless', 'Remove Bless']);
+    fireEvent.click(onNow(picker).getByRole('button', { name: 'Remove Bless' }));
+    expect(effectsLine()).toBe('Effects ');
+
+    // Tapped on again under Helping you, Bless is a new effect with a new id.
+    fireEvent.click(picker.getByRole('button', { name: '+d4 Bless', pressed: false }));
+    expect(raw().map((e) => e.id)).not.toContain('bless');
+    expect(chips(picker)).toEqual(['Remove Bless', 'Put back Bless']);
+    fireEvent.click(
+      onNow(picker).getAllByRole('button', { name: 'Remove Bless' })[0] as HTMLElement,
+    );
+    expect(effectsLine()).toBe('Effects ');
   });
 });

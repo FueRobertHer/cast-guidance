@@ -4,6 +4,7 @@
 // owner's rules (2026-11-19): lowered, current HP comes down to the new
 // maximum when above it; raised as it comes on, current HP rises by as much.
 // Coming off gives back the maximum alone; switched back on, nothing heals.
+// Put back from On you now, a condition or an effect heals nothing either.
 import 'fake-indexeddb/auto';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +19,7 @@ import {
   type SheetHarness,
   testCharacter,
 } from '../../../tests-fixtures/sheetHarness';
+import { PUT_BACK_AFTER_MS } from './ConditionStrip';
 
 vi.mock('@/data5e/loader', () =>
   import('../../../tests-fixtures/sheetHarnessMocks').then((m) => m.loaderStub),
@@ -140,5 +142,49 @@ describe('a homebrew condition that raises the hit point maximum', () => {
     await switchIt('Hale');
     takeOff('Hale');
     expect(hp()).toEqual(at(max, max));
+  });
+});
+
+describe('put back from On you now, at the head of the Effects sheet', () => {
+  /** Its x, then, once a double tap could no longer be what it is, its Put back. */
+  async function endAndPutBack(sheet: SheetHarness, name: string) {
+    await sheet.conditions();
+    const onNow = within(
+      within(screen.getByRole('dialog')).getByRole('list', { name: 'On you now' }),
+    );
+    fireEvent.click(onNow.getByRole('button', { name: `Remove ${name}` }));
+    await new Promise((done) => setTimeout(done, PUT_BACK_AFTER_MS + 50));
+    fireEvent.click(onNow.getByRole('button', { name: `Put back ${name}` }));
+    expect(onNow.getByRole('button', { name: `Remove ${name}` })).toBeTruthy();
+    await dismiss();
+  }
+
+  it('puts back a condition that raised the maximum, as one switched back on: healing nothing', async () => {
+    const { sheet, max } = await open(10);
+    await putOn(sheet, 'Hale');
+    expect(hp()).toEqual(at(15, max + 5));
+    await endAndPutBack(sheet, 'Hale');
+    // Added again, it would lift current HP to 20.
+    expect(hp()).toEqual(at(15, max + 5));
+  });
+
+  it('puts back the same effect, its id and turns kept, healing nothing', async () => {
+    const doc = testCharacter('Grog', [classEntry('Warrior', 3)], { con: 14 });
+    const aid = {
+      id: 'aid1',
+      name: 'Aid',
+      parts: [{ kind: 'maxHpBonus' as const, amount: 5 }],
+      lasts: { minutes: 480 },
+      turnsLeft: 4,
+    };
+    doc.play.activeEffects = [aid];
+    doc.play.currentHp = 10;
+    doc.play.hpInitialized = true;
+    const sheet = await renderSheet(doc, world);
+    expect(hp()).toEqual(at(10, MAX + 5));
+    await endAndPutBack(sheet, 'Aid');
+    // Applied again, Aid would lift current HP with the maximum, to 15.
+    expect(hp()).toEqual(at(10, MAX + 5));
+    expect((await sheet.saved()).play.activeEffects).toEqual([aid]);
   });
 });

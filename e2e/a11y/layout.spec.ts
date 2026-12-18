@@ -1122,30 +1122,39 @@ test.describe('the Effects picker', () => {
     test(`scrolls only up and down, its chips focused at the edge ${when}`, async ({ page }) => {
       if (viewport !== undefined) await page.setViewportSize(viewport);
       const id = await setUp(page);
+      // Conditions on first, so On you now leads the picker: the longest
+      // names, a debuff's edge and an x apiece.
+      await addConditions(page, id, ['Incapacitated', 'Frightened', 'Restrained'], 2);
       await gotoSheetTab(page, id, 'Play');
       await applyMeasuredFont(page, extra);
       await stripEnd(page).click();
       const picker = page.getByRole('dialog', { name: 'Effects' });
       await expect(picker).toBeVisible();
       await animationsSettled(page);
+      await expect(picker.getByRole('list', { name: 'On you now' })).toBeVisible();
 
-      const scroll = picker.getByRole('heading', { name: 'Helping you' }).locator('..');
+      // The part that scrolls, which holds the search on every view.
+      const scroll = picker.getByRole('searchbox', { name: 'Search effects' }).locator('../..');
       const width = () =>
         scroll.evaluate((el) => ({
           scrollWidth: el.scrollWidth,
           clientWidth: el.clientWidth,
           scrollLeft: el.scrollLeft,
         }));
+      /** Every control focused in turn: none may scroll the picker sideways. */
+      const focusEach = async () => {
+        for (const chip of await scroll.getByRole('button').all()) {
+          await chip.focus();
+          expect((await width()).scrollLeft, `focusing ${chip}`).toBe(0);
+        }
+      };
       const before = await width();
       expect(before.scrollWidth, 'the picker scrolls sideways').toBe(before.clientWidth);
       expect(await pastRightEdge(scroll), 'past the picker').toEqual([]);
 
       // Every chip focused in turn, as a keyboard or a tap would: none may
       // scroll the picker sideways to bring its clear border in.
-      for (const chip of await scroll.getByRole('button').all()) {
-        await chip.focus();
-        expect((await width()).scrollLeft, `focusing ${chip}`).toBe(0);
-      }
+      await focusEach();
 
       // Each row's first chip still lines its face up with the headings:
       // only its clear border sits outside the column.
@@ -1164,6 +1173,19 @@ test.describe('the Effects picker', () => {
           );
         expect(Math.abs(face - heading.x), 'a chip face off the headings').toBeLessThan(0.5);
       }
+      // So does On you now's first pill, which has no clear border.
+      const pill = await box(
+        picker.getByRole('list', { name: 'On you now' }).getByRole('listitem').first(),
+      );
+      expect(Math.abs(pill.x - heading.x), 'a pill off the headings').toBeLessThan(0.5);
+
+      // The Browse page, whose rows show the whole of what each does.
+      await picker.getByRole('button', { name: /^Browse all \d+$/ }).click();
+      await expect(picker.getByText(/^\d+ here\. Search finds the rest\.$/)).toBeVisible();
+      const browsing = await width();
+      expect(browsing.scrollWidth, 'the Browse page scrolls sideways').toBe(browsing.clientWidth);
+      expect(await pastRightEdge(scroll), 'past the Browse page').toEqual([]);
+      await focusEach();
     });
   }
 });

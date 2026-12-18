@@ -14,6 +14,7 @@ import {
   naturalRolled,
   newTurn,
   restEndings,
+  restoreEffect,
   setConcentration,
   setEffectOff,
 } from './effectLife';
@@ -266,6 +267,63 @@ describe('setEffectOff', () => {
     expect(setEffectOff(p, 'bless', true, limits(p))).toEqual({ ended: [], maxHpChange: 0 });
     // Off is not ended: the concentration it holds stays.
     expect(p.concentratingOn?.label).toBe('Bless');
+  });
+});
+
+describe('restoreEffect', () => {
+  it('puts back the same effect, raising the maximum but healing nothing', () => {
+    const p = play();
+    applyEffect(p, { ...aid(5), turnsLeft: 3 }, limits(p));
+    expect(p.currentHp).toBe(35);
+    const was = structuredClone(p.activeEffects?.[0]) as ActiveEffect;
+    endEffect(p, 'aid5', limits(p));
+    expect(p.currentHp).toBe(35);
+
+    expect(restoreEffect(p, was, 0, undefined, limits(p))).toEqual({ ended: [], maxHpChange: 5 });
+    expect(p.activeEffects).toEqual([was]);
+    // Applied again, Aid would lift current HP with the maximum; put back, it does not.
+    expect(p.currentHp).toBe(35);
+  });
+
+  it('puts the stored entry back in its place, with a part this version cannot read', () => {
+    const p = play();
+    const odd = { ...bless('ally', false), parts: [{ kind: 'fromLater', amount: 2 }] };
+    p.activeEffects = [aid(5), odd as unknown as ActiveEffect, heroism()];
+    const was = structuredClone(p.activeEffects);
+    endEffect(p, 'ally', limits(p));
+
+    restoreEffect(p, was[1], 1, undefined, limits(p));
+    expect(p.activeEffects).toEqual(was);
+    // One already back is left as it is, and a place past the end is the end.
+    restoreEffect(p, was[1], 1, undefined, limits(p));
+    expect(p.activeEffects).toEqual(was);
+    endEffect(p, 'heroism', limits(p));
+    restoreEffect(p, was[2], 9, undefined, limits(p));
+    expect(p.activeEffects).toEqual(was);
+  });
+
+  it('gives back the concentration its end let go of, level and all, only when none is held', () => {
+    const p = play();
+    applyEffect(p, haste(), limits(p));
+    p.concentratingOn = { label: 'Haste', level: 4 };
+    const was = structuredClone(p.activeEffects?.[0]);
+    const focus = structuredClone(p.concentratingOn);
+    endEffect(p, 'haste', limits(p));
+    expect(p).not.toHaveProperty('concentratingOn');
+
+    restoreEffect(p, was, 0, focus, limits(p));
+    expect(p.concentratingOn).toEqual({ label: 'Haste', level: 4 });
+
+    // Concentrating on another spell now, that concentration stays.
+    endEffect(p, 'haste', limits(p));
+    applyEffect(p, bless(), limits(p));
+    restoreEffect(p, was, 0, focus, limits(p));
+    expect(p.concentratingOn).toEqual({ label: 'Bless' });
+    // A concentration the effect was not on is not taken up.
+    endEffect(p, 'haste', limits(p));
+    endEffect(p, 'bless', limits(p));
+    restoreEffect(p, was, 0, { label: 'Bless' }, limits(p));
+    expect(p).not.toHaveProperty('concentratingOn');
   });
 });
 

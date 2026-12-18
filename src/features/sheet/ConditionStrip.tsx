@@ -7,6 +7,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Undo2,
   X,
 } from 'lucide-react';
 import {
@@ -34,9 +35,16 @@ import {
   type HpLimits,
   keepHigherTemp,
   knockedOut,
+  restoreEffect,
   setEffectOff,
 } from '@/engine/effectLife';
-import type { ActiveEffect, CharacterDoc, DerivedSheet, KeptEffect } from '@/engine/types';
+import type {
+  ActiveEffect,
+  CharacterDoc,
+  DerivedSheet,
+  KeptEffect,
+  PlayState,
+} from '@/engine/types';
 import { CONDITIONS, conditionEffect } from '@/play/conditionEffects';
 import {
   andList,
@@ -58,12 +66,11 @@ import { type Notice, notify } from '@/stores/notices';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { DecodeBoundary } from '@/ui/DecodeBoundary';
-import { FreeRulesNote } from '@/ui/gameContent';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { focusSheetOnTouch, Sheet, touchScreen } from '@/ui/sheet';
 import { fieldClass } from '@/ui/TextField';
 import { ToggleChip } from '@/ui/ToggleChip';
-import type { EffectTab } from './EffectFinder';
+import type { EffectTab, ReturnTo } from './EffectFinder';
 import { ExhaustionStepper } from './ExhaustionStepper';
 import { forget, keepOn } from './keptList';
 import { answersTo, STARTERS, starterEffect } from './namedStarts';
@@ -203,6 +210,104 @@ function withoutMoments(hp: HpLimits): HpLimits {
 const cannotBe = (id: string, by: readonly string[]) =>
   `You cannot be ${id.toLowerCase()}: ${by.join(', ')}.`;
 
+/** A chip in On you now, as it was when the sheet's main view was last entered. */
+type HeldRow =
+  | { kind: 'condition'; key: string; was: Condition }
+  | { kind: 'effect'; key: string; was: ActiveEffect };
+
+/** A held chip with what answers to it now; none once it has ended. */
+type OnNow =
+  | { kind: 'condition'; key: string; was: Condition; live: Condition | undefined }
+  | { kind: 'effect'; key: string; was: ActiveEffect; live: ActiveEffect | undefined };
+
+/** What is on, as On you now holds it: the conditions in the strip's order, then the effects. */
+const heldRows = (
+  conditions: readonly Condition[],
+  effects: readonly ActiveEffect[],
+): HeldRow[] => [
+  ...conditions.map((c): HeldRow => ({ kind: 'condition', key: `c:${c.id}`, was: { ...c } })),
+  ...effects.map((e): HeldRow => ({ kind: 'effect', key: `e:${e.id}`, was: structuredClone(e) })),
+];
+
+const lower = (s: string) => s.trim().toLowerCase();
+
+/**
+ * Each held chip with what answers to it now: a condition by its id, an
+ * effect by its id, else by its name among the effects no other held chip
+ * has by id. A starter made again has a new id, so Bless ended and tapped on
+ * again is the held Bless, on again.
+ */
+function matchHeld(
+  held: readonly HeldRow[],
+  conditions: readonly Condition[],
+  effects: readonly ActiveEffect[],
+): OnNow[] {
+  const ids = new Set(effects.map((e) => e.id));
+  const claimed = new Set(
+    held.flatMap((r) => (r.kind === 'effect' && ids.has(r.was.id) ? [r.was.id] : [])),
+  );
+  return held.map((r): OnNow => {
+    if (r.kind === 'condition') {
+      return { ...r, live: conditions.find((c) => c.id === r.was.id) };
+    }
+    const live =
+      effects.find((e) => e.id === r.was.id) ??
+      effects.find((e) => !claimed.has(e.id) && lower(e.name) === lower(r.was.name));
+    if (live !== undefined) claimed.add(live.id);
+    return { ...r, live };
+  });
+}
+
+/**
+ * A held chip's last live self, which it draws once ended, and what Put back
+ * restores: the entry as stored (with any part this version cannot read), its
+ * place in the stored list, and, for an effect, the concentration held then.
+ */
+interface Seen {
+  live: Condition | ActiveEffect;
+  stored: unknown;
+  at: number;
+  focus: PlayState['concentratingOn'];
+}
+
+/** The place in a stored list of the entry with this id, or -1. */
+const indexOf = (list: readonly unknown[], id: string) =>
+  list.findIndex((x) => x !== null && typeof x === 'object' && (x as { id?: unknown }).id === id);
+
+/** The entry of a stored list with this id, and its place there; none, and the end. */
+function storedAt(list: readonly unknown[], id: string): { stored: unknown; at: number } {
+  const at = indexOf(list, id);
+  return at < 0 ? { stored: undefined, at: list.length } : { stored: list[at], at };
+}
+
+/**
+ * Where a held chip's entry goes back in the stored list: after the nearest
+ * chip of its kind before it in On you now that is on, else before the nearest
+ * after it, else at the place it ended at. Put back in any order, the chips
+ * come back in the order they were in.
+ */
+function placeOf(rows: readonly OnNow[], row: OnNow, list: readonly unknown[], at: number): number {
+  const same = rows.filter((r) => r.kind === row.kind);
+  const i = same.findIndex((r) => r.key === row.key);
+  const where = (r: OnNow | undefined) => (r?.live === undefined ? -1 : indexOf(list, r.live.id));
+  for (let j = i - 1; j >= 0; j -= 1) {
+    const k = where(same[j]);
+    if (k >= 0) return k + 1;
+  }
+  for (let j = i + 1; j < same.length; j += 1) {
+    const k = where(same[j]);
+    if (k >= 0) return k;
+  }
+  return Math.min(at, list.length);
+}
+
+/**
+ * How long after a chip in On you now changes (ended, or put back) its button
+ * ignores a tap: Put back is where the x was, and the x where Put back was, so
+ * a double tap cannot undo what its first tap did.
+ */
+export const PUT_BACK_AFTER_MS = 500;
+
 /**
  * The effect strip (the buffs canvas, Strip A): what is on the character now,
  * in sight on every sheet tab, directly under the header and sticky with it.
@@ -222,9 +327,18 @@ const cannotBe = (id: string, by: readonly string[]) =>
  * are out of sight, and opens the sheet that holds every one of them, with
  * every condition and the exhaustion stepper. With nothing on, the end stays
  * by itself, + Effect, on every tab: Build, which edits the character rather
- * than plays it, does not mount the strip. The sheet leads with the effects of
- * the tab it was opened on (the rolls and casting canvas, Effects C), then the
- * starters and Conditions; search still finds every effect and condition.
+ * than plays it, does not mount the strip.
+ *
+ * That sheet (the compact effects sheet) puts the search first, then On you
+ * now: every chip on the strip, each with its x. The row holds what was on
+ * when its view was entered, so nothing under it moves while the player taps:
+ * one ended stays, struck through, with Put back, and one put on below joins
+ * it only when the view is entered again (the sheet opened, an effect landed,
+ * Back, a search cleared). Then the character's own effects of the tab it was
+ * opened on (the rolls and casting canvas, Effects C) and Browse all, a page
+ * of the tab's whole list; the starters under Helping you; Conditions, A to
+ * Z; Exhaustion; and Describe an effect. Search still finds every effect and
+ * condition, with the free rules note under what it found.
  *
  * The sheets stay mounted here rather than in a chip, so a chip that goes away
  * (its condition removed in the picker, or Exhaustion stepped down to 0 in its
@@ -272,14 +386,36 @@ export function ConditionStrip({
   const [picked, setPicked] = useState<string | null>(null);
   // A description being made, by the name it started with; none otherwise.
   const [describing, setDescribing] = useState<string | null>(null);
-  // The tab's own list: shown whole once asked, while the sheet is open, and
-  // the entry it opened, whose row Back puts focus on again.
-  const [leadAll, setLeadAll] = useState(false);
-  const leadRow = useRef<string | null>(null);
+  // The Browse page of the tab's whole list shows in the main view's place,
+  // and where focus goes as the tab's list or that page comes back.
+  const [browsing, setBrowsing] = useState(false);
+  const leadRow = useRef<ReturnTo | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const toSearch = useRef(false);
   const finding = query.trim() !== '' || picked !== null || describing !== null;
+  // On you now holds what was on when the main view (nothing typed, no entry
+  // or page open) was last entered: taken again only as the view is entered,
+  // never on a tap inside it. Each chip's last live self is what Put back
+  // restores (`Seen`); when it ended, which Put back waits out, and when it
+  // was put back, which its x waits out.
+  const mainView = pickerOpen && !browsing && !finding;
+  const [held, setHeld] = useState<HeldRow[]>([]);
+  const [inMain, setInMain] = useState(false);
+  const lastSeen = useRef(new Map<string, Seen>());
+  const endedAt = useRef(new Map<string, number>());
+  const backAt = useRef(new Map<string, number>());
+  if (mainView !== inMain) {
+    setInMain(mainView);
+    if (mainView) {
+      setHeld(heldRows(conditions, effects));
+      lastSeen.current.clear();
+      endedAt.current.clear();
+      backAt.current.clear();
+    }
+  }
+  const tooSoon = (since: Map<string, number>, key: string) =>
+    Date.now() - (since.get(key) ?? Number.NEGATIVE_INFINITY) < PUT_BACK_AFTER_MS;
   // A removed chip's place: focus goes to the chip now there, the one before
   // it if it was the last, the end of the strip if none is left, then the title.
   const refocus = useRef<number | null>(null);
@@ -300,7 +436,7 @@ export function ConditionStrip({
     setQuery('');
     setPicked(null);
     setDescribing(null);
-    setLeadAll(false);
+    setBrowsing(false);
     leadRow.current = null;
   };
   useEffect(() => {
@@ -324,7 +460,6 @@ export function ConditionStrip({
     const held = effects.find((e) => answersTo(e, st.name));
     if (held !== undefined) starterHeld.set(st.name, held);
   }
-  const startersShown = new Set([...starterHeld.values()].map((e) => e.id));
   const bardic = starterHeld.get('Bardic Inspiration');
   const bardicDie = bardicDieOf(bardic);
 
@@ -393,8 +528,12 @@ export function ConditionStrip({
     });
     if (notice !== null) notify(notice);
   };
-  const remove = (id: string, index: number) => {
-    refocus.current = index;
+  /**
+   * Take a condition off. From the strip, `index` is its chip's place, where
+   * focus goes next; from the sheet, focus stays where it is.
+   */
+  const remove = (id: string, index?: number) => {
+    if (index !== undefined) refocus.current = index;
     const hp = limits();
     let notice: Notice | null = null;
     update((d) => {
@@ -440,6 +579,7 @@ export function ConditionStrip({
     setPicked(null);
     setDescribing(null);
     setQuery('');
+    setBrowsing(false);
     announce(`${effect.name} added`);
     leadRow.current = null;
     toSearch.current = true;
@@ -447,18 +587,24 @@ export function ConditionStrip({
   const pick = (id: string | null) => {
     setPicked(id);
     // Back from an entry goes to the words that found it; one the tab's own
-    // list opened then puts focus on its row there, when it is still listed.
+    // list or its Browse page opened then puts focus on its row there, when
+    // it is still listed.
     if (id === null) toSearch.current = true;
   };
-  /** An entry opened from the tab's own list, which Back returns to. */
+  /** An entry opened from the tab's own list or its Browse page, which Back returns to. */
   const pickLead = (id: string | null) => {
-    leadRow.current = id;
+    leadRow.current = id === null ? null : { to: 'entry', id };
     setPicked(id);
   };
+  /** Open the Browse page, focus on its title, or go back from it to its row. */
+  const browse = (open: boolean) => {
+    leadRow.current = { to: open ? 'browse page' : 'browse all' };
+    setBrowsing(open);
+  };
   const takeLeadRow = () => {
-    const id = leadRow.current;
+    const to = leadRow.current;
     leadRow.current = null;
-    return id;
+    return to;
   };
   const describe = (name: string | null) => {
     setDescribing(name);
@@ -524,6 +670,75 @@ export function ConditionStrip({
     });
     if (notice !== null) notify(notice);
   };
+  /**
+   * A chip's x in On you now: what answers to it now ends, and the chip stays,
+   * struck through. An effect's end keeps what Put back needs: the entry as
+   * stored, its place, and the concentration the end let go of. A tap too soon
+   * after Put back is that button's double tap.
+   */
+  const takeOff = (row: OnNow) => {
+    if (row.live === undefined || tooSoon(backAt.current, row.key)) return;
+    if (row.kind === 'condition') {
+      endedAt.current.set(row.key, Date.now());
+      remove(row.live.id);
+      announce(`${row.live.id} removed`, { repeat: true });
+      return;
+    }
+    const hp = limits();
+    if (hp === null) return;
+    endedAt.current.set(row.key, Date.now());
+    const id = row.live.id;
+    const seen: Seen = {
+      live: row.live,
+      ...storedAt(doc.play.activeEffects ?? [], id),
+      focus: undefined,
+    };
+    lastSeen.current.set(row.key, seen);
+    update((d) => {
+      const now = storedAt(d.play.activeEffects ?? [], id);
+      if (now.stored !== undefined) Object.assign(seen, now);
+      const held = d.play.concentratingOn;
+      endEffect(d.play, id, hp);
+      seen.focus = d.play.concentratingOn === undefined ? held : undefined;
+    }, `Ended ${row.live.name}`);
+    announce(`${row.live.name} removed`, { repeat: true });
+  };
+  /**
+   * Put back what a chip in On you now held, as it was stored, in its place:
+   * the same condition, settled as one switched back on is (what it ends goes,
+   * no moment fires, a maximum it raises heals nothing), or the same effect,
+   * with the concentration its end let go of (`restoreEffect`). `rows` is On
+   * you now as drawn, which places it (`placeOf`). A tap too soon after it
+   * ended is the x's double tap.
+   */
+  const putBack = (row: OnNow, rows: readonly OnNow[]) => {
+    const seen = lastSeen.current.get(row.key);
+    if (seen === undefined || tooSoon(endedAt.current, row.key)) return;
+    const hp = limits();
+    if (row.kind === 'effect' && hp === null) return;
+    backAt.current.set(row.key, Date.now());
+    if (row.kind === 'condition') {
+      const id = row.was.id;
+      let notice: Notice | null = null;
+      update((d) => {
+        if (d.play.conditions.some((x) => x.id === id)) return;
+        const back = structuredClone((seen.stored ?? seen.live) as Condition);
+        d.play.conditions.splice(placeOf(rows, row, d.play.conditions, seen.at), 0, back);
+        notice = settleCondition(d, id, hp === null ? null : withoutMoments(hp), 'switchedOn');
+      }, `Put back ${id}`);
+      if (notice !== null) notify(notice);
+      announce(`${id} put back`, { repeat: true });
+      return;
+    }
+    const name = (seen.live as ActiveEffect).name;
+    const stored = seen.stored ?? seen.live;
+    update((d) => {
+      if (hp === null) return;
+      const at = placeOf(rows, row, d.play.activeEffects ?? [], seen.at);
+      restoreEffect(d.play, stored, at, seen.focus, hp);
+    }, `Put back ${name}`);
+    announce(`${name} put back`, { repeat: true });
+  };
   const applyDeath = () => {
     const hp = limits();
     update((d) => {
@@ -562,6 +777,156 @@ export function ConditionStrip({
     }
     return [...names.values()].sort((a, b) => a.localeCompare(b));
   }, [registry]);
+
+  /**
+   * A condition's chip, as the strip and On you now draw it: its mark (a
+   * shield while an immunity holds it off, else a homebrew one's chevrons or
+   * the alert), its words ("Exhausted 2", "off"), and whether it draws the
+   * debuff's red edge.
+   */
+  const conditionFace = (c: Condition) => {
+    const { name, level } = conditionLabel(c);
+    const by = immunityTo(c.id, immune);
+    const held = by.length > 0;
+    // A homebrew condition is a debuff by default (its red edge), and a buff
+    // only when everything it does helps.
+    const way = isBuiltInCondition(c.id)
+      ? undefined
+      : effectWay(conditionMechanics(rules(c.id)).parts, 'down');
+    const mark = held ? (
+      <ShieldCheck size={16} aria-hidden="true" className="shrink-0 text-ward" />
+    ) : way === 'down' ? (
+      <ChevronsDown size={16} aria-hidden="true" className="shrink-0 text-danger" />
+    ) : way === 'up' ? (
+      <ChevronsUp size={16} aria-hidden="true" className="shrink-0 text-heal" />
+    ) : (
+      <CircleAlert size={16} aria-hidden="true" className="shrink-0" />
+    );
+    // One run of text, so its name has the space: "Exhausted 2".
+    const words = (
+      <span>
+        {name}
+        {level !== undefined && (
+          <>
+            {' '}
+            <span className="font-normal text-ink-muted tabular-nums">{level}</span>
+          </>
+        )}
+        {(c.ignored === true || held) && (
+          <>
+            {' '}
+            <span className="font-normal text-ink-muted">off</span>
+          </>
+        )}
+        {held && <span className="sr-only">, held off by {by.join(', ')}</span>}
+      </span>
+    );
+    return { mark, words, debuff: way === 'down' && c.ignored !== true && !held };
+  };
+  /** An effect's chip, as the strip and On you now draw it: its die or chevrons, and its words. */
+  const effectFace = (e: ActiveEffect) => {
+    const die = effectMark(e);
+    const down = effectWay(e.parts, 'up') === 'down';
+    // The space parts the die from the name when it is read out.
+    const mark =
+      die !== undefined ? (
+        <>
+          <span className="font-bold text-heal tabular-nums">{die}</span>{' '}
+        </>
+      ) : down ? (
+        <ChevronsDown size={16} aria-hidden="true" className="shrink-0 text-danger" />
+      ) : (
+        <ChevronsUp size={16} aria-hidden="true" className="shrink-0 text-heal" />
+      );
+    const words = (
+      <span>
+        {e.name}
+        {e.off === true && (
+          <>
+            {' '}
+            <span className="font-normal text-ink-muted">off</span>
+          </>
+        )}
+      </span>
+    );
+    return { mark, words, debuff: down && e.off !== true };
+  };
+
+  // On you now, while the main view is drawn (as the sheet slides away too):
+  // the held chips, each with what answers to it now. One ended some other way
+  // (a condition tap ending concentration) turns its x into Put back too, so
+  // a tap meant for the x waits out the guard; each chip's last live self, as
+  // stored, is kept for Put back.
+  const onNow = browsing || finding ? [] : matchHeld(held, conditions, effects);
+  // The effects On you now holds, ended ones too: what the tab's own list
+  // under it counts as on, so x Rage does not bring a Rage row up under it.
+  const heldEffects = held.flatMap((r) => (r.kind === 'effect' ? [r.was] : []));
+  for (const row of onNow) {
+    if (row.live === undefined) {
+      if (!endedAt.current.has(row.key)) endedAt.current.set(row.key, Date.now());
+      continue;
+    }
+    endedAt.current.delete(row.key);
+    const list: readonly unknown[] =
+      row.kind === 'condition' ? conditions : (doc.play.activeEffects ?? []);
+    lastSeen.current.set(row.key, {
+      live: row.live,
+      ...storedAt(list, row.live.id),
+      focus: doc.play.concentratingOn,
+    });
+  }
+  const onYouNow = onNow.length > 0 && (
+    <div className="mb-3">
+      <h3 id="on-you-now" className="mb-1 text-caption text-ink-muted font-semibold">
+        On you now
+      </h3>
+      {/* Each chip's x keeps its place and its focus as it turns into Put
+          back. The chips' margins hold the x's 44px target, taller than the
+          32px pill, clear of the row under it. */}
+      <ul aria-labelledby="on-you-now" className="-mx-1.5 flex flex-wrap">
+        {onNow.map((row) => {
+          const ended = row.live === undefined;
+          const last = lastSeen.current.get(row.key)?.live;
+          const face =
+            row.kind === 'condition'
+              ? conditionFace(row.live ?? (last as Condition | undefined) ?? row.was)
+              : effectFace(row.live ?? (last as ActiveEffect | undefined) ?? row.was);
+          const name = row.kind === 'condition' ? row.was.id : (row.live ?? row.was).name;
+          return (
+            <li
+              key={row.key}
+              className={`m-1.5 flex min-h-8 max-w-[calc(100%-0.75rem)] items-center rounded-pill ${
+                ended
+                  ? 'text-ink-muted ring ring-line-strong ring-inset'
+                  : `bg-surface-raised text-ink ${face.debuff ? DEBUFF : ''}`
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-1.5 py-1 pl-3 text-label">
+                {face.mark}
+                <span className={`min-w-0 wrap-break-word ${ended ? 'line-through' : ''}`}>
+                  {face.words}
+                </span>
+              </span>
+              <button
+                type="button"
+                aria-label={ended ? `Put back ${name}` : `Remove ${name}`}
+                onClick={() => (ended ? putBack(row, onNow) : takeOff(row))}
+                className={`tap -my-1.5 shrink-0 rounded-full [--tap-inset:0.375rem] ${
+                  ended ? 'text-ink' : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                {ended ? (
+                  <Undo2 size={15} aria-hidden="true" />
+                ) : (
+                  <X size={14} aria-hidden="true" />
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 
   // What the search's words find among the conditions, shown over the effects
   // it finds: they are toggled here, not landed from the catalog.
@@ -663,20 +1028,9 @@ export function ConditionStrip({
           {chipCount > 0 && (
             <ul ref={list} aria-label="Active effects" className="flex shrink-0 items-center gap-2">
               {conditions.map((c, i) => {
-                const { name, level } = conditionLabel(c);
-                const by = immunityTo(c.id, immune);
-                const held = by.length > 0;
-                // A homebrew condition is a debuff by default (its red edge),
-                // and a buff only when everything it does helps.
-                const way = isBuiltInCondition(c.id)
-                  ? undefined
-                  : effectWay(conditionMechanics(rules(c.id)).parts, 'down');
-                const counts = c.ignored !== true && !held;
+                const face = conditionFace(c);
                 return (
-                  <li
-                    key={`c:${c.id}`}
-                    className={`${CHIP} ${way === 'down' && counts ? DEBUFF : ''}`}
-                  >
+                  <li key={`c:${c.id}`} className={`${CHIP} ${face.debuff ? DEBUFF : ''}`}>
                     <button
                       type="button"
                       ref={(el) => {
@@ -688,36 +1042,8 @@ export function ConditionStrip({
                       onClick={() => open('condition', c.id)}
                       className={CHIP_NAME}
                     >
-                      {held ? (
-                        <ShieldCheck size={16} aria-hidden="true" className="shrink-0 text-ward" />
-                      ) : way === 'down' ? (
-                        <ChevronsDown
-                          size={16}
-                          aria-hidden="true"
-                          className="shrink-0 text-danger"
-                        />
-                      ) : way === 'up' ? (
-                        <ChevronsUp size={16} aria-hidden="true" className="shrink-0 text-heal" />
-                      ) : (
-                        <CircleAlert size={16} aria-hidden="true" className="shrink-0" />
-                      )}
-                      {/* One run of text, so its name has the space: "Exhausted 2". */}
-                      <span>
-                        {name}
-                        {level !== undefined && (
-                          <>
-                            {' '}
-                            <span className="font-normal text-ink-muted tabular-nums">{level}</span>
-                          </>
-                        )}
-                        {(c.ignored === true || held) && (
-                          <>
-                            {' '}
-                            <span className="font-normal text-ink-muted">off</span>
-                          </>
-                        )}
-                        {held && <span className="sr-only">, held off by {by.join(', ')}</span>}
-                      </span>
+                      {face.mark}
+                      {face.words}
                     </button>
                     <button
                       type="button"
@@ -732,13 +1058,9 @@ export function ConditionStrip({
                 );
               })}
               {effects.map((e, i) => {
-                const mark = effectMark(e);
-                const down = effectWay(e.parts, 'up') === 'down';
+                const face = effectFace(e);
                 return (
-                  <li
-                    key={`e:${e.id}`}
-                    className={`${CHIP} ${down && e.off !== true ? DEBUFF : ''}`}
-                  >
+                  <li key={`e:${e.id}`} className={`${CHIP} ${face.debuff ? DEBUFF : ''}`}>
                     <button
                       type="button"
                       ref={(el) => {
@@ -750,29 +1072,8 @@ export function ConditionStrip({
                       onClick={() => open('effect', e.id)}
                       className={CHIP_NAME}
                     >
-                      {/* The space parts the die from the name when it is read out. */}
-                      {mark !== undefined ? (
-                        <>
-                          <span className="font-bold text-heal tabular-nums">{mark}</span>{' '}
-                        </>
-                      ) : down ? (
-                        <ChevronsDown
-                          size={16}
-                          aria-hidden="true"
-                          className="shrink-0 text-danger"
-                        />
-                      ) : (
-                        <ChevronsUp size={16} aria-hidden="true" className="shrink-0 text-heal" />
-                      )}
-                      <span>
-                        {e.name}
-                        {e.off === true && (
-                          <>
-                            {' '}
-                            <span className="font-normal text-ink-muted">off</span>
-                          </>
-                        )}
-                      </span>
+                      {face.mark}
+                      {face.words}
                     </button>
                     <button
                       type="button"
@@ -941,9 +1242,10 @@ export function ConditionStrip({
                 they overflow the box, and focusing a chip at the right edge
                 scrolls the whole picker sideways. */}
             <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
-              {/* The search, over what the sheet already shows: words typed
-                  swap the lists below for what they find, and an entry
-                  opened takes the search's place until you go back. */}
+              {/* The search, over what the sheet already shows (the main view
+                  or the Browse page): words typed swap it for what they find,
+                  and an entry opened takes the search's place until you go
+                  back. */}
               {picked === null && describing === null && (
                 <div className="relative mb-3">
                   <Search
@@ -966,7 +1268,6 @@ export function ConditionStrip({
                   />
                 </div>
               )}
-              {picked === null && describing === null && <FreeRulesNote className="-mt-2 mb-3" />}
               {finding ? (
                 <>
                   {/* The conditions the words name come first: a tap puts one
@@ -1005,6 +1306,8 @@ export function ConditionStrip({
                         describing={describing}
                         onDescribe={describe}
                         onForget={forgetKept}
+                        // An entry the Browse page opened goes back there.
+                        backTo={browsing && query.trim() === '' ? lead : undefined}
                         alsoFound={
                           conditionsFound.names.length + (conditionsFound.exhaustion ? 1 : 0)
                         }
@@ -1012,11 +1315,37 @@ export function ConditionStrip({
                     </Suspense>
                   )}
                 </>
+              ) : browsing ? (
+                // The tab's whole list, on its own page in the main view's place.
+                sheet !== null &&
+                lead !== undefined && (
+                  <DecodeBoundary label="This tab's list of effects">
+                    <Suspense fallback={null}>
+                      <EffectFinder
+                        doc={doc}
+                        sheet={sheet}
+                        query=""
+                        picked={null}
+                        onPick={pickLead}
+                        onAdd={land}
+                        describing={null}
+                        onDescribe={describe}
+                        onForget={forgetKept}
+                        tab={lead}
+                        browse
+                        onBrowse={browse}
+                        takeReturn={takeLeadRow}
+                      />
+                    </Suspense>
+                  </DecodeBoundary>
+                )
               ) : (
                 <>
-                  {/* The tab's own effects lead (Items: potions; Stats: help for
-                      checks and saves), from the search's chunk; the lists
-                      below wait for none of it. */}
+                  {onYouNow}
+                  {/* The character's own of the tab's kind lead (Items: the
+                      potions they carry; Stats: help for checks and saves),
+                      then Browse all, from the search's chunk; the lists below
+                      wait for none of it. */}
                   {sheet !== null && lead !== undefined && (
                     // A chunk that fails to load fails here, not over the
                     // conditions below it.
@@ -1033,9 +1362,10 @@ export function ConditionStrip({
                           onDescribe={describe}
                           onForget={forgetKept}
                           tab={lead}
-                          allShown={leadAll}
-                          onShowAll={() => setLeadAll(true)}
+                          onBrowse={browse}
                           takeReturn={takeLeadRow}
+                          // Its rows move only as On you now catches up.
+                          heldOn={heldEffects}
                         />
                       </Suspense>
                     </DecodeBoundary>
@@ -1043,8 +1373,9 @@ export function ConditionStrip({
                   <h3 className="mb-1 text-caption text-ink-muted font-semibold">Helping you</h3>
                   {/* Chips pad themselves to 44px with a 6px clear border, so the
                   row needs no gap of its own. A pressed one is in play;
-                  tapping it ends it. The starters come first, in a fixed
-                  order, so one that lands or ends stays where it was tapped. */}
+                  tapping it ends it. The starters keep a fixed order, so one
+                  that lands or ends stays where it was tapped; anything else
+                  on is in On you now. */}
                   <div className="-mx-1.5 mb-3 flex flex-wrap">
                     {STARTERS.map((st) => {
                       const held = starterHeld.get(st.name);
@@ -1064,35 +1395,7 @@ export function ConditionStrip({
                         </Chip>
                       );
                     })}
-                    {effects
-                      .filter((e) => !startersShown.has(e.id))
-                      .map((e) => {
-                        const mark = effectMark(e);
-                        return (
-                          <Chip key={e.id} pressed onClick={() => end(e)}>
-                            {mark !== undefined && (
-                              <>
-                                <span className="font-bold tabular-nums">{mark}</span>{' '}
-                              </>
-                            )}
-                            {e.name}
-                          </Chip>
-                        );
-                      })}
                   </div>
-                  {/* Not among these and not in the search: say what it does. */}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mb-3"
-                    onClick={() => {
-                      void loadFinder();
-                      describe('');
-                    }}
-                  >
-                    <PencilLine size={16} aria-hidden="true" />
-                    Describe an effect
-                  </Button>
                   {bardicDie !== undefined && bardic !== undefined && (
                     <div className="mb-3 flex flex-col gap-1">
                       <h3 className="text-caption text-ink-muted font-semibold">
@@ -1116,6 +1419,19 @@ export function ConditionStrip({
                   </div>
                   {immuneWhy}
                   <div className="mt-2 border-line border-t pt-3">{exhaustion}</div>
+                  {/* Not among these and not in the search: say what it does.
+                      Last, so it moves none of the lists above it. */}
+                  <Button
+                    variant="outline"
+                    className="mt-4"
+                    onClick={() => {
+                      void loadFinder();
+                      describe('');
+                    }}
+                  >
+                    <PencilLine size={18} aria-hidden="true" />
+                    Describe an effect
+                  </Button>
                 </>
               )}
             </div>

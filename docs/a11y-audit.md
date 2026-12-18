@@ -34,7 +34,7 @@ dice tray's Roll button. With the strip hidden, that revert fails `dice-tray`.
 |---|---|
 | Roster | `roster-empty` (with the getting-started checklist), `roster`, `roster-new-character` (New character's sheet: the guided wizard or a blank sheet), `roster-actions` (the actions sheet), `rename-dialog`, `delete-confirm`, `character-import-preview` (a character file's preview, before anything is written), `roster-locked` (under the free rules, a character built on a class they leave out: its "Needs all game data" tag in place of its HP) |
 | Character sheet | `sheet-play`, `sheet-play-hp-tip` (the HP card's one-time tip, before it is dismissed), `sheet-stats`, `sheet-spells`, `sheet-items`, `sheet-features`, `sheet-build`, `sheet-spells-caster` (a caster's own spells, two classes and a known spell), `sheet-spells-choose` (the same tab's Choose view: the class lists and their chips), `sheet-header-edit-count` (the header's Edit with a count of choices to make), `sheet-header-menu` (the header's overflow menu open: History, Export, Delete), `sheet-conditions` (the condition strip under the header with Poisoned and a level of exhaustion), `sheet-conditions-effects-off` (the strip with Poisoned switched off), `sheet-play-condition-cues` (the caster's Play under Poisoned, Prone and Restrained: the initiative, attack and spell attack cues with one Ignore once pressed, attacks against the character, and speed 0), `sheet-stats-condition-cues` (the same character's Stats: the check and save cues), `build-feature-choice` (Build with a Cleric 7's Blessed Strikes still to pick: the option cards, each with its info button), `sheet-locked` (under the free rules, the sheet of a character built on a class they leave out: the locked card, with Turn on all game data and Export) |
-| Sheet overlays | `hp-sheet` (the HP sheet on Damage, with an amount keyed and its confirm ready), `dice-tray`, `dice-tray-roll-cue` (the tray's latest rolls, under its dice, with a roll a condition changed and its cue), `dice-tray-history` (the tray opened from the roll toast on History: every roll, each with its remove button, and clear all), `history-drawer`, `breakdown-sheet` (a number's breakdown), `entity-info-sheet` (an option's full description, from Build), `feature-option-info-sheet` (a pick-one feature's branch, its rules text, from its option card on Build), `spell-info-sheet` (a spell's rules text, from a caster's Play tab), `condition-picker` (the strip's add chip's sheet: every condition's toggle and the exhaustion stepper), `condition-info-sheet` (a condition's rules, what it does to rolls and its "Apply its effects" switch, from its chip), `spell-pack-problem` (the same sheet with the spell files failed to download: its panel, the alert inside the modal), `long-rest-sheet` (the Long rest sheet: what it gives back and the two table rules it follows), `long-rest-rule-sheet` (a rule's sheet opened over it from its chip) |
+| Sheet overlays | `hp-sheet` (the HP sheet on Damage, with an amount keyed and its confirm ready), `dice-tray`, `dice-tray-roll-cue` (the tray's latest rolls, under its dice, with a roll a condition changed and its cue), `dice-tray-history` (the tray opened from the roll toast on History: every roll, each with its remove button, and clear all), `history-drawer`, `breakdown-sheet` (a number's breakdown), `entity-info-sheet` (an option's full description, from Build), `feature-option-info-sheet` (a pick-one feature's branch, its rules text, from its option card on Build), `spell-info-sheet` (a spell's rules text, from a caster's Play tab), `condition-picker` (the strip's add chip's sheet: every condition's toggle and the exhaustion stepper), `condition-picker-on-you-now` (the same sheet opened again with conditions and an effect on, led by On you now, one chip ended and struck through with its Put back), `condition-picker-browse` (its Browse page: the tab's whole list, every row's summary whole), `condition-info-sheet` (a condition's rules, what it does to rolls and its "Apply its effects" switch, from its chip), `spell-pack-problem` (the same sheet with the spell files failed to download: its panel, the alert inside the modal), `long-rest-sheet` (the Long rest sheet: what it gives back and the two table rules it follows), `long-rest-rule-sheet` (a rule's sheet opened over it from its chip) |
 | Library | `library`, `library-spells` (a virtualized list), `library-detail`, `library-search` |
 | Workshop | `workshop-empty`, `workshop-make` (Make your own: every kind), `workshop` (Yours with a feat of the player's), `workshop-collections`, `workshop-collection` (an imported file's page), `workshop-rules` (the Rules shelf), `workshop-rules-page`, `workshop-search` (yours, then the books), `workshop-import` (the Import sheet), `workshop-import-preview` (a homebrew file's preview), `workshop-collection-delete-confirm`, `workshop-collection-mine` (a collection of the player's own, its entry and Add to), `text-prompt` (an entry's Rename prompt), `workshop-collection-missing` |
 | Other routes | `settings`, `settings-storage-details` (Settings opened from the checklist's Storage details link, the disclosure open), `creator` (step 1), `not-found` |
@@ -103,8 +103,9 @@ by a pseudo-element would not count. Two checks:
 
 - **Inventoried controls, 44 by 44:** the HP steppers, the HP card's Damage and
   Heal, the HP sheet's quick amounts and keypad, the condition strip's
-  chips (name and remove) and add chip, the picker's condition toggles and
-  exhaustion stepper, the point-pool steppers, the death saves, Build's level and ability steppers,
+  chips (name and remove) and add chip, the picker's On you now x, condition
+  toggles, exhaustion stepper, Browse all row and Describe an effect, the
+  point-pool steppers, the death saves, Build's level and ability steppers,
   the creator's ability steppers, the sheet's and the creator's back links,
   and a collection page's actions (its switch, an entry, the entry's More,
   Add to, Export a file, Delete this collection) and a missing collection's
@@ -167,8 +168,11 @@ measured against each other (#636).
   an entity's info sheet (Fighter, a sheet deferred until first used),
   Add item (whose focus must land on its search box), the condition picker
   (from the strip's add chip) and a condition's info sheet (from its chip's
-  name). Each is opened by Enter
-  on its trigger, and must take focus; Tab and Shift+Tab, each pressed two
+  name). In the picker, Enter on an x in On you now ends that chip and keeps
+  focus on the same button, now Put back, which puts it back once the
+  double-press guard has passed; Enter on Browse all puts focus on the Browse
+  page's title, and its back button puts focus on Browse all again. Each is
+  opened by Enter on its trigger, and must take focus; Tab and Shift+Tab, each pressed two
   more times than the dialog has controls, keep focus inside and visit every
   control (a dialog with none must keep focus on itself); Escape closes it and
   focus is back on the trigger (for Rename and Delete, which open from the
@@ -234,6 +238,10 @@ list role while empty.
   at 200% text, the strip stays one line and scrolls sideways inside its own
   row (which is checked to overflow), the page does not, and its last chip
   scrolls whole into view.
+- **The Effects picker:** at 320 and 375 px and at 200% text, with conditions
+  on so On you now leads it, the picker scrolls only up and down, on its main
+  view and on its Browse page, and no control focused in it scrolls it
+  sideways.
 - **Landscape (851 by 393):** with a condition on, so the header carries the
   condition strip's row, on every sheet tab the character name is whole
   on screen and clear of the bottom tab bar, the content starts below the

@@ -242,18 +242,25 @@ test.describe('touch target sizes', () => {
     await expectTargets(button(page, 'Hide saving throws'), 1);
     await expectFloor(page);
 
-    // The picker holds the three starters (Bless, Guidance, Bardic
-    // Inspiration), each of the 14 conditions' toggles and exhaustion's
-    // stepper.
+    // The picker holds On you now (the level of exhaustion, with its x), the
+    // three starters (Bless, Guidance, Bardic Inspiration), each of the 14
+    // conditions' toggles, exhaustion's stepper, the tab's Browse all row and,
+    // last, Describe an effect.
     await button(page, 'Add an effect').click();
     const picker = page.getByRole('dialog', { name: 'Effects' });
     await expect(picker).toBeVisible();
     await animationsSettled(page);
+    await expectTargets(
+      picker.getByRole('list', { name: 'On you now' }).getByRole('button', { name: /^Remove / }),
+      1,
+    );
     await expectTargets(picker.locator('button[aria-pressed]'), 17);
     await expectTargets(
       picker.getByRole('button', { name: /^(Decrease|Increase) exhaustion$/ }),
       2,
     );
+    await expectTargets(picker.getByRole('button', { name: /^Browse all \d+$/ }), 1);
+    await expectTargets(picker.getByRole('button', { name: 'Describe an effect' }), 1);
     await expectFloor(page);
     await page.keyboard.press('Escape');
     await expect(picker).toBeHidden();

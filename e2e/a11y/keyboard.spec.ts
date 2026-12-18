@@ -633,6 +633,41 @@ test.describe('keyboard: dialogs and drawers', () => {
       page.getByRole('dialog', { name: 'Poisoned' }),
     );
 
+    // The picker again, led by On you now. A chip's x ends it and keeps
+    // focus, as Put back; Enter again puts it back, once a double press
+    // could no longer be the x's (each press until then is ignored).
+    await add.focus();
+    await page.keyboard.press('Enter');
+    await expect(picker).toBeVisible();
+    await animationsSettled(page);
+    const poisoned = picker
+      .getByRole('list', { name: 'On you now' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Poisoned' })
+      .getByRole('button');
+    await poisoned.focus();
+    await page.keyboard.press('Enter');
+    await expect(poisoned).toHaveAttribute('aria-label', 'Put back Poisoned');
+    await expect(poisoned).toBeFocused();
+    await expect(async () => {
+      if ((await poisoned.getAttribute('aria-label')) === 'Put back Poisoned') {
+        await page.keyboard.press('Enter');
+      }
+      await expect(poisoned).toHaveAttribute('aria-label', 'Remove Poisoned', { timeout: 250 });
+    }).toPass();
+    await expect(poisoned).toBeFocused();
+
+    // Browse all opens its page with focus on its title, and Back puts focus
+    // on Browse all again.
+    const browseAll = picker.getByRole('button', { name: /^Browse all \d+$/ });
+    await browseAll.focus();
+    await page.keyboard.press('Enter');
+    await expect(picker.getByRole('heading', { name: 'For attacks and damage' })).toBeFocused();
+    await picker.getByRole('button', { name: 'Effects', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(browseAll).toBeFocused();
+    await escapeReturnsTo(page, picker, add);
+
     // Removing a chip puts focus on the chip that takes its place, and the
     // last one's going puts it on the add chip.
     await strip.getByRole('button', { name: 'Remove Poisoned' }).focus();

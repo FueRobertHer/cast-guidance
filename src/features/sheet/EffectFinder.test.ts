@@ -1,13 +1,14 @@
 /**
- * What + Effect leads with on each sheet tab (the rolls and casting canvas,
- * Effects C): read from what the catalog says each entry is and does, the
- * character's own first, and nothing already on offered again.
+ * Each sheet tab's list under + Effect (the rolls and casting canvas, Effects
+ * C): read from what the catalog says each entry is and does, the character's
+ * own first (they lead the sheet; Browse all has the whole list), and nothing
+ * already on offered again.
  */
 import { describe, expect, it } from 'vitest';
 import { type CatalogEntry, catalogFor } from '@/engine/curated/effectCatalog';
 import { blessEffect, rageEffect } from '@/engine/curated/namedEffects';
 import type { ActiveEffect } from '@/engine/types';
-import { carries, type EffectTab, type TabCharacter, tabEffects } from './EffectFinder';
+import { carries, type EffectTab, ownEntry, type TabCharacter, tabEffects } from './EffectFinder';
 import type { NamedStart } from './namedStarts';
 
 const rage: NamedStart = {
@@ -83,6 +84,11 @@ describe("a tab's own effects", () => {
     const caster = names('spells', { spells: new Set(['shield', 'blur']) });
     expect(caster.slice(0, 2)).toEqual(['Shield', 'Blur']);
     expect(caster).not.toContain('See Invisibility');
+    // Only those two are the character's own: Haste lands on them, but anyone may cast it.
+    const own = tabEffects('spells', entries, { ...nobody, spells: new Set(['shield', 'blur']) })
+      .filter((e) => ownEntry(e, []))
+      .map((e) => e.name);
+    expect(own).toEqual(['Shield', 'Blur']);
   });
 
   it('on Items, the potions, those the character carries first and saying so', () => {
@@ -96,6 +102,11 @@ describe("a tab's own effects", () => {
     ]);
     expect(items).toHaveLength(9);
     expect(items.map((e) => e.name)).not.toContain('Haste');
+    // Those two are the character's own, which lead the sheet; the rest are Browse all's.
+    expect(items.filter((e) => ownEntry(e, carried)).map((e) => e.name)).toEqual([
+      'Potion of Resistance',
+      'Potion of Speed',
+    ]);
 
     const giant = entries.find((e) => e.id === 'potion-of-giant-strength') as CatalogEntry;
     expect(carries(giant, ['Potion of Hill Giant Strength'])).toBe(true);
@@ -113,6 +124,12 @@ describe("a tab's own effects", () => {
       'Aura of Protection',
       'Aura of Courage',
     ]);
+    // Rage alone is theirs; an ally's aura is Browse all's.
+    expect(
+      tabEffects('features', entries, { ...nobody, starts })
+        .filter((e) => ownEntry(e, []))
+        .map((e) => e.name),
+    ).toEqual(['Rage']);
     // What Rage starts is for attacks and damage, so Play leads with it too.
     expect(names('play', { starts }, entries)[0]).toBe('Rage');
     // Another class's own feature is not in the catalog the finder holds.

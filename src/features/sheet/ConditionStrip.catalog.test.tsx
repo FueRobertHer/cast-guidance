@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { rageEffect } from '@/engine/curated/namedEffects';
 import {
   type ActiveEffect,
   type AttackRow,
@@ -60,8 +61,12 @@ const sheet = {
   grantedSpells: [],
 } as unknown as DerivedSheet;
 
-/** The strip on a tab, by its route segment: Play unless said. */
-function renderStrip(setup: (d: CharacterDoc) => void = () => undefined, tab = '') {
+/** The strip on a tab, by its route segment: Play unless said, over `sheet` unless said. */
+function renderStrip(
+  setup: (d: CharacterDoc) => void = () => undefined,
+  tab = '',
+  derived: DerivedSheet = sheet,
+) {
   function Harness() {
     const [doc, setDoc] = useState(() => {
       const d = newCharacterDoc('c1', 'Hero', 't');
@@ -81,7 +86,7 @@ function renderStrip(setup: (d: CharacterDoc) => void = () => undefined, tab = '
           Hero
         </h1>
         <output data-testid="play">{JSON.stringify(doc.play)}</output>
-        <ConditionStrip doc={doc} sheet={sheet} update={update} tab={tab} />
+        <ConditionStrip doc={doc} sheet={derived} update={update} tab={tab} />
       </>
     );
   }
@@ -146,11 +151,16 @@ describe('the search under + Effect', () => {
         lasts: { minutes: 60, concentration: true },
       },
     ]);
-    // The search starts over, ready for the next, and the new one shows as in play.
+    // The search starts over, ready for the next, and the new one is in On
+    // you now: landing it is the sheet's main view entered again.
     const box = picker.getByRole('searchbox', { name: 'Search effects' }) as HTMLInputElement;
     expect(box.value).toBe('');
     expect(document.activeElement).toBe(box);
-    expect(picker.getByRole('button', { name: 'Protection: cold', pressed: true })).toBeTruthy();
+    expect(
+      within(picker.getByRole('list', { name: 'On you now' })).getByRole('button', {
+        name: 'Remove Protection: cold',
+      }),
+    ).toBeTruthy();
   });
 
   it('says when nothing is found, and how many more a broad search holds', async () => {
@@ -429,50 +439,100 @@ describe('+ Effect on every tab, leading with that tab’s effects', () => {
   /** The headings over the sheet's lists, in their order. */
   const headings = (picker: ReturnType<typeof within>) =>
     picker.getAllByRole('heading', { level: 3 }).map((h: HTMLElement) => h.textContent);
-  /** The names of the rows in the tab's own list. */
+  /** The names of the entries a list's rows open, its Browse all row left out. */
   const rows = (list: HTMLElement) =>
     within(list)
       .getAllByRole('button')
-      .map((b) => b.querySelector('span')?.textContent);
+      .flatMap((b) => {
+        const name = b.querySelector('span span')?.textContent;
+        return typeof name === 'string' ? [name] : [];
+      });
+  const potion = (id: string, name: string) => ({
+    id,
+    ref: { name, source: 'DMG' },
+    qty: 1,
+    equipped: false,
+    attuned: false,
+  });
 
-  it('on Items, lists the potions first, those carried first, then the starters and Conditions', async () => {
+  it('on Items, leads with the potions carried, then Browse all, the starters and Conditions', async () => {
     renderStrip((d) => {
-      d.equipment.push(
-        {
-          id: 'p1',
-          ref: { name: 'Potion of Speed', source: 'DMG' },
-          qty: 1,
-          equipped: false,
-          attuned: false,
-        },
-        { id: 'r1', custom: { name: 'Rope' }, qty: 1, equipped: false, attuned: false },
-      );
+      d.equipment.push(potion('p1', 'Potion of Speed'), {
+        id: 'r1',
+        custom: { name: 'Rope' },
+        qty: 1,
+        equipped: false,
+        attuned: false,
+      });
     }, 'inventory');
     const picker = await openPicker();
     const list = await picker.findByRole('list', { name: 'Potions' });
     expect(headings(picker)).toEqual(['Potions', 'Helping you', 'Conditions']);
+    // Only the character's own: the one potion carried, not the other eight.
+    expect(rows(list)).toEqual(['Potion of Speed']);
+    expect(within(list).getByText('Carried')).toBeTruthy();
+    expect(within(list).getByText('Potion, carried. 1 minute.').className).toBe('sr-only');
+    expect(within(list).getByRole('button', { name: 'Browse all 9' })).toBeTruthy();
+    expect(picker.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull();
+  });
+
+  it('shows three of their own at most, then Browse all', async () => {
+    renderStrip((d) => {
+      d.equipment.push(
+        potion('p1', 'Potion of Flying'),
+        potion('p2', 'Potion of Speed'),
+        potion('p3', 'Potion of Hill Giant Strength'),
+        potion('p4', 'Potion of Heroism'),
+      );
+    }, 'inventory');
+    const picker = await openPicker();
+    const list = await picker.findByRole('list', { name: 'Potions' });
     expect(rows(list)).toEqual([
-      'Potion of Speed',
       'Potion of Heroism',
       'Potion of Giant Strength',
+      'Potion of Speed',
     ]);
-    expect(within(list).getByText('Potion, carried. 1 minute.')).toBeTruthy();
+    expect(within(list).getByRole('button', { name: 'Browse all 9' })).toBeTruthy();
+  });
 
-    // The rest are a tap away, and focus goes to the first of them.
-    fireEvent.click(picker.getByRole('button', { name: 'Show 6 more' }));
-    expect(rows(list)).toHaveLength(9);
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        within(list).getByRole('button', { name: /^Potion of Resistance\b/ }),
-      ),
+  it('browses the whole list on a page of its own, under the search, and comes back to where it was', async () => {
+    renderStrip((d) => {
+      d.equipment.push(potion('p1', 'Potion of Speed'));
+    }, 'inventory');
+    const picker = await openPicker();
+    const group = await picker.findByRole('list', { name: 'Potions' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Browse all 9' }));
+
+    // The page: its title takes focus, and the lists of the main view give way.
+    const title = picker.getByRole('heading', { name: 'Potions' });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(picker.getByText('9 here. Search finds the rest.')).toBeTruthy();
+    expect(picker.queryByRole('heading', { name: 'Helping you' })).toBeNull();
+    const page = picker.getByRole('list', { name: 'Potions' });
+    expect(rows(page)).toHaveLength(9);
+    expect(rows(page)[0]).toBe('Potion of Speed');
+    // Each row shows the whole of what it does, not one truncated line.
+    const sum = within(page)
+      .getByRole('button', { name: /^Potion of Speed\b/ })
+      .querySelector('span span.block');
+    expect(sum?.className.split(' ')).not.toContain('truncate');
+
+    // The search stays above it: words find, and cleared, the page is back.
+    type(picker, 'heroism');
+    await results(picker);
+    expect(picker.queryByText('9 here. Search finds the rest.')).toBeNull();
+    type(picker, '');
+    expect(await picker.findByText('9 here. Search finds the rest.')).toBeTruthy();
+
+    // An entry it opens goes back to it, focus on its row.
+    fireEvent.click(
+      within(picker.getByRole('list', { name: 'Potions' })).getByRole('button', {
+        name: /^Potion of Flying\b/,
+      }),
     );
-    expect(picker.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull();
-
-    // Back from one it opened puts focus on its row, the list still whole.
-    fireEvent.click(within(list).getByRole('button', { name: /^Potion of Flying\b/ }));
     const heading = picker.getByRole('heading', { name: 'Potion of Flying' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
-    fireEvent.click(picker.getByRole('button', { name: 'All effects' }));
+    fireEvent.click(picker.getByRole('button', { name: 'Potions' }));
     const back = await picker.findByRole('list', { name: 'Potions' });
     expect(rows(back)).toHaveLength(9);
     await waitFor(() =>
@@ -480,27 +540,111 @@ describe('+ Effect on every tab, leading with that tab’s effects', () => {
         within(back).getByRole('button', { name: /^Potion of Flying\b/ }),
       ),
     );
+
+    // Back from the page is the main view again, focus on Browse all.
+    fireEvent.click(picker.getByRole('button', { name: 'Effects' }));
+    expect(picker.getByRole('heading', { name: 'Helping you' })).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(picker.getByRole('button', { name: 'Browse all 9' })),
+    );
   });
 
-  it('opens one from the list and lands it, then leads with what is left', async () => {
+  it('goes back to the main view from an entry its own rows opened', async () => {
+    renderStrip((d) => {
+      d.equipment.push(potion('p1', 'Potion of Speed'));
+    }, 'inventory');
+    const picker = await openPicker();
+    const group = await picker.findByRole('list', { name: 'Potions' });
+    fireEvent.click(within(group).getByRole('button', { name: /^Potion of Speed\b/ }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(picker.getByRole('heading', { name: 'Potion of Speed' })),
+    );
+    fireEvent.click(picker.getByRole('button', { name: 'All effects' }));
+    const again = await picker.findByRole('list', { name: 'Potions' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(again).getByRole('button', { name: /^Potion of Speed\b/ }),
+      ),
+    );
+  });
+
+  it('keeps its rows still under On you now: Rage ended there is offered only once the view is entered again', async () => {
+    const barbarian = {
+      ...sheet,
+      actions: [{ label: 'Rage', origin: 'Rage' }],
+    } as unknown as DerivedSheet;
+    renderStrip(
+      (d) => {
+        d.classes = [{ ref: { name: 'Barbarian', source: 'XPHB' }, levels: 3, hp: ['avg'] }];
+        d.play.activeEffects = [rageEffect('r1', 3, '2024')];
+      },
+      'features',
+      barbarian,
+    );
+    const picker = await openPicker();
+    // Raging, Rage is not offered: the group is its title and Browse all.
+    expect(rows(await picker.findByRole('list', { name: 'Features' }))).toEqual([]);
+    const count = () =>
+      Number(
+        /^Browse all (\d+)$/.exec(
+          picker.getByRole('button', { name: /^Browse all \d+$/ }).textContent ?? '',
+        )?.[1],
+      );
+    const before = count();
+    fireEvent.click(
+      within(picker.getByRole('list', { name: 'On you now' })).getByRole('button', {
+        name: 'Remove Rage',
+      }),
+    );
+    expect(stored()).toEqual([]);
+    // Nothing under On you now moves while it holds Rage, struck through.
+    expect(rows(picker.getByRole('list', { name: 'Features' }))).toEqual([]);
+    // The count is the Browse page's, which offers Rage again at once.
+    expect(count()).toBe(before + 1);
+    fireEvent.click(picker.getByRole('button', { name: /^Browse all \d+$/ }));
+    expect(await picker.findByText(`${before + 1} here. Search finds the rest.`)).toBeTruthy();
+    expect(picker.getByRole('button', { name: /^Rage\b/ })).toBeTruthy();
+    fireEvent.click(picker.getByRole('button', { name: 'Effects' }));
+    // Entered again (a search typed and cleared), the list catches up with it.
+    type(picker, 'zzz');
+    type(picker, '');
+    expect(rows(await picker.findByRole('list', { name: 'Features' }))).toEqual(['Rage']);
+  });
+
+  it('opens one from Browse all and lands it, then the main view leads with what is on', async () => {
     renderStrip(() => undefined, 'inventory');
     const picker = await openPicker();
-    const list = await picker.findByRole('list', { name: 'Potions' });
-    fireEvent.click(within(list).getByRole('button', { name: /^Potion of Heroism\b/ }));
+    // Nothing carried: the group is its title and Browse all alone.
+    const group = await picker.findByRole('list', { name: 'Potions' });
+    expect(rows(group)).toEqual([]);
+    fireEvent.click(within(group).getByRole('button', { name: 'Browse all 9' }));
+    fireEvent.click(
+      within(picker.getByRole('list', { name: 'Potions' })).getByRole('button', {
+        name: /^Potion of Heroism\b/,
+      }),
+    );
     const heading = picker.getByRole('heading', { name: 'Potion of Heroism' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     fireEvent.click(picker.getByRole('button', { name: 'Add to Hero' }));
     expect(stored().map((e) => e.name)).toEqual(['Heroism potion']);
-    // Added, it starts over at the search, as from a search result.
+    // Added, it starts over at the search in the main view, as from a search
+    // result, with the potion in On you now.
     const box = picker.getByRole('searchbox', { name: 'Search effects' });
     await waitFor(() => expect(document.activeElement).toBe(box));
-    // It is on now, so it is not offered again, and the next leads.
+    expect(
+      within(picker.getByRole('list', { name: 'On you now' })).getByRole('button', {
+        name: 'Remove Heroism potion',
+      }),
+    ).toBeTruthy();
+    // It is on now, so it is not offered again.
     const again = await picker.findByRole('list', { name: 'Potions' });
-    expect(rows(again)[0]).toBe('Potion of Giant Strength');
-    expect(rows(again)).not.toContain('Potion of Heroism');
+    fireEvent.click(within(again).getByRole('button', { name: 'Browse all 8' }));
+    const page = picker.getByRole('list', { name: 'Potions' });
+    expect(rows(page)[0]).toBe('Potion of Giant Strength');
+    expect(rows(page)).not.toContain('Potion of Heroism');
   });
 
-  it('on Play, Stats, Spells and Features, leads with that tab’s kind, and search still finds every effect', async () => {
+  it('on Play, Stats, Spells and Features, browses that tab’s kind, and search still finds every effect', async () => {
     const lead: Array<[string, string, string]> = [
       ['', 'For attacks and damage', 'Enlarge/Reduce, enlarged'],
       ['stats', 'For checks and saves', 'Enhance Ability'],
@@ -511,8 +655,11 @@ describe('+ Effect on every tab, leading with that tab’s effects', () => {
       renderStrip(() => undefined, tab);
       const picker = await openPicker();
       const list = await picker.findByRole('list', { name: title });
-      expect(rows(list)[0]).toBe(first);
+      // None of them the character's own: the title and Browse all alone.
+      expect(rows(list)).toEqual([]);
       expect(headings(picker)).toEqual([title, 'Helping you', 'Conditions']);
+      fireEvent.click(within(list).getByRole('button', { name: /^Browse all \d+$/ }));
+      expect(rows(picker.getByRole('list', { name: title }))[0]).toBe(first);
       // A potion is no feature, but the search finds it on any tab.
       type(picker, 'potion of speed');
       expect(
@@ -523,12 +670,19 @@ describe('+ Effect on every tab, leading with that tab’s effects', () => {
     }
   });
 
-  it("lists a spell only its caster gets first on Spells, when it is the character's", async () => {
+  it("leads Spells with a spell only its caster gets, when it is the character's", async () => {
     renderStrip((d) => {
       d.spellcasting = { wizard: { known: [{ name: 'Shield', source: 'XPHB' }], prepared: [] } };
     }, 'spells');
     const picker = await openPicker();
     const list = await picker.findByRole('list', { name: 'Spells cast on Hero' });
-    expect(rows(list)[0]).toBe('Shield');
+    expect(rows(list)).toEqual(['Shield']);
+    // Its own line in the ink's muted tone, not the green of help from another.
+    const sum = within(list)
+      .getByRole('button', { name: /^Shield\b/ })
+      .querySelector('span span.block');
+    expect(sum?.className.split(' ')).toEqual(
+      expect.arrayContaining(['truncate', 'text-ink-muted']),
+    );
   });
 });

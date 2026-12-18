@@ -1,12 +1,14 @@
 /**
  * What + Effect finds when you search it (the buffs canvas, Catalog board):
- * the results for the words typed, and the one tapped, with the questions it
- * asks before it lands and what it will do on this character. Before anything
- * is typed, the effects of the tab it was opened on (the rolls and casting
- * canvas, Effects C). It and the table it reads load in a chunk of their own
+ * the results for the words typed, as rows, with the free rules note under
+ * them, and the one tapped, with the questions it asks before it lands and
+ * what it will do on this character. Before anything is typed, the tab it was
+ * opened on leads with the character's own effects of its kind and a row to
+ * browse all of them (the compact effects sheet); Browse all is a page of the
+ * tab's whole list. It and the table it reads load in a chunk of their own
  * when the Effects sheet opens.
  */
-import { ArrowLeft, ChevronDown, Dices, PencilLine } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Dices, PencilLine } from 'lucide-react';
 import { type Ref, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRegistry } from '@/data5e/hooks';
 import { roll } from '@/dice/roll';
@@ -36,8 +38,10 @@ import { randomId } from '@/lib/randomId';
 import { keptEffects } from '@/play/describedEffect';
 import { effectsInPlay, partLine, restLasts } from '@/play/effectsInPlay';
 import { announce, cancelAnnouncement } from '@/stores/announcer';
+import { badgeClass } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
+import { FreeRulesNote } from '@/ui/gameContent';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { fieldClass } from '@/ui/TextField';
 import { EffectBuilder } from './EffectBuilder';
@@ -50,8 +54,15 @@ export const RESULTS_SHOWN = 6;
 /** A sheet tab whose + Effect leads with its own kind of effect. Build has none. */
 export type EffectTab = 'play' | 'stats' | 'spells' | 'items' | 'features';
 
-/** At most this many of a tab's own effects show at first, so Conditions stay near. */
+/** At most this many of the character's own effects lead the sheet, so Conditions stay near. */
 export const TAB_SHOWN = 3;
+
+/**
+ * Where focus goes when a list comes back into view: an entry's row, after
+ * Back from the entry; the Browse all row, after Back from the Browse page;
+ * or the Browse page's title, as it opens.
+ */
+export type ReturnTo = { to: 'entry'; id: string } | { to: 'browse all' } | { to: 'browse page' };
 
 /** How long typing rests before the count is said, as the Library's search waits. */
 const SEARCH_SETTLE_MS = 750;
@@ -264,16 +275,26 @@ export interface TabCharacter {
 }
 
 /**
- * The effects + Effect leads with on a tab, before anything is typed (the
- * rolls and casting canvas, Effects C), read from what the catalog already
- * says of each entry: what it is (a spell, a potion, a feature) and what its
- * parts change (an attack or its damage, a check or a save). The character's
- * own come first: their features, the spells only they can cast on themselves,
- * the potions they carry. Left out: the starters (Bless, Guidance, Bardic
- * Inspiration), whose chips follow in the same sheet; a spell only its caster
- * gets, when the character lacks it; and anything on the character now, or of
- * a name one on now counts as (a Potion of Speed while Hasted). Search still
- * finds every one of them.
+ * The entry is the character's own (`tabEffects` puts these first): their
+ * feature, a spell only its caster gets (left in the tab's list only when the
+ * character has it), or a potion they carry.
+ */
+export function ownEntry(entry: CatalogEntry, carried: readonly string[]): boolean {
+  return entry.own === true || entry.self === true || carries(entry, carried);
+}
+
+/**
+ * A tab's list of effects, before anything is typed (the rolls and casting
+ * canvas, Effects C): what Browse all shows and counts, and, of it, the
+ * character's own lead the sheet. Read from what the catalog already says of
+ * each entry: what it is (a spell, a potion, a feature) and what its parts
+ * change (an attack or its damage, a check or a save). The character's own
+ * come first (`ownEntry`): their features, the spells only they can cast on
+ * themselves, the potions they carry. Left out: the starters (Bless, Guidance,
+ * Bardic Inspiration), whose chips follow in the same sheet; a spell only its
+ * caster gets, when the character lacks it; and anything on the character
+ * now, or of a name one on now counts as (a Potion of Speed while Hasted).
+ * Search still finds every one of them.
  */
 export function tabEffects(
   tab: EffectTab,
@@ -296,7 +317,7 @@ export function tabEffects(
     // What it does, each question answered with its first choice.
     return belongs(tab, e, own ?? landEntry(e, firstAnswers(e), '').effect);
   });
-  const mine = (e: CatalogEntry) => e.own === true || e.self === true || carries(e, who.carried);
+  const mine = (e: CatalogEntry) => ownEntry(e, who.carried);
   return [...kept.filter(mine), ...kept.filter((e) => !mine(e))];
 }
 
@@ -314,13 +335,22 @@ export interface EffectFinderProps {
   onDescribe: (name: string | null) => void;
   /** Takes a kept description off the character, by its id; its name is the one shown. */
   onForget: (id: string, name: string) => void;
-  /** The tab + Effect was opened on: with nothing typed, its own effects are listed. */
+  /** The tab + Effect was opened on: with nothing typed, the character's own of its kind lead. */
   tab?: EffectTab;
-  /** The tab's whole list shows, not only its first few; kept while an entry is open. */
-  allShown?: boolean;
-  onShowAll?: () => void;
-  /** Takes, once, the entry the tab's list opened, so Back puts focus on its row again. */
-  takeReturn?: () => string | null;
+  /** With nothing typed, the Browse page of the tab's whole list shows instead. */
+  browse?: boolean;
+  /** Opens the Browse page (from its row) or goes back from it. */
+  onBrowse?: (open: boolean) => void;
+  /** Takes, once, where focus goes as the tab's list or its Browse page comes back. */
+  takeReturn?: () => ReturnTo | null;
+  /** The entry open was opened from this tab's Browse page, which its back button names. */
+  backTo?: EffectTab;
+  /**
+   * What the tab's own list counts as on, when not the effects in play: the
+   * sheet's On you now as it holds them, ended ones too, so the list moves
+   * only when that row catches up.
+   */
+  heldOn?: readonly ActiveEffect[];
   /** How many conditions the same words found, which the sheet shows over these results. */
   alsoFound?: number;
 }
@@ -336,9 +366,11 @@ export default function EffectFinder({
   onDescribe,
   onForget,
   tab,
-  allShown = false,
-  onShowAll,
+  browse = false,
+  onBrowse,
   takeReturn,
+  backTo,
+  heldOn,
   alsoFound = 0,
 }: EffectFinderProps) {
   const edition = doc.rulesVersion;
@@ -407,6 +439,7 @@ export default function EffectFinder({
         doc={doc}
         sheet={sheet}
         effects={effects}
+        backLabel={backTo === undefined ? 'All effects' : tabGroupTitle(backTo, who)}
         onBack={() => onPick(null)}
         onAdd={onAdd}
         onForget={
@@ -418,27 +451,43 @@ export default function EffectFinder({
     );
   }
 
-  // Nothing typed: the tab's own effects, which the sheet's other lists follow.
+  // Nothing typed: the character's own of the tab's kind, which the sheet's
+  // other lists follow, or the Browse page of the tab's whole list.
   if (trimmed === '') {
     if (tab === undefined) return null;
     const carried = doc.equipment.flatMap((i) => {
       const name = i.ref?.name ?? i.custom?.name;
       return i.qty > 0 && name !== undefined ? [name] : [];
     });
+    const character = { spells: spellsOf(doc, sheet), carried, starts };
+    const list = tabEffects(tab, catalog, { ...character, effects });
+    const title = tabGroupTitle(tab, who);
+    if (browse) {
+      return (
+        <BrowsePage
+          key={tab}
+          title={title}
+          entries={list}
+          carried={carried}
+          onPick={onPick}
+          onBack={() => onBrowse?.(false)}
+          takeReturn={takeReturn}
+        />
+      );
+    }
+    // The rows hold still with On you now, so nothing under them moves; the
+    // count is the Browse page's, which lists what can land now.
+    const held =
+      heldOn === undefined ? list : tabEffects(tab, catalog, { ...character, effects: heldOn });
     return (
       <TabGroup
         key={tab}
-        title={tabGroupTitle(tab, who)}
-        entries={tabEffects(tab, catalog, {
-          effects,
-          spells: spellsOf(doc, sheet),
-          carried,
-          starts,
-        })}
+        title={title}
+        own={held.filter((e) => ownEntry(e, carried))}
+        total={list.length}
         carried={carried}
         onPick={onPick}
-        allShown={allShown}
-        onShowAll={onShowAll}
+        onBrowse={() => onBrowse?.(true)}
         takeReturn={takeReturn}
       />
     );
@@ -449,10 +498,10 @@ export default function EffectFinder({
   return (
     <div className="flex flex-col gap-2">
       {shown.length > 0 ? (
-        <ul aria-label="Effects found" className="flex flex-col gap-1.5">
+        <ul aria-label="Effects found" className={ROWS}>
           {shown.map((e) => (
             <li key={e.id}>
-              <EntryButton entry={e} onClick={() => onPick(e.id)} />
+              <EntryRow entry={e} onClick={() => onPick(e.id)} />
             </li>
           ))}
         </ul>
@@ -467,6 +516,8 @@ export default function EffectFinder({
       {more > 0 && (
         <p className="text-caption text-ink-muted">{more} more. Keep typing to narrow them.</p>
       )}
+      {/* Under whatever the words found: what a search may be missing. */}
+      <FreeRulesNote />
       {/* Not in the books, or not as your table plays it: describe it. */}
       <Button variant="outline" block onClick={() => onDescribe(trimmed)}>
         <PencilLine size={18} aria-hidden="true" />
@@ -476,115 +527,211 @@ export default function EffectFinder({
   );
 }
 
-/** One entry in a list: its name, what it is, and what it does, opening it when tapped. */
-function EntryButton({
+/** A list of entries as rows: one raised box, a line between rows. */
+const ROWS = 'flex flex-col divide-y divide-line overflow-hidden rounded-control bg-surface-raised';
+/**
+ * A row in it, 52px tall. Its focus ring sits inside the row (the tap inset
+ * sets the ring's offset), since the box clips anything outside it.
+ */
+const ROW =
+  'flex min-h-13 w-full items-center gap-2 py-1.5 pr-2.5 pl-3 text-left [--tap-inset:0.25rem] hover:bg-surface-hover';
+
+/**
+ * One entry as a row: its name, then what it does on one line (the whole of
+ * it with `whole`, as Browse shows it), and a chevron, since a tap opens its
+ * page. What it is and how long it lasts are read out, not shown.
+ */
+function EntryRow({
   entry,
   carried = false,
+  whole = false,
   onClick,
   buttonRef,
 }: {
   entry: CatalogEntry;
-  /** A potion the character carries, which its line says. */
+  /** A potion the character carries, which its tag says. */
   carried?: boolean;
+  whole?: boolean;
   onClick: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <button
-      ref={buttonRef}
-      type="button"
-      onClick={onClick}
-      className="flex min-h-tap w-full flex-col items-start gap-0.5 rounded-control bg-surface-raised px-3 py-2.5 text-left hover:bg-surface-hover"
-    >
-      {/* The spaces part the lines when the button's name is read out. */}
-      <span className="font-semibold text-body text-ink">{entry.name}</span>{' '}
-      <span className="text-caption text-ink-muted">
-        {carried ? `${entry.what}, carried. ${entry.lastsSay}.` : metaOf(entry)}
-      </span>{' '}
-      <span
-        className={`text-caption ${entry.own === true || entry.self === true ? 'text-ink-muted' : 'text-heal'}`}
-      >
-        {entry.sum}
+    <button ref={buttonRef} type="button" onClick={onClick} className={ROW}>
+      <span className="min-w-0 flex-1">
+        {/* The spaces part the lines when the button's name is read out. */}
+        <span className="font-semibold text-body text-ink">{entry.name}</span>
+        {carried && (
+          <>
+            {' '}
+            <span aria-hidden="true" className={`${badgeClass('outline')} ml-0.5 align-[1px]`}>
+              Carried
+            </span>
+          </>
+        )}{' '}
+        <span className="sr-only">
+          {carried ? `${entry.what}, carried. ${entry.lastsSay}.` : metaOf(entry)}
+        </span>{' '}
+        <span
+          className={`block text-caption ${whole ? '' : 'truncate'} ${
+            entry.own === true || entry.self === true ? 'text-ink-muted' : 'text-heal'
+          }`}
+        >
+          {entry.sum}
+        </span>
       </span>
+      <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-ink-muted" />
     </button>
   );
 }
 
+/** Rows by entry id, for focus to come back to; `browse` holds the Browse all row. */
+function useRowRefs() {
+  const rows = useRef(new Map<string, HTMLElement>());
+  const ref = (key: string) => (el: HTMLElement | null) => {
+    if (el === null) rows.current.delete(key);
+    else rows.current.set(key, el);
+  };
+  return { rows, ref };
+}
+
 /**
- * The tab's own effects, first in the sheet: a few, so Conditions stay near,
- * and the rest a tap away. Showing them moves focus to the first one shown,
- * and Back from an entry it opened puts focus on that entry's row again.
+ * The tab's group, first in the sheet after what is on: only the character's
+ * own (their feature, their own spell, a potion they carry), three at most,
+ * so Conditions stay near, then a row that opens the tab's whole list on a
+ * page of its own (`BrowsePage`). With none of their own, the title and that
+ * row alone; with an empty list, nothing. Back from an entry it opened puts
+ * focus on that entry's row again, and Back from Browse on the Browse row.
  */
 function TabGroup({
+  title,
+  own,
+  total,
+  carried,
+  onPick,
+  onBrowse,
+  takeReturn,
+}: {
+  title: string;
+  /** The character's own entries in the tab's list, in its order. */
+  own: readonly CatalogEntry[];
+  /** How many entries the tab's whole list holds, which Browse shows. */
+  total: number;
+  carried: readonly string[];
+  onPick: (id: string) => void;
+  onBrowse: () => void;
+  takeReturn: (() => ReturnTo | null) | undefined;
+}) {
+  const id = useId();
+  const { rows, ref } = useRowRefs();
+  useEffect(() => {
+    const back = takeReturn?.() ?? null;
+    if (back?.to === 'entry') rows.current.get(back.id)?.focus();
+    else if (back?.to === 'browse all') rows.current.get(BROWSE_ROW)?.focus();
+  });
+  if (total === 0) return null;
+  return (
+    <div className="mb-3 flex flex-col gap-1">
+      <h3 id={id} className="font-semibold text-caption text-ink-muted">
+        {title}
+      </h3>
+      <ul aria-labelledby={id} className={ROWS}>
+        {own.slice(0, TAB_SHOWN).map((e) => (
+          <li key={e.id}>
+            <EntryRow
+              entry={e}
+              carried={carries(e, carried)}
+              onClick={() => onPick(e.id)}
+              buttonRef={ref(e.id)}
+            />
+          </li>
+        ))}
+        <li>
+          <button
+            ref={ref(BROWSE_ROW)}
+            type="button"
+            onClick={onBrowse}
+            className={`${ROW} min-h-tap font-semibold text-body text-brand`}
+          >
+            <span className="min-w-0 flex-1">Browse all {total}</span>
+            <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-ink-muted" />
+          </button>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+/** The Browse all row's key among the rows, apart from every entry id. */
+const BROWSE_ROW = ' browse';
+
+/**
+ * The tab's whole list on a page in the sheet's place, under the search
+ * (which finds the rest): each row with the whole of what it does, since
+ * browsing is where entries are compared. Opened, focus goes to its title;
+ * Back from an entry it opened puts focus on that entry's row.
+ */
+function BrowsePage({
   title,
   entries,
   carried,
   onPick,
-  allShown,
-  onShowAll,
+  onBack,
   takeReturn,
 }: {
   title: string;
   entries: readonly CatalogEntry[];
   carried: readonly string[];
   onPick: (id: string) => void;
-  allShown: boolean;
-  onShowAll: (() => void) | undefined;
-  takeReturn: (() => string | null) | undefined;
+  onBack: () => void;
+  takeReturn: (() => ReturnTo | null) | undefined;
 }) {
   const id = useId();
-  const [all, setAll] = useState(allShown);
-  const rows = useRef(new Map<string, HTMLButtonElement>());
-  // The row to put focus on once it is drawn: the first shown by Show more.
-  const toRow = useRef<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { rows, ref } = useRowRefs();
   useEffect(() => {
     const back = takeReturn?.() ?? null;
-    if (back !== null) toRow.current = back;
-    if (toRow.current === null) return;
-    rows.current.get(toRow.current)?.focus();
-    toRow.current = null;
+    if (back?.to === 'entry') rows.current.get(back.id)?.focus();
+    else if (back?.to === 'browse page') heading.current?.focus();
   });
-  if (entries.length === 0) return null;
-  const shown = all ? entries : entries.slice(0, TAB_SHOWN);
-  const more = entries.length - shown.length;
   return (
-    <div className="mb-3 flex flex-col gap-1">
-      <h3 id={id} className="font-semibold text-caption text-ink-muted">
-        {title}
-      </h3>
-      <ul aria-labelledby={id} className="flex flex-col gap-1.5">
-        {shown.map((e) => (
-          <li key={e.id}>
-            <EntryButton
-              entry={e}
-              carried={carries(e, carried)}
-              onClick={() => onPick(e.id)}
-              buttonRef={(el) => {
-                if (el === null) rows.current.delete(e.id);
-                else rows.current.set(e.id, el);
-              }}
-            />
-          </li>
-        ))}
-      </ul>
-      {more > 0 && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={() => {
-            toRow.current = entries[TAB_SHOWN]?.id ?? null;
-            setAll(true);
-            onShowAll?.();
-          }}
+    <div className="flex flex-col gap-3">
+      <button type="button" onClick={onBack} className={BACK}>
+        <ArrowLeft size={16} aria-hidden="true" />
+        Effects
+      </button>
+      <div>
+        <h3
+          ref={heading}
+          id={id}
+          tabIndex={-1}
+          className="font-semibold text-body text-ink outline-none"
         >
-          <ChevronDown size={16} aria-hidden="true" />
-          Show {more} more
-        </Button>
+          {title}
+        </h3>
+        <p className="text-caption text-ink-muted">{entries.length} here. Search finds the rest.</p>
+      </div>
+      {entries.length > 0 && (
+        <ul aria-labelledby={id} className={ROWS}>
+          {entries.map((e) => (
+            <li key={e.id}>
+              <EntryRow
+                entry={e}
+                carried={carries(e, carried)}
+                whole
+                onClick={() => onPick(e.id)}
+                buttonRef={ref(e.id)}
+              />
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
 }
+
+/** A page's way back, over its title. */
+const BACK =
+  '-my-1.5 -ml-2 flex min-h-tap items-center gap-1.5 self-start px-2 font-semibold text-caption text-ink-muted hover:text-ink';
 
 /** "2d10" rolled: a number the field starts with, and the button rolls again. */
 const rollOf = (dice: string) => String(roll(dice).total);
@@ -595,6 +742,7 @@ function EntryDetail({
   doc,
   sheet,
   effects,
+  backLabel,
   onBack,
   onAdd,
   onForget,
@@ -604,6 +752,8 @@ function EntryDetail({
   doc: CharacterDoc;
   sheet: DerivedSheet;
   effects: readonly ActiveEffect[];
+  /** Where Back goes, in words: "All effects", or the Browse page's title. */
+  backLabel: string;
   onBack: () => void;
   onAdd: (effect: ActiveEffect, tempHp?: number) => void;
   /** Takes it off the character's kept list, when it is a description kept there. */
@@ -665,13 +815,9 @@ function EntryDetail({
 
   return (
     <div className="flex flex-col gap-3">
-      <button
-        type="button"
-        onClick={onBack}
-        className="-my-1.5 -ml-2 flex min-h-tap items-center gap-1.5 self-start px-2 font-semibold text-caption text-ink-muted hover:text-ink"
-      >
+      <button type="button" onClick={onBack} className={BACK}>
         <ArrowLeft size={16} aria-hidden="true" />
-        All effects
+        {backLabel}
       </button>
       <div>
         <h3 ref={heading} tabIndex={-1} className="font-semibold text-body text-ink outline-none">
