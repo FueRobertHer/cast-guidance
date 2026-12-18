@@ -289,6 +289,30 @@ test.describe('axe: pages and overlays', () => {
     await expect(strip.getByRole('button', { name: 'Poisoned off' })).toBeVisible();
     await animationsSettled(page);
     await scanState(page, 'sheet-conditions-effects-off');
+
+    // The picker again, led by On you now. An effect landed from the search
+    // joins it, as the sheet's main view comes back; then one chip ended,
+    // struck through with its Put back, beside those still on.
+    await page.getByRole('button', { name: 'Add an effect', exact: true }).click();
+    await opened(page, picker);
+    const onNow = picker.getByRole('list', { name: 'On you now' });
+    await picker.getByRole('searchbox', { name: 'Search effects' }).fill('haste');
+    await picker
+      .getByRole('list', { name: 'Effects found' })
+      .getByRole('button', { name: /^Haste\b/ })
+      .click();
+    await picker.getByRole('button', { name: /^Add to / }).click();
+    await expect(onNow.getByRole('button', { name: 'Remove Haste' })).toBeVisible();
+    await onNow.getByRole('button', { name: 'Remove Poisoned' }).click();
+    await expect(onNow.getByRole('button', { name: 'Put back Poisoned' })).toBeVisible();
+    await expect(onNow.getByRole('button', { name: 'Remove Exhaustion' })).toBeVisible();
+    await scanState(page, 'condition-picker-on-you-now');
+
+    // The tab's whole list, on its Browse page.
+    await picker.getByRole('button', { name: /^Browse all \d+$/ }).click();
+    await expect(picker.getByText(/^\d+ here\. Search finds the rest\.$/)).toBeVisible();
+    await scanState(page, 'condition-picker-browse');
+    await closeWithEscape(page, picker);
   });
 
   test('character sheet: condition cues where the rolls they change start', async ({ page }) => {

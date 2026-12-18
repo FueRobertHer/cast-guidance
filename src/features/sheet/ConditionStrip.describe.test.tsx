@@ -228,6 +228,22 @@ describe('describing an effect', () => {
     ]);
   });
 
+  it('is offered last in the sheet, under Exhaustion, at full height', async () => {
+    renderStrip();
+    const picker = await openPicker();
+    await picker.findByRole('button', { name: /^Browse all \d+$/ });
+    const buttons = picker.getAllByRole('button');
+    const describe = picker.getByRole('button', { name: 'Describe an effect' });
+    expect(buttons.at(-1)).toBe(describe);
+    const stepper = picker.getByRole('button', { name: 'Increase exhaustion' });
+    expect(
+      stepper.compareDocumentPosition(describe) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // The full 44px button, not the small one's 36px face.
+    expect(describe.className.split(' ')).toContain('min-h-tap');
+    expect(describe.className.split(' ')).not.toContain('border-4');
+  });
+
   it('starts from the lists with no name, and goes back to the words', async () => {
     renderStrip();
     const picker = await openPicker();

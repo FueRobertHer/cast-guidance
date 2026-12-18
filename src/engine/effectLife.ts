@@ -286,6 +286,43 @@ export function endEffect(play: PlayState, id: string, hp: HpLimits): EffectChan
 }
 
 /**
+ * Put back an effect that was ended, as it was stored: `stored`, the entry
+ * itself with any part this version cannot read, goes back at `at`, its place
+ * in the list, so which of two of one name counts is as it was. The
+ * concentration its end let go of (`focus`, with its label and level) comes
+ * back when none is held now and the effect is what it was on. A maximum it
+ * raises heals nothing, as switching Aid back on does not: the hit points it
+ * gave came with the casting. Temporary hit points the end took stay gone. One
+ * whose id is in play already is left as it is.
+ */
+export function restoreEffect(
+  play: PlayState,
+  stored: unknown,
+  at: number,
+  focus: PlayState['concentratingOn'],
+  hp: HpLimits,
+): EffectChange {
+  const list: unknown[] = play.activeEffects ?? [];
+  if (!isEffect(stored) || list.some((e) => isEffect(e) && e.id === stored.id)) {
+    return { ended: [], maxHpChange: 0 };
+  }
+  const before = maxHpFrom(play.activeEffects);
+  const back = structuredClone(stored);
+  store(play, [...list.slice(0, Math.max(0, at)), back, ...list.slice(Math.max(0, at))]);
+  if (
+    focus !== undefined &&
+    play.concentratingOn === undefined &&
+    heldByMe(back) &&
+    answersTo(back, focus.label)
+  ) {
+    play.concentratingOn = structuredClone(focus);
+  }
+  const change = maxHpFrom(play.activeEffects) - before;
+  settleHp(play, change, hp, false);
+  return { ended: [], maxHpChange: change };
+}
+
+/**
  * Switch an effect off (still listed, nothing applies) or back on. Current HP
  * comes under a maximum that fell, but switching Aid back on heals nothing:
  * the hit points it gave came with the casting, not the switch.
