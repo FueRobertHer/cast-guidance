@@ -39,8 +39,7 @@ import {
 } from './sourceNames';
 
 export type SourcePolicy =
-  | { mode: 'all'; except: readonly string[] }
-  | { mode: 'only'; sources: readonly string[] };
+  { mode: 'all'; except: readonly string[] } | { mode: 'only'; sources: readonly string[] };
 
 /** Unfiltered: nothing hidden. Used by the "Everything" preset and explicit opt-in. */
 export const ALLOW_ALL: SourcePolicy = { mode: 'all', except: [] };

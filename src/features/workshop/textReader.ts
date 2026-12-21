@@ -165,14 +165,7 @@ export function withSentence(entries: unknown, sentence: string): unknown[] {
 // ---------------------------------------------------------------------------
 
 export type FindingKind =
-  | 'damage'
-  | 'heal'
-  | 'roll'
-  | 'save'
-  | 'attack'
-  | 'condition'
-  | 'higher'
-  | 'cantrip';
+  'damage' | 'heal' | 'roll' | 'save' | 'attack' | 'condition' | 'higher' | 'cantrip';
 
 /** Something the reader found, and the fields that take it if the author accepts. */
 export interface Finding {
