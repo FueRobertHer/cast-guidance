@@ -124,6 +124,9 @@ test('switching back to the free rules locks a sheet built on content they leave
 
   // Back to the free rules: no question, and the sheet opens locked.
   await page.goto('/settings');
+  // The control shows the default, Free rules, until the stored choice is
+  // read, and a click on the choice it already shows does nothing.
+  await expect(segment(page, 'All game data')).toHaveAttribute('aria-pressed', 'true');
   await segment(page, 'Free rules').click();
   await expect(segment(page, 'Free rules')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('dialog')).toHaveCount(0);

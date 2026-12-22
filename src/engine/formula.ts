@@ -18,20 +18,7 @@ import type { Ability, FormulaLike, FormulaScope } from './types';
 import { ABILITIES } from './vocabulary';
 
 type BinaryOp =
-  | '+'
-  | '-'
-  | '*'
-  | '/'
-  | '<'
-  | '<='
-  | '>'
-  | '>='
-  | '=='
-  | '==='
-  | '!='
-  | '!=='
-  | '&&'
-  | '||';
+  '+' | '-' | '*' | '/' | '<' | '<=' | '>' | '>=' | '==' | '===' | '!=' | '!==' | '&&' | '||';
 
 type Node =
   | { k: 'num'; v: number }
