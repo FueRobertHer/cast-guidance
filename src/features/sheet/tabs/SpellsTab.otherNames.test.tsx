@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // The Spells tab's side of PlayTab.otherNames.test.tsx: a grant written under a
 // spell's other name (the free rules' "Grip" for the book's "Mott's Grip")
-// keeps that name on its row, since its removal, its charges and its free use
-// match on it.
+// shows the entry's name, but its removal, its charges and its free use match on
+// the one it was written with.
 import 'fake-indexeddb/auto';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -49,7 +49,7 @@ describe('a granted spell written under its other name, on Spells', () => {
     doc.addedSpells = [{ spell: { name: 'Grip', source: 'TST' }, ability: 'wis', uses }];
     const h = await renderSheet(doc, { extra: { spell: [grip] } });
     await h.tab('Spells');
-    fireEvent.click(await main().findByRole('button', { name: /^(Mott's )?Grip$/ }));
+    fireEvent.click(await main().findByRole('button', { name: "Mott's Grip" }));
     const rules = await screen.findByRole('dialog');
     fireEvent.click(await within(rules).findByRole('button', { name: /^Remove/ }));
     await waitFor(async () => expect((await h.saved()).addedSpells).toBeUndefined());
@@ -71,12 +71,23 @@ describe('a granted spell written under its other name, on Spells', () => {
     };
     const h = await renderSheet(doc, { extra: { spell: [grip], item: [wand] } });
     await h.tab('Spells');
-    fireEvent.click(await main().findByRole('button', { name: /^Cast (Mott's )?Grip/ }));
+    fireEvent.click(await main().findByRole('button', { name: /^Cast Mott's Grip/ }));
     expect(castTiles()).toContain('1st level from Grip Wand, 1 charge');
     castHeld('1st level from Grip Wand');
     await waitFor(async () =>
       expect((await h.saved()).play.resources).toMatchObject([{ used: 1 }]),
     );
+  });
+
+  it('shows as running where its concentration was kept under that name', async () => {
+    const doc = testCharacter('Ilsa', [classEntry('Warrior', 3)]);
+    doc.addedSpells = [{ spell: { name: 'Grip', source: 'TST' }, ability: 'wis', uses: 'long' }];
+    doc.play.concentratingOn = { label: 'Grip', level: 1 };
+    const h = await renderSheet(doc, { extra: { spell: [grip] } });
+    await h.tab('Spells');
+    expect(
+      await main().findByRole('button', { name: "End concentration on Mott's Grip" }),
+    ).toBeTruthy();
   });
 
   it('offers its free use beside the slots', async () => {
@@ -98,7 +109,7 @@ describe('a granted spell written under its other name, on Spells', () => {
     };
     const h = await renderSheet(doc, { extra: { spell: [grip], item: [charm] } });
     await h.tab('Spells');
-    const [cast] = await main().findAllByRole('button', { name: /^Cast (Mott's )?Grip/ });
+    const [cast] = await main().findAllByRole('button', { name: /^Cast Mott's Grip/ });
     if (cast === undefined) throw new Error('no cast');
     fireEvent.click(cast);
     expect(castTiles()).toContain('1st level slot, 4 left');

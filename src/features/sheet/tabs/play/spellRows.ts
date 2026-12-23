@@ -100,7 +100,7 @@ export interface SpellRowModel {
  */
 export function spellRowModel(
   entity: Entity | undefined,
-  cast: Pick<SpellCast, 'doc' | 'sheet' | 'info' | 'ritual'>,
+  cast: Pick<SpellCast, 'doc' | 'sheet' | 'info' | 'grantedAs' | 'ritual'>,
   where: { block: SpellcastingBlock } | { grant: DerivedSheet['grantedSpells'][number] },
   conditions: Pick<ConditionLimits, 'noVerbal'>,
 ): SpellRowModel {
@@ -113,7 +113,10 @@ export function spellRowModel(
     rail: time === 'longer' ? undefined : time,
     longTime: longCastTime(entity),
     concentration: cast.info.concentration === true,
-    running: isConcentratingOn(cast.doc.play, cast.info.name),
+    // Under either name: Play once kept a cast under the grant's.
+    running: [cast.info.name, cast.grantedAs].some(
+      (n) => n !== undefined && isConcentratingOn(cast.doc.play, n),
+    ),
     ritual: cast.ritual,
     verbalBlock:
       conditions.noVerbal.length > 0 && hasVerbal(entity)

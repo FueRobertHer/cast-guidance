@@ -75,6 +75,8 @@ type Granted = DerivedSheet['grantedSpells'][number];
 
 interface OwnSpell {
   name: string;
+  /** The name its grant was written with (`SpellCast.grantedAs`). */
+  grantedAs?: string;
   source: string;
   entity: Entity | undefined;
   /** A level from the spell's file: none means it has none, or has not arrived. */
@@ -221,6 +223,7 @@ function SlotSpellRow({
       concentration: needsConcentration(entity),
       economy: castingEconomy(entity),
     },
+    ...(spell.grantedAs === undefined ? {} : { grantedAs: spell.grantedAs }),
     entity,
     level,
     block,
@@ -359,6 +362,7 @@ function InnateSpellRow({
       concentration: needsConcentration(entity),
       economy: castingEconomy(entity),
     },
+    grantedAs: grant.name,
     entity,
     level: spell.level ?? 1,
     // A spell added "With your slots" spends a class's slots, as Play's row does.
@@ -386,7 +390,11 @@ function InnateSpellRow({
       subtitle={grant.origin}
       model={model}
       outsideFreeRules={ctx.outsideFreeRulesOf({ name, source })}
-      rulesFooter={grant.added ? <RemoveAddedSpell name={name} update={update} /> : undefined}
+      rulesFooter={
+        grant.added ? (
+          <RemoveAddedSpell name={grant.name} label={name} update={update} />
+        ) : undefined
+      }
       chips={{
         cast,
         rollAttack: (a) =>
@@ -528,6 +536,7 @@ function ClassSection({
     const entity = entityOf(g);
     own.set(g.name.toLowerCase(), {
       name: grantedSpellName(entity, g.name),
+      grantedAs: g.name,
       source: g.source,
       entity,
       level: typeof entity?.level === 'number' ? entity.level : undefined,
@@ -914,6 +923,7 @@ export function YourSpells({
               const entity = entityOf(g);
               const spell: OwnSpell = {
                 name: grantedSpellName(entity, g.name),
+                grantedAs: g.name,
                 source: g.source,
                 entity,
                 level: typeof entity?.level === 'number' ? entity.level : undefined,

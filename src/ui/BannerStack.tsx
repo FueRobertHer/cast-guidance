@@ -22,7 +22,7 @@ function holdHeightWhilePressed(el: HTMLElement): () => void {
     timer = setTimeout(release, ms);
   };
   const down = (e: PointerEvent) => {
-    // Another finger or button belongs to no tap, and a menu can swallow its release.
+    // Another finger or button belongs to no tap.
     if (!e.isPrimary || e.button !== 0) return;
     clearTimeout(timer);
     // A press soon after another keeps the height still held for that one.
@@ -41,12 +41,15 @@ function holdHeightWhilePressed(el: HTMLElement): () => void {
   window.addEventListener('pointerup', up, true);
   window.addEventListener('click', click, true);
   window.addEventListener('pointercancel', release, true);
+  // A menu can keep the release for itself (Control and a click on a Mac).
+  window.addEventListener('contextmenu', release, true);
   window.addEventListener('blur', release);
   return () => {
     window.removeEventListener('pointerdown', down, true);
     window.removeEventListener('pointerup', up, true);
     window.removeEventListener('click', click, true);
     window.removeEventListener('pointercancel', release, true);
+    window.removeEventListener('contextmenu', release, true);
     window.removeEventListener('blur', release);
     release();
   };

@@ -105,15 +105,25 @@ export function removeAddedSpell(doc: CharacterDoc, name: string): void {
 }
 
 /** The rules sheet's way to take an added spell off; History keeps the version before. */
-export function RemoveAddedSpell({ name, update }: { name: string; update: DocUpdater }) {
+export function RemoveAddedSpell({
+  name,
+  label = name,
+  update,
+}: {
+  /** The name it was added under, which finds it. */
+  name: string;
+  /** What its row calls it, where that is the spell's other name. */
+  label?: string;
+  update: DocUpdater;
+}) {
   return (
     <Sheet.Close asChild>
       <Button
         variant="outline"
         block
-        onClick={() => update((d) => removeAddedSpell(d, name), `Removed ${name}`)}
+        onClick={() => update((d) => removeAddedSpell(d, name), `Removed ${label}`)}
       >
-        <Trash2 size={18} aria-hidden="true" /> Remove {name}
+        <Trash2 size={18} aria-hidden="true" /> Remove {label}
       </Button>
     </Sheet.Close>
   );

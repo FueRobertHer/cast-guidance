@@ -140,6 +140,7 @@ export function casting({
         concentration: spellConcentrationOf(g.name, g.source),
         economy: spellCastEconomy(g.name, g.source),
       },
+      grantedAs: g.name,
       entity,
       level: spellLevelOf(g.name, g.source),
       block,

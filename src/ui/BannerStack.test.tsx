@@ -37,6 +37,8 @@ describe('BannerStack', () => {
     expect(el.style.height).toBe('');
     fireEvent.pointerDown(document.body, PRIMARY);
     expect(el.style.height).toBe('40px');
+    // A banner coming in waits out of sight rather than cover the page.
+    expect(el.style.overflowY).toBe('clip');
     fireEvent.pointerUp(document.body, PRIMARY);
     expect(el.style.height).toBe('40px');
     fireEvent.click(document.body);
@@ -54,8 +56,22 @@ describe('BannerStack', () => {
     expect(el.style.height).toBe('');
   });
 
+  it('keeps the first height for a press that follows at once', () => {
+    const el = stack();
+    fireEvent.pointerDown(document.body, PRIMARY);
+    fireEvent.pointerUp(document.body, PRIMARY);
+    wait(CLICK_GRACE_MS - 1);
+    fireEvent.pointerDown(document.body, PRIMARY);
+    wait(CLICK_GRACE_MS);
+    expect(el.style.height).toBe('40px');
+    fireEvent.click(document.body);
+    wait(0);
+    expect(el.style.height).toBe('');
+  });
+
   it.each([
     ['a scroll takes the press', () => fireEvent.pointerCancel(document.body, PRIMARY)],
+    ['a menu opens', () => fireEvent.contextMenu(document.body)],
     ['the window loses focus', () => fireEvent.blur(window)],
   ])('lets go when %s', (_when, end) => {
     const el = stack();
