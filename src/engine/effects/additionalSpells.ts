@@ -296,12 +296,7 @@ export function countedSpells(raw: unknown): Set<string> {
   return out;
 }
 
-/** Title Case for a resource card, since spell refs are written lowercase. */
-function spellTitle(name: string): string {
-  return name.replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-/** Short English prepositions/articles kept lowercase inside a spell preview title. */
+/** Short English prepositions/articles kept lowercase inside a spell's title. */
 const MINOR_WORDS = new Set([
   'a',
   'an',
@@ -320,18 +315,20 @@ const MINOR_WORDS = new Set([
   'without',
 ]);
 
-/** Readable title case for a spell preview: "pass without trace" -> "Pass without Trace". */
-function previewSpellTitle(name: string): string {
+/**
+ * A spell's name as a title, since grants write their refs lowercase: "pass
+ * without trace" -> "Pass without Trace". A name with a capital of its own is
+ * already as its author wrote it. Where the spell's entry is at hand, its own
+ * name is the one to show.
+ */
+export function spellTitle(name: string): string {
+  if (name !== name.toLowerCase()) return name.trim();
   return name
     .trim()
     .split(/\s+/)
     .map((word, idx) => {
-      const lower = word.toLowerCase();
-      if (idx > 0 && MINOR_WORDS.has(lower)) return lower;
-      return lower.replace(
-        /(^|[-/])([a-z])/g,
-        (_, sep: string, c: string) => sep + c.toUpperCase(),
-      );
+      if (idx > 0 && MINOR_WORDS.has(word)) return word;
+      return word.replace(/(^|[-/])([a-z])/g, (_, sep: string, c: string) => sep + c.toUpperCase());
     })
     .join(' ');
 }
@@ -367,7 +364,7 @@ export function summarizeSpellBranch(entries: readonly DataEntity[]): string | u
           collectStrings(val, names, chooses);
           for (const rawName of names) {
             const name = parseSpellRef(rawName).name;
-            if (name !== '') items.push({ level, order: seq++, text: previewSpellTitle(name) });
+            if (name !== '') items.push({ level, order: seq++, text: spellTitle(name) });
           }
           for (const rawChoose of chooses) {
             const read = readChoose(rawChoose);
@@ -378,7 +375,7 @@ export function summarizeSpellBranch(entries: readonly DataEntity[]): string | u
               items.push({ level, order: seq++, text });
             } else if (read.options.length > 0) {
               const list = read.options
-                .map((o) => previewSpellTitle(parseSpellRef(o.id).name))
+                .map((o) => spellTitle(parseSpellRef(o.id).name))
                 .join(' or ');
               items.push({ level, order: seq++, text: list });
             }

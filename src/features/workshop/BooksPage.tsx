@@ -18,13 +18,15 @@ export default function BooksPage() {
   usePageTitle('The books', 'Workshop');
   const back = useBack('/workshop?shelf=collections');
   return (
-    <main className="flex flex-1 flex-col gap-4 px-4 pt-3 pb-4">
-      <button type="button" aria-label="Back" onClick={back} className={ICON}>
-        <ArrowLeft size={20} aria-hidden />
-      </button>
-      <header className="flex flex-col gap-1">
-        <h1 className="font-display text-title-page">The books</h1>
-        <p className="text-caption text-ink-muted">Game data {getActiveTag()}</p>
+    <main className="flex flex-1 flex-col gap-4 p-4">
+      <header className="flex items-start gap-1">
+        <button type="button" aria-label="Back" onClick={back} className={ICON}>
+          <ArrowLeft size={20} aria-hidden />
+        </button>
+        <div className="flex min-w-0 flex-col gap-1 pt-1.25">
+          <h1 className="font-display text-title-page">The books</h1>
+          <p className="text-caption text-ink-muted">Game data {getActiveTag()}</p>
+        </div>
       </header>
       <p className="text-body text-ink-muted">
         The books come first: where a collection has an entry with a book&rsquo;s name and source,

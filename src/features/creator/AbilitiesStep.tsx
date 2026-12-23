@@ -7,8 +7,8 @@ import { signed } from '@/lib/signed';
 import { badgeClass } from '@/ui/Badge';
 import { Button, buttonClass } from '@/ui/Button';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Select } from '@/ui/Select';
 import { cardClass } from '@/ui/surfaces';
-import { fieldClass } from '@/ui/TextField';
 import {
   ABILITY_NAMES,
   type AbilityRoll,
@@ -439,7 +439,8 @@ function StandardAllocator({
           <label htmlFor={`${id}-${a}`} className="text-label text-ink-muted">
             {ABILITY_NAMES[a]} ({a.toUpperCase()})
           </label>
-          <select
+          <Select
+            score
             id={`${id}-${a}`}
             value={unassigned ? '' : base[a]}
             onKeyDown={(e) => {
@@ -470,7 +471,6 @@ function StandardAllocator({
                   .join(', '),
               );
             }}
-            className={`${fieldClass} font-bold tabular-nums`}
           >
             {unassigned && (
               <option value="" disabled>
@@ -488,7 +488,7 @@ function StandardAllocator({
                 </option>
               );
             })}
-          </select>
+          </Select>
           {/* No score yet, so no total to show under it. */}
           {!unassigned && <FinalLine score={base[a]} final={finals?.[a]} />}
         </div>
@@ -580,7 +580,8 @@ function RolledAllocator({
           <label htmlFor={`${id}-${a}`} className="text-label text-ink-muted">
             {ABILITY_NAMES[a]} ({a.toUpperCase()})
           </label>
-          <select
+          <Select
+            score
             id={`${id}-${a}`}
             value={base[a]}
             onKeyDown={(e) => {
@@ -608,7 +609,6 @@ function RolledAllocator({
                   .join(', '),
               );
             }}
-            className={`${fieldClass} font-bold tabular-nums`}
           >
             {distinctValues.map((v) => {
               const target = swapTarget(labels, a, v);
@@ -619,7 +619,7 @@ function RolledAllocator({
                 </option>
               );
             })}
-          </select>
+          </Select>
           <FinalLine score={base[a]} final={finals?.[a]} />
         </div>
       ))}

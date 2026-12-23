@@ -11,6 +11,7 @@ import {
 } from '@/features/sheet/castPlan';
 import { selfDamageAfter } from '@/features/sheet/HpSheet';
 import type { useSpellData } from '@/features/sheet/spellData';
+import { grantedSpellName } from '@/features/sheet/spellMeta';
 import type { DocUpdater } from '@/stores/characterSession';
 import type { SelfHurt } from '@/stores/heldRoll';
 import type { HpActions, PlayNow } from './hpActions';
@@ -120,7 +121,7 @@ export function casting({
       update,
       hp: hpNow,
       info: {
-        name: g.name,
+        name: grantedSpellName(entity, g.name),
         source: g.source,
         concentration: spellConcentrationOf(g.name, g.source),
         economy: spellCastEconomy(g.name, g.source),

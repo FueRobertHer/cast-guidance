@@ -388,7 +388,9 @@ export function expertiseOptions(col: Collector): ChoiceOption[] {
     ),
   );
   return prof.some((s) => !grantedDoubled.has(s))
-    ? prof.map((n) => ({ id: n, label: n }))
+    ? // A background's fixed skill keeps the id its key gave ("Sleight Of Hand"),
+      // which saved picks hold; its label is the skill's own name.
+      prof.map((n) => ({ id: n, label: SKILL_BY_LOWER.get(n.toLowerCase()) ?? n }))
     : skillOptions();
 }
 

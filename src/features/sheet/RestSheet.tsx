@@ -6,6 +6,7 @@ import type { ActiveEffect } from '@/engine/types';
 import { choiceTitle } from '@/features/settings/RuleSheet';
 import { andList, restLasts } from '@/play/effectsInPlay';
 import { Button } from '@/ui/Button';
+import { FoldMark } from '@/ui/FoldMark';
 import { Select } from '@/ui/Select';
 import { Sheet } from '@/ui/sheet';
 import { ordinal } from './castResources';
@@ -503,8 +504,9 @@ function RestExtras({
   );
   if (own.length === 0) {
     return (
-      <details className="mb-4">
-        <summary className="min-h-tap cursor-pointer py-2 text-heading">
+      <details className="group/fold mb-4">
+        <summary className="flex min-h-tap cursor-pointer list-none items-center gap-1 py-2 text-heading">
+          <FoldMark />
           Healing from an ally
         </summary>
         {lead}
@@ -523,8 +525,11 @@ function RestExtras({
         {own.map(row)}
       </ul>
       {allies.length > 0 && (
-        <details className="mt-1">
-          <summary className="min-h-tap cursor-pointer py-2 text-body-strong">From an ally</summary>
+        <details className="group/fold mt-1">
+          <summary className="flex min-h-tap cursor-pointer list-none items-center gap-1 py-2 text-body-strong">
+            <FoldMark />
+            From an ally
+          </summary>
           <ul className="flex flex-col">{allies.map(row)}</ul>
         </details>
       )}

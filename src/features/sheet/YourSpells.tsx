@@ -65,7 +65,7 @@ import { classifyKnown, OVER } from './SpellManager';
 import { SpellSlots } from './SpellSlots';
 import { EndButton, NoSpellsCue, SaveDcBadge } from './spellcastingMarks';
 import { findSpell, spellShelved, useSpellData } from './spellData';
-import { spellMeta, spellSaves } from './spellMeta';
+import { grantedSpellName, spellMeta, spellSaves } from './spellMeta';
 import { applyHp, concentrationOwed, type OwedSave } from './tabs/play/hp';
 import { GrantUsesBadge, SpellRowLine } from './tabs/play/SpellRowLine';
 import { spellRowModel } from './tabs/play/spellRows';
@@ -527,7 +527,7 @@ function ClassSection({
   for (const g of granted) {
     const entity = entityOf(g);
     own.set(g.name.toLowerCase(), {
-      name: typeof entity?.name === 'string' ? entity.name : g.name,
+      name: grantedSpellName(entity, g.name),
       source: g.source,
       entity,
       level: typeof entity?.level === 'number' ? entity.level : undefined,
@@ -913,7 +913,7 @@ export function YourSpells({
             {innateShown.map((g) => {
               const entity = entityOf(g);
               const spell: OwnSpell = {
-                name: typeof entity?.name === 'string' ? entity.name : g.name,
+                name: grantedSpellName(entity, g.name),
                 source: g.source,
                 entity,
                 level: typeof entity?.level === 'number' ? entity.level : undefined,

@@ -185,8 +185,8 @@ describe('granted spells on the Play tab (TEST-003)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Path of Tests' }));
     await sheet.tab('Play');
 
-    expect(grantedSpell('bless').alwaysPrepared).toBe(true);
-    expect(grantedSpell('cure wounds').alwaysPrepared).toBe(true);
+    expect(grantedSpell('Bless').alwaysPrepared).toBe(true);
+    expect(grantedSpell('Cure Wounds').alwaysPrepared).toBe(true);
     // Flame Strike joins at level 9, not before.
     expect(screen.queryByText('flame strike')).toBeNull();
   });
@@ -197,7 +197,7 @@ describe('granted spells on the Play tab (TEST-003)', () => {
       { id: 'w1', ref: ref('Wand of Searing'), qty: 1, equipped: true, attuned: false },
     ];
     const sheet = await renderSheet(doc);
-    expect(grantedSpell('searing bolt')).toEqual({
+    expect(grantedSpell('Searing Bolt')).toEqual({
       alwaysPrepared: false,
       uses: '1 of 1 per day',
       usesTitle: '1/day from Wand of Searing',
@@ -207,7 +207,7 @@ describe('granted spells on the Play tab (TEST-003)', () => {
     press('Cast · 2d6');
     press('Cast · 2d6');
 
-    expect(grantedSpell('searing bolt')).toMatchObject({
+    expect(grantedSpell('Searing Bolt')).toMatchObject({
       uses: '0 of 1 per day',
       usesTitle: 'No uses left until you rest',
     });
@@ -215,7 +215,7 @@ describe('granted spells on the Play tab (TEST-003)', () => {
 
     press('Long rest');
     await (await dialog('Long rest')).press('Take the long rest');
-    expect(grantedSpell('searing bolt').uses).toBe('1 of 1 per day');
+    expect(grantedSpell('Searing Bolt').uses).toBe('1 of 1 per day');
   });
 });
 

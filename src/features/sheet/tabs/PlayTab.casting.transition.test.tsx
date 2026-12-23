@@ -381,9 +381,9 @@ describe("casting from an item's charges", () => {
     const own = rowsIn('Innate & granted spells', 'Staff of Healing');
     // Each casts from the staff's charges, which Resources holds: a badge of them.
     expect(own.map((r) => r.querySelector('button')?.textContent)).toEqual([
-      'cure wounds',
-      'lesser restoration',
-      'mass cure wounds',
+      'Cure Wounds',
+      'Lesser Restoration',
+      'Mass Cure Wounds',
     ]);
     expect(own.map((r) => grantedSpell(r.querySelector('button')?.textContent ?? '').uses)).toEqual(
       ['10/10 charges', '10/10 charges', '10/10 charges'],
@@ -482,8 +482,8 @@ describe('what an item casts as its text says (O2b)', () => {
 
     expect(rollLogStore.getState().rolls.map((r) => [r.expr, r.kind])).toEqual([['5d4', 'damage']]);
     expect(left('Robe of Stars charges use')).toBe(5);
-    // Named as the row writes it, as any grant the data names in lower case.
-    expect((await sheet.history())[0]).toBe('Cast magic missile (L5 from 1 Robe of Stars charge)');
+    // The spell's own name, though the row writes it in lower case.
+    expect((await sheet.history())[0]).toBe('Cast Magic Missile (L5 from 1 Robe of Stars charge)');
   });
 
   it("shows the DC an item's text fixes, not the character's", async () => {
@@ -498,7 +498,7 @@ describe('what an item casts as its text says (O2b)', () => {
     await renderSheet(worn('True-Ice Shards (Dagger)', 'CoA'), {
       extra: { spell: [thoughts], item: [shards] },
     });
-    expect(within(rowOf('detect thoughts')).getByText('DC 20')).toBeTruthy();
+    expect(within(rowOf('Detect Thoughts')).getByText('DC 20')).toBeTruthy();
   });
 });
 

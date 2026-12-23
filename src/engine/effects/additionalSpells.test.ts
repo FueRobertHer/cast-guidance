@@ -13,6 +13,7 @@ import {
   countedSpells,
   hasChosenSpell,
   parseSpellRef,
+  spellTitle,
   summarizeSpellBranch,
   withoutPoolCosts,
 } from './additionalSpells';
@@ -513,6 +514,22 @@ describe('collectAdditionalSpells — mutually-exclusive branches (FIX-001)', ()
     );
     expect(matched).toBeUndefined();
     expect(col.pending.some((p) => p.id.endsWith(':branch'))).toBe(true);
+  });
+});
+
+describe('spellTitle', () => {
+  it.each([
+    ['protection from evil and good', 'Protection from Evil and Good'],
+    ['shield of faith', 'Shield of Faith'],
+    ["hunter's mark", "Hunter's Mark"],
+    ['blindness/deafness', 'Blindness/Deafness'],
+    ['the wild step', 'The Wild Step'],
+  ])('titles the lowercase ref %s as %s', (ref, title) => {
+    expect(spellTitle(ref)).toBe(title);
+  });
+
+  it('leaves a name with a capital as its author wrote it', () => {
+    expect(spellTitle('HP drain Of doom')).toBe('HP drain Of doom');
   });
 });
 

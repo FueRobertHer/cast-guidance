@@ -82,13 +82,13 @@ describe('granted spells hold their own pool', () => {
     expect(within(granted).getByRole('button', { name: 'Searing Bolt use 1' })).toBeTruthy();
     // One place on Play: the row's pips are the pool's only ones.
     expect(pips('Searing Bolt use')).toEqual(['available']);
-    expect(grantedSpell('searing bolt').uses).toBe('1 of 1 per day');
+    expect(grantedSpell('Searing Bolt').uses).toBe('1 of 1 per day');
     // The wand's use was the Warrior's only pool: no Resources card, not an empty one.
     expect(screen.queryByRole('button', { name: /^Resources/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Searing Bolt use 1' }));
     await waitFor(() => expect(pips('Searing Bolt use')).toEqual(['spent']));
-    expect(grantedSpell('searing bolt').uses).toBe('0 of 1 per day');
+    expect(grantedSpell('Searing Bolt').uses).toBe('0 of 1 per day');
     const key = (await h.saved()).play.resources[0]?.key ?? '';
     expect(key.startsWith('spell:')).toBe(true);
     expect((await h.saved()).play.resources).toEqual([{ key, used: 1 }]);
@@ -111,8 +111,8 @@ describe('granted spells hold their own pool', () => {
     expect(
       within(resources).getAllByRole('button', { name: /^Searing Bolt, Daze Mote use/ }),
     ).toHaveLength(1);
-    expect(grantedSpell('searing bolt').uses).toBe('1/1 per day');
-    expect(grantedSpell('daze mote').uses).toBe('1/1 per day');
+    expect(grantedSpell('Searing Bolt').uses).toBe('1/1 per day');
+    expect(grantedSpell('Daze Mote').uses).toBe('1/1 per day');
     const granted = card('Innate & granted spells');
     expect(within(granted as HTMLElement).queryAllByRole('button', { name: / use \d+$/ })).toEqual(
       [],
@@ -137,13 +137,13 @@ describe('granted spells hold their own pool', () => {
       return found;
     };
     // A bonus action's Triangle; the Brain on a concentration spell.
-    expect(within(row('quick bolt')).getByRole('img', { name: 'Bonus action' })).toBeTruthy();
-    expect(within(row('hold mote')).getByTitle('Concentration')).toBeTruthy();
+    expect(within(row('Quick Bolt')).getByRole('img', { name: 'Bonus action' })).toBeTruthy();
+    expect(within(row('Hold Mote')).getByTitle('Concentration')).toBeTruthy();
     // An innate use is no ritual: its Cast spends the use. Its casting time says so.
-    expect(within(row('mote rite')).queryByRole('img', { name: /Ritual/ })).toBeNull();
-    expect(within(row('mote rite')).getByText('1 min')).toBeTruthy();
+    expect(within(row('Mote Rite')).queryByRole('img', { name: /Ritual/ })).toBeNull();
+    expect(within(row('Mote Rite')).getByText('1 min')).toBeTruthy();
     // Where it comes from is under the name, with the ability it casts with.
-    expect(within(row('quick bolt')).getByText('Mote Charm · CHA')).toBeTruthy();
+    expect(within(row('Quick Bolt')).getByText('Mote Charm · CHA')).toBeTruthy();
   });
 });
 

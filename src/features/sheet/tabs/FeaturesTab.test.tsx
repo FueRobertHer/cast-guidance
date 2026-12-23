@@ -68,6 +68,27 @@ function openDisclosure(title: string) {
   fireEvent.click(summary);
 }
 
+describe('FeaturesTab feature rows', () => {
+  it("says a subclass's own feature by its level alone, with no stray dot before it", () => {
+    renderFeatures({
+      classes: [
+        {
+          ref: { name: 'Warrior', source: 'TST' },
+          subclass: { name: 'Path of Tests', source: 'TST' },
+          levels: 3,
+          hp: ['avg', 'avg', 'avg'],
+        },
+      ],
+    });
+    const summaries = [...document.querySelectorAll('summary')].map((s) =>
+      [...s.querySelectorAll('span > span')].map((x) => x.textContent),
+    );
+    expect(summaries).toContainEqual(['Path of Tests', 'level 3']);
+    // Any other feature still says where it is from.
+    expect(summaries).toContainEqual(['Warrior Path', 'Warrior · level 3']);
+  });
+});
+
 describe('FeaturesTab bio, campaign log, and notes', () => {
   it('saves and cleans structured Character bio fields alongside freeform notes', () => {
     const { getDoc } = renderFeatures({ notes: 'Existing freeform note' });

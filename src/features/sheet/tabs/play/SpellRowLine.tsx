@@ -308,8 +308,7 @@ const NAME_BUTTON: Record<SpellRowSurface, (muted: boolean) => string> = {
     `min-h-6 min-w-6 max-w-full text-left ${NAME} ${RULES} underline-offset-2 ${
       muted ? 'text-ink-muted' : ''
     }`,
-  granted: () =>
-    `min-h-6 min-w-6 max-w-full break-words text-left capitalize ${RULES} underline-offset-2`,
+  granted: () => `min-h-6 min-w-6 max-w-full break-words text-left ${RULES} underline-offset-2`,
   spells: (muted) =>
     `min-h-6 min-w-6 wrap-anywhere text-left text-body-strong ${RULES} underline-offset-4 ${
       muted ? 'text-ink-muted' : ''

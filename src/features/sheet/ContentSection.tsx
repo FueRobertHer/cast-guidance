@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronUp } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { EntityRegistry } from '@/data5e/normalize';
@@ -71,7 +71,11 @@ export function ContentSection({
         <span className="text-heading">Content</span>
         <span className="flex min-w-0 items-center gap-2 text-caption text-ink-muted wrap-anywhere">
           {contentSummary(doc.sourceSwitches)}
-          <ChevronUp size={16} aria-hidden className="transition-transform group-open:rotate-180" />
+          <ChevronDown
+            size={16}
+            aria-hidden
+            className="transition-transform group-open:rotate-180"
+          />
         </span>
       </summary>
       <div className="flex flex-col gap-3 border-line border-t p-4">

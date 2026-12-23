@@ -592,7 +592,7 @@ function LibraryHome({ registry }: { registry: EntityRegistry | null }) {
     return out;
   }, [registry, policy]);
   return (
-    <main className="flex flex-1 flex-col gap-4 px-4 pt-5 pb-4">
+    <main className="flex flex-1 flex-col gap-4 p-4">
       <header className="flex items-center justify-between gap-2">
         <h1 className="font-display text-title-page">Library</h1>
         <Link to="/workshop" className={buttonClass({ variant: 'outline', size: 'sm' })}>
@@ -929,7 +929,7 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
   const printings = useMemo(() => titles.flatMap((t) => t.printings), [titles]);
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3 pb-4">
+    <main className="flex min-h-0 flex-1 flex-col gap-3 p-4">
       {/* Wraps so "Make your own" drops below a long title with text at 200%. */}
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Link to="/library" aria-label="Back to the library" className={`-ml-3 ${BACK_ICON}`}>

@@ -1068,6 +1068,33 @@ describe('deriveSheet — class-feature Expertise (prose-only, now prompted)', (
     expect(opts).toEqual(['Acrobatics', 'Stealth']); // only proficient skills
   });
 
+  it("labels a background's fixed skill by its own name, and keeps the pick saved for it", () => {
+    const base = makeTestContext();
+    const background = {
+      name: 'Pickpocket',
+      source: 'TST',
+      skillProficiencies: [{ 'sleight of hand': true }],
+    };
+    const world: typeof base = {
+      ...base,
+      get: (type, name, source) =>
+        type === 'background' && name === 'Pickpocket' ? background : base.get(type, name, source),
+    };
+    const doc = sneakDoc();
+    doc.background = { name: 'Pickpocket', source: 'TST' };
+    const id = 'class:sneak|tst:expertise:1';
+    const option = deriveSheet(doc, world)
+      .pending.find((p) => p.id === id)
+      ?.options.find((o) => /sleight/i.test(o.id));
+    expect(option?.label).toBe('Sleight of Hand');
+
+    // The id a character saved before the label was right still holds.
+    doc.choices[id] = ['Sleight Of Hand'];
+    const sheet = deriveSheet(doc, world);
+    expect(sheet.skills['Sleight of Hand']?.prof).toBe(2);
+    expect(sheet.warnings).toEqual([]);
+  });
+
   it('applies expertise (2× proficiency) when chosen', () => {
     const doc = sneakDoc();
     doc.choices['class:sneak|tst:expertise:1'] = ['Stealth'];

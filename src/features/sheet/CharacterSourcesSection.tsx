@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronRight, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useRegistry } from '@/data5e/hooks';
 import {
@@ -242,7 +242,11 @@ export function CharacterSourcesSection({
         <span className="text-heading">Sources</span>
         <span className="flex items-center gap-2 text-caption text-ink-muted">
           {sourcesSummary(list, switches)}
-          <ChevronUp size={16} aria-hidden className="transition-transform group-open:rotate-180" />
+          <ChevronDown
+            size={16}
+            aria-hidden
+            className="transition-transform group-open:rotate-180"
+          />
         </span>
       </summary>
       <div className="border-line border-t p-4">

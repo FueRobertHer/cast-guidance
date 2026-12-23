@@ -4,6 +4,7 @@ import { EntriesView } from '@/data5e/entries/renderEntries';
 import { headerFacts } from '@/data5e/fmt';
 import { useRegistry, useTypePacks } from '@/data5e/hooks';
 import { pickForVersion, type RulesVersion } from '@/data5e/rulesVersion';
+import { spellTitle } from '@/engine/effects/additionalSpells';
 import { useDbLifecycle } from '@/stores/dbLifecycle';
 import { ChangedBadge, ChangedVersions, changeIn, sameWords } from '@/ui/EntityInfoSheet';
 import { PackProblem } from '@/ui/PackProblem';
@@ -127,7 +128,7 @@ function SpellInfoSheetContent({
           className="flex max-h-[80dvh] flex-col"
         >
           <Sheet.Heading close aside={subtitle}>
-            <span className="capitalize">{shown !== undefined ? String(shown.name) : name}</span>
+            <span>{shown !== undefined ? String(shown.name) : spellTitle(name)}</span>
             {record !== undefined && <ChangedBadge />}
           </Sheet.Heading>
           {registry !== null && record !== undefined && spell !== undefined && (

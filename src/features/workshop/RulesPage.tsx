@@ -117,13 +117,15 @@ export function Component() {
   }, [gone]);
 
   return (
-    <main className="flex flex-1 flex-col gap-4 px-4 pt-3 pb-4">
-      <button type="button" aria-label="Back" onClick={back} className={ICON}>
-        <ArrowLeft size={20} aria-hidden />
-      </button>
-      <h1 ref={heading} tabIndex={-1} className="font-display text-title-page outline-none">
-        Rules
-      </h1>
+    <main className="flex flex-1 flex-col gap-4 p-4">
+      <header className="flex items-center gap-1">
+        <button type="button" aria-label="Back" onClick={back} className={ICON}>
+          <ArrowLeft size={20} aria-hidden />
+        </button>
+        <h1 ref={heading} tabIndex={-1} className="font-display text-title-page outline-none">
+          Rules
+        </h1>
+      </header>
       {message !== undefined && <p className="text-caption text-ink-muted">{message}</p>}
 
       <HouseRulesSection heading={H2} title="Table rules" aside="Every character" />
