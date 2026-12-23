@@ -489,7 +489,9 @@ export function castRowId(c: SpellCast): string {
   // A class's or a pool's row is one of its kind already; two at-will grants
   // of one spell are not, without their numbers.
   const row = from === 'innate' && c.numbers !== undefined ? `|${c.numbers}` : '';
-  return `${c.doc.id}|${from}|${c.info.name}|${c.info.source}${row}`.toLowerCase();
+  // By the name it was written with: a class's own pick of the spell under its
+  // other name is a row of its own on Play, with its own ways to cast.
+  return `${c.doc.id}|${from}|${writtenName(c)}|${c.info.source}${row}`.toLowerCase();
 }
 
 type Grant = DerivedSheet['grantedSpells'][number];

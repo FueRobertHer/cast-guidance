@@ -90,6 +90,35 @@ describe('a granted spell written under its other name, on Spells', () => {
     ).toBeTruthy();
   });
 
+  it.each(['Grip', "Mott's Grip"])('is one row where the class picked %s too', async (name) => {
+    const doc = sorcerer();
+    const picked = { name, source: 'TST' };
+    doc.spellcasting = { 'sorcerer|tst': { known: [picked], prepared: [picked] } };
+    doc.equipment = worn('Grip Charm');
+    const charm: DataEntity = {
+      name: 'Grip Charm',
+      source: 'TST',
+      type: 'RG',
+      rarity: 'rare',
+      entries: ['A charm.'],
+      additionalSpells: [{ ability: 'cha', prepared: { _: ['grip|tst'] } }],
+    };
+    const h = await renderSheet(doc, { extra: { spell: [grip], item: [charm] } });
+    await h.tab('Spells');
+    await main().findByRole('button', { name: "Mott's Grip" });
+    expect(main().getAllByRole('button', { name: /^(Mott's )?Grip$/ })).toHaveLength(1);
+  });
+
+  it('shows a class pick saved under that name as running, cast from its grant', async () => {
+    const doc = sorcerer();
+    const picked = { name: 'Grip', source: 'TST' };
+    doc.spellcasting = { 'sorcerer|tst': { known: [picked], prepared: [picked] } };
+    doc.play.concentratingOn = { label: "Mott's Grip", level: 1 };
+    const h = await renderSheet(doc, { extra: { spell: [grip] } });
+    await h.tab('Spells');
+    expect(await main().findByRole('button', { name: 'End concentration on Grip' })).toBeTruthy();
+  });
+
   it('offers its free use beside the slots', async () => {
     const doc = sorcerer();
     doc.equipment = worn('Grip Charm');

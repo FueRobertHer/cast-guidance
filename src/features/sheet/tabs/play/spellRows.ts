@@ -113,9 +113,9 @@ export function spellRowModel(
     rail: time === 'longer' ? undefined : time,
     longTime: longCastTime(entity),
     concentration: cast.info.concentration === true,
-    // Under either name: Play once kept a cast under the grant's.
-    running: [cast.info.name, cast.grantedAs].some(
-      (n) => n !== undefined && isConcentratingOn(cast.doc.play, n),
+    // Under any of its names: another row may have cast it under its other one.
+    running: [cast.info.name, cast.grantedAs, entity?.name].some(
+      (n) => typeof n === 'string' && isConcentratingOn(cast.doc.play, n),
     ),
     ritual: cast.ritual,
     verbalBlock:

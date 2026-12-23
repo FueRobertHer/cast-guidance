@@ -528,24 +528,27 @@ function ClassSection({
   // A class's or subclass's grant sits here as its own; any other sits here
   // because it casts with this class's ability, which does not make it this
   // class's spell: a species' or feat's is no one's, unless the class picked
-  // it too.
-  const alwaysNames = new Set(granted.map((g) => g.name.toLowerCase()));
-  const picked = new Set([...state.known, ...state.prepared].map((r) => r.name.toLowerCase()));
+  // it too. The two may write it under its two names, so they are told apart by
+  // the one it shows.
+  const shownName = (ref: { name: string; source: string }) =>
+    grantedSpellName(entityOf(ref), ref.name).toLowerCase();
+  const alwaysNames = new Set(granted.map(shownName));
+  const picked = new Set([...state.known, ...state.prepared].map(shownName));
   const own = new Map<string, OwnSpell>();
   for (const g of granted) {
     const entity = entityOf(g);
-    own.set(g.name.toLowerCase(), {
+    own.set(shownName(g), {
       name: grantedSpellName(entity, g.name),
       grantedAs: g.name,
       source: g.source,
       entity,
       level: typeof entity?.level === 'number' ? entity.level : undefined,
       always: true,
-      className: g.className ?? (picked.has(g.name.toLowerCase()) ? block.className : undefined),
+      className: g.className ?? (picked.has(shownName(g)) ? block.className : undefined),
     });
   }
   for (const ref of [...state.known, ...state.prepared]) {
-    if (alwaysNames.has(ref.name.toLowerCase()) || own.has(refUid(ref))) continue;
+    if (alwaysNames.has(shownName(ref)) || own.has(refUid(ref))) continue;
     own.set(refUid(ref), {
       ...ref,
       entity: entityOf(ref),
