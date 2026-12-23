@@ -5,6 +5,8 @@ import {
   expectDataSettled,
   gettingStartedCard,
   gettingStartedDismiss,
+  newCharacterButton,
+  newCharacterSheet,
   offlineReadyNotice,
   rosterHeading,
 } from '../support/app.ts';
@@ -40,6 +42,34 @@ test.describe('first load', () => {
     await expect.poll(async () => (await swState(page)).active?.state).toBe('activated');
     // Prompt mode, no clientsClaim: the first load is not controlled yet.
     expect((await swState(page)).controlled).toBe(false);
+  });
+
+  test('the download banner leaving mid-press does not lose the press', async ({
+    page,
+    mirror,
+  }) => {
+    // The banner sits above the page, so taking it away under a finger already
+    // down moved the button up and out from under it, and no click came of it.
+    await page.setViewportSize({ width: 375, height: 667 });
+    mirror.setHold((_tag, path) => path === 'races.json');
+    await page.removeLocatorHandler(gettingStartedDismiss(page));
+    await page.goto('/');
+    await gettingStartedDismiss(page).click();
+    const progress = page.getByRole('progressbar', { name: 'Downloading game data' });
+    await expect(progress).toBeVisible();
+
+    const button = newCharacterButton(page);
+    const pressed = await button.boundingBox();
+    if (pressed === null) throw new Error('New character is not on screen');
+    await page.mouse.move(pressed.x + pressed.width / 2, pressed.y + pressed.height / 2);
+    await page.mouse.down();
+    mirror.releaseHeld();
+    await expect(progress).toHaveCount(0);
+    await page.mouse.up();
+    await expect(newCharacterSheet(page)).toBeVisible();
+    // The press over, the page takes the banner's room back.
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await button.boundingBox())?.y).toBeLessThan(pressed.y);
   });
 
   test('a cold online deep link renders through the vercel.json SPA fallback', async ({

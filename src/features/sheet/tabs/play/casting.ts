@@ -3,6 +3,7 @@ import { hasSpellAttack } from '@/data5e/spellFacts';
 import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
 import type { CharacterDoc, DerivedSheet, SpellcastingBlock } from '@/engine/types';
 import {
+  castWaysOf,
   grantCast,
   grantNumbersKey,
   grantSlotBlock,
@@ -14,10 +15,29 @@ import type { useSpellData } from '@/features/sheet/spellData';
 import { grantedSpellName } from '@/features/sheet/spellMeta';
 import type { DocUpdater } from '@/stores/characterSession';
 import type { SelfHurt } from '@/stores/heldRoll';
+import { grantRows } from './grantPools';
 import type { HpActions, PlayNow } from './hpActions';
 import type { InForce } from './inForce';
 import type { Payments } from './payments';
 import type { SpellLookups } from './spellLookups';
+
+type Grant = DerivedSheet['grantedSpells'][number];
+
+/** A granted spell's cast, and its own pool with the uses left in it. */
+interface GrantCast {
+  cast: SpellCast;
+  remaining: number | undefined;
+  limited: DerivedSheet['resources'][number] | undefined;
+}
+
+/** A granted spell's row (`GrantRow`): each grant's own cast, and the row's. */
+interface GrantedRow {
+  grant: Grant;
+  own: GrantCast;
+  free?: GrantCast & { grant: Grant };
+  /** What its Cast casts: `own`'s, starting on the free use where it holds one. */
+  cast: SpellCast;
+}
 
 /** The spells the character casts from the Play tab, each as its row casts it. */
 export function casting({
@@ -99,13 +119,7 @@ export function casting({
    * innate grant spends its own pool, or an item's charges, through the same
    * prompt.
    */
-  const grantSpellCast = (
-    g: DerivedSheet['grantedSpells'][number],
-  ): {
-    cast: SpellCast;
-    remaining: number | undefined;
-    limited: DerivedSheet['resources'][number] | undefined;
-  } => {
+  const grantSpellCast = (g: Grant): GrantCast => {
     const entity = spellEntity(g.name, g.source);
     const block = grantSlotBlock(g, sheet, doc.classes);
     const numbers = grantCast(g, sheet);
@@ -147,12 +161,37 @@ export function casting({
     return { cast, remaining, limited };
   };
   /**
+   * The granted spells as rows (`grantRows`), each with what its Cast casts:
+   * one that also holds a free use starts on it while any is left. Two grants
+   * pair once the spell's file is in, and where the character has a slot,
+   * spent or not, of a level that casts it.
+   */
+  const grantedRows = (): GrantedRow[] =>
+    grantRows(sheet.grantedSpells, (g) => {
+      const { cast } = grantSpellCast(g);
+      return (
+        cast.entity !== undefined &&
+        castWaysOf(cast).some((w) =>
+          w.tiles.some(({ resource: r }) => r.kind === 'slot' || r.kind === 'pact'),
+        )
+      );
+    }).map(({ grant, free }) => {
+      const own = grantSpellCast(grant);
+      if (free === undefined) return { grant, own, cast: own.cast };
+      return {
+        grant,
+        own,
+        free: { grant: free, ...grantSpellCast(free) },
+        cast: { ...own.cast, freeFirst: free.resourceKey },
+      };
+    });
+  /**
    * The spells the character can cast now, each as its row casts it: a
    * granted one first (it may carry a free use, as Paladin's Smite does), then
    * each class's prepared spells, or its known ones where it prepares none.
    */
   const castableSpells = (): SpellCast[] => {
-    const out = sheet.grantedSpells.map((g) => grantSpellCast(g).cast);
+    const out = grantedRows().map((r) => r.cast);
     for (const sc of sheet.spellcasting) {
       const state = doc.spellcasting[sc.classUid];
       if (state === undefined) continue;
@@ -165,7 +204,7 @@ export function casting({
     }
     return out;
   };
-  return { alwaysPrepared, classSpellCast, grantSpellCast, castableSpells };
+  return { alwaysPrepared, classSpellCast, grantedRows, castableSpells };
 }
 
 /** What casting gives the Play tab. */

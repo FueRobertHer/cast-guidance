@@ -14,6 +14,7 @@ import {
 import { useDbLifecycle } from '@/stores/dbLifecycle';
 import { notify } from '@/stores/notices';
 import { Banner, BannerAction } from '@/ui/Banner';
+import { BannerStack } from '@/ui/BannerStack';
 import { DataBanner } from '@/ui/DataBanner';
 import { DataUpdateToast } from '@/ui/DataUpdateToast';
 import { DbLifecycleBanner } from '@/ui/DbLifecycleBanner';
@@ -174,10 +175,12 @@ export function AppShell() {
       {/* Banners sit in the page above the screen, never over it (DS-001):
           the app update offer is one, after the storage banners, and the
           one-time game content question after it. */}
-      <StorageBanners />
-      <PwaUpdateToast />
-      <FreeRulesChoiceBanner />
-      <ThemeKeepBanner />
+      <BannerStack>
+        <StorageBanners />
+        <PwaUpdateToast />
+        <FreeRulesChoiceBanner />
+        <ThemeKeepBanner />
+      </BannerStack>
       <Outlet />
       <DialogHost />
       <RollToastMount />
