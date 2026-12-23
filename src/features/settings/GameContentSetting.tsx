@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { ContentScope } from '@/data5e/contentScope';
-import { DEFAULT_CONTENT_SCOPE } from '@/data5e/contentScopeSetting';
+import { DEFAULT_CONTENT_SCOPE, readContentScope } from '@/data5e/contentScopeSetting';
 import { storageErrorText } from '@/lib/storageErrors';
 import { chooseContentScope, useContentScope } from '@/stores/contentScope';
 import { turnOnAllGameData } from '@/ui/gameContent';
@@ -28,8 +28,9 @@ export function GameContentSetting() {
   const scope = (stored ?? DEFAULT_CONTENT_SCOPE).scope;
 
   const choose = async (next: ContentScope) => {
-    if (next === scope) return;
     try {
+      // Until the stored choice is read, `scope` is only the default: a tap then reads it first.
+      if (next === (stored ?? (await readContentScope())).scope) return;
       // All game data asks first (`turnOnAllGameData`), as a locked sheet's button does.
       if (next === 'full') {
         if (!(await turnOnAllGameData())) return;

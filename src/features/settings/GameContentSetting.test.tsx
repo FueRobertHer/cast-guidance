@@ -80,6 +80,14 @@ describe('the Game content setting', () => {
     expect(readsAgain()).toBe(1);
   });
 
+  it('keeps a tap on the free rules made before the stored choice is read', async () => {
+    await db.settings.put({ key: CONTENT_SCOPE_KEY, value: { scope: 'full' } });
+    renderSetting();
+    fireEvent.click(segment('Free rules'));
+    await waitFor(async () => expect((await readContentScope()).scope).toBe('srd'));
+    await showing('Free rules');
+  });
+
   it('asks before turning all game data on, and Not now leaves the free rules', async () => {
     await db.settings.put({ key: CONTENT_SCOPE_KEY, value: { scope: 'srd' } });
     renderSetting();
