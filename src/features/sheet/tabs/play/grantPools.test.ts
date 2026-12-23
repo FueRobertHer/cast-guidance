@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addedSpellPoolKey } from '@/engine/effects/addedSpells';
 import { spellPoolKey } from '@/engine/effects/additionalSpells';
 import type { DerivedResource, DerivedSheet } from '@/engine/types';
-import { resourcePools, rowPoolKeys } from './grantPools';
+import { grantRows, resourcePools, rowPoolKeys } from './grantPools';
 
 type Grant = DerivedSheet['grantedSpells'][number];
 const grant = (name: string, resourceKey?: string): Grant =>
@@ -51,5 +51,59 @@ describe('resourcePools', () => {
     for (const { key } of sheet.resources) {
       expect([held.has(key), listed.has(key)].filter(Boolean)).toHaveLength(1);
     }
+  });
+});
+
+describe('grantRows', () => {
+  const smite = (more: Partial<Grant>): Grant => ({
+    name: 'Divine Smite',
+    source: 'XPHB',
+    origin: 'Paladin',
+    ability: 'cha',
+    ...more,
+  });
+  const kept = smite({ usage: 'prepared' });
+  const free = smite({ usage: '1/day', origin: "Paladin's Smite", resourceKey: own });
+  const always = () => true;
+
+  it('makes one row of a prepared grant and its free casts, where the first stood', () => {
+    const other = grant('Light');
+    expect(grantRows([free, other, kept], always)).toEqual([
+      { grant: kept, free },
+      { grant: other },
+    ]);
+    expect(grantRows([kept, other, free], always)).toEqual([
+      { grant: kept, free },
+      { grant: other },
+    ]);
+    // However each was written.
+    const shout = smite({ usage: '1/day', resourceKey: own, name: 'divine smite', source: 'xphb' });
+    expect(grantRows([kept, shout], always)).toEqual([{ grant: kept, free: shout }]);
+  });
+
+  it('keeps both rows where the prepared one casts without slots', () => {
+    expect(grantRows([kept, free], () => false)).toEqual([{ grant: kept }, { grant: free }]);
+  });
+
+  it('keeps both rows where the two cast differently', () => {
+    for (const apart of [
+      smite({ usage: '1/day', resourceKey: own, ability: 'wis' }),
+      smite({ usage: '1/day', resourceKey: own, source: 'TST' }),
+      smite({ usage: '1/day', resourceKey: own, dc: 15 }),
+      smite({ usage: '1/day', resourceKey: own, fixed: { dc: 15 } }),
+      smite({ usage: '1/day', resourceKey: added, added: true }),
+      smite({ usage: 'charges', resourceKey: charges }),
+      smite({ usage: 'at will' }),
+    ]) {
+      expect(grantRows([kept, apart], always)).toEqual([{ grant: kept }, { grant: apart }]);
+    }
+  });
+
+  it('pairs each free pool once, and drops no grant', () => {
+    const second = smite({ usage: '2/day', origin: 'Feat', resourceKey: shared });
+    expect(grantRows([kept, free, second], always)).toEqual([
+      { grant: kept, free },
+      { grant: second },
+    ]);
   });
 });

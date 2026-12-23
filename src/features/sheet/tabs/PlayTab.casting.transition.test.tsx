@@ -329,7 +329,7 @@ describe("casting from an item's charges", () => {
       ...(screen
         .getByText(title)
         .closest('section')
-        ?.querySelectorAll<HTMLElement>('.min-h-10, .min-h-11') ?? []),
+        ?.querySelectorAll<HTMLElement>('.min-h-10, .min-h-15') ?? []),
     ].filter((r) => r.textContent?.includes(has));
   const press1d8 = (row: HTMLElement | undefined) => {
     if (row === undefined) throw new Error('no row');
@@ -456,7 +456,7 @@ describe('what an item casts as its text says (O2b)', () => {
       ...(screen
         .getByText('Innate & granted spells')
         .closest('section')
-        ?.querySelectorAll<HTMLElement>('.min-h-11') ?? []),
+        ?.querySelectorAll<HTMLElement>('.min-h-15') ?? []),
     ].find((r) => r.textContent?.includes(has));
     if (row === undefined) throw new Error(`no row with ${has}`);
     return row;

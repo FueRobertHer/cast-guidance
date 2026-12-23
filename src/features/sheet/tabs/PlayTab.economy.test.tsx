@@ -158,17 +158,21 @@ function renderActions(
   };
 }
 
-/** An action's row, found by its name. */
-const row = (name: string) => screen.getByText(name);
+/** The line an action's name and mark share, found by its name. */
+const row = (name: string) => {
+  const line = screen.getByText(name).closest('div');
+  if (line === null) throw new Error(`no action ${name}`);
+  return line;
+};
 /** The names of the action rows on the card, in order. */
 const rowNames = () => {
   // The card's body: what its fold button opens.
   const fold = screen.getByRole('button', { name: 'Actions', expanded: true });
   const card = document.getElementById(fold.getAttribute('aria-controls') ?? '');
   if (card === null) throw new Error('no Actions card');
-  return [...card.querySelectorAll(':scope > div:last-child > span > span:first-child')].map(
-    (r) => r.firstChild?.textContent,
-  );
+  return [
+    ...card.querySelectorAll(':scope > div:last-child > div > div:first-child > div:first-child'),
+  ].map((r) => r.firstChild?.textContent);
 };
 
 const FIVE = [

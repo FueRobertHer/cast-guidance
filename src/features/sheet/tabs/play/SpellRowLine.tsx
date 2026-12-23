@@ -225,17 +225,15 @@ export function SpellRowLine({
 
   if (surface === 'granted') {
     return (
-      <div
-        data-grant-row={rowKey}
-        className={`min-h-11 ${ROW} border-line border-b py-1.5 last:border-b-0`}
-      >
+      <div data-grant-row={rowKey} className={`min-h-15 ${ROW} py-2 pr-3 pl-4`}>
         {/* The rail and the name's column hold together, so the rail never
             drops above the name where the row wraps; the name keeps its
-            10rem beside the rail's fixed 16px and the gap. The rail is level
+            6.5rem beside the rail's fixed 16px and the gap, so a DC and a
+            Cast chip stay at its right on a phone. The rail is level
             with the name's first line rather than centred on the row, since
             the line under the name is part of the row here, and at the row's
             edge, since the card has no level column. */}
-        <div className="flex min-w-0 flex-1 basis-[calc(10.5rem_+_16px)] items-start gap-2">
+        <div className="flex min-w-0 flex-1 basis-[calc(7rem_+_16px)] items-start gap-2">
           {rail('flex h-6 w-[16px] shrink-0 items-center justify-center')}
           <div className="flex min-w-0 flex-1 flex-col">
             {title}
