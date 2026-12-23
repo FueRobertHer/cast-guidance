@@ -119,6 +119,27 @@ describe('granted spells hold their own pool', () => {
     );
   });
 
+  it('is one row with the prepared grant only where a slot casts the spell', async () => {
+    const kept = (name: string, spell: string): DataEntity => ({
+      ...charm(name, {}),
+      additionalSpells: [{ ability: 'cha', prepared: { _: { daily: { '1': [spell] } } } }],
+    });
+    // Slots to 3rd: they cast a 1st-level spell, and never a 5th-level one.
+    const doc = sorcerer();
+    doc.equipment = wearing('Mote Charm', 'Flame Charm');
+    // Every 1st, 2nd and 3rd level slot spent: a level's slots count, left or not.
+    doc.play.slotsSpent = [4, 3, 2, 0, 0, 0, 0, 0, 0];
+    await renderSheet(doc, {
+      extra: {
+        item: [kept('Mote Charm', 'daze mote|tst'), kept('Flame Charm', 'flame strike|tst')],
+      },
+    });
+    const rows = (name: string) =>
+      screen.getAllByRole('button', { name }).filter((b) => b.closest('[data-grant-row]') !== null);
+    expect(rows('Daze Mote')).toHaveLength(1);
+    expect(rows('Flame Strike')).toHaveLength(2);
+  });
+
   it('marks a granted row as a spell row is marked, a ritual only where its Cast offers one', async () => {
     const doc = testCharacter('Ilsa', [classEntry('Warrior', 3)]);
     doc.equipment = wearing('Mote Charm');

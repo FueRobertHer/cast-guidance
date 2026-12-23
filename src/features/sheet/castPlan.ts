@@ -37,6 +37,7 @@ import {
   type CastContext,
   type CastResource,
   type CastSpellInfo,
+  type CastTile,
   type CastWay,
   type ChargeWay,
   castNote,
@@ -72,6 +73,11 @@ export interface SpellCast {
   abilityModifier?: number | undefined;
   /** An innate grant's own pool of uses, which this row casts from. */
   grantPool?: UseWay | undefined;
+  /**
+   * The pool of free uses a slot row also holds (`grantRows`): while one is
+   * left the cast starts on it, so a free cast is spent before a slot.
+   */
+  freeFirst?: string | undefined;
   /**
    * An item's grant's numbers (`grantNumbersKey`): two grants of one spell
    * cast with other ones are two rows, and two casts (`castRowId`).
@@ -516,9 +522,20 @@ export function castWaysKey(c: SpellCast): string {
     .join('\n');
 }
 
+/** The tile this row's cast starts on: the free use its row holds, while one is left, else the usual. */
+function startTile(c: SpellCast, ways: readonly CastWay[]): CastTile | undefined {
+  const free =
+    c.freeFirst === undefined
+      ? undefined
+      : ways
+          .flatMap((w) => w.tiles)
+          .find((t) => t.ok && t.resource.kind === 'uses' && t.resource.key === c.freeFirst);
+  return free ?? defaultCastTile(ways, contextOf(c));
+}
+
 /** The level a cast of this row starts at: its first tile's, or the spell's own. */
 export function castStartLevel(c: SpellCast): number {
-  return defaultCastTile(castWaysOf(c), contextOf(c))?.resource.level ?? c.level;
+  return startTile(c, castWaysOf(c))?.resource.level ?? c.level;
 }
 
 /** Can this row cast through the prompt: a leveled spell with a class's slots, or a way left that can pay. */
@@ -563,7 +580,7 @@ export function castPlan(c: SpellCast): HeldCast {
   const resourceOf = (id: string | null): CastResource | undefined =>
     tiles.find((t) => t.ok && castResourceId(t.resource) === id)?.resource;
   const levelOf = (id: string | null) => resourceOf(id)?.level ?? c.level;
-  const start = defaultCastTile(ways, ctx);
+  const start = startTile(c, ways);
   return {
     id: castRowId(c),
     spell: c.info.name,

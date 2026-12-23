@@ -1,15 +1,5 @@
-import {
-  AlertTriangle,
-  Archive,
-  Ellipsis,
-  FolderPlus,
-  Package,
-  Plus,
-  Search,
-  Sparkle,
-  Trash2,
-} from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Ellipsis, FolderPlus, Plus, Search, Sparkle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import type { Entity } from '@/data5e/copyMod';
 import { entityLookup } from '@/data5e/engineAdapter';
@@ -24,6 +14,7 @@ import {
 } from '@/data5e/sourceFilter';
 import { sourceName } from '@/data5e/sourceNames';
 import type { ArmorCategory } from '@/engine/calc/ac';
+import { itemChargeKey } from '@/engine/curated/itemCharges';
 import {
   isArmor,
   isShelvedItem,
@@ -38,7 +29,7 @@ import { usePickSourcePolicy } from '@/lib/usePickSourcePolicy';
 import { captureUpdate, sameForUndo, useUndoOffer } from '@/lib/useUndoOffer';
 import { Badge } from '@/ui/Badge';
 import { Button, buttonClass } from '@/ui/Button';
-import { Chip, chipClass } from '@/ui/Chip';
+import { Chip } from '@/ui/Chip';
 import { askChoice, askText } from '@/ui/dialogs';
 import { EntityInfoSheet } from '@/ui/EntityInfoSheet';
 import { FilterChips } from '@/ui/FilterChips';
@@ -48,9 +39,11 @@ import { focusSheetOnTouch, Sheet } from '@/ui/sheet';
 import { listClass } from '@/ui/surfaces';
 import { fieldClass, TextField } from '@/ui/TextField';
 import { UndoBar } from '@/ui/UndoBar';
+import { attunementWords, formatWeight, isCounted, itemCaption } from '../itemCaption';
 import { readableName } from '../readableNames';
 import type { CharacterSheetState } from '../useCharacterSheet';
 import { useSheetBar } from '../useSheetBar';
+import { RULES } from './play/styles';
 
 const nameOf = (e: Entity) => String(e.name ?? '?');
 const sourceOf = (e: Entity) => String(e.source ?? '?');
@@ -139,8 +132,6 @@ const BACKPACK_LOCATION = '__backpack__';
 
 const isStored = (entry: EquipmentEntry): boolean =>
   !entry.equipped && entry.location === STORED_LOCATION;
-
-const formatWeight = (lb: number): string => `${Math.round(lb * 10) / 10} lb`;
 
 const CONTAINER_PRESETS: ReadonlyArray<{ name: string; weightless: boolean }> = [
   { name: 'Bag of Holding', weightless: true },
@@ -447,7 +438,7 @@ const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'] as const;
  */
 const STEP = 'group inline-flex h-tap w-8 items-center justify-center';
 const STEP_FACE =
-  'flex size-7 items-center justify-center rounded-control bg-surface-raised text-ink transition-colors duration-120 group-hover:bg-surface-hover';
+  'flex size-7 items-center justify-center rounded-control bg-surface-raised transition-colors duration-120 group-hover:bg-surface-hover';
 
 export function Component() {
   const { sheet, doc, update, restore, data } = useOutletContext<CharacterSheetState>();
@@ -463,6 +454,20 @@ export function Component() {
   const bar = useSheetBar();
   // The row goes with its Remove button, so focus goes on to the offer.
   const [undoFocus, setUndoFocus] = useState(0);
+  // Rows whose count was stepped this visit keep the stepper down to one, so it
+  // does not go from under the finger that pressed it.
+  const [stepped, setStepped] = useState<ReadonlySet<string>>(() => new Set());
+  // An item that changes section takes its row, and the menu button that had
+  // focus, with it: focus goes on to the button in the row's new place.
+  const [moved, setMoved] = useState<string | null>(null);
+  useEffect(() => {
+    if (moved === null) return;
+    setMoved(null);
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    for (const button of document.querySelectorAll<HTMLElement>('[data-item-menu]')) {
+      if (button.dataset.itemMenu === moved) button.focus({ preventScroll: true });
+    }
+  }, [moved]);
   const [containerOpen, setContainerOpen] = useState(false);
   const [containerName, setContainerName] = useState('');
   const [containerWeightless, setContainerWeightless] = useState(true);
@@ -712,14 +717,99 @@ export function Component() {
       (e.location === undefined || !containerById.has(e.location)),
   );
 
-  // Each control names the item it acts on: the rows repeat the same glyphs.
-  // The toggles keep a stable verb, so aria-pressed alone says the state.
-  // At a narrow width the trailing controls wrap under the name as one group
-  // rather than squeeze it to a few letters.
+  /** What Move does to an item where there are no containers: in and out of storage. */
+  const toggleStored = (entry: EquipmentEntry) =>
+    update((d) => {
+      const it = d.equipment.find((x) => x.id === entry.id);
+      if (it === undefined) return;
+      if (it.location === STORED_LOCATION) {
+        delete it.location;
+      } else {
+        it.equipped = false;
+        it.location = STORED_LOCATION;
+      }
+    });
+
+  const step = (entry: EquipmentEntry, by: 1 | -1) => {
+    setStepped((ids) => new Set(ids).add(entry.id));
+    update((d) => {
+      const it = d.equipment.find((x) => x.id === entry.id);
+      if (it !== undefined) it.qty = Math.max(1, it.qty + by);
+    });
+  };
+
+  const removeItem = (entry: EquipmentEntry, name: string) => {
+    const change = captureUpdate<CharacterDoc>(update, (d) => {
+      d.equipment = d.equipment.filter((x) => x.id !== entry.id);
+    });
+    if (change === undefined) return;
+    undo.offer(change.before, change.after, `Removed ${name}`);
+    setUndoFocus((n) => n + 1);
+  };
+
+  /** A row's menu: everything done to an item now and then, so the row keeps its name. */
+  const manageItem = async (
+    entry: EquipmentEntry,
+    name: string,
+    offers: { equip: boolean; attune: boolean; another: boolean },
+  ) => {
+    const picked = await askChoice({
+      title: name,
+      options: [
+        ...(offers.equip ? [{ id: 'equip', label: entry.equipped ? 'Unequip' : 'Equip' }] : []),
+        ...(offers.attune
+          ? [
+              {
+                id: 'attune',
+                label: entry.attuned ? 'End attunement' : 'Attune',
+                hint: `${String(attunedCount)} of 3 attuned`,
+              },
+            ]
+          : []),
+        ...(offers.another ? [{ id: 'another', label: 'Add another' }] : []),
+        ...(entry.equipped
+          ? []
+          : containers.length > 0
+            ? [{ id: 'move', label: 'Move' }]
+            : isStored(entry)
+              ? [{ id: 'store', label: 'Move to backpack' }]
+              : [{ id: 'store', label: 'Store', hint: 'As in a Bag of Holding: weighs nothing' }]),
+        { id: 'remove', label: 'Remove', danger: true },
+      ],
+    });
+    if (picked === 'equip') {
+      update((d) => {
+        const it = d.equipment.find((x) => x.id === entry.id);
+        if (it === undefined) return;
+        it.equipped = !it.equipped;
+        if (it.equipped) delete it.location;
+      });
+      setMoved(entry.id);
+    } else if (picked === 'attune') {
+      update((d) => {
+        const it = d.equipment.find((x) => x.id === entry.id);
+        if (it !== undefined) it.attuned = !it.attuned;
+      });
+    } else if (picked === 'another') {
+      step(entry, 1);
+    } else if (picked === 'move') {
+      await moveItemToContainer(entry, name);
+      setMoved(entry.id);
+    } else if (picked === 'store') {
+      toggleStored(entry);
+      setMoved(entry.id);
+    } else if (picked === 'remove') {
+      removeItem(entry, name);
+    }
+  };
+
+  // A row is its name, whole, over what the item is; the count to step where
+  // it is carried by the count; and one menu for the rest, which names the
+  // item it acts on. At a narrow width the two controls wrap under the name as
+  // one group rather than squeeze it.
   const row = (entry: EquipmentEntry) => {
     const found = resolve(entry);
     const name = displayName(entry);
-    const inStorage = isStored(entry);
     // Equip and Attune show where they can change something: on gear that
     // does something worn, an item that asks attunement, and anything the
     // data cannot say about (a user custom item, one not found). Mundane
@@ -734,54 +824,63 @@ export function Component() {
       entry.attuned || (!startingNote && (found === undefined || needsAttunement(found.entity)));
     // The engine's reading, so Items says what the sheet applies.
     const untrained = sheet.untrainedArmor.find((u) => u.id === entry.id)?.category;
+    const counts = entry.qty > 1 || stepped.has(entry.id) || isCounted(found?.entity);
+    const pool = sheet.resources.find((r) => r.key === itemChargeKey(entry.id));
+    const spent = doc.play.resources.find((r) => r.key === pool?.key)?.used ?? 0;
+    const caption = itemCaption(found?.entity, {
+      qty: entry.qty,
+      attuned: entry.attuned,
+      charges:
+        pool === undefined ? undefined : { left: Math.max(0, pool.max - spent), max: pool.max },
+    });
+    const attunement = attunementWords(found?.entity, entry.attuned);
     return (
       <div
         key={entry.id}
-        className="flex flex-wrap items-center gap-x-2 py-1 pr-1 pl-2.5 text-body"
+        className="flex min-h-14 flex-wrap items-center gap-x-1 py-1.5 pr-1 pl-4 text-body"
       >
-        {canEquip && (
-          <button
-            type="button"
-            aria-label={`Equip ${name}`}
-            aria-pressed={entry.equipped}
-            onClick={() =>
-              update((d) => {
-                const it = d.equipment.find((x) => x.id === entry.id);
-                if (it === undefined) return;
-                it.equipped = !it.equipped;
-                if (it.equipped) delete it.location;
-              })
-            }
-            className={`shrink-0 ${chipClass('outline')}`}
-          >
-            {entry.equipped ? 'Equipped' : 'Equip'}
-          </button>
-        )}
-        <div className="min-w-24 flex-1">
-          {(() => {
-            const label = `${name}${entry.qty > 1 ? ` ×${entry.qty}` : ''}`;
-            // Tapping the name reads the item, the same in-place drawer the
-            // pickers and the Play tab use. Nothing to open for a custom item.
-            if (found === undefined) return <div className="truncate">{label}</div>;
-            return (
-              <EntityInfoSheet
-                type={found.type}
-                entity={found.entity}
-                subtitle={sourceName(sourceOf(found.entity))}
-                trigger={
-                  <button
-                    type="button"
-                    title="What does this do?"
-                    className="block min-h-6 w-full truncate text-left underline decoration-line-strong decoration-dotted underline-offset-4 hover:decoration-ink"
-                  >
-                    {label}
-                  </button>
-                }
-              />
-            );
-          })()}
+        <div className="min-w-0 flex-1 basis-32">
+          {/* Tapping the name reads the item, the same in-place drawer the
+              pickers and the Play tab use. Nothing to open for a custom item. */}
+          {found === undefined ? (
+            <div className="text-body-strong wrap-anywhere">{name}</div>
+          ) : (
+            <EntityInfoSheet
+              type={found.type}
+              entity={found.entity}
+              subtitle={sourceName(sourceOf(found.entity))}
+              trigger={
+                <button
+                  type="button"
+                  title="What does this do?"
+                  className={`min-h-6 max-w-full text-left text-body-strong wrap-anywhere ${RULES} underline-offset-4 hover:decoration-ink`}
+                >
+                  {name}
+                </button>
+              }
+            />
+          )}
+          {(caption !== '' || attunement !== undefined) && (
+            <div className="flex flex-wrap items-center gap-x-1 text-caption text-ink-muted">
+              {caption !== '' && <span>{caption}</span>}
+              {caption !== '' && attunement !== undefined && <span aria-hidden="true">·</span>}
+              {/* A lasting state, as Inspiration is: `guide` and a filled spark
+                  when on, an outline in `ink-muted` when off, beside its word. */}
+              {attunement !== undefined && (
+                <span className="inline-flex items-center gap-1">
+                  <Sparkle
+                    size={12}
+                    aria-hidden="true"
+                    className={entry.attuned ? 'text-guide' : ''}
+                    fill={entry.attuned ? 'currentColor' : 'none'}
+                  />
+                  {attunement}
+                </span>
+              )}
+            </div>
+          )}
           {entry.custom?.note !== undefined && (
-            <div className="truncate text-caption text-ink-muted">{entry.custom.note}</div>
+            <div className="text-caption text-ink-muted wrap-anywhere">{entry.custom.note}</div>
           )}
           {missing(entry) && (
             <div className="flex flex-wrap items-center gap-x-1.5 text-caption text-ink-muted">
@@ -795,127 +894,60 @@ export function Component() {
             </div>
           )}
         </div>
-        <span className="ml-auto flex shrink-0 items-center">
-          {!entry.equipped && (
-            <button
-              type="button"
-              aria-label={
-                containers.length > 0
-                  ? `Move ${name}`
-                  : inStorage
-                    ? `Move ${name} to backpack`
-                    : `Store ${name} (Bag of Holding / weightless)`
-              }
-              aria-haspopup={containers.length > 0 ? 'dialog' : undefined}
-              title={
-                containers.length > 0
-                  ? 'Move item'
-                  : inStorage
-                    ? 'Move to backpack'
-                    : 'Store (Bag of Holding / weightless)'
-              }
-              onClick={() => {
-                if (containers.length > 0) {
-                  void moveItemToContainer(entry, name);
-                  return;
-                }
-                update((d) => {
-                  const it = d.equipment.find((x) => x.id === entry.id);
-                  if (it === undefined) return;
-                  if (it.location === STORED_LOCATION) {
-                    delete it.location;
-                  } else {
-                    it.equipped = false;
-                    it.location = STORED_LOCATION;
-                  }
-                });
-              }}
-              className={`inline-flex h-tap w-8 items-center justify-center rounded-control transition-colors duration-120 hover:bg-surface-raised ${
-                inStorage || (entry.location !== undefined && containerById.has(entry.location))
-                  ? 'text-guide'
-                  : 'text-ink-muted'
-              }`}
-            >
-              {inStorage || (entry.location !== undefined && containerById.has(entry.location)) ? (
-                <Package size={16} aria-hidden="true" />
-              ) : (
-                <Archive size={16} aria-hidden="true" />
-              )}
-            </button>
-          )}
-          {/* Without Attune, its place stays, so the steps line up down the list. */}
-          {!canAttune && <span aria-hidden="true" className="w-8" />}
-          {canAttune && (
-            <button
-              type="button"
-              aria-label={`Attune ${name}`}
-              aria-pressed={entry.attuned}
-              title="Attune"
-              onClick={() =>
-                update((d) => {
-                  const it = d.equipment.find((x) => x.id === entry.id);
-                  if (it !== undefined) it.attuned = !it.attuned;
-                })
-              }
-              // Attunement is a lasting state, as Inspiration is: `guide` and a
-              // filled spark when on, an outline in `ink-muted` when off, so the
-              // shape says it as well as the colour.
-              className={`inline-flex h-tap w-8 items-center justify-center rounded-control transition-colors duration-120 hover:bg-surface-raised ${
-                entry.attuned ? 'text-guide' : 'text-ink-muted'
-              }`}
-            >
-              <Sparkle
-                size={16}
-                aria-hidden="true"
-                fill={entry.attuned ? 'currentColor' : 'none'}
-              />
-            </button>
+        {/* The menu drops under the count where large text leaves no room for both. */}
+        <span className="ml-auto flex max-w-full flex-wrap items-center justify-end">
+          {counts && (
+            <>
+              <button
+                type="button"
+                aria-label={`Decrease ${name} quantity`}
+                // Off, not gone, at one: Remove in the menu takes the last one.
+                aria-disabled={entry.qty <= 1}
+                onClick={() => {
+                  if (entry.qty > 1) step(entry, -1);
+                }}
+                className={STEP}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`${STEP_FACE} ${entry.qty <= 1 ? 'text-ink-faint' : 'text-ink'}`}
+                >
+                  −
+                </span>
+              </button>
+              <span className="min-w-7 px-0.5 text-center text-body-strong tabular-nums">
+                <span className="sr-only">Quantity </span>
+                {entry.qty}
+              </span>
+              <button
+                type="button"
+                aria-label={`Increase ${name} quantity`}
+                onClick={() => step(entry, 1)}
+                className={STEP}
+              >
+                <span aria-hidden="true" className={`${STEP_FACE} text-ink`}>
+                  +
+                </span>
+              </button>
+            </>
           )}
           <button
             type="button"
-            aria-label={`Decrease ${name} quantity`}
+            data-item-menu={entry.id}
+            // A container of the same name has a Manage button of its own.
+            aria-label={`Options for ${name}`}
+            aria-haspopup="dialog"
+            title="Item options"
             onClick={() =>
-              update((d) => {
-                const it = d.equipment.find((x) => x.id === entry.id);
-                if (it !== undefined) it.qty = Math.max(1, it.qty - 1);
+              void manageItem(entry, name, {
+                equip: canEquip,
+                attune: canAttune,
+                another: !counts,
               })
             }
-            className={STEP}
+            className="inline-flex min-h-tap min-w-tap items-center justify-center rounded-control text-ink-muted transition-colors duration-120 hover:bg-surface-raised hover:text-ink"
           >
-            <span aria-hidden="true" className={STEP_FACE}>
-              −
-            </span>
-          </button>
-          <button
-            type="button"
-            aria-label={`Increase ${name} quantity`}
-            onClick={() =>
-              update((d) => {
-                const it = d.equipment.find((x) => x.id === entry.id);
-                if (it !== undefined) it.qty += 1;
-              })
-            }
-            className={STEP}
-          >
-            <span aria-hidden="true" className={STEP_FACE}>
-              +
-            </span>
-          </button>
-          <button
-            type="button"
-            aria-label={`Remove ${name}`}
-            title="Remove"
-            onClick={() => {
-              const change = captureUpdate<CharacterDoc>(update, (d) => {
-                d.equipment = d.equipment.filter((x) => x.id !== entry.id);
-              });
-              if (change === undefined) return;
-              undo.offer(change.before, change.after, `Removed ${name}`);
-              setUndoFocus((n) => n + 1);
-            }}
-            className="inline-flex h-tap w-8 items-center justify-center rounded-control text-ink-muted transition-colors duration-120 hover:bg-surface-raised hover:text-danger"
-          >
-            <Trash2 size={16} aria-hidden="true" />
+            <Ellipsis size={16} aria-hidden="true" />
           </button>
         </span>
         {/* A line of its own under the row, the whole width, so it reads in a few lines. */}
@@ -1010,7 +1042,7 @@ export function Component() {
             <div className={listClass}>
               {items.length === 0 && (
                 <p className="px-4 py-3 text-body text-ink-muted">
-                  No items here yet. Use the container icon on any item to move it here.
+                  No items here yet. Move one here from its menu.
                 </p>
               )}
               {items.map(row)}

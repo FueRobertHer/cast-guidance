@@ -3,7 +3,7 @@
 // pack, which the background drain fetches after essentials, so the picker can
 // open before they exist. It rendered an empty list with no explanation, which
 // is indistinguishable from a broken feature.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Entity } from '@/data5e/copyMod';
@@ -253,6 +253,29 @@ describe('AddItemDrawer once items are queryable', () => {
 
 // A11Y-001: each row's attune, quantity and remove controls were bare glyphs
 // or an icon named by a tooltip, and the equip and attune toggles had no state.
+/**
+ * Opens an item's menu and picks `pick` from it (null closes it). Returns what
+ * it offered, label by id.
+ */
+async function itemMenu(name: string, pick: string | null = null) {
+  dialogs.askChoice.mockResolvedValueOnce(pick);
+  fireEvent.click(screen.getByRole('button', { name: `Options for ${name}` }));
+  const asked = dialogs.askChoice.mock.lastCall?.[0] as {
+    title: string;
+    options: Array<{ id: string; label: string }>;
+  };
+  expect(asked.title).toBe(name);
+  await act(async () => undefined);
+  return Object.fromEntries(asked.options.map((o) => [o.id, o.label]));
+}
+
+/** The section under the heading `title`. */
+function sectionOf(title: RegExp) {
+  const section = screen.getByRole('heading', { name: title }).closest('section');
+  if (section === null) throw new Error(`no section ${String(title)}`);
+  return within(section);
+}
+
 describe('InventoryTab rows', () => {
   /** The tab over a doc holding an equipped Longsword and a carried Rope. */
   function renderRows() {
@@ -295,23 +318,57 @@ describe('InventoryTab rows', () => {
     renderRows();
     expect(namelessControls()).toEqual([]);
     expect(screen.getByRole('button', { name: 'Increase Rope quantity' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Remove Longsword' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Decrease Rope quantity' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Options for Longsword' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Search items' })).toBeTruthy();
   });
 
-  it('offers to take back a removed item, and moves focus to the offer', () => {
+  it('offers to take back a removed item, and moves focus to the offer', async () => {
     renderRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Rope' }));
+    expect(await itemMenu('Rope', 'remove')).toMatchObject({ remove: 'Remove' });
+    expect(screen.queryByText('Rope')).toBeNull();
     const undo = screen.getByRole('button', { name: 'Undo: Removed Rope' });
     expect(document.activeElement).toBe(undo);
   });
 
-  it('reports equipped and attuned as pressed states', () => {
+  it('says what is equipped by its section, and offers what each state can become', async () => {
     renderRows();
-    expect(screen.getByRole('button', { name: 'Equip Longsword', pressed: true })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Equip Rope', pressed: false })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Attune Longsword', pressed: false }));
-    expect(screen.getByRole('button', { name: 'Attune Longsword', pressed: true })).toBeTruthy();
+    expect(sectionOf(/^Equipped/).getByText('Longsword')).toBeTruthy();
+    expect(sectionOf(/^Backpack/).getByText('Rope')).toBeTruthy();
+    expect(await itemMenu('Rope')).toMatchObject({ equip: 'Equip' });
+    expect(await itemMenu('Longsword')).toMatchObject({ equip: 'Unequip', attune: 'Attune' });
+    expect(screen.queryByText('attuned')).toBeNull();
+    await itemMenu('Longsword', 'attune');
+    expect(sectionOf(/^Equipped/).getByText('attuned')).toBeTruthy();
+    expect(await itemMenu('Longsword', 'attune')).toMatchObject({ attune: 'End attunement' });
+    expect(screen.queryByText('attuned')).toBeNull();
+  });
+
+  it('takes focus along when an item changes section', async () => {
+    renderRows();
+    await itemMenu('Longsword', 'equip');
+    const menu = sectionOf(/^Backpack/).getByRole('button', { name: 'Options for Longsword' });
+    expect(document.activeElement).toBe(menu);
+  });
+
+  it('shows a count to step only past one, and keeps it while it is stepped', async () => {
+    renderRows();
+    expect(screen.queryByRole('button', { name: 'Increase Longsword quantity' })).toBeNull();
+    expect(Object.keys(await itemMenu('Rope'))).not.toContain('another');
+
+    // Down to one, the stepper stays under the finger; it goes no lower.
+    const down = () => screen.getByRole('button', { name: 'Decrease Rope quantity' });
+    expect(down().getAttribute('aria-disabled')).toBe('false');
+    fireEvent.click(down());
+    expect(down().getAttribute('aria-disabled')).toBe('true');
+    expect(down().nextElementSibling?.textContent).toBe('Quantity 1');
+    fireEvent.click(down());
+    expect(down().nextElementSibling?.textContent).toBe('Quantity 1');
+
+    // One of a thing takes another from its menu, and then has a count.
+    expect(await itemMenu('Longsword', 'another')).toMatchObject({ another: 'Add another' });
+    const up = screen.getByRole('button', { name: 'Increase Longsword quantity' });
+    expect(up.previousElementSibling?.textContent).toBe('Quantity 2');
   });
 });
 
@@ -372,9 +429,9 @@ describe('InventoryTab with an item whose entry is gone', () => {
     renderGone();
     expect(screen.getByText('attunement 1/3')).toBeTruthy();
     expect(screen.getAllByText('Missing')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Remove Sunblade Aegis' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Options for Sunblade Aegis' })).toBeTruthy();
     // In the backpack it may still be downloading, so it is not called missing.
-    expect(screen.getByRole('button', { name: 'Remove Pack of Somewhere' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Options for Pack of Somewhere' })).toBeTruthy();
   });
 
   it("reads the character's own view: a file its switch brings back is not missing", () => {
@@ -388,7 +445,7 @@ describe('InventoryTab with an item whose entry is gone', () => {
       renderGone();
       expect(screen.queryByText('Missing')).toBeNull();
       expect(screen.getByText('attunement 2/3')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Remove Sunblade Aegis' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Options for Sunblade Aegis' })).toBeTruthy();
     } finally {
       viewFor.current = null;
     }
@@ -466,11 +523,11 @@ describe('InventoryTab with an item the free rules leave out', () => {
 
   it('keeps its saved name, tags it as outside the free rules, and does not call it missing', async () => {
     await renderFreeRules();
-    expect(screen.getByRole('button', { name: 'Remove Wand of Orcus' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Options for Wand of Orcus' })).toBeTruthy();
     expect(screen.getAllByText('Not in the free rules')).toHaveLength(1);
     // Only the gear no file holds is missing.
     expect(screen.getAllByText('Missing')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Remove Ring of Nowhere' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Options for Ring of Nowhere' })).toBeTruthy();
   });
 });
 
@@ -704,22 +761,30 @@ describe('InventoryTab controls where they change something', () => {
     render(<RouterProvider router={router} />);
   }
 
-  it('offers Attune only where it can matter, and Equip not on gear that does nothing worn', () => {
+  it('offers Attune only where it can matter, and Equip not on gear that does nothing worn', async () => {
     renderWizard();
-    expect(screen.queryByRole('button', { name: 'Attune Quill' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Equip Quill' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Attune Leather Armor' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Equip Leather Armor' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Attune Ring of Protection' })).toBeTruthy();
+    const offered = async (name: string) => {
+      const ids = Object.keys(await itemMenu(name));
+      return ids.filter((id) => id === 'equip' || id === 'attune');
+    };
+    expect(await offered('Quill')).toEqual([]);
+    expect(await offered('Leather Armor')).toEqual(['equip']);
+    expect(await offered('Ring of Protection')).toEqual(['equip', 'attune']);
     // A custom item says nothing of itself, so both stay.
-    expect(screen.getByRole('button', { name: 'Attune Lucky stone' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Equip Lucky stone' })).toBeTruthy();
+    expect(await offered('Lucky stone')).toEqual(['equip', 'attune']);
     // A mundane starting-equipment fallback note shows neither Equip nor Attune,
     // unless already attuned so it can still be undone.
-    expect(screen.queryByRole('button', { name: 'Equip Prayer wheel' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Attune Prayer wheel' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Equip Old keepsake' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Attune Old keepsake' })).toBeTruthy();
+    expect(await offered('Prayer wheel')).toEqual([]);
+    expect(await offered('Old keepsake')).toEqual(['attune']);
+  });
+
+  it('says what an item is under its name, and whether one that asks for attunement has it', () => {
+    renderWizard();
+    const under = (name: string) =>
+      screen.getByText(name).closest('div')?.querySelector('.text-caption')?.textContent;
+    expect(under('Leather Armor')).toBe('AC 11 · 10 lb');
+    expect(under('Quill')).toBe('0.5 lb each');
+    expect(under('Ring of Protection')).toMatch(/·not attuned$/);
   });
 
   it('warns of armor worn without training, by the rules the character plays', () => {
@@ -874,11 +939,13 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
     const storedHeading = screen.getByRole('heading', { name: /Stored \/ Bag of Holding/ });
     const storedSection = storedHeading.closest('section');
     if (storedSection === null) throw new Error('missing Stored section');
-    expect(within(storedSection).getByText('Rations ×5')).toBeTruthy();
+    expect(within(storedSection).getByText('Rations')).toBeTruthy();
+    const more = within(storedSection).getByRole('button', { name: 'Increase Rations quantity' });
+    expect(more.previousElementSibling?.textContent).toBe('Quantity 5');
     expect(namelessControls()).toEqual([]);
   });
 
-  it('moves items between Backpack and Stored and updates carried weight immediately', () => {
+  it('moves items between Backpack and Stored and updates carried weight immediately', async () => {
     const { getDoc } = renderStateful([
       {
         id: 'rope',
@@ -900,21 +967,19 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
     expect(screen.queryByRole('heading', { name: /Stored \/ Bag of Holding/ })).toBeNull();
 
     // Store 2× Hempen Rope (20 lb) -> carried drops to 6 lb, stored becomes 20 lb.
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Store Hempen Rope (Bag of Holding / weightless)' }),
-    );
+    expect(await itemMenu('Hempen Rope', 'store')).toMatchObject({ store: 'Store' });
     expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBe('stored');
     expect(screen.getByText('carrying 6 lb · 20 lb stored')).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Stored \/ Bag of Holding/ })).toBeTruthy();
 
     // Move Hempen Rope back to Backpack -> back to 26 lb carried, Stored section hides.
-    fireEvent.click(screen.getByRole('button', { name: 'Move Hempen Rope to backpack' }));
+    expect(await itemMenu('Hempen Rope', 'store')).toMatchObject({ store: 'Move to backpack' });
     expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBeUndefined();
     expect(screen.getByText('carrying 26 lb')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Stored \/ Bag of Holding/ })).toBeNull();
   });
 
-  it('clears stored location and restores weight when equipping a stored item', () => {
+  it('clears stored location and restores weight when equipping a stored item', async () => {
     const { getDoc } = renderStateful([
       {
         id: 'sword',
@@ -928,16 +993,14 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
 
     expect(screen.getByText('carrying 0 lb · 3 lb stored')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Equip Longsword' }));
+    await itemMenu('Longsword', 'equip');
     const sword = getDoc().equipment.find((e) => e.id === 'sword');
     expect(sword?.equipped).toBe(true);
     expect(sword?.location).toBeUndefined();
     expect(screen.getByText('carrying 3 lb')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Stored \/ Bag of Holding/ })).toBeNull();
     // Equipped rows do not offer the Store toggle until unequipped.
-    expect(
-      screen.queryByRole('button', { name: 'Store Longsword (Bag of Holding / weightless)' }),
-    ).toBeNull();
+    expect(Object.keys(await itemMenu('Longsword'))).not.toContain('store');
   });
 
   it('creates named containers, moves items between them, tracks weights, and returns items on delete', async () => {
@@ -976,16 +1039,16 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
     expect(getDoc().containers?.[1]).toMatchObject({ name: 'Satchel', weightless: false });
 
     // Move Hempen Rope (10 lb) into weightless Bag of Holding -> carried drops from 20 lb to 10 lb.
-    dialogs.askChoice.mockResolvedValueOnce(bagId);
-    fireEvent.click(screen.getByRole('button', { name: 'Move Hempen Rope' }));
+    dialogs.askChoice.mockResolvedValueOnce('move').mockResolvedValueOnce(bagId);
+    fireEvent.click(screen.getByRole('button', { name: 'Options for Hempen Rope' }));
     await vi.waitFor(() =>
       expect(getDoc().equipment.find((e) => e.id === 'rope')?.location).toBe(bagId),
     );
     expect(screen.getByText('carrying 10 lb · 10 lb stored')).toBeTruthy();
 
     // Move Rations (10 lb) into carried Satchel -> still counts toward carried weight (10 lb).
-    dialogs.askChoice.mockResolvedValueOnce(satchelId);
-    fireEvent.click(screen.getByRole('button', { name: 'Move Rations' }));
+    dialogs.askChoice.mockResolvedValueOnce('move').mockResolvedValueOnce(satchelId);
+    fireEvent.click(screen.getByRole('button', { name: 'Options for Rations' }));
     await vi.waitFor(() =>
       expect(getDoc().equipment.find((e) => e.id === 'rations')?.location).toBe(satchelId),
     );
@@ -1099,10 +1162,10 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
     expect(within(backpackSection).getByText('Hempen Rope')).toBeTruthy();
 
     // Move dialog labels Backpack as Current · carried, and re-picking it is a no-op.
-    dialogs.askChoice.mockResolvedValueOnce('__backpack__');
-    fireEvent.click(screen.getByRole('button', { name: 'Move Hempen Rope' }));
-    await vi.waitFor(() => expect(dialogs.askChoice).toHaveBeenCalledOnce());
-    const callArg = dialogs.askChoice.mock.calls[0]?.[0] as {
+    dialogs.askChoice.mockResolvedValueOnce('move').mockResolvedValueOnce('__backpack__');
+    fireEvent.click(screen.getByRole('button', { name: 'Options for Hempen Rope' }));
+    await vi.waitFor(() => expect(dialogs.askChoice).toHaveBeenCalledTimes(2));
+    const callArg = dialogs.askChoice.mock.calls[1]?.[0] as {
       options: Array<{ id: string; hint?: string }>;
     };
     expect(callArg.options.find((o) => o.id === '__backpack__')?.hint).toBe('Current · carried');
@@ -1110,10 +1173,11 @@ describe('InventoryTab stored items / Bag of Holding weight exclusion', () => {
 
     // If the picked container disappears before the move resolves, fall back to Backpack cleanly.
     let resolveMove: (v: string | null) => void = () => undefined;
-    dialogs.askChoice.mockImplementationOnce(
-      () => new Promise<string | null>((r) => (resolveMove = r)),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Move Hempen Rope' }));
+    dialogs.askChoice
+      .mockResolvedValueOnce('move')
+      .mockImplementationOnce(() => new Promise<string | null>((r) => (resolveMove = r)));
+    fireEvent.click(screen.getByRole('button', { name: 'Options for Hempen Rope' }));
+    await vi.waitFor(() => expect(dialogs.askChoice).toHaveBeenCalledTimes(4));
     mutateDoc((d) => {
       delete d.containers;
     });

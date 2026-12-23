@@ -510,7 +510,7 @@ describe('PlayTab limited always-prepared grants', () => {
     expect(screen.getByRole('button', { name: 'Cast Daze Mote' })).toHaveProperty('disabled', true);
   });
 
-  it('gives a caster a slot row and a free row, each spending its own', () => {
+  it('gives a caster one row for both, which spends the free use, then a slot', () => {
     const { sheet, getDoc } = renderSorcerer(undefined, withSigil);
     expect(sheet.grantedSpells.map((g) => g.usage)).toEqual(['prepared', '1/day']);
     // "Always" to the eye, so the row's second line fits beside its chips;
@@ -520,25 +520,57 @@ describe('PlayTab limited always-prepared grants', () => {
     expect(always.querySelector('.sr-only')?.textContent).toBe(' prepared');
     expect(screen.getByText('1 of 1 per day')).toBeTruthy();
 
-    const [withSlot, free] = screen.getAllByRole('button', { name: 'Cast Daze Mote' });
-    if (withSlot === undefined || free === undefined) throw new Error('expected two rows');
-    fireEvent.click(free);
+    // One button, so `getByRole`: it starts on the free use, beside every slot.
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Daze Mote' }));
+    expect(tiles().slice(0, 3)).toEqual([
+      '1st level slot, 4 left',
+      '2nd level slot, 3 left',
+      '3rd level slot, 2 left',
+    ]);
+    expect(tiles()).toContain('1st level, Mote Sigil, 1 left');
+    expect(picked()).toBe(`uses-${keyOf(sheet)}`);
     castOn();
     expect(getDoc().play.resources).toContainEqual({ key: keyOf(sheet), used: 1 });
     expect(getDoc().play.slotsSpent[0]).toBe(0);
+    expect(screen.getByText('0 of 1 per day')).toBeTruthy();
 
-    fireEvent.click(withSlot);
-    // The slot row starts on a slot, with the free use beside it while it lasts.
+    // With it spent the row still casts, now from a slot, and the use stays spent once.
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Daze Mote' }));
     expect(picked()).toBe('slot-1');
     castOn();
     expect(getDoc().play.slotsSpent[0]).toBe(1);
+    expect(getDoc().play.resources).toContainEqual({ key: keyOf(sheet), used: 1 });
   });
 
-  it("lets the free row's cast go once its use is spent behind the prompt, marking nothing", async () => {
+  it('takes a slot instead of the free use when a slot is picked', () => {
+    const { sheet, getDoc } = renderSorcerer(undefined, withSigil);
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Daze Mote' }));
+    castOn('slot-2');
+    expect(getDoc().play.slotsSpent[1]).toBe(1);
+    expect(getDoc().play.resources.find((r) => r.key === keyOf(sheet))?.used ?? 0).toBe(0);
+  });
+
+  it("moves the caster's cast on to a slot once the free use is spent behind the prompt, spending nothing", async () => {
     const { sheet, rebuild, getDoc } = renderSorcerer(undefined, withSigil);
-    const free = screen.getAllByRole('button', { name: 'Cast Daze Mote' })[1];
-    if (free === undefined) throw new Error('expected a free row');
-    fireEvent.click(free);
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Daze Mote' }));
+    expect(picked()).toBe(`uses-${keyOf(sheet)}`);
+
+    rebuild((d) => {
+      d.play.resources = [{ key: keyOf(sheet), used: 1 }];
+    });
+    await waitFor(() => expect(picked()).toBe('slot-1'));
+    expect(getDoc().play.slotsSpent[0]).toBe(0);
+    expect(getDoc().play.turn?.action).not.toBe(true);
+  });
+
+  it("lets a non-caster's cast go once its use is spent behind the prompt, marking nothing", async () => {
+    const { sheet, rebuild, getDoc } = renderSorcerer(undefined, (doc) => {
+      withSigil(doc);
+      doc.classes = [
+        { ref: { name: 'Warrior', source: 'TST' }, levels: 3, hp: ['avg', 'avg', 'avg'] },
+      ];
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Daze Mote' }));
     expect(picked()).toBe(`uses-${keyOf(sheet)}`);
 
     rebuild((d) => {

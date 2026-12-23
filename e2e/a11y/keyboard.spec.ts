@@ -1121,9 +1121,14 @@ test.describe('keyboard: pages', () => {
       // place before the page is scrolled.
       await gotoSheetTab(page, id, 'Items');
       await animationsSettled(page);
-      const removes = page.getByRole('button', { name: 'Remove Sunforged Longsword' });
+      const menus = page.getByRole('button', { name: 'Options for Sunforged Longsword' });
+      const remove = async (nth: number) => {
+        await menus.nth(nth).click();
+        const menu = page.getByRole('dialog', { name: 'Sunforged Longsword', exact: true });
+        await menu.getByRole('button', { name: 'Remove', exact: true }).click();
+      };
       const undo = page.getByRole('button', { name: 'Undo: Removed Sunforged Longsword' });
-      await removes.first().click();
+      await remove(0);
       await expect(undo).toBeFocused();
       await scrollTo(at);
 
@@ -1131,7 +1136,7 @@ test.describe('keyboard: pages', () => {
       // hands it to the bar's status line. The row above it holds still;
       // scrollY itself moves by the few pixels the bar loses as its line
       // changes, which scroll anchoring makes up.
-      const middle = await removes.evaluateAll((buttons) => {
+      const middle = await menus.evaluateAll((buttons) => {
         const mid = window.innerHeight / 2;
         const gaps = buttons.map((b) => {
           const box = b.getBoundingClientRect();
@@ -1140,12 +1145,11 @@ test.describe('keyboard: pages', () => {
         return gaps.indexOf(Math.min(...gaps));
       });
       expect(middle, `${screen}: a row above the one removed`).toBeGreaterThan(0);
-      const aboveTop = () =>
-        removes.nth(middle - 1).evaluate((el) => el.getBoundingClientRect().top);
+      const aboveTop = () => menus.nth(middle - 1).evaluate((el) => el.getBoundingClientRect().top);
       const was = await aboveTop();
       const holds = async (when: string) =>
         expect(await aboveTop(), `${screen}: ${when}`).toBeCloseTo(was, 0);
-      await removes.nth(middle).click();
+      await remove(middle);
       await expect(undo).toBeFocused();
       await holds('an Undo offer took focus');
       // Shifted by the bar's own height, not the header's as well, which
@@ -1162,20 +1166,19 @@ test.describe('keyboard: pages', () => {
       await expect(status).toBeFocused();
       await holds('Undo handed focus to the status line');
 
-      // The page's own controls still clear the bar: a Remove button 20px
+      // The page's own controls still clear the bar: a row's menu button 20px
       // under it, given focus.
       const barBottom = await status.evaluate(
         (el) => el.parentElement?.getBoundingClientRect().bottom ?? 0,
       );
-      const remove = removes.nth(middle + 2);
-      const removeTop = () => remove.evaluate((el) => el.getBoundingClientRect().top);
-      await scrollTo(Math.round((await removeTop()) + (await scrollY()) - barBottom + 20));
-      expect(await removeTop(), `${screen}: the row starts under the bar`).toBeLessThan(barBottom);
-      await remove.focus();
-      expect(
-        await removeTop(),
-        `${screen}: the row, focused, clears the bar`,
-      ).toBeGreaterThanOrEqual(barBottom - 1);
+      const menu = menus.nth(middle + 2);
+      const menuTop = () => menu.evaluate((el) => el.getBoundingClientRect().top);
+      await scrollTo(Math.round((await menuTop()) + (await scrollY()) - barBottom + 20));
+      expect(await menuTop(), `${screen}: the row starts under the bar`).toBeLessThan(barBottom);
+      await menu.focus();
+      expect(await menuTop(), `${screen}: the row, focused, clears the bar`).toBeGreaterThanOrEqual(
+        barBottom - 1,
+      );
 
       // Build: a change to a score shows on the change bar, with Dismiss.
       await gotoSheetTab(page, id, 'Build');

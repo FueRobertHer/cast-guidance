@@ -1,6 +1,7 @@
 import { hasSpellAttack } from '@/data5e/spellFacts';
 import { RemoveAddedSpell } from '@/features/sheet/AddSpellSheet';
 import {
+  castWaysOf,
   grantBadgeTitle,
   grantCast,
   grantLimitWords,
@@ -11,8 +12,8 @@ import { grantedSpellName, spellSaves } from '@/features/sheet/spellMeta';
 import { plural } from '@/lib/describeRemoval';
 import { spellAttackModifiers } from '@/play/spellAttacks';
 import { Badge } from '@/ui/Badge';
-import { cardClass } from '@/ui/surfaces';
-import { rowPoolKeys } from './grantPools';
+import { openListClass } from '@/ui/surfaces';
+import { grantRows, rowPoolKeys } from './grantPools';
 import { PendingSpellRow } from './PendingSpellRow';
 import { PlaySection } from './PlaySection';
 import { POOL_PIPS_MAX, PoolControl } from './PoolControl';
@@ -24,8 +25,10 @@ import { usePlay } from './usePlay';
  * Innate and granted spells, each cast per its own rules (no slots). A row is
  * a spell row's first line (`SpellRowLine`: the turn-economy mark in its rail,
  * then its name, the Brain and the ritual mark), and under it where the spell
- * comes from. A spell's own pool (`rowPoolKeys`) is spent and given back on
- * its row (`PoolControl`); any other pool it casts from (an item's charges, a
+ * comes from. A spell kept prepared that also has free casts of its own is one
+ * row (`grantRows`), whose Cast starts on a free one while any is left. A
+ * spell's own pool (`rowPoolKeys`) is spent and given back on its row
+ * (`PoolControl`); any other pool it casts from (an item's charges, a
  * feature's) is a badge here and a row in Resources.
  */
 export function GrantedSpellsCard() {
@@ -41,20 +44,30 @@ export function GrantedSpellsCard() {
     pay: { usedOf, setUsed },
   } = usePlay();
   const held = rowPoolKeys(sheet.grantedSpells);
+  // Paired once the spell's file is in, and where the character has a slot,
+  // spent or not, of a level that casts it.
+  const rows = grantRows(sheet.grantedSpells, (g) => {
+    const { cast } = grantSpellCast(g);
+    return (
+      cast.entity !== undefined &&
+      castWaysOf(cast).some((w) =>
+        w.tiles.some(({ resource: r }) => r.kind === 'slot' || r.kind === 'pact'),
+      )
+    );
+  });
   return (
     <PlaySection
       charId={doc.id}
       id="granted-spells"
       title="Innate & granted spells"
-      summary={plural(sheet.grantedSpells.length, 'spell')}
+      summary={plural(rows.length, 'spell')}
     >
-      <div className={`@container flex flex-col gap-1 ${cardClass}`}>
-        {sheet.grantedSpells.some(
-          (g) =>
-            grantCast(g, sheet).attack !== undefined &&
-            hasSpellAttack(spellEntity(g.name, g.source)),
-        ) && attackCue('Spell attacks')}
-        {sheet.grantedSpells.map((g) => {
+      {sheet.grantedSpells.some(
+        (g) =>
+          grantCast(g, sheet).attack !== undefined && hasSpellAttack(spellEntity(g.name, g.source)),
+      ) && attackCue('Spell attacks')}
+      <div className={`@container ${openListClass}`}>
+        {rows.map(({ grant: g, free }) => {
           const entity = spellEntity(g.name, g.source);
           const name = grantedSpellName(entity, g.name);
           const subtitle = `${g.origin}${g.usage === 'prepared' ? ' · always prepared' : ''}`;
@@ -66,12 +79,18 @@ export function GrantedSpellsCard() {
                 source={g.source}
                 version={doc.rulesVersion}
                 subtitle={subtitle}
-                className="min-h-11 border-line border-b py-1.5 last:border-b-0"
+                className="min-h-15 py-2 pr-3 pl-4"
               />
             );
           }
           const numbers = grantCast(g, sheet);
-          const { cast, remaining, limited } = grantSpellCast(g);
+          const own = grantSpellCast(g);
+          // The free uses a slot row holds are its pool to show and spend; its
+          // Cast starts on one while any is left, beside the slots.
+          const freeCast = free === undefined ? undefined : grantSpellCast(free);
+          const cast = free === undefined ? own.cast : { ...own.cast, freeFirst: free.resourceKey };
+          const { remaining, limited } = freeCast ?? own;
+          const pays = free ?? g;
           const model = spellRowModel(entity, cast, { grant: g }, limits);
           // Rolling dice is always allowed, but a spent grant must not go
           // on marking your action and your concentration: most limited
@@ -95,10 +114,10 @@ export function GrantedSpellsCard() {
                 <span className="flex min-w-0 max-w-full flex-wrap items-center">
                   {pips}
                   <span
-                    title={grantBadgeTitle(g.usage, g.origin, depleted)}
+                    title={grantBadgeTitle(pays.usage, pays.origin, depleted)}
                     className="pl-1 tabular-nums"
                   >
-                    {remaining} of {limited.max} {grantLimitWords(g.usage)}
+                    {remaining} of {limited.max} {grantLimitWords(pays.usage)}
                   </span>
                 </span>
               )}
@@ -134,7 +153,7 @@ export function GrantedSpellsCard() {
                   ),
                 wear: attackChipWear,
                 castWear,
-                usedUp: grantUsedUp(cast, remaining),
+                usedUp: grantUsedUp(cast, own.remaining),
                 castTitle:
                   cast.block === undefined && limited === undefined
                     ? 'Cast (marks the action economy its casting time uses)'
@@ -163,8 +182,8 @@ export function GrantedSpellsCard() {
                     )}
                     {remaining !== undefined && limited !== undefined && !ownPool && (
                       <GrantUsesBadge
-                        usage={g.usage}
-                        origin={g.origin}
+                        usage={pays.usage}
+                        origin={pays.origin}
                         remaining={remaining}
                         max={limited.max}
                       />

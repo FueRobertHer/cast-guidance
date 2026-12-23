@@ -20,8 +20,9 @@ import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
 import { FilterToggles } from '@/ui/FilterToggles';
 import { Tip, type useTip } from '@/ui/Hint';
 import { RollChip } from '@/ui/RollChip';
+import { openListClass } from '@/ui/surfaces';
 import { PlaySection } from './PlaySection';
-import { FLUSH, RULES } from './styles';
+import { ROW, ROW_ACTIONS, RULES } from './styles';
 import { usePlay } from './usePlay';
 
 /** Past this many actions, the card can narrow to what a turn has left. */
@@ -92,7 +93,10 @@ export function ActionsCard({
           onChange={setPicked}
         />
       )}
-      <div className="flex flex-wrap gap-1.5">
+      {/* One list, a row per action, as Attacks and Resources are: what it is on
+          the left, and its Use or its roll at the end, in one column down the
+          card, dropping under the name where both do not fit. */}
+      <div className={`@container ${openListClass}`}>
         {shown.map((a) => {
           const info = findFeatureInfo(sheet.features, a.label, a.origin);
           // Damage added to a hit once a turn (Sneak Attack): rolled here,
@@ -227,45 +231,54 @@ export function ActionsCard({
                 subtitle={[a.origin, mechanics].filter((s) => s !== '').join(' · ')}
                 entries={info.entries}
                 trigger={
-                  <button type="button" className={`min-h-6 text-left ${RULES} underline-offset-4`}>
+                  <button
+                    type="button"
+                    className={`min-h-6 max-w-full text-left text-body-strong wrap-anywhere ${RULES} underline-offset-4`}
+                  >
                     {a.label}
                   </button>
                 }
               />
             ) : (
-              a.label
+              <span className="text-body-strong wrap-anywhere">{a.label}</span>
             );
           return (
-            <span
+            <div
               key={rowKey}
               // Ink, whatever the economy: green and blue outlines read as
               // statuses, and colour alone is no way to say which slot an
               // action spends (DS-001 TurnTracker). The Use button's
               // title says it.
-              className={`flex flex-col ${FLUSH} px-3 py-1.5`}
+              className={`min-h-15 ${ROW} py-2 pr-3 pl-4`}
             >
-              {/* With large text, Use or the roll wraps under the name. */}
-              <span className="flex flex-wrap items-center gap-1.5">
-                {name}
-                {/* Beside the name, not in it, so the name's button keeps its
+              <div className="min-w-0 flex-1 basis-32">
+                <div className="flex flex-wrap items-center gap-x-1.5">
+                  {name}
+                  {/* Beside the name, not in it, so the name's button keeps its
                     accessible name. */}
-                <EconomyMark economy={a.economy} />
-                {blocked.length > 0 && (
-                  <span
-                    className="text-guide"
-                    title={`${blocked.join(', ')}: you normally can't take ${
-                      a.economy === 'action' ? 'an' : 'a'
-                    } ${economyLabel}`}
-                  >
-                    <AlertTriangle size={14} />
-                    {/* lucide hides the icon, so without this nothing is read. */}
-                    <span className="sr-only">
-                      {`${blocked.join(', ')}: you normally can't take ${
+                  <EconomyMark economy={a.economy} />
+                  {blocked.length > 0 && (
+                    <span
+                      className="text-guide"
+                      title={`${blocked.join(', ')}: you normally can't take ${
                         a.economy === 'action' ? 'an' : 'a'
                       } ${economyLabel}`}
+                    >
+                      <AlertTriangle size={14} />
+                      {/* lucide hides the icon, so without this nothing is read. */}
+                      <span className="sr-only">
+                        {`${blocked.join(', ')}: you normally can't take ${
+                          a.economy === 'action' ? 'an' : 'a'
+                        } ${economyLabel}`}
+                      </span>
                     </span>
-                  </span>
+                  )}
+                </div>
+                {mechanics !== '' && (
+                  <div className="text-caption text-ink-muted wrap-anywhere">{mechanics}</div>
                 )}
+              </div>
+              <div className={`${ROW_ACTIONS} gap-1.5`}>
                 {a.roll !== undefined ? (
                   <RollChip
                     expr={a.roll}
@@ -309,7 +322,6 @@ export function ActionsCard({
                         endVolley(flurry.key(rowKey));
                         cancelHeld();
                       }}
-                      className="-my-1.5"
                       title={`End ${a.label}: the strikes left are not made, and what it cost stays spent`}
                     >
                       End
@@ -321,7 +333,6 @@ export function ActionsCard({
                     size="sm"
                     aria-label={`End ${a.label}`}
                     onClick={end}
-                    className="-my-1.5"
                     title={`End ${started.name}: what it does stops, and the use stays spent`}
                   >
                     End
@@ -338,7 +349,6 @@ export function ActionsCard({
                     }
                     onClick={(event) => void trigger(event.currentTarget)}
                     disabled={use.disabled}
-                    className="-my-1.5"
                     title={use.title}
                   >
                     {useWord}
@@ -353,7 +363,6 @@ export function ActionsCard({
                       use.paid !== undefined && triggerAction(a.economy, use.paid.spends, a.label)
                     }
                     disabled={use.paid.disabled}
-                    className="-my-1.5"
                     title={use.paid.title}
                   >
                     {use.paid.label}
@@ -372,22 +381,20 @@ export function ActionsCard({
                       } else restoreUse(restore);
                     }}
                     disabled={use.restore.disabled}
-                    className="-my-1.5"
                     title={use.restore.title}
                   >
                     Restore
                   </Button>
                 )}
-              </span>
-              {mechanics !== '' && <span className="text-caption text-ink-muted">{mechanics}</span>}
+              </div>
               {/* Rage in heavy armor: said, never stopped. */}
               {starts?.inHeavyArmor !== undefined && sheet.heavyArmor !== undefined && (
-                <span className="flex gap-1.5 text-caption text-guide">
+                <span className="flex basis-full gap-1.5 text-caption text-guide">
                   <AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
                   {`${sheet.heavyArmor}: ${starts.inHeavyArmor}`}
                 </span>
               )}
-            </span>
+            </div>
           );
         })}
       </div>
