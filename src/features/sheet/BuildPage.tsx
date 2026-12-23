@@ -129,8 +129,8 @@ const ROWS =
 
 /** A small group label inside a section (SAVING THROWS). */
 const OVERLINE = 'text-overline text-ink-muted uppercase';
-/** The line that opens a picker, after its `FoldMark`; it wraps with large text. */
-const FOLD = 'flex cursor-pointer list-none flex-wrap items-center gap-x-1 py-1 text-caption';
+/** The line that opens a picker: its `FoldMark`, then its words in one span, which wrap beside it. */
+const FOLD = 'flex cursor-pointer list-none items-center gap-1 py-1 text-caption';
 
 /**
  * The ability score cells: two across on a phone, three from `sm` and six from
@@ -883,11 +883,13 @@ export function Component() {
                 <details open={entry.subclass === undefined} className="group/fold">
                   <summary className={`${FOLD} text-ink-muted`}>
                     <FoldMark />
-                    Subclass: {entry.subclass?.name ?? 'none picked'}{' '}
-                    <EditionChip
-                      cue={cueFor('subclass', entry.subclass, entry.ref)}
-                      version={doc.rulesVersion}
-                    />
+                    <span className="min-w-0">
+                      Subclass: {entry.subclass?.name ?? 'none picked'}{' '}
+                      <EditionChip
+                        cue={cueFor('subclass', entry.subclass, entry.ref)}
+                        version={doc.rulesVersion}
+                      />
+                    </span>
                   </summary>
                   <div className="pt-2">
                     <EntityCardList
@@ -932,7 +934,9 @@ export function Component() {
             }`}
           >
             <FoldMark />
-            {doc.classes.length === 0 ? 'Pick a class to start' : 'Add a class (multiclass)'}
+            <span className="min-w-0">
+              {doc.classes.length === 0 ? 'Pick a class to start' : 'Add a class (multiclass)'}
+            </span>
           </summary>
           <div className="flex flex-col gap-2 pt-2">
             <PackProblem packs={classPacks} what="the class list" />
@@ -964,8 +968,10 @@ export function Component() {
             }`}
           >
             <FoldMark />
-            {doc.race === undefined ? 'Pick a species to start' : 'Change species'}{' '}
-            <EditionChip cue={cueFor('race', doc.race)} version={doc.rulesVersion} />
+            <span className="min-w-0">
+              {doc.race === undefined ? 'Pick a species to start' : 'Change species'}{' '}
+              <EditionChip cue={cueFor('race', doc.race)} version={doc.rulesVersion} />
+            </span>
           </summary>
           <div className="pt-2">
             <EntityCardList
@@ -997,8 +1003,10 @@ export function Component() {
           >
             <summary className={`${FOLD} text-ink-muted`}>
               <FoldMark />
-              Subrace: {doc.subrace?.name ?? 'none picked'}{' '}
-              <EditionChip cue={cueFor('subrace', doc.subrace)} version={doc.rulesVersion} />
+              <span className="min-w-0">
+                Subrace: {doc.subrace?.name ?? 'none picked'}{' '}
+                <EditionChip cue={cueFor('subrace', doc.subrace)} version={doc.rulesVersion} />
+              </span>
             </summary>
             <div className="pt-2">
               <EntityCardList
@@ -1174,8 +1182,10 @@ export function Component() {
             }`}
           >
             <FoldMark />
-            {doc.background === undefined ? 'Pick a background to start' : 'Change background'}{' '}
-            <EditionChip cue={cueFor('background', doc.background)} version={doc.rulesVersion} />
+            <span className="min-w-0">
+              {doc.background === undefined ? 'Pick a background to start' : 'Change background'}{' '}
+              <EditionChip cue={cueFor('background', doc.background)} version={doc.rulesVersion} />
+            </span>
           </summary>
           <div className="pt-2">
             <EntityCardList
@@ -1398,7 +1408,9 @@ export function Component() {
         <details className="cg-card group/fold rounded-card bg-surface p-4 text-caption text-ink-muted shadow-card ring ring-line ring-inset">
           <summary className="flex cursor-pointer list-none items-center gap-1 text-body">
             <FoldMark />
-            {sheet.warnings.length} note{sheet.warnings.length > 1 ? 's' : ''}
+            <span className="min-w-0">
+              {sheet.warnings.length} note{sheet.warnings.length > 1 ? 's' : ''}
+            </span>
           </summary>
           {/* The engine's keys read as names: "Item not found: Sunblade Aegis". */}
           {sheet.warnings.map((w) => (

@@ -117,7 +117,7 @@ export function GrantedSpellsCard() {
               source={g.source}
               version={doc.rulesVersion}
               subtitle={subtitle}
-              rulesFooter={g.added ? <RemoveAddedSpell name={name} update={update} /> : undefined}
+              rulesFooter={g.added ? <RemoveAddedSpell name={g.name} update={update} /> : undefined}
               model={model}
               outsideFreeRules={spellOutsideFreeRules(g.name, g.source)}
               chips={{

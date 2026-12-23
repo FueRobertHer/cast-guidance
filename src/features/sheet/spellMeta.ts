@@ -3,9 +3,16 @@ import { SCHOOLS, spellDuration, spellRange } from '@/data5e/fmt';
 import { spellTitle } from '@/engine/effects/additionalSpells';
 import { castingEconomy } from './castResources';
 
-/** A granted spell's name: its entry's own, or the grant's lowercase ref as a title. */
+/**
+ * A granted spell's name with its capitals: its entry's, or the grant's lowercase
+ * ref as a title. An entry is also found by its other name (`otherNames` in
+ * normalize.ts), and then the grant's stays: a pool, a cast and an added spell's
+ * removal match on it, so only the capitals may change here.
+ */
 export function grantedSpellName(entity: Entity | undefined, name: string): string {
-  return typeof entity?.name === 'string' ? entity.name : spellTitle(name);
+  return typeof entity?.name === 'string' && entity.name.toLowerCase() === name.toLowerCase()
+    ? entity.name
+    : spellTitle(name);
 }
 
 /** The abilities a spell's save is made with, as the table says them: "DEX". */
