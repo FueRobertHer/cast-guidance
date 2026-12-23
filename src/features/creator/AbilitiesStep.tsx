@@ -56,11 +56,11 @@ const STEP_DOT = 'flex size-8 items-center justify-center rounded-full bg-surfac
 /** A score's card: the scores sit on the page, each a card of its own. */
 const SCORE_CARD = 'cg-card rounded-card bg-surface p-3 shadow-card ring ring-line ring-inset';
 /**
- * The scores picked from a list: two across on a phone, and one where large text
+ * The scores picked from a list: two across below `sm`, and one where large text
  * leaves a second no room for its number beside the chevron.
  */
 const SELECT_GRID =
-  'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2 sm:grid-cols-3';
+  'grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(8rem,calc(50%_-_0.25rem))),1fr))] gap-2 sm:grid-cols-3';
 
 /** The point-buy status in words, for the summary line and the live region. */
 export function pointBuyText(status: PointBuyStatus): string {
