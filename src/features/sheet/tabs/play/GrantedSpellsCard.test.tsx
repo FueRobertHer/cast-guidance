@@ -4,7 +4,7 @@
 // longer, so it takes no slice of the turn and its rail stays empty, whatever
 // its own casting time. A grant's row is drawn here on its own, from a sheet
 // derived with the test world and the Play tab's own model (`renderWithPlay`).
-// No grant casts only as a ritual yet (`grantSpellCast` offers a ritual beside
+// No grant casts only as a ritual yet (`grantedRows` offers a ritual beside
 // its slots), so the second test makes its cast one that does.
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -93,10 +93,10 @@ function renderGrant(ritual?: RitualWay): HTMLElement {
     },
     cast: {
       ...model.cast,
-      grantSpellCast: (g) => {
-        const way = model.cast.grantSpellCast(g);
-        return ritual === undefined ? way : { ...way, cast: { ...way.cast, ritual } };
-      },
+      grantedRows: () =>
+        model.cast
+          .grantedRows()
+          .map((r) => (ritual === undefined ? r : { ...r, cast: { ...r.cast, ritual } })),
     },
   }));
   const row = screen

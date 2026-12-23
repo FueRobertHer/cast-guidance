@@ -6,7 +6,6 @@ import { d20Expr } from '@/dice/expr';
 import { d20Effects } from '@/engine/conditions';
 import { knockedOut } from '@/engine/effectLife';
 import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
-import { spellTitle } from '@/engine/effects/additionalSpells';
 import { defensesInForce, rollEffects } from '@/engine/playRules';
 import {
   type Ability,
@@ -66,7 +65,7 @@ import { classifyKnown, OVER } from './SpellManager';
 import { SpellSlots } from './SpellSlots';
 import { EndButton, NoSpellsCue, SaveDcBadge } from './spellcastingMarks';
 import { findSpell, spellShelved, useSpellData } from './spellData';
-import { spellMeta, spellSaves } from './spellMeta';
+import { grantedSpellName, spellMeta, spellSaves } from './spellMeta';
 import { applyHp, concentrationOwed, type OwedSave } from './tabs/play/hp';
 import { GrantUsesBadge, SpellRowLine } from './tabs/play/SpellRowLine';
 import { spellRowModel } from './tabs/play/spellRows';
@@ -76,6 +75,8 @@ type Granted = DerivedSheet['grantedSpells'][number];
 
 interface OwnSpell {
   name: string;
+  /** The name its grant was written with (`SpellCast.grantedAs`). */
+  grantedAs?: string;
   source: string;
   entity: Entity | undefined;
   /** A level from the spell's file: none means it has none, or has not arrived. */
@@ -222,6 +223,7 @@ function SlotSpellRow({
       concentration: needsConcentration(entity),
       economy: castingEconomy(entity),
     },
+    ...(spell.grantedAs === undefined ? {} : { grantedAs: spell.grantedAs }),
     entity,
     level,
     block,
@@ -360,6 +362,7 @@ function InnateSpellRow({
       concentration: needsConcentration(entity),
       economy: castingEconomy(entity),
     },
+    grantedAs: grant.name,
     entity,
     level: spell.level ?? 1,
     // A spell added "With your slots" spends a class's slots, as Play's row does.
@@ -387,7 +390,11 @@ function InnateSpellRow({
       subtitle={grant.origin}
       model={model}
       outsideFreeRules={ctx.outsideFreeRulesOf({ name, source })}
-      rulesFooter={grant.added ? <RemoveAddedSpell name={name} update={update} /> : undefined}
+      rulesFooter={
+        grant.added ? (
+          <RemoveAddedSpell name={grant.name} label={name} update={update} />
+        ) : undefined
+      }
       chips={{
         cast,
         rollAttack: (a) =>
@@ -521,23 +528,27 @@ function ClassSection({
   // A class's or subclass's grant sits here as its own; any other sits here
   // because it casts with this class's ability, which does not make it this
   // class's spell: a species' or feat's is no one's, unless the class picked
-  // it too.
-  const alwaysNames = new Set(granted.map((g) => g.name.toLowerCase()));
-  const picked = new Set([...state.known, ...state.prepared].map((r) => r.name.toLowerCase()));
+  // it too. The two may write it under its two names, so they are told apart by
+  // the one it shows.
+  const shownName = (ref: { name: string; source: string }) =>
+    grantedSpellName(entityOf(ref), ref.name).toLowerCase();
+  const alwaysNames = new Set(granted.map(shownName));
+  const picked = new Set([...state.known, ...state.prepared].map(shownName));
   const own = new Map<string, OwnSpell>();
   for (const g of granted) {
     const entity = entityOf(g);
-    own.set(g.name.toLowerCase(), {
-      name: typeof entity?.name === 'string' ? entity.name : spellTitle(g.name),
+    own.set(shownName(g), {
+      name: grantedSpellName(entity, g.name),
+      grantedAs: g.name,
       source: g.source,
       entity,
       level: typeof entity?.level === 'number' ? entity.level : undefined,
       always: true,
-      className: g.className ?? (picked.has(g.name.toLowerCase()) ? block.className : undefined),
+      className: g.className ?? (picked.has(shownName(g)) ? block.className : undefined),
     });
   }
   for (const ref of [...state.known, ...state.prepared]) {
-    if (alwaysNames.has(ref.name.toLowerCase()) || own.has(refUid(ref))) continue;
+    if (alwaysNames.has(shownName(ref)) || own.has(refUid(ref))) continue;
     own.set(refUid(ref), {
       ...ref,
       entity: entityOf(ref),
@@ -914,7 +925,8 @@ export function YourSpells({
             {innateShown.map((g) => {
               const entity = entityOf(g);
               const spell: OwnSpell = {
-                name: typeof entity?.name === 'string' ? entity.name : spellTitle(g.name),
+                name: grantedSpellName(entity, g.name),
+                grantedAs: g.name,
                 source: g.source,
                 entity,
                 level: typeof entity?.level === 'number' ? entity.level : undefined,

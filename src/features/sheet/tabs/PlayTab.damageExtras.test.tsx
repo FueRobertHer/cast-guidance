@@ -15,6 +15,7 @@ import { heldRollStore } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
 import { RollToast } from '@/ui/RollToast';
 import {
+  castNote,
   castTiles,
   classEntry,
   left,
@@ -189,6 +190,49 @@ describe('a smite cast as the hit lands', () => {
     expect(dice(fire)).toEqual(['d6 [3, 4]']);
     expect(fire?.meta?.critical).toBe(true);
     expect(left('Level 1 slot')).toBe(3);
+  });
+});
+
+describe('a smite kept prepared with a free use of its own', () => {
+  /** As a 2024 Paladin has Divine Smite: always prepared, and free once a long rest. */
+  const ring = (name: string, spells: object): DataEntity => ({
+    name,
+    source: 'TST',
+    type: 'RG',
+    rarity: 'rare',
+    entries: ['A ring.'],
+    additionalSpells: [{ ability: 'cha', ...spells }],
+  });
+  const vow = ring('Vow Ring', { prepared: { _: ['searing strike|tst'] } });
+  const oath = ring('Oath Ring', {
+    innate: { _: { daily: { '1': ['searing strike|tst'] } } },
+  });
+
+  it.each([
+    ['prepared', ['Vow Ring', 'Oath Ring']],
+    ['free', ['Oath Ring', 'Vow Ring']],
+  ])('starts on the free use, then on a slot, the %s grant first', async (_first, worn) => {
+    const doc = caster();
+    doc.equipment = carried(LONGSWORD, ...worn.map((name) => ({ name, source: 'TST' })));
+    const sheet = await renderSheet(doc, { extra: { spell: [searingStrike], item: [vow, oath] } });
+    render(<RollToast />);
+    nextFaces();
+    let group = openDamage('Longsword', 'slashing');
+    fireEvent.click(extra(group, /^Searing Strike, spell/));
+    expect(castTiles()).toContain('1st level, Oath Ring, 1 left');
+    expect(castTiles()).toContain('1st level slot, 4 left');
+    expect(castNote()).toBe('Spends a use of Oath Ring.');
+
+    nextFaces(4, 2);
+    press(group, 'Roll');
+    expect(dice(rolls()[0])).toEqual(['d6 [2]']);
+    expect(left('Level 1 slot')).toBe(4);
+    expect((await sheet.saved()).play.resources).toMatchObject([{ used: 1 }]);
+
+    nextFaces();
+    group = openDamage('Longsword', 'slashing');
+    fireEvent.click(extra(group, /^Searing Strike, spell/));
+    expect(castNote()).toBe('Spends a 1st-level slot.');
   });
 });
 

@@ -60,6 +60,12 @@ export interface SpellCast {
   update: DocUpdater;
   hp: HpLimits;
   info: CastSpellInfo;
+  /**
+   * The name a grant was written with, which may be the spell's other one (the
+   * free rules' for the book's, or the reverse). The sheet's grants and an
+   * item's charges hold that name, so they are matched on it, never on `info`'s.
+   */
+  grantedAs?: string | undefined;
   entity: Entity | undefined;
   /** The spell's own level. */
   level: number;
@@ -104,6 +110,9 @@ export interface SpellCast {
 }
 
 const lower = (s: string) => s.trim().toLowerCase();
+
+/** What the sheet's grants and an item's charges call this cast's spell. */
+const writtenName = (c: SpellCast) => c.grantedAs ?? c.info.name;
 
 /** The character's spell damage bonuses whose limits all hold for this cast, as a spell of its row's class. */
 function castBonusesThatApply(c: SpellCast): DerivedSheet['spellDamageBonuses'] {
@@ -402,7 +411,7 @@ export function paidInCharges(c: SpellCast): boolean {
 export function castWaysOf(c: SpellCast): CastWay[] {
   // An at-will grant casts for nothing, at once: an item's charges are the class row's.
   if (c.block === undefined && c.grantPool === undefined) return [];
-  const charges = itemChargeWays(c.doc, c.sheet, c.info.name, c.level, c.entities);
+  const charges = itemChargeWays(c.doc, c.sheet, writtenName(c), c.level, c.entities);
   // A grant paid in an item's charges offers that copy's, priced by level, and no use.
   if (paidInCharges(c)) {
     return castWays(contextOf(c), { charges: charges.filter((w) => w.key === c.grantPool?.key) });
@@ -410,7 +419,7 @@ export function castWaysOf(c: SpellCast): CastWay[] {
   // A class row offers every grant's pool of the spell; a grant's row, its own.
   const uses =
     c.block !== undefined
-      ? grantUseWays(c.sheet, c.info.name)
+      ? grantUseWays(c.sheet, writtenName(c))
       : c.grantPool === undefined
         ? []
         : [c.grantPool];
@@ -433,7 +442,7 @@ export function castWaysOf(c: SpellCast): CastWay[] {
  */
 function directCost(c: SpellCast): number | undefined {
   if (!paidInCharges(c)) return 1;
-  const way = itemChargeWays(c.doc, c.sheet, c.info.name, c.level, c.entities).find(
+  const way = itemChargeWays(c.doc, c.sheet, writtenName(c), c.level, c.entities).find(
     (w) => w.key === c.grantPool?.key,
   );
   return way?.costs.find((x) => x.level === c.level)?.cost;
@@ -480,7 +489,9 @@ export function castRowId(c: SpellCast): string {
   // A class's or a pool's row is one of its kind already; two at-will grants
   // of one spell are not, without their numbers.
   const row = from === 'innate' && c.numbers !== undefined ? `|${c.numbers}` : '';
-  return `${c.doc.id}|${from}|${c.info.name}|${c.info.source}${row}`.toLowerCase();
+  // By the name it was written with: a class's own pick of the spell under its
+  // other name is a row of its own on Play, with its own ways to cast.
+  return `${c.doc.id}|${from}|${writtenName(c)}|${c.info.source}${row}`.toLowerCase();
 }
 
 type Grant = DerivedSheet['grantedSpells'][number];

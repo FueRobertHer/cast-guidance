@@ -2,7 +2,7 @@
 // A spell is found by its other name too (`otherNames` in normalize.ts): the
 // book's "Mott's Grip" is the free rules' "Grip". A grant keeps the name it was
 // written with, and its charges, its free use and its removal match on that name,
-// so its row must not take the entry's in its place.
+// while its row shows the entry's.
 import 'fake-indexeddb/auto';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -67,7 +67,7 @@ describe('a granted spell written under its other name', () => {
       entries: ['A wand.'],
     };
     const h = await renderSheet(doc, { extra: { spell: [grip], item: [wand] } });
-    fireEvent.click(within(row()).getByRole('button', { name: 'Cast Grip' }));
+    fireEvent.click(within(row()).getByRole('button', { name: "Cast Mott's Grip" }));
     expect(castTiles()).toContain('1st level from Grip Wand, 1 charge');
     castHeld('1st level from Grip Wand');
     await waitFor(async () =>
@@ -79,7 +79,7 @@ describe('a granted spell written under its other name', () => {
     const doc = testCharacter('Ilsa', [classEntry('Warrior', 3)]);
     doc.addedSpells = [{ spell: { name: 'Grip', source: 'TST' }, ability: 'wis', uses: 'long' }];
     const h = await renderSheet(doc, { extra: { spell: [grip] } });
-    fireEvent.click(within(row()).getByRole('button', { name: 'Grip' }));
+    fireEvent.click(within(row()).getByRole('button', { name: "Mott's Grip" }));
     const rules = await screen.findByRole('dialog');
     fireEvent.click(await within(rules).findByRole('button', { name: /^Remove/ }));
     await waitFor(async () => expect((await h.saved()).addedSpells).toBeUndefined());
@@ -105,7 +105,7 @@ describe('a granted spell written under its other name', () => {
       additionalSpells: [{ ability: 'cha', prepared: { _: { daily: { '1': ['grip|tst'] } } } }],
     };
     await renderSheet(doc, { extra: { spell: [grip], item: [charm] } });
-    fireEvent.click(within(row()).getByRole('button', { name: /^Cast Grip/ }));
+    fireEvent.click(within(row()).getByRole('button', { name: /^Cast Mott's Grip/ }));
     expect(castTiles()).toContain('1st level, Grip Charm, 1 left');
   });
 });
