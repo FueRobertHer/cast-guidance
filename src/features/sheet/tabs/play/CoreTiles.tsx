@@ -172,7 +172,7 @@ export function CoreTiles({
               >
                 <span className="block text-stat tabular-nums">
                   {speed.value}
-                  <small className="cx-ink ml-0.5 font-semibold text-[0.875rem] text-ink-muted tracking-normal">
+                  <small className="cx-ink ml-0.5 font-semibold text-[0.875rem] text-ink-muted leading-none tracking-normal">
                     ft
                   </small>
                   {speed.value < sheet.speedWalk.value && (

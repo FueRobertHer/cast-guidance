@@ -7,7 +7,7 @@ import {
   grantRowKey,
   grantUsedUp,
 } from '@/features/sheet/castPlan';
-import { spellSaves } from '@/features/sheet/spellMeta';
+import { grantedSpellName, spellSaves } from '@/features/sheet/spellMeta';
 import { plural } from '@/lib/describeRemoval';
 import { spellAttackModifiers } from '@/play/spellAttacks';
 import { Badge } from '@/ui/Badge';
@@ -56,12 +56,13 @@ export function GrantedSpellsCard() {
         ) && attackCue('Spell attacks')}
         {sheet.grantedSpells.map((g) => {
           const entity = spellEntity(g.name, g.source);
+          const name = grantedSpellName(entity, g.name);
           const subtitle = `${g.origin}${g.usage === 'prepared' ? ' · always prepared' : ''}`;
           if (entity === undefined && spellsSettling) {
             return (
               <PendingSpellRow
                 key={grantRowKey(g)}
-                name={g.name}
+                name={name}
                 source={g.source}
                 version={doc.rulesVersion}
                 subtitle={subtitle}
@@ -112,7 +113,7 @@ export function GrantedSpellsCard() {
               key={grantRowKey(g)}
               surface="granted"
               rowKey={grantRowKey(g)}
-              name={g.name}
+              name={name}
               source={g.source}
               version={doc.rulesVersion}
               subtitle={subtitle}
@@ -124,9 +125,9 @@ export function GrantedSpellsCard() {
                 rollAttack: (a) =>
                   rollAttack(
                     a.modifier,
-                    `${g.name} spell attack`,
+                    `${name} spell attack`,
                     spellAttackTest(a, g.className, g.ability),
-                    g.name,
+                    name,
                     [],
                     undefined,
                     spellAttackModifiers(entity)?.critFrom,

@@ -6,6 +6,7 @@ import { d20Expr } from '@/dice/expr';
 import { d20Effects } from '@/engine/conditions';
 import { knockedOut } from '@/engine/effectLife';
 import { ADDED_SLOTS_USAGE } from '@/engine/effects/addedSpells';
+import { spellTitle } from '@/engine/effects/additionalSpells';
 import { defensesInForce, rollEffects } from '@/engine/playRules';
 import {
   type Ability,
@@ -527,7 +528,7 @@ function ClassSection({
   for (const g of granted) {
     const entity = entityOf(g);
     own.set(g.name.toLowerCase(), {
-      name: typeof entity?.name === 'string' ? entity.name : g.name,
+      name: typeof entity?.name === 'string' ? entity.name : spellTitle(g.name),
       source: g.source,
       entity,
       level: typeof entity?.level === 'number' ? entity.level : undefined,
@@ -913,7 +914,7 @@ export function YourSpells({
             {innateShown.map((g) => {
               const entity = entityOf(g);
               const spell: OwnSpell = {
-                name: typeof entity?.name === 'string' ? entity.name : g.name,
+                name: typeof entity?.name === 'string' ? entity.name : spellTitle(g.name),
                 source: g.source,
                 entity,
                 level: typeof entity?.level === 'number' ? entity.level : undefined,

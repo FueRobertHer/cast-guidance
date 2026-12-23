@@ -472,7 +472,7 @@ describe('PlayTab always-prepared grants (GAME-001)', () => {
       true,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cast bless' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Bless' }));
     expect(tiles().slice(0, 3)).toEqual([
       '1st level slot, 4 left',
       '2nd level slot, 3 left',
@@ -496,7 +496,7 @@ describe('PlayTab limited always-prepared grants', () => {
     expect(sheet.grantedSpells).toHaveLength(1);
     expect(screen.queryByTitle('Always prepared')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cast daze mote' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Daze Mote' }));
     expect(tiles()).toEqual(['1st level, Mote Sigil, 1 left']);
     castOn();
     expect(getDoc().play.resources).toContainEqual({ key: keyOf(sheet), used: 1 });
@@ -507,7 +507,7 @@ describe('PlayTab limited always-prepared grants', () => {
       doc.play.resources = [{ key: 'spell:mote sigil|tst:daze-mote', used: 1 }];
     }, withSigil);
     expect(screen.getByText('0 of 1 per day')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Cast daze mote' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Cast Daze Mote' })).toHaveProperty('disabled', true);
   });
 
   it('gives a caster a slot row and a free row, each spending its own', () => {
@@ -520,7 +520,7 @@ describe('PlayTab limited always-prepared grants', () => {
     expect(always.querySelector('.sr-only')?.textContent).toBe(' prepared');
     expect(screen.getByText('1 of 1 per day')).toBeTruthy();
 
-    const [withSlot, free] = screen.getAllByRole('button', { name: 'Cast daze mote' });
+    const [withSlot, free] = screen.getAllByRole('button', { name: 'Cast Daze Mote' });
     if (withSlot === undefined || free === undefined) throw new Error('expected two rows');
     fireEvent.click(free);
     castOn();
@@ -536,7 +536,7 @@ describe('PlayTab limited always-prepared grants', () => {
 
   it("lets the free row's cast go once its use is spent behind the prompt, marking nothing", async () => {
     const { sheet, rebuild, getDoc } = renderSorcerer(undefined, withSigil);
-    const free = screen.getAllByRole('button', { name: 'Cast daze mote' })[1];
+    const free = screen.getAllByRole('button', { name: 'Cast Daze Mote' })[1];
     if (free === undefined) throw new Error('expected a free row');
     fireEvent.click(free);
     expect(picked()).toBe(`uses-${keyOf(sheet)}`);
@@ -643,7 +643,7 @@ describe('PlayTab accessible names and states (A11Y-001)', () => {
       },
     );
     expect(namelessControls()).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Cast bless' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cast Bless' })).toBeTruthy();
     expect(
       screen.getAllByText(/^Stunned: you can't speak, and this spell has a verbal component$/)
         .length,

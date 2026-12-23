@@ -60,6 +60,7 @@ import { Badge } from '@/ui/Badge';
 import { Button, buttonClass } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
 import { EntitySourcesContext } from '@/ui/EntityCardList';
+import { FoldMark } from '@/ui/FoldMark';
 import { GameDataProblem } from '@/ui/GameDataProblem';
 import { PackProblem } from '@/ui/PackProblem';
 import { Select } from '@/ui/Select';
@@ -1762,8 +1763,9 @@ export function Component() {
             )}
 
             {sheet !== null && sheet.warnings.length > 0 && (
-              <details className={`${cardClass} text-caption text-ink-muted`}>
-                <summary className="cursor-pointer text-body">
+              <details className={`${cardClass} group/fold text-caption text-ink-muted`}>
+                <summary className="flex cursor-pointer list-none items-center gap-1 text-body">
+                  <FoldMark />
                   {sheet.warnings.length} note
                   {sheet.warnings.length > 1 ? 's' : ''}
                 </summary>

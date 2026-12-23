@@ -1256,13 +1256,17 @@ function NeedsLookSection({ c, items }: { c: Collection; items: readonly Look[] 
 // ---------------------------------------------------------------------------
 // The page
 
-function Frame({ children }: { children: ReactNode }) {
+/** The page: Back beside its `title`, once there is one, and the rest under them. */
+function Frame({ title, children }: { title?: ReactNode; children: ReactNode }) {
   const back = useBack('/workshop?shelf=collections');
   return (
-    <main className="flex flex-1 flex-col gap-4 px-4 pt-3 pb-4">
-      <button type="button" aria-label="Back" onClick={back} className={ICON}>
-        <ArrowLeft size={20} aria-hidden />
-      </button>
+    <main className="flex flex-1 flex-col gap-4 p-4">
+      <header className="flex items-start gap-1">
+        <button type="button" aria-label="Back" onClick={back} className={ICON}>
+          <ArrowLeft size={20} aria-hidden />
+        </button>
+        {title !== undefined && <div className="flex min-w-0 flex-col gap-1 pt-1.25">{title}</div>}
+      </header>
       {children}
     </main>
   );
@@ -1469,13 +1473,16 @@ function Found({
     );
   }
   return (
-    <Frame>
-      <header className="flex flex-col gap-1">
-        <h1 className="font-display text-title-page break-words">{c.name}</h1>
-        <p className="text-caption text-ink-muted">
-          {c.from}. {holdsOf(c, (r) => deviceOn(r, device))}.
-        </p>
-      </header>
+    <Frame
+      title={
+        <>
+          <h1 className="font-display text-title-page break-words">{c.name}</h1>
+          <p className="text-caption text-ink-muted">
+            {c.from}. {holdsOf(c, (r) => deviceOn(r, device))}.
+          </p>
+        </>
+      }
+    >
       {status !== undefined && (
         <p role="status" className="rounded-control bg-surface-raised px-3 py-2 text-caption">
           {status}

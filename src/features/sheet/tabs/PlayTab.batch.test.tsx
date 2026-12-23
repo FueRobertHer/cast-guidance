@@ -404,17 +404,17 @@ describe("a cantrip's beams", () => {
     });
     render(<RollToast />);
     nextFaces();
-    // The grant's name is as the item writes it.
-    fireEvent.click(screen.getByTitle('eldritch blast spell attack'));
+    // The item writes its name lowercase; the row shows the spell's own.
+    fireEvent.click(screen.getByTitle('Eldritch Blast spell attack'));
     nextFaces(3);
-    press(prompt(/^eldritch blast spell attack, choose and roll$/), 'Roll');
+    press(prompt(/^Eldritch Blast spell attack, choose and roll$/), 'Roll');
     expect(Object.values(attackVolleyStore.getState().volleys)).toMatchObject([
       { made: 1, total: 2, unit: 'beam' },
     ]);
     act(() => {
       rollLogStore.getState().clear();
     });
-    expect(button('End eldritch blast')).toBeTruthy();
+    expect(button('End Eldritch Blast')).toBeTruthy();
   });
 });
 

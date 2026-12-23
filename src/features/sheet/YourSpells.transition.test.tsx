@@ -483,9 +483,9 @@ describe("an item's charges on the Spells tab", () => {
     const own = rowsIn(granted(), '10/10 charges');
     expect(own.map((r) => r.querySelector('button')?.textContent)).toEqual([
       'Cure Wounds',
-      // Not in this world's spells, so named as the row writes them.
-      'lesser restoration',
-      'mass cure wounds',
+      // Not in this world's spells, so the row's lowercase refs as titles.
+      'Lesser Restoration',
+      'Mass Cure Wounds',
     ]);
     press1d8(own[0]);
     expect(castTiles()).toEqual(STAFF_TILES);

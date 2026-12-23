@@ -438,7 +438,7 @@ describe('Innate Sorcery from its own Use', () => {
       await renderSheet(charmed(), { extra });
       fireEvent.click(screen.getByRole('button', { name: 'Atk +5' }));
       fireEvent.click(screen.getByRole('button', { name: 'Atk +5' }));
-      expect(lastRoll()?.label).toBe('spark dart spell attack');
+      expect(lastRoll()?.label).toBe('Spark Dart spell attack');
       expect(lastRoll()?.meta?.advantage).toBeUndefined();
     });
 
@@ -494,7 +494,7 @@ describe('Innate Sorcery from its own Use', () => {
         rollLogStore.getState().clear();
         await renderSheet(charmed(), { extra: withReroll });
         middling();
-        expect(rollFirst('Atk +5')).toEqual(['spark dart spell attack', ['Dart Charm']]);
+        expect(rollFirst('Atk +5')).toEqual(['Spark Dart spell attack', ['Dart Charm']]);
       });
 
       it("offers it on the class's own spell attack on Play", async () => {
@@ -590,8 +590,7 @@ describe('casting Bless', () => {
     const doc = sorcerer();
     doc.feats = [{ ref: { name: 'Blessing Charm', source: 'TST' }, instanceId: 'c1' }];
     const sheet = await renderSheet(doc, { extra: { spell: [bless], feat: [charm] } });
-    // A grant's row is named as the feat lists it.
-    press('Cast bless');
+    press('Cast Bless');
     castHeld();
     await (await dialog('Bless yourself too?')).press('Yes, add +d4');
     const saved = await sheet.saved();

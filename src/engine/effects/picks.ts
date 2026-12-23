@@ -15,7 +15,7 @@ import {
   refUid,
 } from '../types';
 import { DAMAGE_TYPES } from '../vocabulary';
-import { parseSpellRef, savedPicks } from './additionalSpells';
+import { parseSpellRef, savedPicks, spellTitle } from './additionalSpells';
 import { asEntityArray, type Collector } from './base';
 import {
   LANGUAGE_OPTIONS,
@@ -398,10 +398,6 @@ export function defaultLabel(ask: PickAsk, count: number, feature: string): stri
       return feature;
   }
 }
-
-/** A spell's name with its word starts capitalized, so "Leomund's" keeps its lowercase s. */
-const spellTitle = (name: string) =>
-  name.replace(/(^|[\s/-])([a-z])/g, (_, at: string, c: string) => at + c.toUpperCase());
 
 /** A spell answer's fill: the saved `name|source`, its name as a key's slug, and as a title. */
 export function spellFill(pick: string): PickFill | undefined {

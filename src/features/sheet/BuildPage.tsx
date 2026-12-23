@@ -1,4 +1,4 @@
-import { Check, ChevronRight, ChevronUp, Dices, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Dices, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import type { Entity } from '@/data5e/copyMod';
@@ -11,6 +11,7 @@ import { subclassOptions } from '@/data5e/subclassOptions';
 import { subraceOptions } from '@/data5e/subraceOptions';
 import { roll } from '@/dice/roll';
 import type { TableRuleId } from '@/engine/castGuidance';
+import { spellTitle } from '@/engine/effects/additionalSpells';
 import { basedOn } from '@/engine/effects/mechanics';
 import {
   meetsMulticlassRequirements,
@@ -71,6 +72,7 @@ import { BreakdownSheet } from '@/ui/BreakdownSheet';
 import { Button } from '@/ui/Button';
 import { askConfirm } from '@/ui/dialogs';
 import { EntityCardList } from '@/ui/EntityCardList';
+import { FoldMark } from '@/ui/FoldMark';
 import { PackProblem } from '@/ui/PackProblem';
 import { ProfDot } from '@/ui/ProfDot';
 import { ProfPicker } from '@/ui/ProfPicker';
@@ -127,6 +129,8 @@ const ROWS =
 
 /** A small group label inside a section (SAVING THROWS). */
 const OVERLINE = 'text-overline text-ink-muted uppercase';
+/** The line that opens a picker: its `FoldMark`, then its words in one span, which wrap beside it. */
+const FOLD = 'flex cursor-pointer list-none items-center gap-1 py-1 text-caption';
 
 /**
  * The ability score cells: two across on a phone, three from `sm` and six from
@@ -274,7 +278,11 @@ function Section({
         <span className="text-heading">{title}</span>
         <span className="flex min-w-0 items-center gap-2 text-caption text-ink-muted wrap-anywhere">
           {summary}
-          <ChevronUp size={16} aria-hidden className="transition-transform group-open:rotate-180" />
+          <ChevronDown
+            size={16}
+            aria-hidden
+            className="transition-transform group-open:rotate-180"
+          />
         </span>
       </summary>
       <div className="flex flex-col gap-3 border-line border-t p-4">{children}</div>
@@ -872,13 +880,16 @@ export function Component() {
                   Subclass unlocks at level {subclassLevelOf(entry.ref)}.
                 </p>
               ) : subclasses.length > 0 ? (
-                <details open={entry.subclass === undefined}>
-                  <summary className="cursor-pointer py-1 text-caption text-ink-muted">
-                    Subclass: {entry.subclass?.name ?? 'none picked'}{' '}
-                    <EditionChip
-                      cue={cueFor('subclass', entry.subclass, entry.ref)}
-                      version={doc.rulesVersion}
-                    />
+                <details open={entry.subclass === undefined} className="group/fold">
+                  <summary className={`${FOLD} text-ink-muted`}>
+                    <FoldMark />
+                    <span className="min-w-0">
+                      Subclass: {entry.subclass?.name ?? 'none picked'}{' '}
+                      <EditionChip
+                        cue={cueFor('subclass', entry.subclass, entry.ref)}
+                        version={doc.rulesVersion}
+                      />
+                    </span>
                   </summary>
                   <div className="pt-2">
                     <EntityCardList
@@ -916,13 +927,16 @@ export function Component() {
           );
         })}
 
-        <details open={doc.classes.length === 0}>
+        <details open={doc.classes.length === 0} className="group/fold">
           <summary
-            className={`cursor-pointer py-1 text-caption ${
+            className={`${FOLD} ${
               doc.classes.length === 0 ? 'font-semibold text-guide' : 'text-ink-muted'
             }`}
           >
-            {doc.classes.length === 0 ? 'Pick a class to start' : 'Add a class (multiclass)'}
+            <FoldMark />
+            <span className="min-w-0">
+              {doc.classes.length === 0 ? 'Pick a class to start' : 'Add a class (multiclass)'}
+            </span>
           </summary>
           <div className="flex flex-col gap-2 pt-2">
             <PackProblem packs={classPacks} what="the class list" />
@@ -947,14 +961,17 @@ export function Component() {
       </Section>
 
       <Section title="Species / Race" summary={raceDisplayName(doc.race, doc.subrace) ?? 'none'}>
-        <details key={pickerKey(doc.race)} open={doc.race === undefined}>
+        <details key={pickerKey(doc.race)} open={doc.race === undefined} className="group/fold">
           <summary
-            className={`cursor-pointer py-1 text-caption ${
+            className={`${FOLD} ${
               doc.race === undefined ? 'font-semibold text-guide' : 'text-ink-muted'
             }`}
           >
-            {doc.race === undefined ? 'Pick a species to start' : 'Change species'}{' '}
-            <EditionChip cue={cueFor('race', doc.race)} version={doc.rulesVersion} />
+            <FoldMark />
+            <span className="min-w-0">
+              {doc.race === undefined ? 'Pick a species to start' : 'Change species'}{' '}
+              <EditionChip cue={cueFor('race', doc.race)} version={doc.rulesVersion} />
+            </span>
           </summary>
           <div className="pt-2">
             <EntityCardList
@@ -979,10 +996,17 @@ export function Component() {
           </div>
         </details>
         {subraces.length > 0 && (
-          <details key={pickerKey(doc.subrace)} open={doc.subrace === undefined}>
-            <summary className="cursor-pointer py-1 text-caption text-ink-muted">
-              Subrace: {doc.subrace?.name ?? 'none picked'}{' '}
-              <EditionChip cue={cueFor('subrace', doc.subrace)} version={doc.rulesVersion} />
+          <details
+            key={pickerKey(doc.subrace)}
+            open={doc.subrace === undefined}
+            className="group/fold"
+          >
+            <summary className={`${FOLD} text-ink-muted`}>
+              <FoldMark />
+              <span className="min-w-0">
+                Subrace: {doc.subrace?.name ?? 'none picked'}{' '}
+                <EditionChip cue={cueFor('subrace', doc.subrace)} version={doc.rulesVersion} />
+              </span>
             </summary>
             <div className="pt-2">
               <EntityCardList
@@ -1147,14 +1171,21 @@ export function Component() {
       </Section>
 
       <Section title="Background" summary={doc.background?.name ?? 'none'}>
-        <details key={pickerKey(doc.background)} open={doc.background === undefined}>
+        <details
+          key={pickerKey(doc.background)}
+          open={doc.background === undefined}
+          className="group/fold"
+        >
           <summary
-            className={`cursor-pointer py-1 text-caption ${
+            className={`${FOLD} ${
               doc.background === undefined ? 'font-semibold text-guide' : 'text-ink-muted'
             }`}
           >
-            {doc.background === undefined ? 'Pick a background to start' : 'Change background'}{' '}
-            <EditionChip cue={cueFor('background', doc.background)} version={doc.rulesVersion} />
+            <FoldMark />
+            <span className="min-w-0">
+              {doc.background === undefined ? 'Pick a background to start' : 'Change background'}{' '}
+              <EditionChip cue={cueFor('background', doc.background)} version={doc.rulesVersion} />
+            </span>
           </summary>
           <div className="pt-2">
             <EntityCardList
@@ -1359,7 +1390,7 @@ export function Component() {
                     >
                       {/* The origin wraps under the name, at the right, where
                           both do not fit (large text). */}
-                      <span className="min-w-0 capitalize wrap-anywhere">{g.name}</span>
+                      <span className="min-w-0 wrap-anywhere">{spellTitle(g.name)}</span>
                       <span className="ml-auto min-w-0 text-xs text-ink-muted wrap-anywhere">
                         {g.origin}
                         {g.ability !== undefined ? ` · ${g.ability.toUpperCase()}` : ''}
@@ -1374,9 +1405,12 @@ export function Component() {
       </Section>
 
       {sheet.warnings.length > 0 && (
-        <details className="cg-card rounded-card bg-surface p-4 text-caption text-ink-muted shadow-card ring ring-line ring-inset">
-          <summary className="cursor-pointer text-body">
-            {sheet.warnings.length} note{sheet.warnings.length > 1 ? 's' : ''}
+        <details className="cg-card group/fold rounded-card bg-surface p-4 text-caption text-ink-muted shadow-card ring ring-line ring-inset">
+          <summary className="flex cursor-pointer list-none items-center gap-1 text-body">
+            <FoldMark />
+            <span className="min-w-0">
+              {sheet.warnings.length} note{sheet.warnings.length > 1 ? 's' : ''}
+            </span>
           </summary>
           {/* The engine's keys read as names: "Item not found: Sunblade Aegis". */}
           {sheet.warnings.map((w) => (

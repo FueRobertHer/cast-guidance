@@ -2,6 +2,7 @@ import { ChevronRight, Lightbulb, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import { EntriesView } from '@/data5e/entries/renderEntries';
+import { spellTitle } from '@/engine/effects/additionalSpells';
 import { flattenEntries } from '@/engine/effects/proseScan';
 import type { CampaignLogEntry, CampaignLogKind, CharacterBio, FeatureCard } from '@/engine/types';
 import { Badge } from '@/ui/Badge';
@@ -125,9 +126,11 @@ const GROUPS: Array<{ types: Array<FeatureCard['origin']['type']>; title: string
 const H2 = 'px-1 text-heading';
 
 function FeatureDetails({ f, open }: { f: FeatureCard; open: boolean }) {
-  const origin = `${f.origin.label !== f.name ? f.origin.label : ''}${
-    f.level !== undefined ? ` · level ${f.level}` : ''
-  }`;
+  // A subclass's own feature shares its name, and then only the level is said.
+  const origin = [
+    ...(f.origin.label !== '' && f.origin.label !== f.name ? [f.origin.label] : []),
+    ...(f.level !== undefined ? [`level ${String(f.level)}`] : []),
+  ].join(' · ');
   return (
     <details
       className="cg-card group rounded-card bg-surface shadow-card ring ring-line ring-inset"
@@ -316,7 +319,7 @@ export function Component() {
                     type="button"
                     className="flex min-h-tap w-full items-center justify-between gap-3 px-4 py-2 text-left text-body transition-colors duration-120 hover:bg-surface-raised"
                   >
-                    <span className="capitalize">{g.name}</span>
+                    <span>{spellTitle(g.name)}</span>
                     <span className="text-caption text-ink-muted">
                       {g.origin}
                       {g.ability !== undefined ? ` · ${g.ability.toUpperCase()}` : ''}

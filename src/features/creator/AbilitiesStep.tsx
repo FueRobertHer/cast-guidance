@@ -7,8 +7,8 @@ import { signed } from '@/lib/signed';
 import { badgeClass } from '@/ui/Badge';
 import { Button, buttonClass } from '@/ui/Button';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Select } from '@/ui/Select';
 import { cardClass } from '@/ui/surfaces';
-import { fieldClass } from '@/ui/TextField';
 import {
   ABILITY_NAMES,
   type AbilityRoll,
@@ -55,6 +55,12 @@ const STEP = 'tap rounded-full';
 const STEP_DOT = 'flex size-8 items-center justify-center rounded-full bg-surface-raised';
 /** A score's card: the scores sit on the page, each a card of its own. */
 const SCORE_CARD = 'cg-card rounded-card bg-surface p-3 shadow-card ring ring-line ring-inset';
+/**
+ * The scores picked from a list: two across below `sm`, and one where large text
+ * leaves a second no room for its number beside the chevron.
+ */
+const SELECT_GRID =
+  'grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(8rem,calc(50%_-_0.25rem))),1fr))] gap-2 sm:grid-cols-3';
 
 /** The point-buy status in words, for the summary line and the live region. */
 export function pointBuyText(status: PointBuyStatus): string {
@@ -433,13 +439,14 @@ function StandardAllocator({
     setShown(null);
   };
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+    <div className={SELECT_GRID}>
       {ABILITIES.map((a) => (
         <div key={a} className={`${SCORE_CARD} flex flex-col gap-1`}>
           <label htmlFor={`${id}-${a}`} className="text-label text-ink-muted">
             {ABILITY_NAMES[a]} ({a.toUpperCase()})
           </label>
-          <select
+          <Select
+            score
             id={`${id}-${a}`}
             value={unassigned ? '' : base[a]}
             onKeyDown={(e) => {
@@ -470,7 +477,6 @@ function StandardAllocator({
                   .join(', '),
               );
             }}
-            className={`${fieldClass} font-bold tabular-nums`}
           >
             {unassigned && (
               <option value="" disabled>
@@ -488,7 +494,7 @@ function StandardAllocator({
                 </option>
               );
             })}
-          </select>
+          </Select>
           {/* No score yet, so no total to show under it. */}
           {!unassigned && <FinalLine score={base[a]} final={finals?.[a]} />}
         </div>
@@ -574,13 +580,14 @@ function RolledAllocator({
   };
   const distinctValues = [...new Set(pool)].sort((a, b) => b - a);
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+    <div className={SELECT_GRID}>
       {ABILITIES.map((a) => (
         <div key={a} className={`${SCORE_CARD} flex flex-col gap-1`}>
           <label htmlFor={`${id}-${a}`} className="text-label text-ink-muted">
             {ABILITY_NAMES[a]} ({a.toUpperCase()})
           </label>
-          <select
+          <Select
+            score
             id={`${id}-${a}`}
             value={base[a]}
             onKeyDown={(e) => {
@@ -608,7 +615,6 @@ function RolledAllocator({
                   .join(', '),
               );
             }}
-            className={`${fieldClass} font-bold tabular-nums`}
           >
             {distinctValues.map((v) => {
               const target = swapTarget(labels, a, v);
@@ -619,7 +625,7 @@ function RolledAllocator({
                 </option>
               );
             })}
-          </select>
+          </Select>
           <FinalLine score={base[a]} final={finals?.[a]} />
         </div>
       ))}

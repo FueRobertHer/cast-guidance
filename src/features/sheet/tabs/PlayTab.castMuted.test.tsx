@@ -264,9 +264,8 @@ describe('a class row nothing can pay for (PR 21)', () => {
     expect(muted(within(bolt).getByRole('button', { name: 'Cast · 2d6' }))).toBe(false);
     // Spells with no use left to borrow do read muted.
     expect(mutedNamed('Cast · Atk +5')).toBe(true);
-    // An at-will grant has no class block: it casts at once, for nothing. (Its
-    // name is the data's, lowercase.)
-    expect(mutedNamed('Cast aid')).toBe(false);
+    // An at-will grant has no class block: it casts at once, for nothing.
+    expect(mutedNamed('Cast Aid')).toBe(false);
   });
 });
 
