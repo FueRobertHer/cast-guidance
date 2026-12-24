@@ -12,8 +12,7 @@
  */
 
 export type PeerEvent =
-  | { type: 'ping'; tabId: string; at: number }
-  | { type: 'bye'; tabId: string; at: number };
+  { type: 'ping'; tabId: string; at: number } | { type: 'bye'; tabId: string; at: number };
 
 /** Broadcast a `ping` at least this often so peers stay fresh. */
 export const HEARTBEAT_MS = 2000;

@@ -23,13 +23,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
  * the fill is clipped inside it, so axe and the target-size check measure 44.
  */
 export type ButtonVariant =
-  | 'brand'
-  | 'secondary'
-  | 'outline'
-  | 'ghost'
-  | 'danger'
-  | 'damage'
-  | 'heal';
+  'brand' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'damage' | 'heal';
 
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 

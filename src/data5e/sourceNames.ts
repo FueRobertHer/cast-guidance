@@ -18,13 +18,7 @@
  */
 
 export type SourceGroup =
-  | 'core'
-  | 'supplement'
-  | 'setting'
-  | 'adventure'
-  | 'partnered'
-  | 'playtest'
-  | 'other';
+  'core' | 'supplement' | 'setting' | 'adventure' | 'partnered' | 'playtest' | 'other';
 
 /** Broad-to-narrow, which is also the order the settings list uses. */
 export const SOURCE_GROUPS: readonly SourceGroup[] = [

@@ -34,12 +34,7 @@ import {
 } from '../engine/types';
 
 export type ProseSubjectType =
-  | 'race'
-  | 'subrace'
-  | 'classFeature'
-  | 'subclassFeature'
-  | 'feat'
-  | 'optionalfeature';
+  'race' | 'subrace' | 'classFeature' | 'subclassFeature' | 'feat' | 'optionalfeature';
 
 export interface ProseSubject {
   /** Hash of `state`: the identity a saved judgment is filed under. */
