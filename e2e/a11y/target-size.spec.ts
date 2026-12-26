@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { casterFile } from '../fixtures/caster.ts';
 import { jsonFile } from '../fixtures/characterFile.ts';
+import { PINNED_TAG } from '../fixtures/mirror.ts';
 import {
   animationsSettled,
   answerImportPreview,
@@ -16,7 +17,7 @@ import {
   sheetMenuButton,
   skipOfflineReadyNotice,
 } from '../support/app.ts';
-import { getCharacter } from '../support/idb.ts';
+import { getCharacter, putSetting } from '../support/idb.ts';
 import { expect, test } from '../support/test.ts';
 
 /**
@@ -26,10 +27,12 @@ import { expect, test } from '../support/test.ts';
  * lays out, on the project's phone:
  *
  * - the inventoried controls (HP, exhaustion and pool steppers, death saves,
- *   Build's and the creator's steppers, the back links, a collection
- *   page's actions and a missing collection's "Back to the Workshop") are at
- *   least 44 by 44, and pips at least 32 wide by 44 tall (an owner decision,
- *   recorded in docs/a11y-audit.md);
+ *   Stats checks, score breakdowns, saves and skills, Items menus and
+ *   containers, Build's and the creator's steppers, the back links, a
+ *   collection page's actions and a missing collection's "Back to the
+ *   Workshop") are at least 44 by 44, and pips and item quantity steppers at
+ *   least 32 wide by 44 tall (an owner decision, recorded in
+ *   docs/a11y-audit.md);
  * - every other visible control is at least 24 by 24 (WCAG 2.5.8), except
  *   a roll chip in a sentence, which 2.5.8 exempts.
  *
@@ -695,6 +698,503 @@ test.describe('touch target sizes', () => {
       1,
     );
     await expectTargets(button(page, /^(Decrease|Increase) [A-Z]{3}$/), 12);
+    await expectFloor(page);
+  });
+
+  test('a spell row while its file loads, on Play and the Spells tab', async ({ page, mirror }) => {
+    mirror.setHold((_tag, path) => path === 'spells/spells-phb.json');
+    await gotoRoster(page);
+    await expect
+      .poll(() => mirror.hits.get(`${PINNED_TAG}:spells/spells-phb.json`) ?? 0)
+      .toBeGreaterThan(0);
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-pending-spells';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', {
+      known: [
+        { name: 'Fireball', source: 'PHB' },
+        { name: 'Aid', source: 'PHB' },
+      ],
+    });
+    const json = JSON.parse(file.buffer.toString('utf8'));
+    json.character.addedSpells = [
+      { spell: { name: 'Hex', source: 'PHB' }, ability: 'cha', uses: 'long' },
+    ];
+    await gotoRoster(page);
+    await importCharacterFile(page, jsonFile(file.name, json));
+    await answerImportPreview(page, previewTitle);
+
+    await gotoSheetTab(page, id, 'Play');
+    await expect(button(page, 'Fireball')).toBeVisible();
+    await expect(button(page, 'Aid')).toBeVisible();
+    await expect(button(page, 'Hex')).toBeVisible();
+    // Pending rows offer no Cast while the spell file has not arrived.
+    await expect(button(page, /^Cast (Fireball|Aid|Hex)/)).toHaveCount(0);
+    await animationsSettled(page);
+    await expectTargets(button(page, /^(Fireball|Aid|Hex)$/), 3, FLOOR);
+    await expectFloor(page);
+
+    await gotoSheetTab(page, id, 'Spells');
+    await expect(page.getByRole('heading', { name: 'Waiting for spell details' })).toBeVisible();
+    await expect(button(page, 'Fireball')).toBeVisible();
+    await expect(button(page, 'Aid')).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(button(page, /^(Fireball|Aid)$/), 2, FLOOR);
+    await expectFloor(page);
+
+    mirror.releaseHeld();
+  });
+
+  test("a granted spell's row on Play", async ({ page }) => {
+    await gotoRosterSettled(page);
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-granted-spells';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+    const json = JSON.parse(file.buffer.toString('utf8'));
+    json.homebrew[0].json.spell.push(
+      {
+        name: 'Searing Bolt',
+        source: 'E2EC',
+        level: 1,
+        school: 'V',
+        time: [{ number: 1, unit: 'action' }],
+        duration: [{ type: 'instant' }],
+        spellAttack: ['R'],
+        entries: ['Deals {@damage 2d6} fire damage.'],
+      },
+      {
+        name: 'Hex',
+        source: 'E2EC',
+        level: 1,
+        school: 'E',
+        time: [{ number: 1, unit: 'bonus' }],
+        duration: [{ type: 'timed', duration: { type: 'hour', amount: 1 }, concentration: true }],
+        entries: ['Curse a target for {@damage 1d6} necrotic damage.'],
+      },
+    );
+    json.homebrew[0].json.item = [
+      {
+        name: 'Wand of Searing',
+        source: 'E2EC',
+        type: 'WD',
+        rarity: 'rare',
+        additionalSpells: [
+          {
+            ability: 'cha',
+            innate: { _: { daily: { '1e': ['searing bolt|e2ec'], '3e': ['hex|e2ec'] } } },
+          },
+        ],
+        entries: ['Casts Searing Bolt and Hex.'],
+      },
+    ];
+    json.character.equipment.push({
+      id: 'wand-searing',
+      ref: { name: 'Wand of Searing', source: 'E2EC' },
+      qty: 1,
+      equipped: true,
+      attuned: false,
+    });
+    json.character.addedSpells = [
+      { spell: { name: 'Fireball', source: 'PHB' }, ability: 'cha', uses: 'long' },
+    ];
+    await gotoRoster(page);
+    await importCharacterFile(page, jsonFile(file.name, json));
+    await answerImportPreview(page, previewTitle);
+
+    await gotoSheetTab(page, id, 'Play');
+    await expect(page.getByRole('heading', { name: 'Innate & granted spells' })).toBeVisible();
+    await expect(button(page, 'Searing Bolt use 1')).toBeVisible();
+    await expect(button(page, 'Hex use 3')).toBeVisible();
+    await expect(button(page, 'Fireball use 1')).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(button(page, 'Innate & granted spells'), 1);
+    await expectTargets(button(page, /^(Searing Bolt|Hex|Fireball) use \d$/), 5, PIP);
+    await expectFloor(page);
+  });
+
+  test("the Spells tab's Choose view", async ({ page }) => {
+    await gotoRosterSettled(page);
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-spells-choose';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', {
+      filled: true,
+      known: [{ name: 'Fireball', source: 'PHB' }],
+    });
+    const json = JSON.parse(file.buffer.toString('utf8'));
+    json.homebrew[0].json.spell.push(
+      {
+        name: 'Aid',
+        source: 'E2EC',
+        level: 2,
+        school: 'A',
+        time: [{ number: 1, unit: 'action' }],
+        duration: [{ type: 'timed', duration: { type: 'hour', amount: 8 } }],
+        classes: {
+          fromClassList: [
+            { name: 'Sorcerer', source: 'E2EC' },
+            { name: 'Cleric', source: 'E2EC' },
+          ],
+        },
+        entries: ['Bolsters up to three allies.'],
+      },
+      {
+        name: 'Ember Flick',
+        source: 'E2EC',
+        level: 0,
+        school: 'V',
+        time: [{ number: 1, unit: 'action' }],
+        duration: [{ type: 'instant' }],
+        classes: { fromClassList: [{ name: 'Sorcerer', source: 'E2EC' }] },
+        entries: ['A spark flies out.'],
+      },
+    );
+    await gotoRoster(page);
+    await importCharacterFile(page, jsonFile(file.name, json));
+    await answerImportPreview(page, previewTitle);
+
+    await gotoSheetTab(page, id, 'Spells');
+    await button(page, 'Choose spells').click();
+    await expect(page.getByRole('switch', { name: 'Learn Fireball' })).toBeVisible();
+    // Reveal Cleric's locked level 2 spell too, so Prepare switches and the offer button are measured.
+    await button(page, /Show them anyway$/).click();
+    const closed = page.getByRole('main').locator('details:not([open]) > summary');
+    for (let i = 0; i < 20 && (await closed.count()) > 0; i++) await closed.first().click();
+    await expect(closed).toHaveCount(0);
+    await animationsSettled(page);
+    await expectTargets(page.getByRole('switch', { name: /^(Learn|Prepare) / }), 5);
+    await expectFloor(page);
+  });
+
+  test('the Stats, Items and Features tabs', async ({ page }) => {
+    await gotoRosterSettled(page);
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-other-tabs';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+    const json = JSON.parse(file.buffer.toString('utf8'));
+    json.character.play.conditions.push({ id: 'Poisoned' });
+    json.homebrew[0].json.baseitem.push({
+      name: 'Oil',
+      source: 'E2EC',
+      type: 'G',
+      weight: 1,
+    });
+    json.character.equipment.push(
+      {
+        id: 'club-stack',
+        ref: { name: 'Club', source: 'PHB' },
+        qty: 2,
+        equipped: false,
+        attuned: false,
+      },
+      {
+        id: 'oil-flask',
+        ref: { name: 'Oil', source: 'E2EC' },
+        qty: 1,
+        equipped: false,
+        attuned: false,
+      },
+    );
+    json.character.addedSpells = [
+      { spell: { name: 'Fireball', source: 'PHB' }, ability: 'cha', uses: 'long' },
+    ];
+    await gotoRoster(page);
+    await importCharacterFile(page, jsonFile(file.name, json));
+    await answerImportPreview(page, previewTitle);
+
+    // Stats: checks, score breakdowns, saves, skills, Show on Play and Ignore once.
+    await gotoSheetTab(page, id, 'Stats');
+    await expect(button(page, /^Roll STR check/)).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(button(page, /^Roll (STR|DEX|CON|INT|WIS|CHA) check/), 6);
+    await expectTargets(button(page, /^(STR|DEX|CON|INT|WIS|CHA) score \d+.*: breakdown$/), 6);
+    await expectTargets(button(page, /^(STR|DEX|CON|INT|WIS|CHA) [+−]\d/), 6);
+    await expectTargets(page.locator('label').filter({ hasText: 'Show on Play' }), 1);
+    await expectTargets(
+      button(page, /^Ignore once: your next ability check without these effects$/),
+      2,
+    );
+    await expectTargets(
+      page
+        .getByRole('heading', { name: 'Skills', exact: true })
+        .locator('..')
+        .getByRole('button')
+        .filter({ hasNotText: 'Ignore once' }),
+      18,
+    );
+    await expectFloor(page);
+
+    // Items: equipped and counted rows, containers, Add container and Add item sheets.
+    await gotoSheetTab(page, id, 'Items');
+    await expect(button(page, 'Decrease Club quantity')).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(button(page, /^(Decrease|Increase) Club quantity$/), 2, PIP);
+    await expectTargets(button(page, /^Options for (Sunforged Longsword|Club|Oil)$/), 3);
+    await expectTargets(button(page, 'Oil'), 1, FLOOR);
+    await expectTargets(button(page, 'Add item'), 1);
+    await expectTargets(button(page, 'Add container'), 1);
+    await expectFloor(page);
+
+    await button(page, 'Add container').click();
+    const containerSheet = page.getByRole('dialog', { name: 'Add container' });
+    await expect(containerSheet).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+    await containerSheet.getByRole('button', { name: 'Bag of Holding', exact: true }).click();
+    await expect(containerSheet).toBeHidden();
+    await expect(button(page, 'Manage Bag of Holding')).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(button(page, 'Manage Bag of Holding'), 1);
+    await expectFloor(page);
+
+    await button(page, 'Add item').click();
+    const addItem = page.getByRole('dialog', { name: 'Add item' });
+    await expect(addItem).toBeVisible();
+    await addItem.getByRole('button', { name: /^Weapons/ }).click();
+    await expect(addItem.getByRole('button', { name: /^Sunforged Longsword\b/ })).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+    await page.keyboard.press('Escape');
+    await expect(addItem).toBeHidden();
+
+    // Features: granted spells, feature folds, bio, campaign log entry and delete.
+    await gotoSheetTab(page, id, 'Features');
+    const closed = page.getByRole('main').locator('details:not([open]) > summary');
+    for (let i = 0; i < 20 && (await closed.count()) > 0; i++) await closed.first().click();
+    await expect(closed).toHaveCount(0);
+    await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Met Strahd');
+    await button(page, 'Add entry').click();
+    await expect(button(page, 'Delete Met Strahd')).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(button(page, /^Fireball\b/), 1);
+    await expectTargets(button(page, 'Delete Met Strahd'), 1);
+    await expectFloor(page);
+  });
+
+  test('the library: home, search, lists, detail pages and missing routes', async ({ page }) => {
+    await gotoRosterSettled(page);
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const id = 'e2e-lib-caster';
+    const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', { filled: true });
+    await gotoRoster(page);
+    await importCharacterFile(page, file);
+    await answerImportPreview(page, previewTitle);
+
+    await page.goto('/library');
+    await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    await page.getByLabel('Search everything').fill('fire');
+    await expect(page.getByRole('link', { name: /Fireball/ })).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(button(page, 'Clear search'), 1);
+    await expectFloor(page);
+
+    await page.goto('/library/spell');
+    await expect(page.getByRole('link', { name: /Fireball/ })).toBeVisible();
+    await page.getByLabel('Level').selectOption('3');
+    await expect(button(page, 'Clear filters')).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(page.getByRole('link', { name: 'Back to the library', exact: true }), 1);
+    await expectFloor(page);
+
+    await page.goto('/library/item');
+    await expect(page.getByRole('heading', { level: 1, name: 'Items' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Basic equipment', exact: true })).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    await page.goto('/library/baseitem');
+    await expect(page.getByRole('heading', { level: 1, name: 'Basic equipment' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Items', exact: true })).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    await page.goto('/library/spell/Fireball%7CPHB');
+    await expect(page.getByRole('heading', { level: 1, name: 'Fireball' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sorcerer', exact: true })).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    await page.goto('/library/class/Sorcerer%7CE2EC');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sorcerer' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Font of Magic', exact: true })).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    await page.goto('/library/spell/no-such-spell');
+    await expect(button(page, 'Download this section again')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Browse spells', exact: true })).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    await page.goto('/library/no-such-section');
+    const backToLibrary = page.getByRole('link', { name: 'Back to the library', exact: true });
+    await expect(backToLibrary).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(backToLibrary, 1);
+
+    // Search with a book hidden shows the "more in sources you've hidden" button.
+    await putSetting(page, 'sourcePolicy', { mode: 'all', except: ['PHB'] });
+    await page.goto('/library');
+    await page.getByLabel('Search everything').fill('fire');
+    await expect(button(page, /more in sources you.ve hidden/)).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+  });
+
+  test('Settings and the theme editor', async ({ page }) => {
+    await gotoRosterSettled(page);
+    await page.goto('/settings');
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await page.locator('summary', { hasText: 'Storage details' }).click();
+    await button(page, 'Check for data updates').click();
+    await expect(page.getByLabel('Switch version')).toBeVisible();
+    await page
+      .getByRole('group', { name: 'Auto-dismiss delay' })
+      .getByRole('button', { name: 'Custom', exact: true })
+      .click();
+    await expect(page.getByRole('textbox', { name: 'Seconds' })).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    await page.goto('/settings/theme');
+    await expect(page.getByRole('heading', { level: 1, name: 'Make a theme' })).toBeVisible();
+    const closed = page.getByRole('main').locator('details:not([open]) > summary');
+    for (let i = 0; i < 20 && (await closed.count()) > 0; i++) await closed.first().click();
+    await expect(closed).toHaveCount(0);
+    const hex = page.locator('[data-token-row="brand"]').getByRole('textbox', { name: /hex code/ });
+    await hex.fill('#5ee0c8');
+    await hex.press('Enter');
+    await expect(page.locator('[data-token-row="brand-hover"]')).toContainText('Follows Action');
+    await animationsSettled(page);
+    await expectTargets(button(page, 'Back'), 1);
+    await expectTargets(button(page, 'Undo'), 1);
+    await expectTargets(button(page, 'Save'), 1);
+    await expectFloor(page);
+  });
+
+  test("the creator's steps other than abilities", async ({ page }) => {
+    await gotoRosterSettled(page);
+    // A homebrew caster with starting equipment and skill choices so every
+    // step draws real controls.
+    const blank = await getCharacter(page, await createBlankCharacter(page));
+    if (blank === undefined) throw new Error('The blank character was not stored');
+    const { file, previewTitle } = casterFile(blank, 'e2e-creator-brew', 'Seed', { filled: true });
+    const json = JSON.parse(file.buffer.toString('utf8'));
+    const sorc = json.homebrew[0].json.class.find((c: { name: string }) => c.name === 'Sorcerer');
+    sorc.startingEquipment = {
+      defaultData: [
+        {
+          a: ['club|phb'],
+          b: [{ value: 1000 }],
+        },
+      ],
+      goldAlternative: '{@dice 3d4 × 10}',
+    };
+    await gotoRoster(page);
+    await importCharacterFile(page, jsonFile(file.name, json));
+    await answerImportPreview(page, previewTitle);
+
+    // Basics: name, rules version, Change sources sheet, and continuing draft bar.
+    await page.goto('/create');
+    await expect(page.getByRole('heading', { level: 1, name: 'Basics' })).toBeVisible();
+    await expect(button(page, 'Change sources')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Character name', exact: true }).fill('Thorin');
+    await animationsSettled(page);
+    await expectTargets(
+      page.getByRole('link', { name: 'Back to characters (your draft is kept)' }),
+      1,
+    );
+    await expectFloor(page);
+
+    await button(page, 'Change sources').click();
+    const sourcesSheet = page.getByRole('dialog', { name: 'Character sources' });
+    await expect(sourcesSheet).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+    await page.keyboard.press('Escape');
+    await expect(sourcesSheet).toBeHidden();
+
+    // Class: picker list, then picked class with level steppers and OriginChoices.
+    await button(page, 'Next: Class').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Class' })).toBeVisible();
+    await expect(button(page, 'Sorcerer')).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+    await button(page, 'Sorcerer').click();
+    await expect(button(page, 'Change class')).toBeVisible();
+    await animationsSettled(page);
+    await expectTargets(button(page, /^(Decrease|Increase) level$/), 2);
+    await expectFloor(page);
+
+    // Species: picker list, then picked species.
+    await button(page, 'Next: Species / Race').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Species / Race' })).toBeVisible();
+    await expect(button(page, 'Elf')).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+    await button(page, 'Elf').click();
+    await expect(button(page, 'Change species')).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    // Skip abilities (covered by its own test) -> Background.
+    await page.goto('/create?step=background');
+    await expect(page.getByRole('heading', { level: 1, name: 'Background' })).toBeVisible();
+    await expect(button(page, 'Acolyte')).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+    await button(page, 'Acolyte').click();
+    await expect(button(page, 'Change background')).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    // Equipment: bundle choices and gold alternative.
+    await button(page, 'Next: Equipment').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Equipment' })).toBeVisible();
+    await expect(button(page, /^Take starting gold instead of gear/)).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+    await button(page, /^Take starting gold instead of gear/).click();
+    await expect(button(page, /^Roll /)).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+    await button(page, 'Starting equipment bundles').click();
+
+    // Spells step: wait for the spell list, reveal locked spells, and open folds.
+    await button(page, 'Next: Spells').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Spells' })).toBeVisible();
+    await expect(button(page, /Show them anyway$/)).toBeVisible();
+    await button(page, /Show them anyway$/).click();
+    const closed = page.getByRole('main').locator('details:not([open]) > summary');
+    for (let i = 0; i < 20 && (await closed.count()) > 0; i++) await closed.first().click();
+    await expect(closed).toHaveCount(0);
+    await expect(page.getByRole('switch', { name: 'Learn Fireball' })).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    // Choices step.
+    await button(page, 'Next: Choices').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Choices' })).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    // Review step.
+    await button(page, 'Next: Review').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Review' })).toBeVisible();
+    await expect(button(page, /^Create character/)).toBeVisible();
+    await animationsSettled(page);
+    await expectFloor(page);
+
+    // Entering /create afresh with a non-blank draft shows "Start over".
+    await page.goto('/create');
+    await expect(button(page, 'Start over')).toBeVisible();
+    await animationsSettled(page);
     await expectFloor(page);
   });
 });

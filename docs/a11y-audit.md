@@ -104,13 +104,17 @@ by a pseudo-element would not count. Two checks:
   Heal, the HP sheet's quick amounts and keypad, the condition strip's
   chips (name and remove) and add chip, the picker's On you now x, condition
   toggles, exhaustion stepper, Browse all row and Describe an effect, the
-  point-pool steppers, the death saves, Build's level and ability steppers,
-  the creator's ability steppers, the sheet's and the creator's back links,
-  and a collection page's actions (its switch, an entry, the entry's More,
-  Add to, Export a file, Delete this collection) and a missing collection's
-  "Back to the Workshop". Pips are held
-  to 32 wide by 44 tall (the decision below). Each check also counts the
-  controls it found, so a renamed one cannot drop out unseen.
+  point-pool steppers, the death saves, Play's card fold buttons and reorder
+  Move buttons, Stats' ability checks, score breakdowns, saving throws, 18
+  skill rows, "Show on Play" and "Ignore once" chips, Spells' Choose switches,
+  Items' options menus, container manage buttons, Add item and Add container,
+  Features' granted spell rows and campaign log delete buttons, Build's level
+  and ability steppers, the creator's level and ability steppers, the back
+  links (sheet, creator, library list and missing section, theme editor), a
+  collection page's actions and a missing collection's "Back to the Workshop".
+  Pips (spell slots, resource pools, granted spell pools) and Items' quantity
+  steppers are held to 32 wide by 44 tall (the decision below). Each check also
+  counts the controls it found, so a renamed one cannot drop out unseen.
 - **Everything else, 24 by 24 (WCAG 2.5.8):** every visible button, link,
   `summary` and `role="button"`. The one exemption is 2.5.8's inline one: a
   roll chip in rules text, which `renderEntries` draws with `RollChip`'s
@@ -123,13 +127,20 @@ States: the Play tab of a caster (Sorcerer 13 and Cleric 2, from homebrew
 the character file carries, since the suite's data release has no caster:
 spell slots, a sorcery-point stepper, Channel Divinity pips, a level of
 exhaustion, so a chip on the condition strip), the condition picker and
-the HP sheet open over it, the same at 0 HP (the death saves), Build with every section
-and picker open, a collection of your own on its page, the creator's
-abilities step on point buy, and a known spell's row on Play and in the Spells
-tab's Your spells view (one long name, one short). Not measured yet: a spell
-row while its file loads, a granted spell's row on Play, the Spells tab's Choose
-view, the Stats, Items and Features tabs, the library, Settings, and the
-creator's other steps. axe's `target-size` still runs on every scanned state.
+the HP sheet open over it, the same at 0 HP (the death saves), known spell rows
+on Play and in the Spells tab's Your spells view (one long name, one short),
+pending spell rows on Play and Spells while their file loads, granted spell rows
+on Play (with their own pool pips), the Spells tab's Choose view (including
+locked-level offers and Prepare switches), the Stats, Items (including Add item
+and Add container sheets and a short item name) and Features tabs (with bio and
+campaign log open), Build with every section and picker open, the library (home,
+search with hidden sources, filtered lists, see-also links, spell and class
+detail pages, missing entry and missing section), the Workshop (home,
+collections, editors and missing collection), Settings and the theme editor, and
+every step of the creator (basics with its continuing-draft bar and sources
+sheet, class, species, abilities on point buy, background, equipment bundles and
+starting gold, spells, choices and review). axe's `target-size` still runs on
+every scanned state.
 
 Play's fold buttons, and in reorder mode its Move buttons, must also lie
 over no other control. They are measured with the page scrolled to its top,
@@ -349,6 +360,7 @@ screen-reader and zoom passes below look at them on a device.
 | 2026-12-07 | axe-core 4.14 runs `label-content-name-mismatch` (WCAG 2.5.3, label in name) by default; 4.13 had it as experimental. It found eight kinds of control whose visible text was not, word for word, in the name: the ability check buttons ("+0" against "Roll STR check (+0)", since axe drops what is in brackets), the hit die chips ("13 of 13 d6" against "Spend a d6 hit die, 13 left"), the roll mode segments ("Adv" against "Advantage"), the HP sheet's Half chip (its ½ glyph), the Workshop class table's rows (numbers under column headings, named by an `aria-label` sentence), two chips whose face says their state (Learn or Known, a collection's On or Off), and Build's class option card. Measured again on 2026-12-11, after the Play redesign, two more: Play's temp HP chip ("+5 temp" against "+5 temporary hit points") and the condition strip's HP button ("64 / 64 +5" against "HP 64 of 64, plus 5 temporary, change"). | The check is named "Roll STR check, +0"; a hit die "Spend a hit die, 13 of 13 d6 left"; the segments "Adv (advantage)" and "Dis (disadvantage)", so the name starts with what is shown. The ½ is drawn from CSS, as the damage type chips draw their icons, so the chip's text is the "Half" its name starts with. A class table row takes its name from what it shows, with the words around each number visually hidden ("Level 1, proficiency bonus +2, features: none"). Learn, Prepare (the same pattern) and a collection's switch are switches (`role="switch"`, `aria-checked`): the face says the state and the name stays what the switch does. The temp HP chip is named "+5 temp hit points". Kept, each counted in the baseline with a note: Build's class option card, named by its title with its blurb inside the button as its description (one node in `sheet-build`); and the HP button, whose name says "of" where the pill shows a slash, because a screen reader reads "of" better (one node in `sheet-play-condition-cues` and `sheet-play-scrolled`). |
 | 2026-12-14 (#636) | Play's card headings stick under the sheet header while their card is in view, so a long card folds from where it is read. Stuck, a heading covers the controls that scroll beneath it. axe's `target-size` then found two in the `sheet-play-scrolled` state, in every theme: an attack row's info button with 14px of it showing and a Channel Divinity pip with 15px. Focus moved into a card could also land under the stuck row (2.4.11). | Kept, counted in the baseline with a note: axe counts a control partly under the full-width fold button as too small, while the sheet header, a plain background, covers content the same way unseen. Any sticky heading holding a button leaves such a sliver at most scroll positions, and it scrolls into full view; the owner accepted it as the cost of sticky headings (#636). Focus clears the row: its measured height is the top scroll margin of every control in the card's body, which `keyboard.spec.ts` checks at 100% and 200% text. A heading taller than a third of the screen below the header does not stick (Spellcasting's at 200% text on a 320 by 640 phone, about 200px), so a stuck row never crowds out its card. `target-size.spec.ts` measures the fold and Move buttons with the page at its top, where each heading sits in its card. |
 | 2026-12-14 | After #636, on a phone, a card's heading was drawn over the sheet's tab bar as it scrolled up beneath it, hiding the tabs. The heading was `z-10`, as the tab bar is, and came later in the page, which won the tie. | The heading is one layer up (`z-1`) and the card's body is a layer of its own (`isolate`), so the chips' raised parts (`z-index` 1 to 3) stay under a stuck heading. Raising the tab bar instead would have put it over the sheet menu, which opens inside the header's `z-20` layer and reaches the bar at 200% text. `target-size.spec.ts` checks every heading passing under the tab bar and a chip passing under a stuck heading; each half of the fix, undone, fails it. |
+| 2026-12-25 (#600) | Under 24, found measuring the remaining screens: the creator's "Start over" button in its continuing-draft bar (20 tall), its Review warnings summary (22 tall) and slow-save back link (22 tall); the library's "See also", hidden-sources, missing-entry and missing-section links (17 tall) and inline class and feature links on detail pages (16 to 19 tall); and an item's name button on Items had no minimum width for a short name ("Oil"). | The text-sized controls hold 24 (`min-h-6`, with `min-w-6` on inline detail links and item names); "Back to the library" on a missing section and the creator's slow-save back link are back links, so 44 (`min-h-tap`). `target-size.spec.ts` now measures all remaining screens and clears the unmeasured list. |
 | 2026-10-25 | Focus left behind on opening: every drawer but the ask* dialogs (the dice tray, history, the info and breakdown sheets, Add item) kept focus on its opener, by then `aria-hidden` behind the overlay. vaul turns Radix's open-time focus off unless asked. | `Sheet.Root` turns `autoFocus` on by default (a sheet can still opt out), so focus moves to the sheet's first control, or the sheet itself, as it opens. With focus inside, Radix's own trap and its return to the trigger on close pass unchanged. Pinned in `src/ui/sheet.test.tsx`; `keyboard.spec.ts` fails without it. Add item's first control is its search box, which would pop a phone's on-screen keyboard over the list it filters, so on a coarse pointer it focuses the sheet itself instead (`onOpenAutoFocus`, unit tested in `InventoryTab.test.tsx`); with a keyboard focus lands in the box, which the spec checks. |
 | 2026-10-25 (review) | Text at 200% with the Conditions fold open: the Exhaustion stepper's count sat in a fixed `w-10` between `justify-between` neighbours, so the + ran out of its card and the page was 478 px wide at 412 px. | The count grows with its text (`min-w-10`, no wrap), and the stepper wraps under the name, at the right, when both do not fit. The 200% and 320 px passes now open every fold. The HP total also stays readable: it breaks only before "/ max", and a floor of 3.25rem or its min-content, whichever is wider, gives it a line of its own at large text rather than split "0 / 0". Measured: at 360 and 412 px totals up to 1234 / 1234 sit between the pairs; at 320 px a two-digit total does, breaking before "/ max", and a three- or four-digit one moves the heal pair onto a line of its own rather than overlap it. |
 | 2026-10-25 | Focus not obscured (2.4.11): in landscape, Tab scrolled a control just into view under the bottom tab bar (the Play tab's turn tracker, Stats' skills, Build's sections), and Shift+Tab under the sheet header and the build page's bar, entirely hidden. | The page's scroll padding clears the bars: 4rem at the bottom below `lg` (app.css), and at the top the sheet header's and the build bar's measured heights (`useStickyHeight`, which now also publishes `--sheet-header-h` from the root). |

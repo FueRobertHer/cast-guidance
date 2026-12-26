@@ -605,7 +605,7 @@ export function Component() {
         {slowSave && (
           <Link
             to="/"
-            className="text-body text-ink-muted underline underline-offset-3 hover:text-ink"
+            className="inline-flex min-h-tap items-center self-start text-body text-ink-muted underline underline-offset-3 hover:text-ink"
           >
             Still saving. Back to characters
           </Link>
@@ -1764,7 +1764,7 @@ export function Component() {
 
             {sheet !== null && sheet.warnings.length > 0 && (
               <details className={`${cardClass} group/fold text-caption text-ink-muted`}>
-                <summary className="flex cursor-pointer list-none items-center gap-1 text-body">
+                <summary className="flex min-h-6 cursor-pointer list-none items-center gap-1 text-body">
                   <FoldMark />
                   {sheet.warnings.length} note
                   {sheet.warnings.length > 1 ? 's' : ''}
@@ -1810,7 +1810,7 @@ export function Component() {
             <button
               type="button"
               onClick={startOver}
-              className="font-semibold text-ink underline underline-offset-3"
+              className="inline-flex min-h-6 items-center font-semibold text-ink underline underline-offset-3"
             >
               Start over
             </button>

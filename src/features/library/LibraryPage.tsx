@@ -134,7 +134,7 @@ function sourceKey(e: Entity): string {
  * text, as the design's `cg-link`, and a status line in place of a list.
  */
 const LINK =
-  'text-caption font-semibold text-ink-muted underline decoration-line-strong underline-offset-3 hover:text-ink';
+  'inline-flex items-center text-caption font-semibold text-ink-muted underline decoration-line-strong underline-offset-3 hover:text-ink';
 const NOTE = 'text-body text-ink-muted';
 /** An icon-only way back, as the sheet header's. */
 const BACK_ICON = 'tap rounded-control text-ink-muted hover:bg-surface-raised hover:text-ink';
@@ -543,7 +543,7 @@ function GlobalSearch() {
         <button
           type="button"
           onClick={() => setShowHidden(true)}
-          className={`px-1 text-left ${LINK}`}
+          className={`min-h-6 px-1 text-left ${LINK}`}
         >
           {result.hiddenCount === 30 ? '30+' : result.hiddenCount} more in sources you&rsquo;ve
           hidden. Show them
@@ -957,7 +957,7 @@ function TypeList({ type, reg }: { type: EntityType; reg: RegistryState }) {
       {SEE_ALSO[type] !== undefined && (
         <p className="text-caption text-ink-muted">
           {SEE_ALSO[type].text}{' '}
-          <Link to={`/library/${SEE_ALSO[type].type}`} className={LINK}>
+          <Link to={`/library/${SEE_ALSO[type].type}`} className={`min-h-6 ${LINK}`}>
             {TYPE_LABELS.get(SEE_ALSO[type].type)}
           </Link>
           .
@@ -1595,7 +1595,8 @@ function PrintingSwitch({
 const FACTS = 'grid gap-x-4 gap-y-1 text-body @min-[18rem]:grid-cols-[auto_1fr]';
 const FACT_VALUE = 'min-w-0 @max-[18rem]:pb-1.5';
 
-const TEXT_LINK = 'underline decoration-line-strong underline-offset-3 hover:decoration-ink';
+const TEXT_LINK =
+  'inline-flex min-h-6 min-w-6 items-center underline decoration-line-strong underline-offset-3 hover:decoration-ink';
 
 /**
  * Names a weapon property the common ones leave out from the data's own list,
@@ -1807,7 +1808,7 @@ function EntityDetail({ type, uid, reg }: { type: EntityType; uid: string; reg: 
           <Button variant="brand" onClick={packs.repair}>
             Download this section again
           </Button>
-          <Link to={`/library/${type}`} className={LINK}>
+          <Link to={`/library/${type}`} className={`min-h-6 ${LINK}`}>
             Browse {TYPE_LABELS.get(type)?.toLowerCase() ?? type}
           </Link>
         </div>
@@ -2027,7 +2028,7 @@ function NoSuchSection({ type }: { type: string }) {
       <p className={NOTE}>
         There is no <span className="font-semibold text-ink">{type}</span> section in the library.
       </p>
-      <Link to="/library" className={LINK}>
+      <Link to="/library" className={`min-h-tap self-start ${LINK}`}>
         Back to the library
       </Link>
     </main>

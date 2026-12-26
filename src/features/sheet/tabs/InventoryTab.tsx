@@ -853,7 +853,7 @@ export function Component() {
                 <button
                   type="button"
                   title="What does this do?"
-                  className={`min-h-6 max-w-full text-left text-body-strong wrap-anywhere ${RULES} underline-offset-4 hover:decoration-ink`}
+                  className={`min-h-6 min-w-6 max-w-full text-left text-body-strong wrap-anywhere ${RULES} underline-offset-4 hover:decoration-ink`}
                 >
                   {name}
                 </button>
