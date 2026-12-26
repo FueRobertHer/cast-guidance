@@ -192,8 +192,8 @@ measured against each other (#636).
   last and 30 back with Shift+Tab: every press lands on the next row, which
   is rendered and inside both the list's box and the window, says its place
   (`aria-posinset` n, `aria-setsize` 150), and the list still renders at most
-  60 rows. Arrow keys are not checked, because the list has none (see the
-  open findings).
+  60 rows. Arrow keys are not checked, because Tab per row is the design (see
+  Fixes and decisions).
 - **Play's sticky card headings:** with text at 100% and 200%, a 40-spell
   Spellcasting card's heading row stays under the sheet header while the card
   is in view. Shift+Tab up through the spells, and a script's `focus()` on a
@@ -359,13 +359,10 @@ screen-reader and zoom passes below look at them on a device.
 | 2026-10-25 (#114) | P2, performance: the library list did not virtualize. `AppShell` is only `min-h-dvh`, so the VirtualList box (`flex-1`) grew to the full height of its rows, the window scrolled instead, and every row was rendered (1,000 of 1,000). | `VirtualList` windows on the window's scroll (`useWindowVirtualizer`), measured from where the list starts in the page, so Back's scroll restore, the mobile address bar and the html scroll padding work as before. Rows are keyed by entry, are a list labelled by the page heading with `aria-posinset` and `aria-setsize`, and the focused row and its neighbours stay rendered through a scroll. A row's estimate is its exact height (LibraryPage), so Back lands on the row it left; the first version scrolled the window to the top as it mounted, which `library-scale.spec.ts` caught. Measured with 1,000 spells at 1280 by 720, before then after (two or three runs each): rows rendered 1,000 then 22; opening the list from the library home 575 to 756 ms then 58 to 96 ms (3.0 to 3.7 s then about 200 ms at 4x CPU throttle); filtering with the whole query typed at once ("Spell 9", then cleared), median 67 to 112 ms then 23 to 27 ms, worst 229 to 251 then 25 to 32 (4x: median 159 to 190 then 50 to 61, worst 553 to 845 then 67 to 82); one keystroke, median 25 to 38 ms then 17 to 21, worst 51 to 176 then 31 to 36 (4x: 126 to 146 then 46 to 61, worst 289 to 689 then 77 to 82), with 4.6 to 5.1 s of long tasks over ten rounds at 4x, then 52 to 112 ms; a Tab press down the list 46 to 61 ms then 11 to 17 (4x: 204 to 288 then 37 to 50). The 150-row keyboard walk takes about 6 s either way, now without the slow budget. Each time runs from the key or input event to two frames after the count changes. The finding's first figure, 1.0 to 1.4 s a filter, did not reproduce this way on the machine measured. |
 | 2026-10-25 (#114) | Accepted trade-off: find in page (Ctrl+F, Safari's Find on Page) only sees the rendered rows of a library list. | Kept: the Filter box above the list does the same job, faster, and the library search covers every type. `content-visibility: auto` would keep find in page, but still renders every row, which is the cost being cut. |
 | 2026-10-25 (#114) | Accepted trade-off: NVDA's and JAWS's browse mode reads a library list only as far as its last rendered row, about ten past the screen. | Kept, for the same reasons: Tab, and a VoiceOver or TalkBack swipe, scroll the next rows in; every row says "n of total", so the list's length is never hidden; and the Filter box narrows the list. The manual "Virtual list" pass checks it. |
+| 2026-12-25 (#602) | The library's virtualized lists (`src/ui/VirtualList.tsx`) have no arrow-key navigation; each row is its own Tab stop. | Owner decision: keep Tab per row. Each row is a link in a plain `role="list"`, where keyboard users expect Tab and Shift+Tab, and NVDA and JAWS keep browse mode on a list so arrow keys move the reading cursor rather than a roving focus. The app nav precedes `<main>` in the DOM, and the Filter box, Source dropdown (which includes More books) and section filters sit above the list as the fast path. `keyboard.spec.ts` and `layout.spec.ts` hold Tab through the list end to end, and `library-scale.spec.ts` holds Tab and Shift+Tab from a pinned row after a scroll; whether a screen reader announces each row's position and size stays in the manual "Virtual list" pass. |
 
 Open findings, for follow-up issues:
 
-- The library's virtualized list (`src/ui/VirtualList.tsx`) has no arrow-key
-  navigation; rows are reachable by Tab only (one stop per row, which
-  `keyboard.spec.ts` checks end to end). Each row carries its position and
-  the list's size; whether a screen reader says them is a manual item below.
 - At 200% text, the Play tab's Concentration toggle truncates its label
   ("oncentr") beside Inspiration. Nothing scrolls sideways and the control
   keeps its full accessible name, but the visible text is cut; the manual
