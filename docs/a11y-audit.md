@@ -378,10 +378,6 @@ Open findings, for follow-up issues:
   ("oncentr") beside Inspiration. Nothing scrolls sideways and the control
   keeps its full accessible name, but the visible text is cut; the manual
   Dynamic Type pass should judge it.
-- A collection page's "This collection is no longer on this device." screen
-  (where an old Builder link to a missing file lands) has no heading (axe's
-  `page-has-heading-one`, a best-practice rule, so not gated), as the
-  Builder's own missing page had none.
 - With a dialog or drawer open, axe cannot decide `aria-hidden-focus` for a
   few controls left behind the overlay (3 to 8 per state, under "Needs
   review" in the CI summary). `keyboard.spec.ts` settles it: with each

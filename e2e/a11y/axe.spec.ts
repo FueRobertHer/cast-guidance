@@ -631,11 +631,10 @@ test.describe('axe: pages and overlays', () => {
     await page.keyboard.press('Escape');
     await expect(named).toBeHidden();
 
-    await page.goto('/workshop/collection/no-such-file');
+    await gotoHeading(page, '/workshop/collection/no-such-file', 'Collection not found');
     await expect(
       page.getByText('This collection is no longer on this device.').and(onScreen(page)),
     ).toBeVisible();
-    await animationsSettled(page);
     await scanState(page, 'workshop-collection-missing');
   });
 

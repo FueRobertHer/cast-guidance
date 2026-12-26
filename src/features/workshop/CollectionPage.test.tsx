@@ -980,13 +980,8 @@ describe('a collection page', () => {
 
   it('says a collection is gone, with the way back to the Workshop', async () => {
     visit('/workshop/collection/no-such-file');
-    expect(
-      await screen.findByText(
-        'This collection is no longer on this device.',
-        {},
-        { timeout: WAIT },
-      ),
-    ).toBeTruthy();
+    expect(await heading('Collection not found')).toBeTruthy();
+    expect(screen.getByText('This collection is no longer on this device.')).toBeTruthy();
     await waitFor(
       () => expect(document.title).toBe('Collection not found · Workshop · Cast Guidance'),
       { timeout: WAIT },
@@ -1007,11 +1002,10 @@ describe('a collection page', () => {
     const remove = vi.spyOn(homebrewRepo, 'delete');
     try {
       visit('/workshop/collection/broken-1');
+      expect(await heading('Collection unreadable')).toBeTruthy();
       expect(
-        await screen.findByText(
+        screen.getByText(
           'This collection is on this device but could not be read: the file content is missing.',
-          {},
-          { timeout: WAIT },
         ),
       ).toBeTruthy();
       await waitFor(
