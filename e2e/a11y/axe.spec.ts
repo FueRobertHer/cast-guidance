@@ -1,5 +1,5 @@
 import { devices, type Locator, type Page } from '@playwright/test';
-import { HIDDEN_CLASS, MIXED_BODIES } from '../../tests-fixtures/dataMirror.ts';
+import { HIDDEN_CLASS, MIXED_BODIES, VALID_BODIES } from '../../tests-fixtures/dataMirror.ts';
 import { casterFile } from '../fixtures/caster.ts';
 import { jsonFile } from '../fixtures/characterFile.ts';
 import { MIRROR_PATHS, NEXT_TAG, PINNED_TAG, withNextRelease } from '../fixtures/mirror.ts';
@@ -16,6 +16,7 @@ import {
   gotoRoster,
   gotoRosterSettled,
   gotoSheetTab,
+  handleOverlays,
   importCharacterFile,
   importHomebrewFile,
   importPreview,
@@ -84,13 +85,14 @@ async function gotoHeading(page: Page, url: string, heading: string | RegExp): P
  * Stores the caster (fixtures/caster.ts), knowing Fireball, built on a blank
  * character, and returns its id.
  */
-async function importCaster(page: Page, { filled = false } = {}): Promise<string> {
+async function importCaster(page: Page, { filled = false, backpack = 0 } = {}): Promise<string> {
   const blank = await getCharacter(page, await createBlankCharacter(page));
   if (blank === undefined) throw new Error('The blank character was not stored');
   const id = 'axe-caster';
   const { file, previewTitle } = casterFile(blank, id, 'Vela Quill', {
     known: [{ name: 'Fireball', source: 'PHB' }],
     filled,
+    backpack,
   });
   await gotoRoster(page);
   await importCharacterFile(page, file);
@@ -491,6 +493,46 @@ test.describe('axe: pages and overlays', () => {
     await scanState(page, 'spell-info-sheet');
   });
 
+  test('a caster at 0 HP, and its Items, Features and Build tabs', async ({ page }) => {
+    await gotoRosterSettled(page);
+    const id = await importCaster(page, { filled: true, backpack: 1 });
+
+    // 0 HP on Play reveals the death save row; one success and one fail marked
+    // so both filled and empty pips are scanned alongside Roll save.
+    await gotoSheetTab(page, id, 'Play');
+    await page.getByRole('button', { name: 'Damage', exact: true }).click();
+    const hpSheet = page.getByRole('dialog', { name: 'Hit points' });
+    await opened(page, hpSheet);
+    const keypad = hpSheet.getByRole('group', { name: 'Keypad' });
+    for (let i = 0; i < 3; i++)
+      await keypad.getByRole('button', { name: '9', exact: true }).click();
+    await hpSheet.getByRole('button', { name: 'Take 999 damage' }).click();
+    await expect(hpSheet).toBeHidden();
+    await page.getByRole('button', { name: 'Death save success 1', exact: true }).click();
+    await page.getByRole('button', { name: 'Death save fail 1', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Roll save', exact: true })).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'sheet-play-death-saves');
+
+    await gotoSheetTab(page, id, 'Items');
+    await expect(page.getByRole('button', { name: 'Sunforged Longsword' }).first()).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'sheet-items-caster');
+
+    await gotoSheetTab(page, id, 'Features');
+    const fontOfMagic = page.locator('summary', { hasText: 'Font of Magic' });
+    await expect(fontOfMagic).toBeVisible();
+    await fontOfMagic.click();
+    await expect(page.getByText('A pool of sorcery points.')).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'sheet-features-caster');
+
+    await gotoSheetTab(page, id, 'Build');
+    await expect(page.getByRole('button', { name: 'Remove a Sorcerer level' })).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'sheet-build-caster');
+  });
+
   test("a spell's rules text when the spell files failed to download", async ({ page, mirror }) => {
     mirror.setFail((_tag, path) => (path.startsWith('spells/spells-') ? 500 : undefined));
     await gotoRoster(page);
@@ -715,6 +757,119 @@ test.describe('axe: pages and overlays', () => {
     await gotoHeading(page, '/no-such-page', 'Page not found');
     await scanState(page, 'not-found');
   });
+
+  test('the creator: class, species, abilities and background', async ({ page }) => {
+    await gotoRosterSettled(page);
+    await gotoHeading(page, '/create', 'Basics');
+    await page.getByRole('textbox', { name: 'Character name' }).fill(NAME);
+
+    await page.getByRole('button', { name: 'Next: Class' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Class' })).toBeVisible();
+    await page.getByRole('button', { name: 'Fighter', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Increase level' })).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'creator-class');
+
+    await page.getByRole('button', { name: 'Next: Species / Race' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Species / Race' })).toBeVisible();
+    await page.getByRole('button', { name: 'Elf', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Change species' })).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'creator-species');
+
+    await page.getByRole('button', { name: 'Next: Abilities' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Abilities' })).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Auto-assign the standard array for a Fighter' })
+      .click();
+    await expect(page.getByText('Standard array: each value used once')).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'creator-abilities');
+
+    await page.getByRole('button', { name: 'Point buy', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Increase STR' })).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'creator-abilities-pointbuy');
+
+    await page.getByRole('button', { name: 'Next: Background' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Background' })).toBeVisible();
+    await page.getByRole('button', { name: 'Acolyte', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Change background' })).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'creator-background');
+  });
+
+  test('the creator: equipment, spells, choices and review', async ({ page, mirror }) => {
+    // Give the fixture Fighter starting equipment and a weapon slot so the
+    // Equipment step draws its wealth toggle, bundle cards, slot select and summary.
+    const creatorBodies = {
+      ...VALID_BODIES,
+      'class/class-fighter.json': {
+        class: [
+          {
+            name: 'Fighter',
+            source: 'PHB',
+            srd: true,
+            hd: { number: 1, faces: 10 },
+            startingEquipment: {
+              goldAlternative: '{@dice 5d4} × 10 gp',
+              defaultData: [
+                {
+                  a: [{ item: 'club|phb' }],
+                  b: [{ equipmentType: 'weaponSimple' }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+      'items-base.json': {
+        baseitem: [{ name: 'Club', source: 'PHB', srd: true, type: 'M', weaponCategory: 'simple' }],
+      },
+    };
+    mirror.setBodies(() => creatorBodies);
+    await gotoRosterSettled(page, Object.keys(creatorBodies));
+
+    await gotoHeading(page, '/create', 'Basics');
+    await page.getByRole('textbox', { name: 'Character name' }).fill(NAME);
+    await page.getByRole('button', { name: 'Next: Class' }).click();
+    await page.getByRole('button', { name: 'Fighter', exact: true }).click();
+    await page.getByRole('button', { name: 'Next: Species / Race' }).click();
+    await page.getByRole('button', { name: 'Elf', exact: true }).click();
+    await page.getByRole('button', { name: 'Next: Abilities' }).click();
+    await page
+      .getByRole('button', { name: 'Auto-assign the standard array for a Fighter' })
+      .click();
+    await page.getByRole('button', { name: 'Next: Background' }).click();
+    await page.getByRole('button', { name: 'Acolyte', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Next: Equipment' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Equipment' })).toBeVisible();
+    await page.getByRole('button', { name: '(B) any simple weapon' }).click();
+    const weaponSlot = page.getByLabel('any simple weapon: pick one');
+    await weaponSlot.selectOption('club|phb');
+    await expect(weaponSlot).toHaveValue('club|phb');
+    await expect(page.getByText("You'll start with")).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'creator-equipment');
+
+    await page.getByRole('button', { name: 'Next: Spells' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Spells' })).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'creator-spells');
+
+    await page.getByRole('button', { name: 'Next: Choices' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Choices' })).toBeVisible();
+    await expect(page.getByText(/^Nothing else to decide here/)).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'creator-choices');
+
+    await page.getByRole('button', { name: 'Next: Review' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Review' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Create character/ })).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'creator-review');
+  });
 });
 
 test.describe('axe: banners and toasts', () => {
@@ -872,6 +1027,78 @@ test.describe('axe: banners and toasts', () => {
     ).toBeVisible();
     await animationsSettled(page);
     await scanState(page, 'banner-db-closed');
+  });
+
+  test('the data banner rollback notice', async ({ page }) => {
+    await skipOfflineReadyNotice(page);
+    await gotoRosterSettled(page);
+    await putSetting(page, 'dataTagRejected', { tag: NEXT_TAG, dismissed: false });
+    await gotoRoster(page);
+    await expect(
+      page
+        .getByText(`Game data ${NEXT_TAG} could not start, so the app went back to ${PINNED_TAG}.`)
+        .and(onScreen(page)),
+    ).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'banner-data-rollback');
+  });
+
+  test('the database banner when superseded or stale', async ({ page }) => {
+    await skipOfflineReadyNotice(page);
+    await gotoRosterSettled(page);
+    const id = await createBlankCharacter(page);
+    await gotoSheetTab(page, id, 'Play');
+    // Another tab opens a newer schema version: this tab closes its connection
+    // and shows the superseded wording. Dexie stores its version times ten.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const probe = indexedDB.open('cast-guidance');
+          probe.onerror = () => reject(probe.error);
+          probe.onsuccess = () => {
+            const next = probe.result.version + 10;
+            probe.result.close();
+            const upgrade = indexedDB.open('cast-guidance', next);
+            upgrade.onerror = () => reject(upgrade.error);
+            upgrade.onsuccess = () => {
+              upgrade.result.close();
+              resolve();
+            };
+          };
+        }),
+    );
+    await expect(
+      page.getByRole('status').filter({ hasText: 'A newer version of the app opened' }),
+    ).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'banner-db-superseded');
+
+    // A fresh load against that newer database finds the schema ahead on its
+    // first open and shows the stale wording.
+    await gotoRoster(page);
+    await expect(
+      page.getByRole('status').filter({ hasText: 'older than your saved data' }),
+    ).toBeVisible();
+    await animationsSettled(page);
+    await scanState(page, 'banner-db-stale');
+  });
+
+  test('the sheet warning when the character is open in another tab', async ({ page }) => {
+    await skipOfflineReadyNotice(page);
+    await gotoRosterSettled(page);
+    const id = await createBlankCharacter(page);
+    await gotoSheetTab(page, id, 'Play');
+    const other = await page.context().newPage();
+    try {
+      await skipOfflineReadyNotice(other);
+      await handleOverlays(other);
+      await gotoSheetTab(other, id, 'Build');
+      await expect(page.getByText('open in another tab').and(onScreen(page))).toBeVisible();
+      await animationsSettled(page);
+      await scanState(page, 'sheet-open-elsewhere');
+    } finally {
+      await other.close();
+    }
   });
 
   test.describe(() => {
