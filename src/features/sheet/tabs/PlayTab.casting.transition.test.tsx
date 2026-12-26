@@ -176,14 +176,15 @@ describe('casting from the Play tab (TEST-003)', () => {
     expect(left('Level 3 slot')).toBe(1);
     expect(concentratingOn()).toBe('Moon Shaft');
 
-    // Its next turn: the same dice, and every slot where it was. The chip is
-    // still showing its total, so it is found by what it rolls.
-    fireEvent.click(screen.getByTitle('Moon Shaft radiant damage'));
+    // Its next turn: the same dice, and every slot where it was. The chip opens
+    // the roll prompt without slot tiles; tapped again it rolls.
+    const chip = screen.getByTitle('Moon Shaft radiant damage');
+    fireEvent.click(chip);
+    expect(castTiles()).toEqual([]);
+    fireEvent.click(chip);
     expect(rollLogStore.getState().rolls.map((r) => r.expr)).toEqual(['3d10', '3d10']);
     expect(left('Level 3 slot')).toBe(1);
     expect(left('Level 2 slot')).toBe(3);
-    // Nothing waits to be cast: the running spell's roll landed at once.
-    expect(castTiles()).toEqual([]);
   });
 
   it('replaces one concentration spell with the next', async () => {

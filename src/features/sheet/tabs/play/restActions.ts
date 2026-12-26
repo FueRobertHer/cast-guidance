@@ -4,17 +4,19 @@ import { idleChargePools } from '@/engine/curated/itemCharges';
 import { endEffects } from '@/engine/effectLife';
 import type { RestDone } from '@/engine/rest';
 import type { CharacterDoc, DerivedSheet } from '@/engine/types';
-import { rollRestExtras } from '@/features/sheet/hitDieHeal';
+import { rollHitDie, rollRestExtras } from '@/features/sheet/hitDieHeal';
 import {
   NO_SHORT_PICKS,
   type RecoveryPicks,
   type ShortRestPicks,
 } from '@/features/sheet/RestSheet';
 import { recoverSlots, restWith, spendHitDie } from '@/features/sheet/rest';
+import { hitDieRoll } from '@/features/sheet/slotCost';
 import type { useSpellData } from '@/features/sheet/spellData';
 import { andList, conditionsInForce, withMoments } from '@/play/effectsInPlay';
 import { clearCharVolleys } from '@/stores/attackVolley';
 import type { DocUpdater } from '@/stores/characterSession';
+import { castFrom } from '@/stores/heldRoll';
 import { type Notice, notify } from '@/stores/notices';
 import { rollLogStore } from '@/stores/rollLog';
 import { applyHp, cancelHeldDeathSave } from './hp';
@@ -144,21 +146,56 @@ export function restActions({
     notify(withMoments(notice, done?.change.moments) ?? notice);
   };
   /**
-   * Spend one hit die of a size to heal, from the HP card's chip or the short
-   * rest sheet: rolled, logged and healed by, up to the maximum the card shows.
+   * Spend one hit die of a size to heal, from the HP card's chip: opens the
+   * roll prompt first so the player confirms or cancels before a die is spent.
    */
-  const healWithHitDie = (die: string) => {
-    let healedTo = doc.play.currentHp;
-    update((d) => {
-      const r = spendHitDie(d.play, sheet.hitDice, die, sheet.abilities.con.mod, {
-        rules: sheet.hitDieRules,
-      });
-      if (r === undefined) return;
-      rollLogStore.getState().append(r);
-      applyHp(d.play, Math.max(0, r.total), maxHp.value);
-      healedTo = d.play.currentHp;
-    });
-    if (healedTo > 0) cancelHeldDeathSave();
+  const healWithHitDie = (die: string, from: HTMLElement | null = null) => {
+    const total = sheet.hitDice[die] ?? 0;
+    const left = Math.max(0, total - (doc.play.hitDiceSpent[die] ?? 0));
+    if (left <= 0) return;
+    const conMod = sheet.abilities.con.mod;
+    const expr = hitDieRoll(die, 'rollPlusCon', conMod);
+    let rolled: number | undefined;
+    castFrom(
+      from,
+      {
+        id: `${doc.id}|hp-hit-die|${die}`,
+        spell: `${die} Hit Die`,
+        verb: 'Use',
+        groups: [],
+        picked: die,
+        note: () => `Spends 1 of ${String(left)} ${die} Hit Dice and heals you.`,
+        line: () => expr,
+        dice: () => ({
+          expr,
+          label: `Hit die (${die})`,
+          kind: 'heal',
+          make: () =>
+            rollHitDie(die, sheet.hitDieRules, {
+              plusCon: true,
+              conMod,
+              shortRest: true,
+              label: `Hit die (${die})`,
+            }),
+        }),
+        cast: () => {
+          if (rolled === undefined) return;
+          let healedTo = doc.play.currentHp;
+          update((d) => {
+            const spent = d.play.hitDiceSpent[die] ?? 0;
+            if (spent >= total) return;
+            d.play.hitDiceSpent[die] = spent + 1;
+            applyHp(d.play, Math.max(0, rolled ?? 0), maxHp.value);
+            healedTo = d.play.currentHp;
+          });
+          if (healedTo > 0) cancelHeldDeathSave();
+        },
+      },
+      (r) => {
+        rolled = r.total;
+      },
+      { face: { text: expr, tone: 'heal' } },
+    );
   };
   return { finishRest, healWithHitDie };
 }

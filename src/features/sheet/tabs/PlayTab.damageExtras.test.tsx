@@ -661,8 +661,14 @@ describe('Giant Ancestry', () => {
     const sheet = await renderSheet(goliath(boon), world);
     render(<RollToast />);
     expect(screen.getByText(/Giant Ancestry: 1, 3 of 3 left$/)).toBeTruthy();
-    nextFaces(4);
     fireEvent.click(screen.getByTitle(label));
+    // Nothing rolls or spends until confirmed in the prompt.
+    expect(rolls()).toHaveLength(0);
+    expect(screen.getByText(/Giant Ancestry: 1, 3 of 3 left$/)).toBeTruthy();
+    const open = screen.getByRole('group', { name: /, choose and roll$/ });
+    if (boon === 'fire') press(open, "Fire's Burn only");
+    nextFaces(4);
+    press(screen.getByRole('group', { name: `${label}, choose and roll` }), 'Roll');
     expect(rolls()[0]?.total).toBe(4);
     expect((await sheet.saved()).play.resources).toContainEqual(
       expect.objectContaining({ key: 'giant-ancestry', used: 1 }),

@@ -279,7 +279,11 @@ describe('a muted casting control (DS SpellRow, PR 21)', () => {
       <RollChip expr="2d6" display="Cast · 2d6" variant="damage" wear={PLAIN} muted />,
     );
     expect(container.querySelector('.cx')?.classList.contains('cx-muted')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Cast · 2d6' }));
+    const chip = screen.getByRole('button', { name: 'Cast · 2d6' });
+    // First tap opens the roll prompt; second tap rolls it.
+    fireEvent.click(chip);
+    expect(rollLogStore.getState().rolls).toHaveLength(0);
+    fireEvent.click(chip);
     expect(rollLogStore.getState().rolls.map((r) => r.expr)).toEqual(['2d6']);
   });
 });
@@ -310,7 +314,9 @@ describe('a casting chip whose label may take two lines (PR 21)', () => {
         wear={PLAIN}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Cast · 2d6' }));
+    const chip = screen.getByRole('button', { name: 'Cast · 2d6' });
+    fireEvent.click(chip);
+    fireEvent.click(chip);
     const total = rollLogStore.getState().rolls[0]?.total;
     const button = screen.getByRole('button', { name: String(total) });
     const label = button.querySelector('.invisible');

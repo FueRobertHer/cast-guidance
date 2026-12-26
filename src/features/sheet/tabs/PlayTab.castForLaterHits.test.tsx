@@ -165,7 +165,10 @@ describe('a spell cast now for damage on later hits', () => {
     expect(saved.play.turn?.bonus).toBe(true);
 
     nextFaces(5);
-    fireEvent.click(screen.getByTitle('Witch Mark necrotic damage'));
+    const chip = screen.getByTitle('Witch Mark necrotic damage');
+    fireEvent.click(chip);
+    expect(rolls()).toHaveLength(0);
+    press(prompt('Witch Mark necrotic damage'), 'Roll');
     expect(dice(rolls()[0])).toEqual(['d6 [5]']);
     expect(left('Level 1 slot')).toBe(3);
     expect((await sheet.saved()).play.concentratingOn).toEqual({ label: 'Witch Mark', level: 1 });
@@ -190,6 +193,8 @@ describe('a spell cast now for damage on later hits', () => {
     expect(screen.queryByRole('button', { name: 'Cast Thunder Edge' })).toBeNull();
     nextFaces(6);
     fireEvent.click(screen.getByTitle('Thunder Edge thunder damage'));
+    expect(rolls()).toHaveLength(0);
+    press(prompt('Thunder Edge thunder damage'), 'Roll');
     expect(dice(rolls()[0])).toEqual(['d8 [6]']);
     expect((await sheet.saved()).play.turn?.action).toBe(true);
   });
@@ -327,9 +332,13 @@ describe('an opportunity attack', () => {
     it('marks it used for the turn, as the damage prompt does, and says so there', async () => {
       const sheet = await renderSheet(striker(), { extra: { feat: [sneaky] } });
       render(<RollToast />);
-      // Its row's chip: no pool of its own to pay, but its once a turn is spent.
-      nextFaces(4, 2);
+      // Its row's chip opens the damage prompt on a qualifying weapon with
+      // Sneaky Strike pre-checked (or standalone); rolling spends its once a turn.
       fireEvent.click(screen.getByRole('button', { name: '2d6' }));
+      const riderPrompt = prompt('Longsword slashing damage');
+      press(riderPrompt, 'Sneaky Strike only');
+      nextFaces(4, 2);
+      press(prompt('Sneaky Strike'), 'Roll');
       const once = (await sheet.saved()).play.turn?.once ?? [];
       expect(once).toHaveLength(1);
       expect(once[0]).toContain('Sneaky Strike');

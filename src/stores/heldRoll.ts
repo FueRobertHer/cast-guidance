@@ -105,9 +105,10 @@ export interface HeldCast {
   spell: string;
   /**
    * What the prompt calls doing it, when it is no spell: Use for a feature paid with
-   * a slot (Divine Smite), Restore for a use bought back with one. Absent: Cast.
+   * a slot (Divine Smite), Restore for a use bought back with one, Roll for a pool
+   * that rolls dice upfront (Portent). Absent: Cast.
    */
-  verb?: 'Use' | 'Restore';
+  verb?: 'Use' | 'Restore' | 'Roll';
   groups: readonly CastGroupView[];
   /** The tile it starts on: null when nothing can pay, and the cast spends nothing. */
   picked: string | null;
@@ -421,16 +422,35 @@ export interface OwnDamage {
   note?: string | undefined;
 }
 
+/** One option in a damage prompt's target switcher (e.g. which weapon carries Sneak Attack). */
+export interface DamagePickerOption {
+  value: string;
+  label: string;
+}
+
 /**
- * A damage roll asked about before it is rolled (the damage prompt): the
- * weapon's dice and what is in them, whether the attack crit, and the extras
- * the character may roll with it.
+ * Lets a damage prompt switch between qualifying targets (such as the weapons
+ * a rider like Sneak Attack can ride on, plus a standalone option).
+ */
+export interface DamagePicker {
+  label: string;
+  options: readonly DamagePickerOption[];
+  value: string;
+  build: (value: string) => DamageAsk;
+}
+
+/**
+ * A non-d20 roll asked about before it is rolled (damage, healing, or plain
+ * dice): its dice and what is in them, whether an attack crit, any extras to
+ * roll with it, and what confirming spends.
  */
 export interface DamageAsk {
   readonly kind: 'damage';
+  /** What kind of roll this is; absent defaults to 'damage'. */
+  rollKind?: 'damage' | 'heal' | 'dice' | undefined;
   /** "Longsword damage". */
   label: string;
-  /** The weapon's own dice and modifiers ("1d8+3"). */
+  /** The roll's own dice and modifiers ("1d8+3", "2d4"). */
   expr: string;
   damageType?: string | undefined;
   /** What the modifiers are, in words ("STR +3, Rage +2"), '' when it says nothing. */
@@ -447,7 +467,7 @@ export interface DamageAsk {
   extras: readonly DamageExtra[];
   /**
    * Makes what the player typed an extra: kept on the weapon, or for this roll
-   * alone when there is no weapon to keep it on (a spell's damage).
+   * alone when there is no weapon to keep it on (a spell's damage, healing, or action).
    */
   addOwn?: ((own: OwnDamage) => DamageExtra) | undefined;
   /** Whether what the player types can stay on the weapon. */
@@ -456,6 +476,10 @@ export interface DamageAsk {
   next?: (() => NextAttack | undefined) | undefined;
   /** The attack it follows, in words, set as the prompt opens: "Longsword attack: 17". */
   after?: string | undefined;
+  /** What confirming spends or marks (action economy, uses, save info). */
+  note?: string | undefined;
+  /** Runs when this specific ask lands (e.g. standalone rider payment when not rolling a weapon). */
+  onLanded?: (() => void) | undefined;
   /**
    * A reroll of the weapon's own dice the result offers once it shows, the
    * higher total kept (2014 Savage Attacker, once a turn), and what paying for
@@ -464,6 +488,8 @@ export interface DamageAsk {
   reroll?: { source: string; pay: () => void; used?: boolean | undefined } | undefined;
   /** A weapon's ways to attack: the prompt's mode control and Off-hand, and the damage in each. */
   weapon?: DamageWeapon | undefined;
+  /** Lets the player switch between qualifying weapons (or standalone) for a rider action. */
+  picker?: DamagePicker | undefined;
   /**
    * The roll prompt showed the weapon's modes for the attack this damage
    * follows, so the damage prompt leaves its own mode control out. Never set
@@ -872,11 +898,18 @@ export function damageFrom(
     face,
     of,
     label,
+    joins = true,
   }: {
     face?: RollFace;
     /** The attack it goes with, by name, and its label (a spell's own damage, `queued`). */
     of?: string | undefined;
     label?: string | undefined;
+    /**
+     * Whether this roll belongs to a waiting attack (weapon or spell-attack damage,
+     * true by default). False for standalone rolls (healing, save damage, plain dice)
+     * so they open their own prompt in place of a waiting attack.
+     */
+    joins?: boolean | undefined;
   } = {},
 ): void {
   const { held } = heldRollStore.getState();
@@ -884,7 +917,7 @@ export function damageFrom(
     rollHeld();
     return;
   }
-  if (held?.ask?.attack === true) {
+  if (joins && held?.ask?.attack === true) {
     // A volley rolled all at once first: its damage comes from the hits picked.
     if (held.batch?.requireBatch === true && batchMax(held) > 1) {
       announce('Roll the attacks first, then pick the hits for damage.', {
@@ -948,7 +981,8 @@ function holdDamage(
     : ask.critExpr !== undefined
       ? `Critical hit: rolls ${ask.critExpr} instead of doubling. `
       : 'Critical hit: every damage die rolls twice. ';
-  announce(`${after}${ask.label}. ${crit}Choose, then Roll.`, { key: 'roll', repeat: true });
+  const go = ask.rollKind === 'heal' ? 'Heal' : 'Roll';
+  announce(`${after}${ask.label}. ${crit}Choose, then ${go}.`, { key: 'roll', repeat: true });
 }
 
 /**
@@ -1026,7 +1060,7 @@ export function withDice(
       from: [
         ...(result.meta?.from ?? []),
         ...added.terms.flatMap((t, i) =>
-          t.kind === 'dice' ? [{ term: result.terms.length + i, source }] : [],
+          t.kind === 'dice' || t.kind === 'mod' ? [{ term: result.terms.length + i, source }] : [],
         ),
       ],
     },
@@ -1041,13 +1075,13 @@ export function withDice(
  * spends it. Every roll after the first goes with it (`meta.withRoll`), or
  * with the attack `withRoll` when it rolled with one.
  */
-/** The weapon's own damage: its dice twice on a crit, the crit's own dice after (Savage Attacks). */
+/** The roll's own dice: twice on a crit, the crit's own dice after (Savage Attacks). */
 export function weaponRoll(hit: DamageAsk): RollResult {
-  if (hit.crit && hit.critExpr !== undefined)
-    return replacedCrit(hit.critExpr, hit.label, 'damage');
+  const kind = hit.rollKind === 'heal' ? 'heal' : hit.rollKind === 'dice' ? undefined : 'damage';
+  if (hit.crit && hit.critExpr !== undefined) return replacedCrit(hit.critExpr, hit.label, kind);
   const r = roll(hit.expr, {
     label: hit.label,
-    kind: 'damage',
+    kind,
     ...(hit.crit ? { critical: true } : {}),
   });
   return hit.crit && hit.critDice !== undefined
@@ -1357,8 +1391,32 @@ function rebuildDamage(held: HeldRoll, hit: DamageAsk, mode: WeaponMode, offHand
     ...(hit.after === undefined ? {} : { after: hit.after }),
     ...(hit.next === undefined ? {} : { next: hit.next }),
     ...(hit.weaponModeShown === true ? { weaponModeShown: true } : {}),
+    ...(hit.picker === undefined ? {} : { picker: hit.picker }),
+    ...(hit.note === undefined ? {} : { note: hit.note }),
+    ...(hit.rollKind === undefined ? {} : { rollKind: hit.rollKind }),
+    ...(hit.onLanded === undefined ? {} : { onLanded: hit.onLanded }),
   };
   const hitOn = carried(hit.extras, held.hitOn, next.extras, (x) => x.key, startsOn);
+  const slotOn = next.extras.some((x, i) => hitOn[i] === true && x.slot !== undefined);
+  heldRollStore.setState({
+    held: {
+      ...held,
+      hit: next,
+      hitOn,
+      ...(slotOn ? {} : { cast: undefined, picked: null }),
+    },
+  });
+}
+
+/** Switches the waiting damage prompt to another picked target (e.g. weapon for Sneak Attack). */
+export function setHeldDamagePick(value: string): void {
+  const { held } = heldRollStore.getState();
+  const hit = held?.hit;
+  const picker = hit?.picker;
+  if (held === null || hit === null || hit === undefined || picker === undefined) return;
+  if (picker.value === value || !picker.options.some((o) => o.value === value)) return;
+  const next = picker.build(value);
+  const hitOn = next.extras.map(startsOn);
   const slotOn = next.extras.some((x, i) => hitOn[i] === true && x.slot !== undefined);
   heldRollStore.setState({
     held: {
@@ -1743,6 +1801,22 @@ export function ownForThisRoll(own: OwnDamage): DamageExtra {
   };
 }
 
+/** What the player typed for a non-damage roll (healing or plain dice): folds into the total. */
+export function ownBonusForThisRoll(own: OwnDamage): DamageExtra {
+  ownSeq += 1;
+  return {
+    key: `own-roll-${String(ownSeq)}`,
+    dice: own.dice,
+    source: own.source,
+    label: own.source,
+    kind: 'own',
+    folds: true,
+    noCrit: true,
+    tag: 'this roll',
+    note: own.note,
+  };
+}
+
 /** The attack a damage prompt follows, in words: "Longsword attack: 17, critical hit". */
 function attackWords(r: RollResult): string {
   const crit = r.meta?.attack?.crit === true ? ', critical hit' : '';
@@ -1770,7 +1844,13 @@ function landDamage(
   rolls.forEach((r, i) => {
     land({
       result: r,
-      onLanded: i === 0 && onLanded !== undefined ? () => onLanded({ ...r, total }) : undefined,
+      onLanded:
+        i === 0 && (onLanded !== undefined || hit.onLanded !== undefined)
+          ? () => {
+              hit.onLanded?.();
+              onLanded?.({ ...r, total });
+            }
+          : undefined,
       effects: [],
     });
   });

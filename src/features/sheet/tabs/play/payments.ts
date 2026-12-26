@@ -24,7 +24,6 @@ import {
 } from '@/features/sheet/slotCost';
 import type { DocUpdater } from '@/stores/characterSession';
 import { attackInPlay, castFrom, type HeldCast } from '@/stores/heldRoll';
-import { rollLogStore } from '@/stores/rollLog';
 import { applyHp, cancelHeldDeathSave } from './hp';
 import type { InForce } from './inForce';
 
@@ -157,8 +156,9 @@ export function payments({
         ),
     });
   /**
-   * Use paid with a Hit Point Die, which heals as the HP card's chip does: at once
-   * with one size of die, else the prompt offers a tile a size.
+   * Use paid with a Hit Point Die: always opens the roll prompt so the player
+   * can confirm or cancel (and pick a die size when multiclassed) before any
+   * die or use is spent.
    */
   const payWithHitDie = (
     from: HTMLElement | null,
@@ -181,29 +181,18 @@ export function payments({
           : { atLeast: { at: cost.hitDieAtLeast, source: label } }),
         label: as,
       });
-    const spendDie = (die: string, rolled?: number) => {
+    const spendDie = (die: string, rolled: number | undefined) => {
+      if (rolled === undefined) return;
       let healedTo = play.currentHp;
       update((d) => {
         const spent = d.play.hitDiceSpent[die] ?? 0;
         if (spent >= (sheet.hitDice[die] ?? 0) || !spendUses(d, economy, spends)) return;
         d.play.hitDiceSpent[die] = spent + 1;
-        let total = rolled;
-        if (total === undefined) {
-          const r = rollDie(die, `${label} (${die})`);
-          rollLogStore.getState().append(r);
-          total = r.total;
-        }
-        applyHp(d.play, Math.max(0, total), maxHp.value);
+        applyHp(d.play, Math.max(0, rolled), maxHp.value);
         healedTo = d.play.currentHp;
       }, `Used ${label} (${die})`);
       if (healedTo > 0) cancelHeldDeathSave();
     };
-    const sizes = hitDiceLeft(sheet, play).filter((x) => x.left > 0);
-    const only = sizes.length === 1 ? sizes[0] : undefined;
-    if (only !== undefined) {
-      spendDie(only.die);
-      return;
-    }
     // The roll lands before the die is paid: the heal waits for the payment's update.
     let rolled: number | undefined;
     castFrom(

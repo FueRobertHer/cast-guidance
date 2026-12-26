@@ -3,6 +3,7 @@ import type { DerivedResource } from '@/engine/types';
 import { ForetoldNumbers } from '@/features/sheet/ForetoldNumbers';
 import { backCaption } from '@/features/sheet/rest';
 import { payOffer } from '@/features/sheet/rollPrice';
+import { castFrom } from '@/stores/heldRoll';
 import { FeatureInfoSheet, findFeatureInfo } from '@/ui/FeatureInfoSheet';
 import { listClass } from '@/ui/surfaces';
 import { setForetold } from './commands';
@@ -101,17 +102,40 @@ export function ResourcesCard() {
                       `Used ${r.label}'s ${v}`,
                     )
                   }
-                  onRoll={(count) =>
-                    update(
-                      (d) =>
-                        setForetold(
-                          d,
-                          r.key,
-                          Array.from({ length: count }, () => roll('1d20').total),
-                        ),
-                      `Rolled ${r.label}`,
-                    )
-                  }
+                  onRoll={(count, from) => {
+                    const expr = `${String(count)}d20`;
+                    let faces: number[] | undefined;
+                    castFrom(
+                      from,
+                      {
+                        id: `${doc.id}|foretell|${r.key}`,
+                        spell: r.label,
+                        verb: 'Roll',
+                        groups: [],
+                        picked: null,
+                        note: () =>
+                          `Rolls ${String(count)} d20${count === 1 ? '' : 's'} to foretell.`,
+                        line: () => expr,
+                        dice: () => ({
+                          expr,
+                          label: r.label,
+                          kind: undefined,
+                          make: () => roll(expr, { label: r.label }),
+                        }),
+                        cast: () => {
+                          if (faces === undefined || faces.length === 0) return;
+                          const rolled = faces;
+                          update((d) => setForetold(d, r.key, rolled), `Rolled ${r.label}`);
+                        },
+                      },
+                      (result) => {
+                        faces = result.terms.flatMap((t) =>
+                          t.kind === 'dice' ? t.rolls.map((x) => x.v) : [],
+                        );
+                      },
+                      { face: { text: expr } },
+                    );
+                  }}
                 />
               ) : (
                 <PoolControl

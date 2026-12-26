@@ -11,7 +11,7 @@ import { randomId } from '@/lib/randomId';
 import { capabilityKey } from '@/play/combatCapabilities';
 import { attackVolleyStore, endVolley } from '@/stores/attackVolley';
 import { characterSessionStore } from '@/stores/characterSession';
-import { cancelHeld } from '@/stores/heldRoll';
+import { attackInPlay, cancelHeld, ownForThisRoll } from '@/stores/heldRoll';
 import { notify } from '@/stores/notices';
 import { Button } from '@/ui/Button';
 import { askChoice } from '@/ui/dialogs';
@@ -53,7 +53,7 @@ export function ActionsCard({
     force: { hpNow, inPlay, limits },
     rolls: { attackDamage },
     pay: { triggerAction, restoreUse, paying, payWithSlot, payWithHitDie, restoreWithSlot, usedOf },
-    turn: { markSurge, opportunityInPlay, markOnce, flurryAttack },
+    turn: { markSurge, opportunityInPlay, markOnce, flurryAttack, riderDamage },
   } = usePlay();
   const play = doc.play;
   // Flurry of Blows' strikes still to make, by row.
@@ -280,15 +280,13 @@ export function ActionsCard({
               </div>
               <div className={`${ROW_ACTIONS} gap-1.5`}>
                 {a.roll !== undefined ? (
-                  <RollChip
-                    expr={a.roll}
-                    label={a.label}
-                    variant={a.heals === true ? 'heal' : a.plainDice === true ? 'dice' : 'damage'}
-                    // The dice still roll; only a use it can pay for is recorded.
-                    // A once-a-turn one is marked used either way, as the damage
-                    // prompt marks it: on an opportunity attack's turn when one is
-                    // in play.
-                    onRolled={
+                  (() => {
+                    const rollExpr = a.roll;
+                    const savePart =
+                      a.save !== undefined
+                        ? `${a.save.dc === undefined ? '' : `DC ${a.save.dc} `}${a.save.targetAbility.toUpperCase()} save`
+                        : undefined;
+                    const spendOnRoll =
                       use.noButton || use.disabled
                         ? once
                           ? () =>
@@ -297,13 +295,52 @@ export function ActionsCard({
                                 `Used ${a.label}`,
                               )
                           : undefined
-                        : () => void trigger()
-                    }
-                    // Damage with no save is added to a hit (Sneak Attack, a
-                    // smite), so a crit doubles it; a save's (Breath Weapon)
-                    // is no attack's.
-                    withAttack={a.save === undefined ? attackDamage() : undefined}
-                  />
+                        : () => void trigger();
+                    const rollNote =
+                      !use.noButton && !use.disabled
+                        ? `${use.title.replace(/^Use: /, '').replace(/^./, (c) => c.toUpperCase())}.`
+                        : use.disabled
+                          ? 'No uses left; rolls without spending.'
+                          : once
+                            ? 'Marks used for this turn.'
+                            : undefined;
+                    const rider = riderDamage(a, () => {
+                      const struck = attackInPlay();
+                      return {
+                        kind: 'damage',
+                        rollKind: 'damage',
+                        label: a.label,
+                        expr: rollExpr,
+                        parts: savePart ?? '',
+                        crit: struck?.crit === true && struck.by === doc.id,
+                        extras: [],
+                        addOwn: ownForThisRoll,
+                        ...(rollNote === undefined ? {} : { note: rollNote }),
+                        ...(spendOnRoll === undefined ? {} : { onLanded: spendOnRoll }),
+                      };
+                    });
+                    const variant =
+                      a.heals === true ? 'heal' : a.plainDice === true ? 'dice' : 'damage';
+                    return (
+                      <RollChip
+                        expr={rollExpr}
+                        label={a.label}
+                        variant={variant}
+                        damagePrompt={rider}
+                        // For a weapon rider, payment runs through the chosen weapon's
+                        // extra or the standalone option's `onLanded` (never twice).
+                        onRolled={rider === undefined ? spendOnRoll : undefined}
+                        promptParts={savePart}
+                        promptNote={rollNote}
+                        // Damage with no save is added to a hit (Sneak Attack, a
+                        // smite), so a crit doubles it; a save's (Breath Weapon)
+                        // or healing is no attack's.
+                        withAttack={
+                          variant === 'damage' && a.save === undefined ? attackDamage() : undefined
+                        }
+                      />
+                    );
+                  })()
                 ) : flurry !== undefined && strikes !== undefined ? (
                   <>
                     <RollChip

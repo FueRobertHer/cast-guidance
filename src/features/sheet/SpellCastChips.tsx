@@ -495,6 +495,9 @@ export function SpellCastChips({
               ? { damagePrompt: damageAsk(shown) }
               : {})}
             {...(first ? castChip : {})}
+            {...(first && casts && !prompts && castTitle !== ''
+              ? { promptNote: castTitle.endsWith('.') ? castTitle : `${castTitle}.` }
+              : {})}
             {...(castsFromChip ? muted : {})}
             wear={first ? (casts ? castWear : NOT_WORN) : undefined}
           />
