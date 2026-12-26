@@ -309,10 +309,10 @@ Open on #111 until the owner signs off:
       path with a placeholder and sends nothing for an address no route claims.
       The default build has no analytics, and production has none until the
       owner sets the variable in the Vercel project. The data, release list and
-      homebrew fetches still reach jsDelivr and GitHub. Turning analytics on
-      also needs `THIRD_PARTY_NOTICES.md` to list `@vercel/analytics`, which
-      only the flagged build ships; `notices:check` compares the file with the
-      default build, so the notices script has to learn the flagged build first.
+      homebrew fetches still reach jsDelivr and GitHub. `THIRD_PARTY_NOTICES.md`
+      lists `@vercel/analytics` in its own "Only in builds with analytics on"
+      section, and `notices:check` verifies both the default build and the
+      `VITE_ANALYTICS=vercel` build.
 - [x] Confirm the copyright holder in `LICENSE`: "Fue Her" (commits also come
       from the GitHub account FueRobertHer). Confirmed 2026-12-11.
 - [x] Confirm the repository is public: the About links in Settings point at

@@ -125,11 +125,12 @@ any trademark.
 
 The production build bundles open source packages under their own licenses, listed with
 their full texts in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). That file is
-generated from what the build actually ships (app bundle, search worker, service worker
-and stylesheet). After a dependency change, regenerate it with
+generated from what the default build and the `VITE_ANALYTICS=vercel` build actually ship
+(app bundle, search worker, service worker and stylesheet), with packages that ship only
+when analytics is on in their own section. After a dependency change, regenerate it with
 `bun run build && bun run notices`; `bun run notices:check` (part of `bun run ci` and
-CI) fails when it is out of date, when a shipped package has no license text, or when a
-license is outside the allowlist in `scripts/thirdPartyNotices.ts`.
+CI) checks both builds and fails when the file is out of date, when a shipped package has
+no license text, or when a license is outside the allowlist in `scripts/thirdPartyNotices.ts`.
 
 ## Architecture (short version)
 

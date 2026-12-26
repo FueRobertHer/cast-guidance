@@ -37,6 +37,11 @@ import type { Plugin } from 'vite';
 
 /** Where the records go, relative to the project root. */
 export const RECORDS_DIR = 'node_modules/.cache/cast-guidance/notices';
+/** Env var that overrides where the collector writes records (used for the companion build). */
+export const RECORDS_DIR_ENV = 'CAST_GUIDANCE_NOTICES_DIR';
+/** Env var and value that opt a build into Vercel Web Analytics (see `src/features/settings/analytics.tsx`). */
+export const ANALYTICS_ENV = 'VITE_ANALYTICS';
+export const ANALYTICS_VALUE = 'vercel';
 /** The file name Vite's `build.license` is configured to emit (see vite.config.ts). */
 export const VITE_LICENSES_ASSET = '.vite/licenses.json';
 export const LICENSES_FILE = 'licenses.json';
@@ -51,6 +56,8 @@ export interface ShippedChunk {
 }
 
 export interface ShippedModules {
+  /** Whether this build was produced with `VITE_ANALYTICS=vercel`. */
+  analytics?: boolean;
   chunks: ShippedChunk[];
 }
 
@@ -74,12 +81,19 @@ type BundleLike = Record<
   { type: string; moduleIds?: readonly string[]; source?: string | Uint8Array }
 >;
 
-export function shippedModulesCollector(root: string): {
+export function shippedModulesCollector(
+  root: string,
+  options?: { recordsDir?: string },
+): {
   main: Plugin;
   worker: () => Plugin;
 } {
   const chunks = new Map<string, ShippedChunk>();
-  const recordsDir = path.join(root, RECORDS_DIR);
+  const configuredDir = options?.recordsDir ?? process.env[RECORDS_DIR_ENV];
+  const recordsDir = configuredDir
+    ? path.resolve(root, configuredDir)
+    : path.join(root, RECORDS_DIR);
+  let analytics = false;
 
   const record = (kind: ShippedChunk['kind'], bundle: BundleLike) => {
     for (const [fileName, output] of Object.entries(bundle)) {
@@ -98,6 +112,9 @@ export function shippedModulesCollector(root: string): {
       name: 'cg-shipped-modules',
       apply: 'build',
       enforce: 'post',
+      configResolved(config) {
+        analytics = config.env[ANALYTICS_ENV] === ANALYTICS_VALUE;
+      },
       buildStart() {
         // Only the files: the in-memory record keeps the worker entries a
         // watch rebuild does not regenerate (see the module comment).
@@ -126,7 +143,7 @@ export function shippedModulesCollector(root: string): {
           const sorted = [...chunks.values()].sort((a, b) =>
             a.fileName < b.fileName ? -1 : a.fileName > b.fileName ? 1 : 0,
           );
-          const output: ShippedModules = { chunks: sorted };
+          const output: ShippedModules = { analytics, chunks: sorted };
           mkdirSync(recordsDir, { recursive: true });
           writeFileSync(path.join(recordsDir, LICENSES_FILE), licensesText);
           writeFileSync(
