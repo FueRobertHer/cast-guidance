@@ -46,11 +46,21 @@ export function ghsaOf(advisory: Advisory): string {
   return advisory.url.slice(advisory.url.lastIndexOf('/') + 1);
 }
 
-/** Package names from `THIRD_PARTY_NOTICES.md`'s `## name version` headings. */
+/** Package names from `THIRD_PARTY_NOTICES.md`'s `## name version` and `### name version` headings. */
 export function shippedPackages(notices: string): Set<string> {
   const names = new Set<string>();
-  for (const match of notices.matchAll(/^## (\S+) \S+\s*$/gm)) {
-    if (match[1]) names.add(match[1]);
+  let fenceLen = 0;
+  for (const line of notices.split(/\r?\n/)) {
+    const fence = /^(`{3,})/.exec(line);
+    if (fence) {
+      const len = fence[1]?.length ?? 0;
+      if (fenceLen === 0) fenceLen = len;
+      else if (len >= fenceLen && /^`+\s*$/.test(line)) fenceLen = 0;
+      continue;
+    }
+    if (fenceLen > 0) continue;
+    const match = /^#{2,3} (\S+) \d\S*\s*$/.exec(line);
+    if (match?.[1]) names.add(match[1]);
   }
   return names;
 }

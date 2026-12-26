@@ -34,19 +34,26 @@ describe('shippedPackages', () => {
       '# Third-party notices',
       '',
       '## @scope/pkg 1.2.3',
-      'MIT License',
+      '```text',
+      '### MIT License',
+      '### fake-pkg 1.0.0',
+      '```',
       '## react 19.2.7',
+      '## Only in builds with analytics on',
+      '### @vercel/analytics 2.0.1',
+      '### MIT License',
       '### Not a package',
     ].join('\n');
-    expect([...shippedPackages(notices)]).toEqual(['@scope/pkg', 'react']);
+    expect([...shippedPackages(notices)]).toEqual(['@scope/pkg', 'react', '@vercel/analytics']);
   });
 
-  it('finds the app framework in the committed notices', () => {
+  it('finds the app framework and analytics package in the committed notices', () => {
     const shipped = shippedPackages(
       readFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), 'utf8'),
     );
     expect(shipped.has('react')).toBe(true);
     expect(shipped.has('dexie')).toBe(true);
+    expect(shipped.has('@vercel/analytics')).toBe(true);
     expect(shipped.has('vitest')).toBe(false);
   });
 });
