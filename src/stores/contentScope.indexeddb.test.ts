@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 // Switching the content scope rebuilds the registry in the scope chosen, and
 // every page holding a registry reads it again, with nothing downloaded.
 import { beforeEach, describe, expect, it } from 'vitest';
+import { DATA_TAG } from '@/data5e/config';
 import { CONTENT_SCOPE_KEY } from '@/data5e/contentScopeSetting';
 import { getRevision } from '@/data5e/landing';
 import { getActiveTag } from '@/data5e/loader';
@@ -22,6 +23,9 @@ const RELEASE: Record<string, unknown> = {
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()));
+  // Pinned, so tag resolution (which the registry waits for) reads it
+  // rather than asking the network for the latest release.
+  await db.settings.put({ key: 'dataTag', value: DATA_TAG });
   for (const [path, json] of Object.entries(RELEASE)) {
     await dataCacheRepo.putFile({
       key: dataCacheRepo.key(getActiveTag(), path),
