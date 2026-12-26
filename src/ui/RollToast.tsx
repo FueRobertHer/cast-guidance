@@ -74,6 +74,7 @@ import {
   removeHeldExtra,
   rollHeld,
   setHeldDamageMode,
+  setHeldDamagePick,
   setHeldMode,
   setHeldWeaponMode,
   toggleHeldExtra,
@@ -1951,10 +1952,12 @@ function DamageExtraChip({
  */
 function AddDamageForm({
   keeps,
+  damage = true,
   onAdd,
   onCancel,
 }: {
   keeps: boolean;
+  damage?: boolean;
   onAdd: (own: OwnDamage) => void;
   onCancel: () => void;
 }) {
@@ -1974,9 +1977,9 @@ function AddDamageForm({
     onAdd({
       source: source.trim(),
       dice: dice.trim(),
-      ...(type === '' ? {} : { damageType: type }),
+      ...(damage && type !== '' ? { damageType: type } : {}),
       once: !keeps || lasts === 'once',
-      crit,
+      crit: damage && crit,
       ...(note.trim() === '' ? {} : { note: note.trim() }),
     });
   };
@@ -1984,7 +1987,7 @@ function AddDamageForm({
     // biome-ignore lint/a11y/useSemanticElements: a group of fields inside the prompt's group, not a form to submit
     <div
       role="group"
-      aria-label="Add damage"
+      aria-label={damage ? 'Add damage' : 'Add bonus'}
       className="flex flex-col gap-2 rounded-control bg-surface-raised/50 p-2"
       onKeyDown={(event) => {
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
@@ -1996,43 +1999,53 @@ function AddDamageForm({
       <div className="grid grid-cols-2 gap-2">
         <TextField
           label="Name"
-          placeholder="For example, Basic Poison"
+          placeholder={damage ? 'For example, Basic Poison' : 'For example, Disciple of Life'}
           value={source}
           onChange={(event) => setSource(event.target.value)}
           error={tried && !nameOk ? 'Name what adds it' : undefined}
         />
         <TextField
-          label="Dice"
-          placeholder="For example, 1d4"
+          label={damage ? 'Dice' : 'Dice or bonus'}
+          placeholder={damage ? 'For example, 1d4' : 'For example, 1d4 or 4'}
           value={dice}
           onChange={(event) => setDice(event.target.value)}
-          error={tried && !diceOk ? 'Dice like 1d4 or 2d6+1' : undefined}
+          error={
+            tried && !diceOk
+              ? damage
+                ? 'Dice like 1d4 or 2d6+1'
+                : 'Dice or bonus like 1d4 or 4'
+              : undefined
+          }
           inputMode="text"
           autoCapitalize="off"
           autoCorrect="off"
         />
       </div>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={typeId} className="text-label text-ink-muted">
-          Damage type
-        </label>
-        <select
-          id={typeId}
-          value={type}
-          onChange={(event) => setType(event.target.value)}
-          className={fieldClass}
-        >
-          <option value="">The weapon's own</option>
-          {DAMAGE_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-      </div>
+      {damage && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={typeId} className="text-label text-ink-muted">
+            Damage type
+          </label>
+          <select
+            id={typeId}
+            value={type}
+            onChange={(event) => setType(event.target.value)}
+            className={fieldClass}
+          >
+            <option value="">The weapon's own</option>
+            {DAMAGE_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <TextField
         label="Note (optional)"
-        placeholder="For example, DC 10 CON save or poisoned"
+        placeholder={
+          damage ? 'For example, DC 10 CON save or poisoned' : 'For example, once a turn'
+        }
         value={note}
         onChange={(event) => setNote(event.target.value)}
       />
@@ -2048,15 +2061,17 @@ function AddDamageForm({
           block
         />
       )}
-      <label className="flex min-h-tap items-center gap-2 text-label text-ink">
-        <input
-          type="checkbox"
-          checked={crit}
-          onChange={(event) => setCrit(event.target.checked)}
-          className="size-5 shrink-0 accent-ink"
-        />
-        Its dice double on a critical hit
-      </label>
+      {damage && (
+        <label className="flex min-h-tap items-center gap-2 text-label text-ink">
+          <input
+            type="checkbox"
+            checked={crit}
+            onChange={(event) => setCrit(event.target.checked)}
+            className="size-5 shrink-0 accent-ink"
+          />
+          Its dice double on a critical hit
+        </label>
+      )}
       <div className="flex justify-end gap-2">
         <button
           type="button"
@@ -2156,22 +2171,32 @@ function DamagePrompt({
   ]
     .filter((n) => n !== '')
     .join(' ');
-  const { weapon } = hit;
-  // A weapon's mode changes its dice: the header shows the dice it rolls now.
+  const { weapon, picker } = hit;
+  const kind = hit.rollKind ?? 'damage';
+  const isDamage = kind === 'damage';
+  const isHeal = kind === 'heal';
+  const accent: ToastAccent = isHeal ? 'heal' : isDamage ? 'danger' : 'roll';
+  const GoIcon = isHeal ? HeartPlus : isDamage ? HeartCrack : D20Icon;
+  const goWord = isHeal ? 'Heal' : 'Roll';
+  const faceTone = isHeal ? ('heal' as const) : isDamage ? ('danger' as const) : undefined;
+  // A weapon's mode or a picked weapon changes its dice: the header shows the dice it rolls now.
   const face =
     held.face === undefined
-      ? { text: hit.expr, tone: 'danger' as const }
-      : weapon === undefined
+      ? { text: hit.expr, tone: faceTone }
+      : weapon === undefined && picker === undefined
         ? held.face
-        : { ...held.face, text: hit.expr };
+        : { ...held.face, text: hit.expr, tone: faceTone };
   const offHandHere = weapon?.offHandIn?.(weapon.mode) === true;
   // Only a damage chip that opened it rolls it when tapped again; a hit's offer has none.
+  const combinedNote = [hit.note ?? '', spends].filter((n) => n !== '').join(' ');
   const note =
-    spends !== ''
-      ? spends
+    combinedNote !== ''
+      ? combinedNote
       : held.face === undefined
-        ? 'Choose what to add, then Roll.'
-        : `Tap ${held.face.text} again to roll.`;
+        ? isDamage
+          ? 'Choose what to add, then Roll.'
+          : `Choose, then ${goWord}.`
+        : `Tap ${held.face.text} again to ${goWord.toLowerCase()}.`;
   const leave = (act: () => void) => {
     const inside = box.current?.contains(document.activeElement) === true;
     const back = held.from;
@@ -2189,8 +2214,8 @@ function DamagePrompt({
     <ToastShell
       key={held.seq}
       boxRef={box}
-      name={`${hit.label}, choose and roll`}
-      accent="danger"
+      name={`${hit.label}, choose and ${goWord.toLowerCase()}`}
+      accent={accent}
       edge={hit.crit ? TONE.crit.edge : EDGE}
       className={promptFrame(held)}
       hidesUnderSheet={hidesUnderSheet(held)}
@@ -2226,6 +2251,34 @@ function DamagePrompt({
       hasPrimary
       body={
         <>
+          {picker !== undefined && picker.options.length > 1 && (
+            <div className="flex flex-col gap-1">
+              <span className="px-0.5 font-semibold text-caption text-ink-muted">
+                {picker.label}
+              </span>
+              {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a fieldset of inputs */}
+              <div role="group" aria-label={picker.label} className="flex flex-wrap gap-1.5">
+                {picker.options.map((opt) => {
+                  const active = opt.value === picker.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setHeldDamagePick(opt.value)}
+                      className={`inline-flex min-h-tap items-center rounded-pill px-3 font-semibold text-label ${
+                        active
+                          ? 'bg-ink text-bg'
+                          : 'bg-surface-raised text-ink hover:bg-surface-hover'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {/* The roll prompt asked the weapon's mode already: it is not asked twice. */}
           {weapon !== undefined && weapon.options.length > 1 && hit.weaponModeShown !== true && (
             <SegmentedControl
@@ -2293,6 +2346,7 @@ function DamagePrompt({
             (adding ? (
               <AddDamageForm
                 keeps={hit.keeps === true}
+                damage={isDamage}
                 onAdd={(own) => {
                   addHeldDamage(own);
                   setAdding(false);
@@ -2307,7 +2361,7 @@ function DamagePrompt({
                 className="inline-flex min-h-tap items-center gap-1.5 self-start rounded-pill px-3 font-semibold text-ink text-label ring ring-line-strong ring-inset hover:bg-surface-hover"
               >
                 <Plus size={14} aria-hidden="true" className="shrink-0" />
-                Add damage
+                {isDamage ? 'Add damage' : 'Add bonus'}
               </button>
             ))}
           {/* What it spends, last: the footer keeps its left for Back. */}
@@ -2326,10 +2380,10 @@ function DamagePrompt({
             ref={rollButton}
             type="button"
             {...arm(() => leave(hits === undefined ? rollHeld : rollHeldBatchDamage))}
-            className={`${PRIMARY_SHAPE} ${PRIMARY.danger}`}
+            className={`${PRIMARY_SHAPE} ${PRIMARY[accent]}`}
           >
-            <HeartCrack size={16} aria-hidden="true" />
-            Roll
+            <GoIcon size={16} aria-hidden="true" />
+            {goWord}
           </button>
         </>
       }

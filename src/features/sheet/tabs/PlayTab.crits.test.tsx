@@ -15,6 +15,7 @@ import {
   pickHeldTile,
   rollHeld,
   setHeldDamageMode,
+  setHeldDamagePick,
 } from '@/stores/heldRoll';
 import { rollLogStore } from '@/stores/rollLog';
 import {
@@ -219,11 +220,17 @@ describe('a critical hit doubles the damage dice', () => {
     await renderSheet(doc);
     nextFaces(20);
     rollOn(attack('Longsword'));
-    nextFaces(1, 2, 3, 4);
+    // Sneaky Strike is a weapon rider: clicking it opens Longsword's damage
+    // prompt with Sneaky Strike pre-checked, or standalone ("Sneaky Strike only").
+    // Either way, the crit doubles Sneaky Strike's dice.
     fireEvent.click(screen.getByRole('button', { name: '2d6' }));
+    expect(heldRollStore.getState().held?.hit?.picker?.value).toBe('weapon:0');
+    act(() => setHeldDamagePick('only'));
+    nextFaces(1, 2, 3, 4);
+    act(() => rollHeld());
     expect(dice(newest())).toEqual(['d6 [1, 2, 3, 4]']);
     nextFaces(1, 2, 3);
-    fireEvent.click(screen.getByRole('button', { name: '3d6' }));
+    rollOn(screen.getByRole('button', { name: '3d6' }));
     expect(dice(newest())).toEqual(['d6 [1, 2, 3]']);
   });
 

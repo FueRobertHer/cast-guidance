@@ -66,6 +66,9 @@ describe('a foretelling pool on the Play tab', () => {
     expect(screen.queryByRole('button', { name: 'Portent use 1' })).toBeNull();
     nextFaces(15, 6);
     press('Roll Portent: 2 d20s to foretell');
+    // First tap opens the roll prompt without rolling; tapping again rolls.
+    expect(numbers()).toEqual([]);
+    press('Roll Portent: 2 d20s to foretell');
     expect(numbers()).toEqual(['15', '6']);
     expect(screen.getByText('2 of 2')).toBeTruthy();
     expect((await sheet.saved()).play.foretold).toEqual({ portent: [15, 6] });
@@ -100,6 +103,7 @@ describe('a foretelling pool on the Play tab', () => {
     doc.play.resources = [{ key: 'portent', used: 1 }];
     const sheet = await renderSheet(doc);
     nextFaces(12);
+    press('Roll Portent: 1 d20 to foretell');
     press('Roll Portent: 1 d20 to foretell');
     expect(numbers()).toEqual(['12']);
     expect((await sheet.saved()).play.foretold).toEqual({ portent: [12] });

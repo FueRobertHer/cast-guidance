@@ -250,14 +250,16 @@ describe('InlineText heal rolls (DS-001)', () => {
   // Which words make a chip a heal is `healingRolls`, case by case in
   // healRolls.test.ts. These check that the chips log what it reads.
 
-  /** The kind the text's first roll chip logs its roll with. */
+  /** The kind the text's first roll chip logs its roll with (first tap opens prompt, second rolls). */
   const kindRolled = (text: string) => {
     const { container, unmount } = render(
       <MemoryRouter>
         <InlineText text={text} />
       </MemoryRouter>,
     );
-    container.querySelector('button')?.click();
+    const button = container.querySelector('button');
+    button?.click();
+    button?.click();
     unmount();
     return rollLogStore.getState().rolls[0]?.kind;
   };
@@ -272,7 +274,10 @@ describe('InlineText heal rolls (DS-001)', () => {
         <InlineText text={text} />
       </MemoryRouter>,
     );
-    for (const button of container.querySelectorAll('button')) button.click();
+    for (const button of container.querySelectorAll('button')) {
+      button.click();
+      button.click();
+    }
     unmount();
     return rollLogStore
       .getState()

@@ -294,7 +294,7 @@ export function HpCard({
                 aria-label={`Spend a hit die, ${left} of ${total} ${die} left`}
                 title={`Spend a hit die (${die})`}
                 disabled={left <= 0}
-                onClick={() => healWithHitDie(die)}
+                onClick={(event) => healWithHitDie(die, event.currentTarget)}
                 className="min-h-6 whitespace-nowrap rounded-chip bg-surface-raised px-2 text-ink tabular-nums hover:bg-surface-hover unavailable:bg-surface-raised unavailable:text-ink-faint"
               >
                 <b>{left}</b> of {total} {die}

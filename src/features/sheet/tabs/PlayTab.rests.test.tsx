@@ -88,7 +88,9 @@ describe('short rest (TEST-003)', () => {
 
   it('leaves slots, long-rest pools, HP and hit dice alone', async () => {
     const sheet = await renderSheet(sorcerer());
-    // At full HP a hit die heals nothing, so spend it before taking damage.
+    // At full HP a hit die heals nothing, so spend it before taking damage
+    // (first tap opens the roll prompt; second tap confirms).
+    press('Spend a hit die, 5 of 5 d6 left');
     press('Spend a hit die, 5 of 5 d6 left');
     press('Damage 5 hit points');
     press('Level 1 slot 1');
@@ -386,7 +388,10 @@ describe('long rest (TEST-003)', () => {
 
   it('restores HP, slots and pools, takes an exhaustion level and regains half the hit dice', async () => {
     const sheet = await renderSheet(sorcerer());
-    for (let i = 0; i < 3; i++) press(`Spend a hit die, ${5 - i} of 5 d6 left`);
+    for (let i = 0; i < 3; i++) {
+      press(`Spend a hit die, ${5 - i} of 5 d6 left`);
+      press(`Spend a hit die, ${5 - i} of 5 d6 left`);
+    }
     press('Damage 5 hit points');
     press('Damage 5 hit points');
     press('Level 1 slot 1');

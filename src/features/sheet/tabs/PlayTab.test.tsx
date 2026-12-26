@@ -193,7 +193,9 @@ describe('PlayTab limited granted spells', () => {
     }, withWand);
     expect(screen.getByText('0 of 1 per day')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '2d6' }));
+    const chip = screen.getByRole('button', { name: '2d6' });
+    fireEvent.click(chip);
+    fireEvent.click(chip);
 
     // The dice still rolled (rolling is always allowed), but nothing was spent
     // and no part of the turn was consumed.
@@ -1093,15 +1095,19 @@ describe('PlayTab action costs', () => {
     const first = renderCosts([rolled(2)]);
     const chip = () => screen.getByTitle('Quick Step');
     fireEvent.click(chip());
+    expect(first.used()).toBe(0);
+    fireEvent.click(chip());
     expect(first.used()).toBe(2);
     expect(first.turn()?.action).toBe(true);
     // One left of three: the dice roll, and nothing more is spent.
+    fireEvent.click(chip());
     fireEvent.click(chip());
     expect(first.used()).toBe(2);
     cleanup();
 
     // Short from the start: nothing is spent and the slot stays open.
     const short = renderCosts([rolled(4)]);
+    fireEvent.click(chip());
     fireEvent.click(chip());
     expect(short.used()).toBe(0);
     expect(short.turn()?.action ?? false).toBe(false);
@@ -1419,7 +1425,7 @@ describe('PlayTab action costs', () => {
       expect(turn()?.bonus).toBe(false);
     });
 
-    it('spends a Hit Point Die and heals by it at once when one size is left', () => {
+    it('prompts first even when only one Hit Point Die size is left, and heals once confirmed', () => {
       const { play, turn, logged } = renderCosts(
         [
           {
@@ -1434,9 +1440,12 @@ describe('PlayTab action costs', () => {
           d.play.hitDiceSpent = { d6: 5 };
         },
       );
-      nextFaces(7);
       fireEvent.click(useButton());
-      expect(heldRollStore.getState().held).toBeNull();
+      expect(waiting().picked).toBe('d10');
+      expect(play().hitDiceSpent).toEqual({ d6: 5 });
+      expect(play().currentHp).toBe(10);
+      nextFaces(7);
+      castOn('d10');
       expect(play().hitDiceSpent).toEqual({ d6: 5, d10: 1 });
       expect(play().currentHp).toBe(17);
       expect(turn()?.bonus).toBe(true);
@@ -1490,6 +1499,7 @@ describe('PlayTab action costs', () => {
         );
         nextFaces(1);
         fireEvent.click(useButton());
+        castOn();
         return play().currentHp;
       };
       expect(atLeast(1)).toBe(11);

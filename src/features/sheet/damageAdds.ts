@@ -59,6 +59,42 @@ function meets(need: ReturnType<typeof weaponNeed>, a: AttackRow, mode: WeaponMo
   return true;
 }
 
+/**
+ * Is this action a weapon-hit damage rider (Sneak Attack, Divine Strike,
+ * Colossus Slayer) rather than a standalone damage action? Free damage actions
+ * with no save always are; others are when their rules text describes weapon
+ * attack bonus damage rather than a standalone spell attack.
+ */
+export function isWeaponDamageRider(action: Action, features: DerivedSheet['features']): boolean {
+  if (
+    action.roll === undefined ||
+    action.save !== undefined ||
+    action.heals === true ||
+    action.plainDice === true
+  ) {
+    return false;
+  }
+  if (action.economy === 'none') return true;
+  const text = entriesText(findFeatureInfo(features, action.label, action.origin)?.entries);
+  if (/\bspell attack\b/i.test(text)) return false;
+  return (
+    weaponNeed(text) !== 'any' ||
+    /\bweapon attack\b/i.test(text) ||
+    (/\bextra\b/i.test(text) && /\b(?:hit|hits)\b/i.test(text))
+  );
+}
+
+/** Does an attack with `a` in `mode` qualify to carry `action`'s rider damage? */
+export function qualifiesForAction(
+  action: Action,
+  features: DerivedSheet['features'],
+  a: AttackRow,
+  mode: WeaponMode = '1h',
+): boolean {
+  const text = entriesText(findFeatureInfo(features, action.label, action.origin)?.entries);
+  return meets(weaponNeed(text), a, mode);
+}
+
 /** The flat modifiers of a damage expression ("1d8+3" is 3). */
 function flatOf(expr: string): number {
   const terms = expr.replace(/\s+/g, '').match(/[+-]?[^+-]+/g) ?? [];

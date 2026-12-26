@@ -22,14 +22,14 @@ export function ForetoldNumbers({
   /** The numbers not used yet (`PlayState.foretold`); undefined before any are rolled. */
   numbers: readonly number[] | undefined;
   onUse: (v: number) => void;
-  onRoll: (count: number) => void;
+  onRoll: (count: number, from: HTMLElement) => void;
 }) {
   const left = Math.max(0, pool.max - used);
   if (numbers === undefined && left > 0) {
     return (
       <button
         type="button"
-        onClick={() => onRoll(left)}
+        onClick={(event) => onRoll(left, event.currentTarget)}
         aria-label={`Roll ${pool.label}: ${left} d20${left === 1 ? '' : 's'} to foretell`}
         className={NUMBER}
       >

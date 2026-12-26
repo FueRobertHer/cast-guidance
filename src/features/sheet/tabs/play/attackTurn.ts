@@ -1,3 +1,4 @@
+import { parseDice } from '@/dice/parse';
 import { attacksPerAction } from '@/engine/calc/attacksPerAction';
 import { rollEffects } from '@/engine/playRules';
 import type {
@@ -11,11 +12,14 @@ import type {
 import { actionUse } from '@/features/sheet/actionUse';
 import { castDiceAt, castPlan } from '@/features/sheet/castPlan';
 import {
+  actionKey,
   type DamageAdd,
   damageAdds,
   damageParts,
   featReaches,
   hitSpell,
+  isWeaponDamageRider,
+  qualifiesForAction,
   weaponFeats,
 } from '@/features/sheet/damageAdds';
 import { damageLabel } from '@/features/sheet/weaponInfo';
@@ -890,6 +894,94 @@ export function attackTurn({
     return damageAsk(a, mode, ofThis && struck.offHand === true);
   };
   /**
+   * A weapon-damage rider tapped on the Actions card (Sneak Attack, Divine
+   * Strike): opens the damage prompt for a selectable qualifying weapon with
+   * this rider pre-checked, starting on the weapon in play if it qualifies,
+   * plus a standalone option to roll the rider dice on their own. Returns
+   * undefined when the action is not a weapon rider or no weapon qualifies.
+   */
+  const riderDamage = (
+    action: DerivedSheet['actions'][number],
+    standalone: () => DamageAsk,
+  ): (() => DamageAsk) | undefined => {
+    if (!isWeaponDamageRider(action, sheet.features)) return undefined;
+    const rollableExpr = (expr: string) => {
+      try {
+        parseDice(expr);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const qualifying = sheet.attacks.flatMap((a, index) => {
+      const modes = modesOf(a).filter(
+        (m) =>
+          qualifiesForAction(action, sheet.features, a, m) &&
+          rollableExpr(damageWay(a, m, false).damage),
+      );
+      return modes.length > 0 ? [{ attack: a, modes, value: `weapon:${String(index)}` }] : [];
+    });
+    if (qualifying.length === 0) return undefined;
+    const riderKey = `add:${actionKey(action)}`;
+    const options = [
+      ...qualifying.map((q) => ({ value: q.value, label: q.attack.label })),
+      { value: 'only', label: `${action.label} only` },
+    ];
+    const build = (pickedValue: string): DamageAsk => {
+      const picker = {
+        label: `Weapon for ${action.label}`,
+        options,
+        value: pickedValue,
+        build,
+      };
+      if (pickedValue === 'only') return { ...standalone(), picker };
+      const chosen = qualifying.find((q) => q.value === pickedValue) ?? qualifying[0];
+      if (chosen === undefined) return { ...standalone(), picker };
+      const a = chosen.attack;
+      const struck = attackInPlay();
+      const modeFits = struck?.weaponMode === undefined || chosen.modes.includes(struck.weaponMode);
+      const ofThis = struck?.by === doc.id && struck.of === a.label && modeFits;
+      const preferred =
+        ofThis && struck.weaponMode !== undefined
+          ? struck.weaponMode
+          : startingWeaponMode(doc.id, weaponKey(a), chosen.modes);
+      const mode = chosen.modes.includes(preferred) ? preferred : (chosen.modes[0] ?? '1h');
+      const narrowWeapon = (ask: DamageAsk): DamageAsk => {
+        if (ask.weapon === undefined) return ask;
+        const inner = ask.weapon;
+        return {
+          ...ask,
+          weapon: {
+            ...inner,
+            options: inner.options.filter((o) => chosen.modes.includes(o.value)),
+            build: (m, o) => narrowWeapon(inner.build(m, o)),
+          },
+        };
+      };
+      const base = narrowWeapon(damageAsk(a, mode, ofThis && struck.offHand === true));
+      return {
+        ...base,
+        extras: base.extras.map((x) => (x.key === riderKey ? { ...x, on: true } : x)),
+        picker,
+      };
+    };
+    return () => {
+      const struck = attackInPlay();
+      if (struck?.by === doc.id && struck.of !== undefined) {
+        const matching = qualifying.find(
+          (q) =>
+            q.attack.label === struck.of &&
+            (struck.weaponMode === undefined || q.modes.includes(struck.weaponMode)),
+        );
+        // When an attack in play does not qualify (e.g. a non-finesse melee,
+        // thrown weapon for a melee-only rider, or spell attack), start on
+        // standalone instead of mismatching a different weapon or mode.
+        return build(matching?.value ?? 'only');
+      }
+      return build(qualifying[0]?.value ?? 'only');
+    };
+  };
+  /**
    * The attack chip's ways to attack, for a weapon with a choice (`RollChip`'s
    * `weapon`): the segments, the mode a fresh tap starts on, and the roll in
    * each mode with Off-hand claimed or not: its label, what reaches it (a
@@ -1041,6 +1133,7 @@ export function attackTurn({
     markOnce,
     riderLift,
     weaponDamage,
+    riderDamage,
     weaponChip,
   };
 }

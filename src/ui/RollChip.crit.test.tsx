@@ -56,11 +56,14 @@ it("doubles only the crit's own character's damage", () => {
       withAttack={{ by: 'c1', of: 'Longsword' }}
     />,
   );
+  const chip = screen.getByRole('button');
   crit('c2');
-  fireEvent.click(screen.getByRole('button'));
+  fireEvent.click(chip);
+  fireEvent.click(chip);
   expect(diceRolled()).toBe(1);
   crit('c1');
-  fireEvent.click(screen.getByRole('button'));
+  fireEvent.click(chip);
+  fireEvent.click(chip);
   expect(diceRolled()).toBe(2);
   expect(rollLogStore.getState().rolls[0]?.total).toBe(11);
 });
@@ -79,9 +82,13 @@ it("leaves another attack's damage alone, and a chip that deals none", () => {
     </>,
   );
   crit('c1');
-  fireEvent.click(screen.getByTitle('Shortbow piercing damage'));
+  const shortbow = screen.getByTitle('Shortbow piercing damage');
+  fireEvent.click(shortbow);
+  fireEvent.click(shortbow);
   expect(diceRolled()).toBe(1);
   crit('c1');
-  fireEvent.click(screen.getByTitle('Bonus die'));
+  const bonus = screen.getByTitle('Bonus die');
+  fireEvent.click(bonus);
+  fireEvent.click(bonus);
   expect(diceRolled()).toBe(2);
 });

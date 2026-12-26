@@ -13,6 +13,8 @@ import {
   type HeldCast,
   type HeldWeapon,
   type NextAttack,
+  ownBonusForThisRoll,
+  ownForThisRoll,
   type RollBatch,
   rollFrom,
   type WeaponModeOption,
@@ -156,6 +158,10 @@ export interface RollChipProps {
    * marks in place of `onRolled`.
    */
   batch?: RollBatch | undefined;
+  /** Extra details shown under the dice in the prompt (e.g. "DC 13 DEX save"). */
+  promptParts?: string | undefined;
+  /** What confirming the prompt spends or marks (action economy, resource uses). */
+  promptNote?: string | undefined;
 }
 
 /** An attack chip's ways to attack (`RollChipProps.weapon`). */
@@ -273,6 +279,8 @@ export function RollChip({
   title,
   breakAfter,
   batch,
+  promptParts,
+  promptNote,
 }: RollChipProps) {
   const [result, setResult] = useState<number | null>(null);
   const [rolls, setRolls] = useState(0);
@@ -339,7 +347,12 @@ export function RollChip({
     }
     // Damage asks first: what is in it, and what the character may add.
     if (damagePrompt !== undefined) {
-      damageFrom(from, damagePrompt, landed, { face, of: withAttack?.of, label });
+      damageFrom(from, damagePrompt, landed, {
+        face,
+        of: withAttack?.of,
+        label,
+        joins: withAttack !== undefined,
+      });
       return;
     }
     const mode =
@@ -350,6 +363,31 @@ export function RollChip({
           : weapon.start();
     const inMode = weapon === undefined || mode === undefined ? undefined : weapon.at(mode, false);
     const rollNow = inMode?.roller ?? roller;
+    const isD20Test = rollNow !== undefined || (variant === 'd20' && PLAIN_D20.test(expr));
+    if (!isD20Test) {
+      const rollKind = variant === 'heal' ? 'heal' : variant === 'damage' ? 'damage' : 'dice';
+      const isAttackDamage = rollKind === 'damage' && withAttack !== undefined;
+      damageFrom(
+        from,
+        () => ({
+          kind: 'damage',
+          rollKind,
+          label: label ?? expr,
+          expr,
+          parts: promptParts ?? '',
+          crit: isAttackDamage && critFor(withAttack),
+          ...(isAttackDamage && withAttack.critDice !== undefined
+            ? { critDice: withAttack.critDice }
+            : {}),
+          extras: [],
+          addOwn: rollKind === 'damage' ? ownForThisRoll : ownBonusForThisRoll,
+          ...(promptNote === undefined ? {} : { note: promptNote }),
+        }),
+        landed,
+        { face, of: withAttack?.of, label, joins: isAttackDamage },
+      );
+      return;
+    }
     const afterHit = afterHitOf(inMode?.damageAfter ?? damageAfter);
     const held: HeldWeapon | undefined =
       weapon === undefined || mode === undefined
