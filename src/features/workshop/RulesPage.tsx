@@ -47,10 +47,7 @@ const fromWords = (row: { url?: string | undefined } | undefined) =>
   row?.url === undefined ? '' : 'From a link. ';
 
 type Open =
-  | { kind: 'pack'; id: string }
-  | { kind: 'order' }
-  | { kind: 'write' }
-  | { kind: 'import' };
+  { kind: 'pack'; id: string } | { kind: 'order' } | { kind: 'write' } | { kind: 'import' };
 
 export function Component() {
   usePageTitle('Rules', 'Workshop');
