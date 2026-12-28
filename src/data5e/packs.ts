@@ -5,11 +5,7 @@
  * index.json files that ship inside `essentials`.
  */
 export type PackId =
-  | 'essentials'
-  | 'items-full'
-  | 'library-extras'
-  | `class:${string}`
-  | `spells:${string}`;
+  'essentials' | 'items-full' | 'library-extras' | `class:${string}` | `spells:${string}`;
 
 export const ESSENTIALS_FILES: readonly string[] = [
   'races.json',

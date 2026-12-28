@@ -13,8 +13,7 @@ export interface SearchDoc {
  * it survives structured clone.
  */
 export type SearchSourceFilter =
-  | { mode: 'all'; except: string[] }
-  | { mode: 'only'; sources: string[] };
+  { mode: 'all'; except: string[] } | { mode: 'only'; sources: string[] };
 
 export type SearchWorkerRequest =
   | { kind: 'load'; serialized: string }
