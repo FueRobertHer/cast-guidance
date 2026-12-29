@@ -60,12 +60,7 @@ export function sectionOrderKey(charId: string): string {
  * the features (PlaySection re-exports it).
  */
 export type PlaySectionId =
-  | 'resources'
-  | 'attacks'
-  | 'actions'
-  | 'combat-options'
-  | 'spellcasting'
-  | 'granted-spells';
+  'resources' | 'attacks' | 'actions' | 'combat-options' | 'spellcasting' | 'granted-spells';
 
 /** The order the sections are drawn in until the player moves one (DS PlaySection). */
 export const DEFAULT_SECTION_ORDER: readonly PlaySectionId[] = [

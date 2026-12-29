@@ -81,13 +81,7 @@ export const CAST_GUIDANCE_LIMITS = {
 
 /** The names a formula may read (see `formula.ts`). */
 export type FormulaName =
-  | 'level'
-  | 'classLevel'
-  | 'prof'
-  | 'hp'
-  | 'maxHp'
-  | `mod.${Ability}`
-  | `score.${Ability}`;
+  'level' | 'classLevel' | 'prof' | 'hp' | 'maxHp' | `mod.${Ability}` | `score.${Ability}`;
 
 /**
  * A number in a stored effect: a plain number, a formula (`{ "f": "max(1, mod.cha)" }`)
