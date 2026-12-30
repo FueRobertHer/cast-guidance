@@ -30,15 +30,7 @@ export type TokenKind =
 
 /** Where a token sits in an editor, and what a person would call the group. */
 export type TokenGroup =
-  | 'grounds'
-  | 'text'
-  | 'roles'
-  | 'conditions'
-  | 'shadows'
-  | 'type'
-  | 'shape'
-  | 'icons'
-  | 'decor';
+  'grounds' | 'text' | 'roles' | 'conditions' | 'shadows' | 'type' | 'shape' | 'icons' | 'decor';
 
 export interface Token {
   readonly name: string;

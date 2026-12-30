@@ -59,8 +59,7 @@ async function updatableCopies(
  * tab last read or wrote, with the content it had then, or no row at all.
  */
 export type SaveExpect =
-  | { kind: 'revision'; revision: string | undefined; content?: CharacterDoc }
-  | { kind: 'absent' };
+  { kind: 'revision'; revision: string | undefined; content?: CharacterDoc } | { kind: 'absent' };
 
 /**
  * How a checked save ended. `conflict`: the row is no longer what the save
